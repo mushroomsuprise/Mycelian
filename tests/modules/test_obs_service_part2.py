@@ -796,6 +796,110 @@ def test_dispatch_unlisted_op_is_noop():
 def test_connector_ops_all_dispatchable():
     for op in obs._CONNECTOR_OPS:
         client = DispatchOBS(transform={"sceneItemTransform": {}})
-        args = {"scene_name": "S", "name": "S", "source_name": "cam", "input_name": "Mic", "position_x": 1}
+        args = {"scene_name": "S", "name": "S", "source_name": "cam", "input_name": "Mic", "position_x": 1,
+                "filter_name": "Blur", "file_path": "/tmp/shots"}
         svc_with(client)._dispatch_connector_operation(op, args)
         assert client.calls, op
+
+
+class SendOBS(DispatchOBS):
+    """Records raw requests; GetSourceFilter answers with *filter_enabled*."""
+
+    def __init__(self, filter_enabled=True):
+        super().__init__()
+        self.filter_enabled = filter_enabled
+
+    def __getattr__(self, name):
+        if name != "send":
+            return super().__getattr__(name)
+
+        def send(request, data=None, raw=False):
+            self.calls.append((request, data))
+            if request == "GetSourceFilter":
+                return {"filterEnabled": self.filter_enabled}
+            return {}
+
+        return send
+
+
+def raw_dispatch(op, args, client=None):
+    client = client or SendOBS()
+    svc_with(client)._dispatch_connector_operation(op, args)
+    return client.calls
+
+
+@pytest.mark.parametrize("op,request_type", [
+    ("start_replay_buffer", "StartReplayBuffer"), ("stop_replay_buffer", "StopReplayBuffer"),
+    ("toggle_replay_buffer", "ToggleReplayBuffer"), ("save_replay_buffer", "SaveReplayBuffer"),
+    ("start_virtual_cam", "StartVirtualCam"), ("stop_virtual_cam", "StopVirtualCam"),
+    ("toggle_virtual_cam", "ToggleVirtualCam"), ("studio_transition", "TriggerStudioModeTransition")])
+def test_dispatch_simple_requests(op, request_type):
+    assert raw_dispatch(op, {}) == [(request_type, {})]
+
+
+def test_dispatch_filter_ops():
+    base = {"source_name": "Cam", "filter_name": "Blur"}
+    assert raw_dispatch("set_filter_enabled", {**base, "enabled": "false"}) == [
+        ("SetSourceFilterEnabled", {"sourceName": "Cam", "filterName": "Blur", "filterEnabled": False})]
+    calls = raw_dispatch("toggle_filter", base, SendOBS(filter_enabled=True))
+    assert calls[-1][1]["filterEnabled"] is False
+    assert raw_dispatch("set_filter_settings", {**base, "settings": '{"opacity": 0.5}', "overlay": "0"}) == [
+        ("SetSourceFilterSettings", {"sourceName": "Cam", "filterName": "Blur", "filterSettings": {"opacity": 0.5},
+                                     "overlay": False})]
+    with pytest.raises(ValueError, match="must be JSON"):
+        raw_dispatch("set_filter_settings", {**base, "settings": "{bad"})
+    with pytest.raises(ValueError, match="JSON object"):
+        raw_dispatch("set_filter_settings", {**base, "settings": "[1]"})
+    with pytest.raises(ValueError, match="source_name and filter_name"):
+        raw_dispatch("toggle_filter", {"source_name": "Cam"})
+
+
+def test_dispatch_media_studio_text():
+    assert raw_dispatch("media_action", {"input_name": "Clip", "media_action": "Restart"}) == [
+        ("TriggerMediaInputAction", {"inputName": "Clip", "mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART"})]
+    with pytest.raises(ValueError, match="media_action must be"):
+        raw_dispatch("media_action", {"input_name": "Clip", "media_action": "rewind"})
+    assert raw_dispatch("set_studio_mode", {"enabled": "true"}) == [("SetStudioModeEnabled", {"studioModeEnabled": True})]
+    assert raw_dispatch("set_text", {"input_name": "Title", "text": "Hi"}) == [
+        ("SetInputSettings", {"inputName": "Title", "inputSettings": {"text": "Hi"}, "overlay": True})]
+
+
+def test_dispatch_screenshot(monkeypatch):
+    calls = raw_dispatch("save_screenshot", {"source_name": "Game", "file_path": "C:\\Shots\\x_{timestamp}.jpg",
+                                             "image_format": "jpg", "width": "640", "height": "2"})
+    req = calls[0][1]
+    assert req["imageFormat"] == "jpg" and req["imageWidth"] == 640 and "imageHeight" not in req
+    assert req["imageFilePath"].startswith("C:\\Shots\\x_") and req["imageFilePath"].endswith(".jpg")
+    assert "{timestamp}" not in req["imageFilePath"]
+    with pytest.raises(ValueError, match="file_path is required"):
+        raw_dispatch("save_screenshot", {"source_name": "Game"})
+
+
+def test_screenshot_path_folder_and_file():
+    assert obs._screenshot_path("/home/me/shots/", "Game: 1", "png", now=0).startswith("/home/me/shots/Game_ 1_")
+    assert obs._screenshot_path("C:\\shots", "Cam", "webp", now=0).endswith(".webp")
+    assert obs._screenshot_path("C:\\shots\\", "Cam", "png", now=0).count("\\\\") == 0
+    assert obs._screenshot_path("/tmp/a.PNG", "Cam", "jpg") == "/tmp/a.PNG"
+
+
+def test_snapshot_lists_filters_per_source():
+    client = SendOBS()
+    svc = svc_with(client)
+
+    def send(request, data=None, raw=False):
+        if request == "GetSourceFilterList":
+            return {"filters": [{"filterName": "Blur"}, {"x": 1}]} if data["sourceName"] == "Cam" else {}
+        return {}
+
+    client.send = send
+    assert svc._filters_for_source("Cam") == ["Blur"] and svc._filters_for_source("Mic") == []
+    svc._req_client = None
+    assert svc._filters_for_source("Cam") == []
+
+
+def test_replay_waiters_resolve_on_save():
+    svc = obs.ObsServiceImpl()
+    a, b = svc.expect_replay_save(), svc.expect_replay_save()
+    svc._replay_saved("/v/r.mkv")
+    assert a.result(0) == b.result(0) == "/v/r.mkv" and svc.last_replay_path() == "/v/r.mkv"
+    assert not svc.expect_replay_save().done()

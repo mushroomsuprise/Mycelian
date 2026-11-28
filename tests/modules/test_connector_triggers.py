@@ -45,6 +45,7 @@ SIMPLE = [
     (TriggerType.OBS_STREAM_STATE, "obs_stream_state"),
     (TriggerType.OBS_RECORD_STATE, "obs_record_state"),
     (TriggerType.OBS_INPUT_MUTE, "obs_input_mute"),
+    (TriggerType.OBS_REPLAY_SAVED, "obs_replay_saved"),
 ]
 
 AMOUNT_OVER_5 = [TriggerCondition(field="amount", operator=Op.GREATER_THAN, value=5)]

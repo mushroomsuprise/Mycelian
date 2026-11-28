@@ -79,6 +79,7 @@ _TRIGGER_EVENT_BY_CLASS = {
     "ObsStreamStateTrigger": "obs_stream_state",
     "ObsRecordStateTrigger": "obs_record_state",
     "ObsInputMuteTrigger": "obs_input_mute",
+    "ObsReplaySavedTrigger": "obs_replay_saved",
     "GameUnlockTrigger": "game_unlock",
     "GameCompletedTrigger": "game_completed",
     "GameStartedTrigger": "game_started",

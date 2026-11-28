@@ -47,6 +47,7 @@
           <div class="hm-cxe-popt"><b>Streaming started or stopped</b><span>OBS starts or stops streaming.</span></div>
           <div class="hm-cxe-popt"><b>Recording started or stopped</b><span>OBS starts or stops recording.</span></div>
           <div class="hm-cxe-popt"><b>Audio source muted or unmuted</b><span>An OBS audio source is muted or unmuted.</span></div>
+          <div class="hm-cxe-popt"><b>Replay saved</b><span>OBS saves the replay buffer.</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -181,6 +182,7 @@
     <tr><td><strong>Streaming started or stopped</strong></td><td>Is active, Output state</td><td><code>{output_active}</code> <code>{output_state}</code></td></tr>
     <tr><td><strong>Recording started or stopped</strong></td><td>Is active, Output state</td><td><code>{output_active}</code> <code>{output_state}</code></td></tr>
     <tr><td><strong>Audio source muted or unmuted</strong></td><td>Audio source, Is muted</td><td><code>{input_name}</code> <code>{input_muted}</code></td></tr>
+    <tr><td><strong>Replay saved</strong></td><td>File name</td><td><code>{file_path}</code> <code>{file_name}</code></td></tr>
     </tbody>
     </table></div>
     <p>For a simple on/off check, use <em>Is active is true</em> or <em>false</em>. <strong>Output state</strong> holds OBS's own words, such as <code>OBS_WEBSOCKET_OUTPUT_STARTED</code>, <code>…_STOPPED</code>, <code>…_PAUSED</code>, and <code>…_STARTING</code> or <code>…_STOPPING</code> while OBS is switching.</p>

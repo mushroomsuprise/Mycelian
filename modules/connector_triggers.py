@@ -700,6 +700,19 @@ class ObsInputMuteTrigger(BaseTrigger):
         return self.evaluate_conditions(event_data)
 
 
+@dataclass
+class ObsReplaySavedTrigger(BaseTrigger):
+    """Fires when OBS saves the replay buffer to a file."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.OBS_REPLAY_SAVED
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "obs_replay_saved":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
 
 def _platform_matches(wanted: str, event_data: Dict[str, Any]) -> bool:
     wanted = str(wanted or "").strip().lower()
@@ -869,6 +882,7 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "obs_stream_state",
         "obs_record_state",
         "obs_input_mute",
+        "obs_replay_saved",
         "game_unlock",
         "game_completed",
         "game_started",
@@ -940,6 +954,7 @@ def create_trigger(
         TriggerType.OBS_STREAM_STATE: ObsStreamStateTrigger,
         TriggerType.OBS_RECORD_STATE: ObsRecordStateTrigger,
         TriggerType.OBS_INPUT_MUTE: ObsInputMuteTrigger,
+        TriggerType.OBS_REPLAY_SAVED: ObsReplaySavedTrigger,
         TriggerType.GAME_UNLOCK: GameUnlockTrigger,
         TriggerType.GAME_COMPLETED: GameCompletedTrigger,
         TriggerType.GAME_STARTED: GameStartedTrigger,

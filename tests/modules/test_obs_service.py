@@ -334,7 +334,7 @@ def test_get_connector_snapshot_copies_and_filters():
     assert snap == {
         "scene_names": ["A"], "input_names": ["Mic"], "sources_by_scene": {"A": {"cam": "cam"}},
         "stream_output_active": True, "stream_output_state": "", "record_output_active": False,
-        "record_output_state": "REC", "current_program_scene_name": "",
+        "record_output_state": "REC", "current_program_scene_name": "", "filters_by_source": {},
     }
     snap["scene_names"].append("X")
     snap["sources_by_scene"]["A"]["y"] = "y"
@@ -1143,8 +1143,8 @@ def test_register_callbacks_handlers(monkeypatch):
     svc._register_callbacks()
     names = [f.__name__ for f in registered]
     assert names == ["on_current_program_scene_changed", "on_stream_state_changed",
-                     "on_record_state_changed", "on_input_mute_state_changed"]
-    scene, stream, record, mute = registered
+                     "on_record_state_changed", "on_input_mute_state_changed", "on_replay_buffer_saved"]
+    scene, stream, record, mute, replay = registered
 
     scene(SimpleNamespace(scene_name="Main", previous_scene_name="Intro"))
     scene({"sceneName": None})
@@ -1169,3 +1169,9 @@ def test_register_callbacks_handlers(monkeypatch):
     assert events[6] == {"event_type": "obs_input_mute", "source": "obs", "timestamp": 123.0,
                          "input_name": "Mic", "input_muted": True, "username": ""}
     assert events[7]["input_name"] == "" and events[7]["input_muted"] is False
+    waiter = svc.expect_replay_save()
+    replay({"savedReplayPath": ""})  # ignored
+    replay(SimpleNamespace(saved_replay_path="C:\\Videos\\Replay 1.mkv"))
+    assert waiter.result(0) == "C:\\Videos\\Replay 1.mkv"
+    assert events[8] == {"event_type": "obs_replay_saved", "source": "obs", "timestamp": 123.0,
+                         "file_path": "C:\\Videos\\Replay 1.mkv", "file_name": "Replay 1.mkv", "username": ""}

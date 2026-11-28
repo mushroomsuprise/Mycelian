@@ -45,6 +45,12 @@ _TRANSFORM_FIELDS: List[Dict[str, Any]] = [
     {"name": "height", "type": "text", "label": "height"},
 ]
 
+_FILTER_ARGS: List[Dict[str, Any]] = [
+    {"name": "source_name", "type": "text", "label": "Source or scene", "control": "select", "dynamic": "source"},
+    {"name": "filter_name", "type": "text", "label": "Filter", "control": "select", "dynamic": "filter",
+     "source_arg": "source_name"},
+]
+
 OBS_CONNECTOR_CATALOG: List[Dict[str, Any]] = [
     {
         "id": "set_program_scene",
@@ -234,6 +240,120 @@ OBS_CONNECTOR_CATALOG: List[Dict[str, Any]] = [
         "label": "OBS — Toggle recording",
         "description": "Toggle OBS recording.",
         "args": [],
+    },
+    {
+        "id": "set_filter_enabled",
+        "label": "OBS — Turn filter on/off",
+        "description": "Enable or disable a filter on a source or scene.",
+        "args": [*_FILTER_ARGS, {"name": "enabled", "type": "text", "label": "Filter", "control": "select",
+                                 "options": {"true": "On", "false": "Off"}}],
+    },
+    {
+        "id": "toggle_filter",
+        "label": "OBS — Toggle filter",
+        "description": "Flip a filter between on and off.",
+        "args": list(_FILTER_ARGS),
+    },
+    {
+        "id": "set_filter_settings",
+        "label": "OBS — Change filter settings",
+        "description": "Write filter settings as JSON, e.g. {\"opacity\": 0.5} for a Color Correction filter. "
+                       "Placeholders work inside the JSON.",
+        "args": [*_FILTER_ARGS,
+                 {"name": "settings", "type": "text", "label": "Settings (JSON)", "default": "{}"},
+                 {"name": "overlay", "type": "text", "label": "Keep other settings", "control": "select",
+                  "options": {"1": "Yes (only change these keys)", "0": "No (reset the rest to defaults)"}}],
+    },
+    {
+        "id": "media_action",
+        "label": "OBS — Media source control",
+        "description": "Play, pause, restart or stop a Media Source (or move in a VLC playlist).",
+        "args": [
+            {"name": "input_name", "type": "text", "label": "Media source", "control": "select", "dynamic": "input"},
+            {"name": "media_action", "type": "text", "label": "Action", "control": "select",
+             "options": {"play": "Play", "pause": "Pause", "restart": "Restart", "stop": "Stop",
+                         "next": "Next (playlist)", "previous": "Previous (playlist)"}},
+        ],
+    },
+    {
+        "id": "start_replay_buffer",
+        "label": "OBS — Start replay buffer",
+        "description": "Start the replay buffer (enable it in OBS Settings → Output → Replay Buffer).",
+        "args": [],
+    },
+    {
+        "id": "stop_replay_buffer",
+        "label": "OBS — Stop replay buffer",
+        "description": "Stop the replay buffer.",
+        "args": [],
+    },
+    {
+        "id": "toggle_replay_buffer",
+        "label": "OBS — Toggle replay buffer",
+        "description": "Start or stop the replay buffer.",
+        "args": [],
+    },
+    {
+        "id": "save_replay_buffer",
+        "label": "OBS — Save replay",
+        "description": "Save the last seconds held by the replay buffer to a file. The \"OBS replay saved\" "
+                       "trigger fires with the file path.",
+        "args": [],
+    },
+    {
+        "id": "start_virtual_cam",
+        "label": "OBS — Start virtual camera",
+        "description": "Start the OBS virtual camera.",
+        "args": [],
+    },
+    {
+        "id": "stop_virtual_cam",
+        "label": "OBS — Stop virtual camera",
+        "description": "Stop the OBS virtual camera.",
+        "args": [],
+    },
+    {
+        "id": "toggle_virtual_cam",
+        "label": "OBS — Toggle virtual camera",
+        "description": "Start or stop the OBS virtual camera.",
+        "args": [],
+    },
+    {
+        "id": "set_studio_mode",
+        "label": "OBS — Studio mode on/off",
+        "description": "Turn Studio Mode on or off.",
+        "args": [{"name": "enabled", "type": "text", "label": "Studio mode", "control": "select",
+                  "options": {"true": "On", "false": "Off"}}],
+    },
+    {
+        "id": "studio_transition",
+        "label": "OBS — Studio mode transition",
+        "description": "Send the preview scene to program (the Transition button). Needs Studio Mode on.",
+        "args": [],
+    },
+    {
+        "id": "save_screenshot",
+        "label": "OBS — Save screenshot",
+        "description": "Save a screenshot of a source or scene. The path is on the computer running OBS; "
+                       "a folder gets a timestamped file name, and {timestamp} works inside a file name.",
+        "args": [
+            {"name": "source_name", "type": "text", "label": "Source or scene", "control": "select",
+             "dynamic": "source"},
+            {"name": "file_path", "type": "text", "label": "Folder or file path"},
+            {"name": "image_format", "type": "text", "label": "Format", "control": "select",
+             "options": {"png": "PNG", "jpg": "JPG", "webp": "WebP", "bmp": "BMP"}},
+            {"name": "width", "type": "text", "label": "Width (optional)"},
+            {"name": "height", "type": "text", "label": "Height (optional)"},
+        ],
+    },
+    {
+        "id": "set_text",
+        "label": "OBS — Set text source text",
+        "description": "Change the text of a Text (GDI+ / FreeType 2) source. Placeholders work.",
+        "args": [
+            {"name": "input_name", "type": "text", "label": "Text source", "control": "select", "dynamic": "input"},
+            {"name": "text", "type": "text", "label": "Text"},
+        ],
     },
 ]
 

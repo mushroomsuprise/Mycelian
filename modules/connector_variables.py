@@ -358,6 +358,10 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("input_name", "Audio source", "Mic/Aux"),
         _v("input_muted", "Is muted (true/false)", "true"),
     ],
+    "obs_replay_saved": [
+        _v("file_path", "Saved replay file", "C:/Videos/Replay 2026-03-14 19-30-00.mkv"),
+        _v("file_name", "File name", "Replay 2026-03-14 19-30-00.mkv"),
+    ],
     "game_unlock": _GAME_UNLOCK + _GAME,
     "game_completed": list(_GAME),
     "game_started": list(_GAME),
@@ -569,6 +573,9 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
         _f("input_name", "Audio source", "text"),
         _f("input_muted", "Is muted", "bool"),
     ],
+    "obs_replay_saved": [
+        _f("file_name", "File name", "text"),
+    ],
     "game_unlock": [
         _f("unlock_name", "Trophy / achievement", "text"),
         _f("unlock_grade", "Grade", "text"),
@@ -741,6 +748,12 @@ TRIGGERS: List[Dict[str, Any]] = [
     _t("obs_stream_state", "Streaming started or stopped", "OBS", "OBS starts or stops streaming."),
     _t("obs_record_state", "Recording started or stopped", "OBS", "OBS starts or stops recording."),
     _t("obs_input_mute", "Audio source muted or unmuted", "OBS", "An OBS audio source is muted or unmuted."),
+    _t(
+        "obs_replay_saved",
+        "Replay saved",
+        "OBS",
+        "OBS saves the replay buffer (the Save replay action, a hotkey in OBS or Instant replay).",
+    ),
     _t(
         "game_unlock",
         "Trophy or achievement unlocked",
@@ -1056,6 +1069,10 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "output_state": "OBS_WEBSOCKET_OUTPUT_STARTED",
     },
     "obs_input_mute": {"input_name": "Mic/Aux", "input_muted": True},
+    "obs_replay_saved": {
+        "file_path": "C:/Videos/Replay 2026-03-14 19-30-00.mkv",
+        "file_name": "Replay 2026-03-14 19-30-00.mkv",
+    },
     "game_unlock": {
         "kind": "unlock",
         "platform": "psn",

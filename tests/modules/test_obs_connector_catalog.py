@@ -29,3 +29,11 @@ def test_catalog_by_id():
     assert set(by_id) == {e["id"] for e in cat.OBS_CONNECTOR_CATALOG}
     assert by_id["toggle_record"]["label"] == "OBS — Toggle recording"
     assert by_id["stop_record"]["args"] == []
+
+
+def test_catalog_ops_are_dispatchable():
+    from modules import obs_service
+
+    assert {e["id"] for e in cat.OBS_CONNECTOR_CATALOG} == set(obs_service._CONNECTOR_OPS)
+    filters = cat.obs_connector_catalog_by_id()["toggle_filter"]["args"]
+    assert [a.get("dynamic") for a in filters] == ["source", "filter"] and filters[1]["source_arg"] == "source_name"

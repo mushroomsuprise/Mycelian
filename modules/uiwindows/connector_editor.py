@@ -1834,6 +1834,13 @@ class ConnectorEditor:
                     elif dynamic == "scene_item":
                         scene = str(cfg.get(f"arg_{arg.get('scene_arg') or 'scene_name'}") or "")
                         opts = dict((snap.get("sources_by_scene") or {}).get(scene) or {})
+                    elif dynamic == "source":
+                        names = sorted(set(snap.get("input_names") or []) | set(snap.get("scene_names") or []),
+                                       key=str.lower)
+                        opts = {n: n for n in names}
+                    elif dynamic == "filter":
+                        source = str(cfg.get(f"arg_{arg.get('source_arg') or 'source_name'}") or "")
+                        opts = {n: n for n in (snap.get("filters_by_source") or {}).get(source) or []}
                     else:
                         opts = dict(arg.get("options") or {})
                     f = Field(key, arg.get("label", arg["name"]), "select", default="", options=opts, width="half",

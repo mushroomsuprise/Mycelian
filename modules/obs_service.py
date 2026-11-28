@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import json
 import logging
 import queue
 from collections.abc import Mapping
@@ -67,8 +68,38 @@ _CONNECTOR_OPS = frozenset(
         "start_record",
         "stop_record",
         "toggle_record",
+        "set_filter_enabled",
+        "toggle_filter",
+        "set_filter_settings",
+        "media_action",
+        "start_replay_buffer",
+        "stop_replay_buffer",
+        "toggle_replay_buffer",
+        "save_replay_buffer",
+        "start_virtual_cam",
+        "stop_virtual_cam",
+        "toggle_virtual_cam",
+        "set_studio_mode",
+        "studio_transition",
+        "save_screenshot",
+        "set_text",
     }
 )
+
+# OBS request names for the argument-less output operations.
+_SIMPLE_REQUESTS = {
+    "start_replay_buffer": "StartReplayBuffer",
+    "stop_replay_buffer": "StopReplayBuffer",
+    "toggle_replay_buffer": "ToggleReplayBuffer",
+    "save_replay_buffer": "SaveReplayBuffer",
+    "start_virtual_cam": "StartVirtualCam",
+    "stop_virtual_cam": "StopVirtualCam",
+    "toggle_virtual_cam": "ToggleVirtualCam",
+    "studio_transition": "TriggerStudioModeTransition",
+}
+
+MEDIA_ACTIONS = ("play", "pause", "restart", "stop", "next", "previous")
+SCREENSHOT_FORMATS = ("png", "jpg", "webp", "bmp")
 
 _TRANSFORM_SNAKE_TO_CAMEL = {
     "position_x": "positionX",
@@ -111,6 +142,21 @@ def _coerce_numeric(val: Any) -> Any:
         return int(s)
     except (ValueError, TypeError):
         return val
+
+
+def _screenshot_path(raw_path: Any, source: str, fmt: str, now: Optional[float] = None) -> str:
+    """Resolve the screenshot target. A path without an image extension is a folder: a
+    timestamped file name is added. Either separator works (OBS on Windows accepts "/")."""
+    path = str(raw_path or "").strip()
+    if not path:
+        raise ValueError("file_path is required (a folder or a full file name)")
+    stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(now if now is not None else time.time()))
+    path = path.replace("{timestamp}", stamp)
+    tail = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if "." in tail and tail.rsplit(".", 1)[-1].lower() in SCREENSHOT_FORMATS + ("jpeg",):
+        return path
+    safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in source).strip() or "source"
+    return f"{path.rstrip('/').rstrip(chr(92))}/{safe}_{stamp}.{fmt}"
 
 
 def _attr(data: Any, *names: str) -> Any:
@@ -401,6 +447,7 @@ class ObsServiceImpl:
             "record_output_active": False,
             "record_output_state": "",
             "current_program_scene_name": "",
+            "filters_by_source": {},
         }
         self._req_client: Any = None
         self._ev_client: Any = None
@@ -426,6 +473,10 @@ class ObsServiceImpl:
         self._request_timed_out = False  # a reply may still be in flight: reconnect to resync
         self._obs_seen_running: Optional[bool] = None
         self._obs_started_at = 0.0
+        # Replay buffer saves: the last file and the callers waiting for the next one.
+        self._replay_lock = threading.Lock()
+        self._replay_waiters: List[concurrent.futures.Future[str]] = []
+        self._last_replay_path = ""
 
     # --- Public API ---
     def set_connector_loop(self, loop: Optional[asyncio.AbstractEventLoop]) -> None:
@@ -546,7 +597,30 @@ class ObsServiceImpl:
                 "current_program_scene_name": str(
                     self._snapshot.get("current_program_scene_name") or ""
                 ),
+                "filters_by_source": {
+                    k: list(v) for k, v in (self._snapshot.get("filters_by_source") or {}).items()
+                },
             }
+
+    def expect_replay_save(self) -> concurrent.futures.Future[str]:
+        """Future resolved with the path of the next replay buffer save (call before saving)."""
+        fut: concurrent.futures.Future[str] = concurrent.futures.Future()
+        with self._replay_lock:
+            self._replay_waiters = [w for w in self._replay_waiters if not w.done()]
+            self._replay_waiters.append(fut)
+        return fut
+
+    def last_replay_path(self) -> str:
+        with self._replay_lock:
+            return self._last_replay_path
+
+    def _replay_saved(self, path: str) -> None:
+        with self._replay_lock:
+            self._last_replay_path = path
+            waiters, self._replay_waiters = self._replay_waiters, []
+        for fut in waiters:
+            if not fut.done():
+                fut.set_result(path)
 
     def get_connection_phase(self) -> str:
         """``disconnected`` | ``connecting`` | ``connected`` | ``disconnecting``."""
@@ -1222,12 +1296,29 @@ class ObsServiceImpl:
                 }
             )
 
+        def on_replay_buffer_saved(data):
+            path = str(_attr(data, "saved_replay_path", "savedReplayPath") or "")
+            if not path:
+                return
+            obs._replay_saved(path)
+            obs._enqueue_connector_event(
+                {
+                    "event_type": "obs_replay_saved",
+                    "source": "obs",
+                    "timestamp": time.time(),
+                    "file_path": path,
+                    "file_name": path.replace("\\", "/").rsplit("/", 1)[-1],
+                    "username": "",
+                }
+            )
+
         cb.register(
             [
                 on_current_program_scene_changed,
                 on_stream_state_changed,
                 on_record_state_changed,
                 on_input_mute_state_changed,
+                on_replay_buffer_saved,
             ]
         )
 
@@ -1296,6 +1387,19 @@ class ObsServiceImpl:
         except Exception:
             return {}
 
+    def _filters_for_source(self, source_name: str) -> List[str]:
+        cl = self._req_client
+        if cl is None:
+            return []
+        try:
+            resp = cl.send("GetSourceFilterList", {"sourceName": source_name}, raw=True)
+        except Exception:
+            return []
+        rows = resp.get("filters") if isinstance(resp, dict) else None
+        if not isinstance(rows, list):
+            return []
+        return [str(r.get("filterName")) for r in rows if isinstance(r, dict) and r.get("filterName")]
+
     def _refresh_snapshot_locked(self) -> None:
         cl = self._req_client
         if cl is None:
@@ -1327,11 +1431,22 @@ class ObsServiceImpl:
 
         current_program_scene_name = self._current_program_scene_name_locked()
 
+        filters: Dict[str, List[str]] = {}
+        for idx, name in enumerate(sorted(set(scene_names) | set(input_names))):
+            if self._should_abort_connect():
+                return
+            found = self._filters_for_source(name)
+            if found:
+                filters[name] = found
+            if idx % 8 == 7:
+                time.sleep(0)
+
         with self._cache_lock:
             self._snapshot["scene_names"] = sorted(set(scene_names), key=lambda x: x.lower())
             self._snapshot["input_names"] = sorted(set(input_names), key=lambda x: x.lower())
             self._snapshot["sources_by_scene"] = by_scene
             self._snapshot["current_program_scene_name"] = current_program_scene_name
+            self._snapshot["filters_by_source"] = filters
 
     def lookup_browser_source_size(
         self,
@@ -2092,6 +2207,69 @@ class ObsServiceImpl:
             return
         if op == "toggle_record":
             cl.toggle_record()
+            return
+        if op in _SIMPLE_REQUESTS:
+            cl.send(_SIMPLE_REQUESTS[op], {}, raw=True)
+            return
+        if op in ("set_filter_enabled", "toggle_filter", "set_filter_settings"):
+            src = str(obs_args.get("source_name") or "")
+            flt = str(obs_args.get("filter_name") or "")
+            if not src or not flt:
+                raise ValueError("source_name and filter_name are required")
+            if op == "set_filter_enabled":
+                enabled = _truthy(obs_args.get("enabled", True))
+            elif op == "toggle_filter":
+                cur = cl.send("GetSourceFilter", {"sourceName": src, "filterName": flt}, raw=True)
+                enabled = not bool(cur.get("filterEnabled")) if isinstance(cur, dict) else True
+            else:
+                raw = obs_args.get("settings") or "{}"
+                try:
+                    settings = raw if isinstance(raw, dict) else json.loads(str(raw))
+                except ValueError as exc:
+                    raise ValueError(f"settings must be JSON, e.g. {{\"opacity\": 0.5}} ({exc})") from exc
+                if not isinstance(settings, dict):
+                    raise ValueError("settings must be a JSON object")
+                overlay = str(obs_args.get("overlay", "1")).strip().lower() not in ("0", "false", "no")
+                cl.send("SetSourceFilterSettings", {"sourceName": src, "filterName": flt,
+                                                    "filterSettings": settings, "overlay": overlay}, raw=True)
+                return
+            cl.send("SetSourceFilterEnabled", {"sourceName": src, "filterName": flt,
+                                               "filterEnabled": bool(enabled)}, raw=True)
+            return
+        if op == "media_action":
+            inp = str(obs_args.get("input_name") or "")
+            action = str(obs_args.get("media_action") or "play").strip().lower()
+            if not inp:
+                raise ValueError("input_name is required")
+            if action not in MEDIA_ACTIONS:
+                raise ValueError(f"media_action must be one of {', '.join(MEDIA_ACTIONS)}")
+            cl.send("TriggerMediaInputAction", {"inputName": inp,
+                                                "mediaAction": f"OBS_WEBSOCKET_MEDIA_INPUT_ACTION_{action.upper()}"}, raw=True)
+            return
+        if op == "set_studio_mode":
+            cl.send("SetStudioModeEnabled", {"studioModeEnabled": _truthy(obs_args.get("enabled", True))}, raw=True)
+            return
+        if op == "save_screenshot":
+            src = str(obs_args.get("source_name") or "")
+            if not src:
+                raise ValueError("source_name is required")
+            fmt = str(obs_args.get("image_format") or "png").strip().lower()
+            if fmt not in SCREENSHOT_FORMATS:
+                fmt = "png"
+            req: Dict[str, Any] = {"sourceName": src, "imageFormat": fmt,
+                                   "imageFilePath": _screenshot_path(obs_args.get("file_path"), src, fmt)}
+            for key, camel in (("width", "imageWidth"), ("height", "imageHeight")):
+                val = _coerce_numeric(obs_args.get(key))
+                if isinstance(val, (int, float)) and 8 <= int(val) <= 4096:
+                    req[camel] = int(val)
+            cl.send("SaveSourceScreenshot", req, raw=True)
+            return
+        if op == "set_text":
+            inp = str(obs_args.get("input_name") or "")
+            if not inp:
+                raise ValueError("input_name is required")
+            cl.send("SetInputSettings", {"inputName": inp, "inputSettings": {"text": str(obs_args.get("text") or "")},
+                                         "overlay": True}, raw=True)
             return
 
 
