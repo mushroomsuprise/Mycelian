@@ -280,6 +280,13 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "show_added",
         "subathon_autostart",
         "label_size",
+        # shoutout card
+        "so_title",
+        "so_sub",
+        "so_seconds",
+        "show_clip",
+        "clip_max_s",
+        "clip_muted",
         # leaderboard / credits
         "lb_title",
         "metric",
@@ -1031,6 +1038,21 @@ def _render_widget_element(
             + f'data-spore-subathon-autostart="{_widget_jinja(eid, "subathon_autostart", _on_attr(props, "subathon_autostart", False))}">'
             + f'<div class="spore-subathon-label">{_widget_jinja(eid, "subathon_label", str(label if label is not None else "Subathon"))}</div>'
             + '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div></div>'
+        )
+
+    if etype == "shoutout_card":
+        return (
+            open_tag.replace('class="', 'class="is-hidden ', 1)
+            + 'data-spore-type="shoutout_card" '
+            + f'data-spore-so-title="{_widget_jinja(eid, "so_title", str(props.get("so_title") or "{username} is here!"))}" '
+            + f'data-spore-so-sub="{_widget_jinja(eid, "so_sub", str(props.get("so_sub") or "Last seen playing {game}"))}" '
+            + f'data-spore-so-seconds="{_widget_jinja(eid, "so_seconds", _num_or(props.get("so_seconds"), 20))}" '
+            + f'data-spore-so-clip="{_widget_jinja(eid, "show_clip", _on_attr(props, "show_clip", True))}" '
+            + f'data-spore-so-clip-max="{_widget_jinja(eid, "clip_max_s", _num_or(props.get("clip_max_s"), 60))}" '
+            + f'data-spore-so-muted="{_widget_jinja(eid, "clip_muted", _on_attr(props, "clip_muted", False))}">'
+            + '<div class="spore-so-head"><img class="spore-so-avatar" alt="" style="visibility:hidden">'
+            + '<div class="spore-so-text"><div class="spore-so-title"></div><div class="spore-so-sub"></div></div></div>'
+            + '<div class="spore-so-clip"></div></div>'
         )
 
     if etype == "leaderboard":
@@ -2684,6 +2706,14 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("ended_text", "text"),
         ("show_added", "checkbox"),
         ("subathon_autostart", "checkbox"),
+    ],
+    "shoutout_card": [
+        ("so_title", "text"),
+        ("so_sub", "text"),
+        ("so_seconds", "number"),
+        ("show_clip", "checkbox"),
+        ("clip_max_s", "number"),
+        ("clip_muted", "checkbox"),
     ],
     "leaderboard": [
         ("lb_title", "text"),

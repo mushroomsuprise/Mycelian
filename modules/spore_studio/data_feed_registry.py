@@ -299,6 +299,16 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("subathon_start", "Start the timer", "Starts (or resumes) counting down.", accepts="trigger"),
         _target("subathon_pause", "Pause the timer", "Stops counting; added time still adds.", accepts="trigger"),
     ],
+    "shoutout_card": [
+        _target("shoutout_show", "Show the shoutout",
+                "Looks the user up on Twitch (avatar, last game, a random clip) and shows the card. "
+                "Uses the payload's username.",
+                options=[
+                    _opt("show_for", "Show for", "select", default="raids", options=["raids", "any"],
+                         tooltip="raids: alert feeds only show the card for raids. any: every event this feed gets."),
+                ]),
+        _target("shoutout_hide", "Hide the shoutout", "Hides the card and stops the clip.", accepts="trigger"),
+    ],
     "leaderboard": [
         _target("leaderboard_refresh", "Refresh the leaderboard",
                 "Reads the latest totals now (it also refreshes on its own timer).", accepts="trigger"),
@@ -356,6 +366,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "train_meter": "train_hype",
     "leaderboard": "leaderboard_refresh",
     "subathon_timer": "subathon_add",
+    "shoutout_card": "shoutout_show",
     "credits": "credits_roll",
 }
 
@@ -368,6 +379,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "train_meter": ["hype_train_active"],
     "leaderboard": ["next_alert", "instant_alert"],
     "subathon_timer": ["next_alert", "instant_alert"],
+    "shoutout_card": ["next_alert", "instant_alert"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
@@ -375,7 +387,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 BLOCK_TYPES = (
     "audio", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed", "emote_rain",
     "game_panel", "gradient", "image", "leaderboard", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
-    "qr", "shape", "stat_card", "subathon_timer", "text", "timer", "train_meter", "video", "wheel",
+    "qr", "shape", "shoutout_card", "stat_card", "subathon_timer", "text", "timer", "train_meter", "video", "wheel",
 )
 
 
@@ -426,6 +438,10 @@ _TEMPLATE_FIELD = _p("template", "Template name")
 _ELEMENT_FIELD = _p("elementId", "Block id")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
+    "shoutout_card": [
+        _out("shown", "shoutout_shown", "shown", "The shoutout card appeared.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("username", "Username")]),
+    ],
     "subathon_timer": [
         _out("time_added", "subathon_time_added", "time added", "Time was added (seconds added and time left).",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("seconds", "Seconds added", "number"),

@@ -1625,3 +1625,64 @@ test("subathon resumes a running timer from the database and ends with a cap", (
     assert.equal(s.text(), "Done");
     assert.ok(s.el.classList.contains("is-ended"));
 });
+
+/* ------------------------------------------------------------------ shoutout card */
+
+function shoutoutSetup(attrs = "") {
+    const s = feedSetup(`<div id="e" class="is-hidden" data-spore-type="shoutout_card" data-spore-so-seconds="10" ${attrs}>` +
+        '<div class="spore-so-head"><img class="spore-so-avatar"><div class="spore-so-text"><div class="spore-so-title"></div>' +
+        '<div class="spore-so-sub"></div></div></div><div class="spore-so-clip"></div></div>',
+    { target: { id: "shoutout_show", options: { show_for: "raids" } } });
+    s.el = s.doc.getElementById("e");
+    s.title = () => s.el.querySelector(".spore-so-title").textContent;
+    s.sub = () => s.el.querySelector(".spore-so-sub").textContent;
+    s.helix = () => s.socket.emitted.filter((e) => e[0] === "twitch-api-request").map((e) => e[1]);
+    s.answer = (data, ok = true) => {
+        const req = s.helix().at(-1);
+        s.socket._recv("twitch-api-response", { success: ok, data, requestId: req.requestId });
+        return req;
+    };
+    return s;
+}
+
+test("shoutout shows a raider with avatar, last game and a short clip, then hides", () => {
+    const s = shoutoutSetup();
+    s.fire({ alert_type: "follow", username: "Nope" });
+    assert.ok(s.el.classList.contains("is-hidden"));  // raids only
+    assert.equal(s.helix().length, 0);
+    s.fire({ alert_type: "raid", username: "Big_Raider", raider_count: 42 });
+    assert.ok(!s.el.classList.contains("is-hidden"));
+    assert.equal(s.title(), "Big_Raider is here!");
+    const users = s.answer({ data: [{ id: "77", display_name: "Big_Raider", profile_image_url: "https://img/a.png" }] });
+    assert.equal(users.endpoint, "https://api.twitch.tv/helix/users");
+    assert.deepEqual(plain(users.params), { login: "big_raider" });
+    assert.equal(s.el.querySelector(".spore-so-avatar").getAttribute("src"), "https://img/a.png");
+    const reqs = s.helix();
+    const channels = reqs.find((r) => r.endpoint.endsWith("/channels"));
+    const clips = reqs.find((r) => r.endpoint.endsWith("/clips"));
+    s.socket._recv("twitch-api-response", { success: true, requestId: channels.requestId, data: { data: [{ game_name: "Celeste" }] } });
+    assert.equal(s.sub(), "Last seen playing Celeste");
+    s.socket._recv("twitch-api-response", { success: true, requestId: clips.requestId, data: { data: [
+        { embed_url: "https://clips.twitch.tv/embed?clip=Long", duration: 90 },
+        { embed_url: "https://clips.twitch.tv/embed?clip=Short", duration: 20 },
+    ] } });
+    const frame = s.el.querySelector(".spore-so-clip iframe");
+    assert.ok(frame && frame.src.startsWith("https://clips.twitch.tv/embed?clip=Short&parent="));
+    s.clock.tick(21000);  // clip length + a little, beats the 10 s card time
+    assert.ok(!s.el.classList.contains("is-hidden"));
+    s.clock.tick(2000);
+    assert.ok(s.el.classList.contains("is-hidden"));
+    assert.equal(s.el.querySelector(".spore-so-clip iframe"), null);
+});
+
+test("shoutout without Twitch keeps the name card and hides on time", () => {
+    const s = shoutoutSetup('data-spore-so-clip="false"');
+    s.feed.target.options.show_for = "any";
+    s.fire({ username: "Someone" });
+    assert.equal(s.title(), "Someone is here!");
+    s.answer(null, false);  // lookup failed
+    assert.equal(s.helix().length, 1);  // no channel/clip lookups after a failed user lookup
+    assert.equal(s.sub(), "");
+    s.clock.tick(10000);
+    assert.ok(s.el.classList.contains("is-hidden"));
+});

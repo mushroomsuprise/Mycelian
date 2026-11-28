@@ -427,7 +427,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Widget Reference',
         category=HelpCategory.SPORE_STUDIO,
         summary='Every Spore Studio block, grouped by category, with each setting explained',
-        keywords=['emote rain', 'emotes', 'subathon', 'subathon timer', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio'],
+        keywords=['emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio'],
         related_topics=['spore_studio_design', 'spore_studio_counters', 'spore_studio_data_feed', 'spore_studio_data_sources', 'spore_studio_bindings', 'spore_studio_advanced_js'],
     ),
     'spore_studio_bindings': HelpTopic(

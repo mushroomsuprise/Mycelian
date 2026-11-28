@@ -57,6 +57,7 @@ GENERATED_WIDGET_EVENTS = frozenset(
         "credits_finished",
         "subathon_time_added",
         "subathon_ended",
+        "shoutout_shown",
     }
 )
 

@@ -243,6 +243,18 @@
             border_color: "#000000",
             border_radius: 8
         },
+        shoutout_card: {
+            so_title: "{username} is here!",
+            so_sub: "Last seen playing {game}",
+            so_seconds: 20,
+            show_clip: true,
+            clip_max_s: 60,
+            clip_muted: false,
+            accent_color: "#9146ff",
+            font_size: 26,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         subathon_timer: {
             subathon_label: "Subathon",
             initial_s: 3600,
@@ -403,6 +415,7 @@
         train_meter: { w: 460, h: 96 },
         leaderboard: { w: 320, h: 220 },
         subathon_timer: { w: 360, h: 110 },
+        shoutout_card: { w: 560, h: 420 },
         credits: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
@@ -784,6 +797,20 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        shoutout_card: [
+            { key: "so_title", label: "Title", type: "text",
+              tooltip: "{username}, {login}, {viewers} (raid size), {game}" },
+            { key: "so_sub", label: "Second line", type: "text",
+              tooltip: "Shown once the last game is known. {game}, {username}, {viewers}" },
+            { key: "so_seconds", label: "Show for (seconds)", type: "number", min: 3, max: 600,
+              tooltip: "How long the card stays. With a clip, it stays until the clip ends." },
+            { key: "show_clip", label: "Play a random clip", type: "checkbox",
+              tooltip: "Plays one of their recent clips under the name (needs Twitch connected)" },
+            { key: "clip_max_s", label: "Longest clip (seconds)", type: "number", min: 5, max: 60,
+              tooltip: "Clips longer than this are skipped" },
+            { key: "clip_muted", label: "Mute the clip", type: "checkbox", tooltip: "Plays the clip without sound" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "Side stripe and avatar ring" }
+        ].concat(TEXT_STYLE_SCHEMA),
         subathon_timer: [
             { key: "subathon_label", label: "Label", type: "text", tooltip: "Small heading above the time; empty hides it" },
             { key: "initial_s", label: "Starting time (seconds)", type: "number", min: 0, max: 31536000,
@@ -1054,6 +1081,7 @@
         train_meter: "Train meter",
         leaderboard: "Leaderboard",
         subathon_timer: "Subathon timer",
+        shoutout_card: "Shoutout card",
         credits: "Credits roll",
         counter: "Counter",
         data_display: "Data display",
@@ -1082,7 +1110,7 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "stat_card", "train_meter", "wheel"] }
+        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "shoutout_card", "stat_card", "train_meter", "wheel"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5386,6 +5414,47 @@
             paintStatsPreview(node, el);
             return;
         }
+        if (el.type === "shoutout_card") {
+            var so = el.props || {};
+            node.textContent = "";
+            node.style.display = "flex";
+            node.style.flexDirection = "column";
+            node.style.gap = "12px";
+            node.style.padding = "16px";
+            node.style.boxSizing = "border-box";
+            node.style.borderRadius = "16px";
+            node.style.background = "rgba(15,15,25,.88)";
+            node.style.borderLeft = "6px solid " + (so.accent_color || "#9146ff");
+            var head = document.createElement("div");
+            head.style.cssText = "display:flex;align-items:center;gap:14px;min-width:0";
+            var av = document.createElement("div");
+            av.style.cssText = "width:72px;height:72px;border-radius:50%;flex:none;background:rgba(255,255,255,.15);border:3px solid " +
+                (so.accent_color || "#9146ff");
+            var txt = document.createElement("div");
+            txt.style.cssText = "display:flex;flex-direction:column;min-width:0";
+            var t1 = document.createElement("div");
+            t1.textContent = String(so.so_title || "{username} is here!").replace(/\{username\}/g, "RaiderName")
+                .replace(/\{login\}/g, "raidername").replace(/\{viewers\}/g, "42").replace(/\{game\}/g, "Just Chatting");
+            t1.style.cssText = "font-weight:800;font-size:1.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+            var t2 = document.createElement("div");
+            t2.textContent = String(so.so_sub != null ? so.so_sub : "Last seen playing {game}").replace(/\{game\}/g, "Just Chatting")
+                .replace(/\{username\}/g, "RaiderName").replace(/\{viewers\}/g, "42");
+            t2.style.cssText = "opacity:.8;font-size:.8em";
+            txt.appendChild(t1);
+            txt.appendChild(t2);
+            head.appendChild(av);
+            head.appendChild(txt);
+            node.appendChild(head);
+            if (so.show_clip !== false) {
+                var clip = document.createElement("div");
+                clip.textContent = "\u25B6 Random clip";
+                clip.style.cssText = "flex:1;min-height:0;border-radius:10px;background:rgba(0,0,0,.45);display:flex;" +
+                    "align-items:center;justify-content:center;font-size:.7em;opacity:.8";
+                node.appendChild(clip);
+            }
+            node.title = "Shows on raids: avatar, last game and a random clip of the raider.";
+            return;
+        }
         if (el.type === "poll") {
             paintPollPreview(node, el, pollPreviewBucket(el.id));
         }
@@ -7889,7 +7958,7 @@
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
-                    el.type === "credits" || el.type === "subathon_timer" ||
+                    el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10563,7 +10632,8 @@
             if (type === "wheel") { ensureWheelDefaults(el); }
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
-                    type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer") {
+                    type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
+                    type === "shoutout_card") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

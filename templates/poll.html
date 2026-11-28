@@ -4331,6 +4331,107 @@
         }
     }
 
+    /* Shoutout card: a raider's (or any user's) avatar, last game and a random clip,
+       looked up through Mycelian's Twitch connection (twitch-api-request). */
+    function sporeHelix(endpoint, params, cb) {
+        if (typeof socket === 'undefined' || !socket || !socket.emit) { cb(null); return; }
+        var requestId = 'spore_so_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        var done = false;
+        function finish(res) {
+            if (done) { return; }
+            done = true;
+            try { socket.off('twitch-api-response', onResp); } catch (e) {}
+            cb(res);
+        }
+        function onResp(res) {
+            if (!res || res.requestId !== requestId) { return; }
+            finish(res.success && res.data ? res.data : null);
+        }
+        socket.on('twitch-api-response', onResp);
+        socket.emit('twitch-api-request', { endpoint: endpoint, method: 'GET', params: params, requestId: requestId });
+        setTimeout(function () { finish(null); }, 15000);
+    }
+
+    function sporeHelixFirst(res) {
+        return res && Array.isArray(res.data) && res.data.length ? res.data[0] : null;
+    }
+
+    function sporeShoutoutHide(el) {
+        if (el._sporeSoTimer) { clearTimeout(el._sporeSoTimer); el._sporeSoTimer = null; }
+        el.classList.add('is-hidden');
+        var frame = el.querySelector('.spore-so-clip iframe');
+        if (frame) { frame.parentNode.removeChild(frame); }
+    }
+
+    function sporeShoutoutShow(el, raw, opt) {
+        var data = raw || {};
+        if ((!opt || opt.show_for !== 'any') && data.alert_type && data.alert_type !== 'raid') { return; }
+        var name = String(data.username || data.user_name || data.display_name || data.raider || '').trim();
+        if (!name) { return; }
+        var login = String(data.user_login || data.login || name).toLowerCase().replace(/[^a-z0-9_]/g, '');
+        var tokens = { username: name, login: login, viewers: data.raider_count || data.viewers || '', game: data.game_name || '' };
+        function set(sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } }
+        function paintText() {
+            set('.spore-so-title', sporeFormatTokens(sporeAttr(el, 'data-spore-so-title', '{username} is here!'), tokens));
+            set('.spore-so-sub', tokens.game ? sporeFormatTokens(sporeAttr(el, 'data-spore-so-sub', 'Last seen playing {game}'), tokens) : '');
+        }
+        var avatar = el.querySelector('.spore-so-avatar');
+        if (avatar) { avatar.removeAttribute('src'); avatar.style.visibility = 'hidden'; }
+        var clipBox = el.querySelector('.spore-so-clip');
+        if (clipBox) { while (clipBox.firstChild) { clipBox.removeChild(clipBox.firstChild); } }
+        paintText();
+        el.classList.remove('is-hidden');
+        var showS = Math.max(3, Number(sporeAttr(el, 'data-spore-so-seconds', 20)) || 20);
+        if (el._sporeSoTimer) { clearTimeout(el._sporeSoTimer); }
+        el._sporeSoTimer = setTimeout(function () { sporeShoutoutHide(el); }, showS * 1000);
+        if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('shoutout_shown', el.id, { username: name }); }
+
+        var base = 'https://api.twitch.tv/helix/';
+        sporeHelix(base + 'users', { login: login }, function (res) {
+            var user = sporeHelixFirst(res);
+            if (!user) { return; }
+            tokens.username = user.display_name || name;
+            paintText();
+            if (avatar && user.profile_image_url) {
+                avatar.src = user.profile_image_url;
+                avatar.style.visibility = 'visible';
+            }
+            if (!tokens.game) {
+                sporeHelix(base + 'channels', { broadcaster_id: user.id }, function (ch) {
+                    var info = sporeHelixFirst(ch);
+                    if (info && info.game_name) { tokens.game = info.game_name; paintText(); }
+                });
+            }
+            if (!clipBox || !sporeOn(el, 'data-spore-so-clip', true)) { return; }
+            sporeHelix(base + 'clips', { broadcaster_id: user.id, first: 20 }, function (clips) {
+                var maxS = Math.max(5, Number(sporeAttr(el, 'data-spore-so-clip-max', 60)) || 60);
+                var list = (clips && Array.isArray(clips.data) ? clips.data : []).filter(function (c) {
+                    return c && c.embed_url && (!c.duration || c.duration <= maxS);
+                });
+                if (!list.length) { return; }
+                var clip = list[Math.floor(Math.random() * list.length)];
+                var host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : 'localhost';
+                var frame = document.createElement('iframe');
+                frame.setAttribute('allow', 'autoplay');
+                frame.setAttribute('frameborder', '0');
+                frame.setAttribute('scrolling', 'no');
+                frame.src = clip.embed_url + '&parent=' + encodeURIComponent(host) + '&parent=localhost&autoplay=true&muted=' +
+                    (sporeOn(el, 'data-spore-so-muted', false) ? 'true' : 'false');
+                clipBox.appendChild(frame);
+                var clipMs = (Number(clip.duration) || 0) * 1000;
+                if (clipMs) {
+                    clearTimeout(el._sporeSoTimer);
+                    el._sporeSoTimer = setTimeout(function () { sporeShoutoutHide(el); }, Math.max(showS * 1000, clipMs + 2500));
+                }
+            });
+        });
+    }
+
+    window.sporeShoutout = function (id, username) {
+        var el = document.getElementById(id);
+        if (el) { sporeShoutoutShow(el, { username: username }, { show_for: 'any' }); }
+    };
+
     window.sporeSubathonAdd = function (id, seconds) {
         var el = document.getElementById(id);
         if (el) { sporeSubathonAdd(el, seconds); }
@@ -4811,6 +4912,8 @@
             sporeSubathonAdd(el, seconds);
         },
         subathon_start: function (feed, el) { sporeSubathonStart(el); },
+        shoutout_show: function (feed, el, item, raw, opt) { sporeShoutoutShow(el, raw, opt || {}); },
+        shoutout_hide: function (feed, el) { sporeShoutoutHide(el); },
         subathon_pause: function (feed, el) { sporeSubathonPause(el); },
         list_replace: function (feed, el, item, raw, opt) {
             var entries = sporeFeedGet(raw, (opt && opt.items_field) || 'pool_entries');

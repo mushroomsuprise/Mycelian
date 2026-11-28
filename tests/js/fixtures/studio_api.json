@@ -962,6 +962,34 @@
      ]
     }
    ],
+   "shoutout_card": [
+    {
+     "default_enabled": true,
+     "description": "The shoutout card appeared.",
+     "event": "shoutout_shown",
+     "id": "shown",
+     "label": "shown",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "username",
+       "label": "Username",
+       "type": "string"
+      }
+     ]
+    }
+   ],
    "subathon_timer": [
     {
      "default_enabled": true,
@@ -2309,6 +2337,58 @@
      "delay_ms": 0
     }
    },
+   "shoutout_card": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "next_alert",
+      "instant_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "shoutout_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "stat_card": {
     "enabled": true,
     "filters": {
@@ -2698,6 +2778,10 @@
     "prediction_state",
     "prediction_ended"
    ],
+   "shoutout_card": [
+    "next_alert",
+    "instant_alert"
+   ],
    "subathon_timer": [
     "next_alert",
     "instant_alert"
@@ -2724,6 +2808,7 @@
    "prediction": "repaint",
    "progress_bar": "set_value",
    "qr": "set_qr_text",
+   "shoutout_card": "shoutout_show",
    "stat_card": "set_value",
    "subathon_timer": "subathon_add",
    "text": "set_text",
@@ -7243,6 +7328,125 @@
     }
    ],
    "shape": [
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "shoutout_card": [
+    {
+     "accepts": "item",
+     "description": "Looks the user up on Twitch (avatar, last game, a random clip) and shows the card. Uses the payload's username.",
+     "id": "shoutout_show",
+     "label": "Show the shoutout",
+     "options": [
+      {
+       "default": "raids",
+       "key": "show_for",
+       "label": "Show for",
+       "options": [
+        "raids",
+        "any"
+       ],
+       "tooltip": "raids: alert feeds only show the card for raids. any: every event this feed gets.",
+       "type": "select"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Hides the card and stops the clip.",
+     "id": "shoutout_hide",
+     "label": "Hide the shoutout",
+     "options": []
+    },
     {
      "accepts": "trigger",
      "description": "",

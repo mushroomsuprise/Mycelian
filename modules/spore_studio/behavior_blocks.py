@@ -977,6 +977,17 @@ WIDGET_CSS = """
 .spore-subathon-added { position: absolute; right: 6%; top: 8%; font-size: .45em; font-weight: 800; color: #4ade80; opacity: 0; pointer-events: none; }
 .spore-subathon-added.is-on { animation: sporeSubAdded 1.6s ease-out; }
 @keyframes sporeSubAdded { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+.spore-shoutout_card { display: flex; flex-direction: column; gap: 12px; padding: 16px; box-sizing: border-box; border-radius: 16px; background: rgba(15, 15, 25, .88); border-left: 6px solid var(--spore-accent, #9146ff); transition: opacity .35s ease, transform .35s ease; }
+.spore-shoutout_card.is-hidden { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.spore-so-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.spore-so-avatar { width: 72px; height: 72px; border-radius: 50%; flex: none; object-fit: cover; border: 3px solid var(--spore-accent, #9146ff); background: rgba(255, 255, 255, .1); }
+.spore-so-text { display: flex; flex-direction: column; min-width: 0; }
+.spore-so-title { font-weight: 800; font-size: 1.15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spore-so-sub { opacity: .8; font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spore-so-sub:empty { display: none; }
+.spore-so-clip { flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; }
+.spore-so-clip:empty { display: none; }
+.spore-so-clip iframe { width: 100%; height: 100%; border: 0; display: block; }
 .spore-leaderboard { display: flex; flex-direction: column; gap: 6px; }
 .spore-lb-title { font-weight: 800; font-size: 1.1em; }
 .spore-lb-title:empty { display: none; }
@@ -1171,7 +1182,7 @@ ACCENT_CSS = """
 
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
                            "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
-                           "subathon_timer"})
+                           "subathon_timer", "shoutout_card"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

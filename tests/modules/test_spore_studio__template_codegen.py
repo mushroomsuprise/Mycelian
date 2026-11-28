@@ -421,6 +421,16 @@ def test_render_widget_subathon_timer():
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["subathon_timer"]} <= tc._NON_STYLE_PROP_KEYS
 
 
+def test_render_widget_shoutout_card():
+    html = _widget("shoutout_card", {"so_seconds": 30, "show_clip": False})
+    assert 'data-spore-type="shoutout_card"' in html and 'class="is-hidden ' in html
+    assert 'data-spore-so-seconds="{{ w_so_seconds|default(30) }}"' in html
+    assert 'data-spore-so-clip="{{ w_show_clip|default("false") }}"' in html
+    assert '<div class="spore-so-clip"></div></div>' in html
+    assert html.split(">", 1)[0].count("style=") == 1
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["shoutout_card"]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_leaderboard_and_credits():
     lb = _widget("leaderboard", {"metric": "subs", "period": "week", "first_color": "#ff0000"})
     assert 'data-spore-lb-metric="{{ w_metric|default("subs") }}"' in lb
