@@ -97,7 +97,11 @@ def test_alert_payload(monkeypatch):
 def test_chat_payload_message_variants(monkeypatch, randoms, expected):
     _rng(monkeypatch, randoms=randoms)
     p = pm._chat_payload(POOLS)
-    assert p["message"] == expected
+    # A plain message may get a few mock emotes appended (with matching fragments).
+    assert p["message"] == expected or p["message"].startswith(expected + " ")
+    if p["message"] != expected:
+        emotes = [f for f in p["fragments"] if f["type"] == "emote"]
+        assert emotes and all(f["emote_id"] for f in emotes) and not expected.startswith("/")
     assert p["type"] == "chat" and p["username"] == "Alice" and p["userid"] == "10000000"
     assert "reply" not in p
 

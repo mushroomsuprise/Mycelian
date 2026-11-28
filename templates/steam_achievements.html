@@ -3743,6 +3743,148 @@
         if (el) { sporeConfettiBurst(el); }
     };
 
+    /* Emote rain block: chat emotes (or a chosen set) fall, bounce or float up as
+       images inside the block. One animation loop per block; at most `max` on screen. */
+    var SPORE_EMOTE_CDN = 'https://static-cdn.jtvnw.net/emoticons/v2/';
+
+    function sporeEmoteUrl(id) {
+        var text = String(id == null ? '' : id).trim();
+        if (!text) { return ''; }
+        if (/^(https?:|data:|\/|assets\/)/i.test(text)) { return text; }
+        return SPORE_EMOTE_CDN + encodeURIComponent(text) + '/default/dark/3.0';
+    }
+
+    function sporeEmoteRainConfig(el) {
+        function num(name, fallback, min, max) {
+            var v = Number(sporeAttr(el, name, fallback));
+            if (!isFinite(v)) { v = fallback; }
+            return Math.max(min, Math.min(max, v));
+        }
+        return {
+            size: num('data-spore-emote-size', 56, 8, 400),
+            perMessage: num('data-spore-emote-per-message', 8, 1, 100),
+            burst: num('data-spore-emote-burst', 30, 1, 300),
+            duration: num('data-spore-emote-duration', 5, 0.5, 60),
+            max: num('data-spore-emote-max', 120, 1, 600),
+            motion: String(sporeAttr(el, 'data-spore-emote-motion', 'fall')).toLowerCase(),
+            burstEmotes: String(sporeAttr(el, 'data-spore-emote-list', '25')).split(/[\n,]+/)
+                .map(function (x) { return x.trim(); }).filter(Boolean)
+        };
+    }
+
+    /* Emote images in a chat payload: Twitch emote fragments, then GIFs; else the IRC string. */
+    function sporeChatEmoteUrls(raw) {
+        var urls = [];
+        var frags = raw && raw.fragments;
+        if (Array.isArray(frags)) {
+            frags.forEach(function (f) {
+                if (!f) { return; }
+                if (f.type === 'emote' && f.emote_id) { urls.push(sporeEmoteUrl(f.emote_id)); }
+                else if (f.type === 'gif' && f.url) { urls.push(String(f.url)); }
+            });
+        }
+        if (!urls.length && raw && typeof raw.emotes === 'string' && raw.emotes) {
+            /* "id:0-4,6-10/id2:12-16": one image per occurrence. */
+            raw.emotes.split('/').forEach(function (part) {
+                var bits = part.split(':');
+                if (bits.length < 2) { return; }
+                var count = bits[1].split(',').length;
+                for (var n = 0; n < count; n++) { urls.push(sporeEmoteUrl(bits[0])); }
+            });
+        }
+        return urls;
+    }
+
+    function sporeEmoteRainDrop(el, urls) {
+        if (!el || !urls || !urls.length) { return; }
+        var cfg = sporeEmoteRainConfig(el);
+        var state = el._sporeEmotes || (el._sporeEmotes = { items: [], running: false });
+        var w = el.clientWidth || 640;
+        var h = el.clientHeight || 360;
+        urls.forEach(function (url, n) {
+            if (state.items.length >= cfg.max) {
+                var old = state.items.shift();
+                if (old && old.img.parentNode) { old.img.parentNode.removeChild(old.img); }
+            }
+            var img = document.createElement('img');
+            img.className = 'spore-emote';
+            img.alt = '';
+            img.src = url;
+            img.style.width = cfg.size + 'px';
+            img.style.height = cfg.size + 'px';
+            el.appendChild(img);
+            var up = cfg.motion === 'float';
+            state.items.push({
+                img: img,
+                x: Math.random() * Math.max(1, w - cfg.size),
+                y: up ? h + Math.random() * 40 : -cfg.size - Math.random() * 60 - n * 6,
+                vx: (Math.random() - 0.5) * (cfg.motion === 'bounce' ? 220 : 60),
+                vy: up ? -(60 + Math.random() * 80) : 40 + Math.random() * 120,
+                spin: (Math.random() - 0.5) * 240,
+                angle: Math.random() * 40 - 20,
+                born: (typeof performance !== 'undefined' ? performance.now() : Date.now()),
+                life: cfg.duration * 1000 * (0.8 + Math.random() * 0.4)
+            });
+        });
+        if (state.running) { return; }
+        state.running = true;
+        var last = null;
+        function frame(ts) {
+            var now = ts || Date.now();
+            var dt = last == null ? 0.016 : Math.min(0.05, (now - last) / 1000);
+            last = now;
+            var c = sporeEmoteRainConfig(el);
+            var width = el.clientWidth || w;
+            var height = el.clientHeight || h;
+            state.items = state.items.filter(function (it) {
+                var age = now - it.born;
+                if (age > it.life) {
+                    if (it.img.parentNode) { it.img.parentNode.removeChild(it.img); }
+                    return false;
+                }
+                if (c.motion !== 'float') { it.vy += 520 * dt; }
+                it.x += it.vx * dt;
+                it.y += it.vy * dt;
+                it.angle += it.spin * dt;
+                if (c.motion === 'bounce') {
+                    if (it.y > height - c.size) { it.y = height - c.size; it.vy = -Math.abs(it.vy) * 0.62; it.vx *= 0.9; }
+                    if (it.x < 0) { it.x = 0; it.vx = Math.abs(it.vx); }
+                    if (it.x > width - c.size) { it.x = width - c.size; it.vx = -Math.abs(it.vx); }
+                }
+                var fade = Math.max(0, Math.min(1, (it.life - age) / 600));
+                it.img.style.opacity = String(fade);
+                it.img.style.transform = 'translate(' + it.x.toFixed(1) + 'px,' + it.y.toFixed(1) + 'px) rotate(' +
+                    it.angle.toFixed(1) + 'deg)';
+                return true;
+            });
+            if (state.items.length) {
+                (window.requestAnimationFrame || function (f) { return setTimeout(function () { f(Date.now()); }, 16); })(frame);
+            } else {
+                state.running = false;
+                last = null;
+            }
+        }
+        (window.requestAnimationFrame || function (f) { return setTimeout(function () { f(Date.now()); }, 16); })(frame);
+    }
+
+    function sporeEmoteRainChat(el, raw) {
+        var cfg = sporeEmoteRainConfig(el);
+        sporeEmoteRainDrop(el, sporeChatEmoteUrls(raw).slice(0, cfg.perMessage));
+    }
+
+    function sporeEmoteRainBurst(el) {
+        var cfg = sporeEmoteRainConfig(el);
+        var pool = cfg.burstEmotes.length ? cfg.burstEmotes : ['25'];
+        var urls = [];
+        for (var n = 0; n < cfg.burst; n++) { urls.push(sporeEmoteUrl(pool[n % pool.length])); }
+        sporeEmoteRainDrop(el, urls);
+    }
+
+    window.sporeEmoteRain = function (id) {
+        var el = document.getElementById(id);
+        if (el) { sporeEmoteRainBurst(el); }
+    };
+
     function sporeFeedDrives(elementId, targetId) {
         return (window.__sporeFeeds || []).some(function (feed) {
             return feed && feed.enabled && feed.elementId === elementId &&
@@ -4181,6 +4323,8 @@
         },
         list_clear: function (feed, el) { sporeListClear(el.id); },
         confetti_burst: function (feed, el) { sporeConfettiBurst(el); },
+        emote_rain_chat: function (feed, el, item, raw) { sporeEmoteRainChat(el, raw); },
+        emote_rain_burst: function (feed, el) { sporeEmoteRainBurst(el); },
         list_replace: function (feed, el, item, raw, opt) {
             var entries = sporeFeedGet(raw, (opt && opt.items_field) || 'pool_entries');
             sporeListReplace(el, Array.isArray(entries) ? entries : []);

@@ -243,6 +243,15 @@
             border_color: "#000000",
             border_radius: 8
         },
+        emote_rain: {
+            motion: "fall",
+            emote_size: 56,
+            per_message: 8,
+            burst_count: 30,
+            emote_duration_s: 5,
+            max_on_screen: 120,
+            burst_emotes: "25"
+        },
         confetti: {
             particle_count: 150,
             duration_s: 5,
@@ -335,6 +344,7 @@
 
     var DEFAULT_SIZE = {
         confetti: { w: 640, h: 360 },
+        emote_rain: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
         data_display: { w: 280, h: 60 },
@@ -715,6 +725,22 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        emote_rain: [
+            { key: "motion", label: "Motion", type: "select", options: ["fall", "bounce", "float"],
+              tooltip: "fall: drop from the top. bounce: drop and bounce off the edges. float: rise from the bottom." },
+            { key: "emote_size", label: "Emote size (px)", type: "number", min: 8, max: 400,
+              tooltip: "Width and height of each emote" },
+            { key: "per_message", label: "Emotes per message", type: "number", min: 1, max: 100,
+              tooltip: "Most emotes one chat message drops (stops spam from filling the screen)" },
+            { key: "max_on_screen", label: "Most on screen", type: "number", min: 1, max: 600,
+              tooltip: "The oldest emotes go first when this many are showing" },
+            { key: "emote_duration_s", label: "Lifetime (seconds)", type: "number", min: 0.5, max: 60, step: 0.5,
+              tooltip: "How long each emote stays before fading out" },
+            { key: "burst_count", label: "Burst size", type: "number", min: 1, max: 300,
+              tooltip: "How many emotes a Burst feed drops" },
+            { key: "burst_emotes", label: "Burst emotes", type: "textarea",
+              tooltip: "Emote IDs or image URLs, one per line, used by Burst (25 is Kappa). Find an emote's ID in its Twitch URL." }
+        ],
         confetti: [
             { key: "origin", label: "Burst from", type: "select",
               tooltip: "sides: two cannons from the bottom corners. center: one burst from the middle. top: falls from the top edge.",
@@ -905,6 +931,7 @@
         audio: "Audio",
         clock: "Clock",
         confetti: "Confetti",
+        emote_rain: "Emote rain",
         counter: "Counter",
         data_display: "Data display",
         container: "Container",
@@ -932,7 +959,7 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "list", "poll", "prediction", "progress_bar", "stat_card", "wheel"] }
+        { group: "Widgets", types: ["confetti", "counter", "emote_rain", "list", "poll", "prediction", "progress_bar", "stat_card", "wheel"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5199,12 +5226,42 @@
             paintConfettiPreview(node, el);
             return;
         }
+        if (el.type === "emote_rain") {
+            paintEmoteRainPreview(node, el);
+            return;
+        }
         if (el.type === "poll") {
             paintPollPreview(node, el, pollPreviewBucket(el.id));
         }
         if (el.type === "prediction") {
             paintPredictionPreview(node, el, pollPreviewBucket(el.id));
         }
+    }
+
+    /* A still scatter of the burst emotes (the rain plays in Preview and OBS). */
+    function paintEmoteRainPreview(node, el) {
+        var props = el.props || {};
+        var size = Math.max(8, Math.min(160, Number(props.emote_size) || 56));
+        var ids = String(props.burst_emotes || "25").split(/[\n,]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+        if (!ids.length) { ids = ["25"]; }
+        node.style.overflow = "hidden";
+        node.style.outline = "1px dashed rgba(255,255,255,0.25)";
+        node.textContent = "";
+        for (var i = 0; i < 14; i++) {
+            var id = ids[i % ids.length];
+            var img = document.createElement("img");
+            img.src = /^(https?:|data:|\/|assets\/)/i.test(id) ? id
+                : "https://static-cdn.jtvnw.net/emoticons/v2/" + encodeURIComponent(id) + "/default/dark/3.0";
+            img.alt = "";
+            img.style.cssText = "position:absolute;width:" + size + "px;height:" + size + "px;object-fit:contain;opacity:.85;" +
+                "left:" + ((i * 53) % 92) + "%;top:" + ((i * 37) % 85) + "%;transform:rotate(" + ((i * 29) % 40 - 20) + "deg)";
+            node.appendChild(img);
+        }
+        var label = document.createElement("div");
+        label.textContent = "Emote rain";
+        label.style.cssText = "position:absolute;left:8px;bottom:6px;font:600 12px system-ui;color:rgba(255,255,255,0.7)";
+        node.appendChild(label);
+        node.title = "Rains the emotes from chat messages (or a burst from its Data feed).";
     }
 
     /* A still scatter of pieces in the block's colors (bursts play in Preview and OBS). */
@@ -7591,6 +7648,7 @@
                 node.appendChild(track);
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
+                    el.type === "emote_rain" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10262,7 +10320,8 @@
             }
             if (type === "wheel") { ensureWheelDefaults(el); }
             if (type === "stat_card") { ensureStatCardDefaults(el); }
-            if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti") {
+            if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
+                    type === "emote_rain") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

@@ -968,6 +968,8 @@ WIDGET_CSS = """
 @keyframes sporeListIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sporeListSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .spore-confetti { pointer-events: none; overflow: hidden; }
+.spore-emote_rain { pointer-events: none; overflow: hidden; }
+.spore-emote_rain .spore-emote { position: absolute; left: 0; top: 0; object-fit: contain; will-change: transform, opacity; }
 .spore-confetti-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 .spore-wheel { overflow: visible; }
 .spore-wheel-rotor {
@@ -1135,7 +1137,7 @@ ACCENT_CSS = """
 
 
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
-                           "game_panel"})
+                           "game_panel", "emote_rain"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

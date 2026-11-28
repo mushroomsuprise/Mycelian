@@ -388,6 +388,25 @@
 </tbody>
 </table></div>
 
+<h3>Emote rain</h3>
+
+<p>Rains Twitch emotes across the block: each chat message's emotes (and GIFs) fall, bounce or float up as images. The block is see-through and emotes stay inside it, so size it to the area to cover (a new block is 1280 × 720). On the canvas it shows a still scatter of the burst emotes; the rain plays in Preview and OBS.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Motion</strong></td><td>fall</td><td><code>fall</code>: drop from the top. <code>bounce</code>: drop and bounce off the edges. <code>float</code>: rise from the bottom.</td></tr>
+<tr><td><strong>Emote size (px)</strong></td><td>56</td><td>Width and height of each emote, 8–400</td></tr>
+<tr><td><strong>Emotes per message</strong></td><td>8</td><td>Most emotes one chat message drops, so spam can't fill the screen</td></tr>
+<tr><td><strong>Most on screen</strong></td><td>120</td><td>The oldest emotes go first when this many are showing</td></tr>
+<tr><td><strong>Lifetime (seconds)</strong></td><td>5</td><td>How long each emote stays before fading out</td></tr>
+<tr><td><strong>Burst size</strong></td><td>30</td><td>How many emotes a <em>Burst of emotes</em> feed drops</td></tr>
+<tr><td><strong>Burst emotes</strong></td><td><code>25</code> (Kappa)</td><td>Emote IDs or image URLs, one per line. An emote's ID is the number in its Twitch image URL.</td></tr>
+</tbody>
+</table></div>
+
+<p>A new Emote rain block starts with a Data feed on <strong>Chat message</strong> that runs <em>Rain the message's emotes</em>. Add a second feed with <em>Burst of emotes</em> to celebrate an alert, e.g. a cheer or raid. Emote images load from Twitch, so OBS needs an internet connection. From Advanced JS: <code>sporeEmoteRain('id')</code> fires a burst.</p>
+
 <h3>List</h3>
 
 <p>A feed of rows. Where rows come from and what each row says is set under <strong>Data feed</strong>, like every other block. See <a href="help:spore_studio_data_feed">Data feeds</a>.</p>

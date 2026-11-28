@@ -1459,3 +1459,43 @@ test("sporeInitTransforms binds event, template_output and value rules once", ()
     assert.equal(anyOut.I.sporeTransformUsesStats(null), false);
     assert.equal(anyOut.I.sporeTransformUsesStats({ source: { kind: "value", value: { source: "stats" } } }), true);
 });
+
+/* ------------------------------------------------------------------ emote rain */
+
+function emoteHtml(attrs = "") {
+    return `<div id="e" data-spore-type="emote_rain" data-spore-emote-size="20" data-spore-emote-duration="1" ${attrs}></div>`;
+}
+
+test("emote rain drops each chat emote, capped per message, and clears when done", () => {
+    const s = feedSetup(emoteHtml('data-spore-emote-per-message="2"'), { target: { id: "emote_rain_chat" } });
+    s.fire({
+        fragments: [
+            { type: "text", text: "hi " },
+            { type: "emote", emote_id: "25", text: "Kappa" },
+            { type: "gif", url: "https://media.example/gif.gif" },
+            { type: "emote", emote_id: "305954156", text: "PogChamp" },
+        ],
+    });
+    const imgs = () => s.doc.querySelectorAll(".spore-emote");
+    assert.equal(imgs().length, 2);
+    assert.equal(imgs()[0].getAttribute("src") || imgs()[0].src,
+        "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0");
+    s.fire({ fragments: [{ type: "text", text: "no emotes" }] });
+    assert.equal(imgs().length, 2);
+    s.clock.tick(3000);
+    assert.equal(imgs().length, 0);
+});
+
+test("emote rain reads the IRC emote string and bursts from its list with a cap", () => {
+    const s = feedSetup(emoteHtml('data-spore-emote-max="5" data-spore-emote-burst="9" data-spore-emote-list="25\nhttps://x.test/a.png"'),
+        { target: { id: "emote_rain_chat" } });
+    s.fire({ emotes: "25:0-4,6-10/1902:12-16" });
+    assert.equal(s.doc.querySelectorAll(".spore-emote").length, 3);
+    s.feed.target = { id: "emote_rain_burst" };
+    s.fire({});
+    const srcs = s.doc.querySelectorAll(".spore-emote").map((i) => i.getAttribute("src") || i.src);
+    assert.equal(srcs.length, 5);  // capped at Most on screen
+    assert.ok(srcs.includes("https://x.test/a.png"));
+    s.win.sporeEmoteRain("e");
+    assert.equal(s.doc.querySelectorAll(".spore-emote").length, 5);
+});

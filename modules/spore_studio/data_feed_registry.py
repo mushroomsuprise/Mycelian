@@ -284,6 +284,12 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "confetti": [
         _target("confetti_burst", "Burst confetti", "Fires a burst using this block's count, duration, spread and colors.", accepts="trigger"),
     ],
+    "emote_rain": [
+        _target("emote_rain_chat", "Rain the message's emotes",
+                "Drops each emote (and GIF) in a chat message, up to Emotes per message. Use with Chat message."),
+        _target("emote_rain_burst", "Burst of emotes",
+                "Drops Burst size emotes from this block's emote list, e.g. when a cheer or raid arrives.", accepts="trigger"),
+    ],
     "now_playing": [
         _target("repaint", "Paint from the data", "Repaints from a now-playing-shaped payload."),
     ],
@@ -314,6 +320,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "now_playing": "repaint",
     "game_panel": "repaint",
     "confetti": "confetti_burst",
+    "emote_rain": "emote_rain_chat",
 }
 
 # Sources a block starts with when a feed is added from scratch.
@@ -321,12 +328,13 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "poll": ["poll_state", "poll_ended"],
     "prediction": ["prediction_state", "prediction_ended"],
     "confetti": ["giveaway_winner"],
+    "emote_rain": ["new-message"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
 
 BLOCK_TYPES = (
-    "audio", "clock", "confetti", "container", "counter", "data_display", "divider", "embed",
+    "audio", "clock", "confetti", "container", "counter", "data_display", "divider", "embed", "emote_rain",
     "game_panel", "gradient", "image", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
     "qr", "shape", "stat_card", "text", "timer", "video", "wheel",
 )

@@ -71,14 +71,27 @@
         queue: '<path d="M4 6h16M4 12h16M4 18h10"/><path d="m18 16 2 2-2 2"/>',
         drag: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
         link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-        gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.2 2.1L9 15h6l1.8 2.1A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/>'
+        gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.2 2.1L9 15h6l1.8 2.1A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/>',
+        smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+        hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
+        train: '<rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M9 16l-2 4M15 16l2 4M9 13h.01M15 13h.01"/>',
+        trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
+        scroll: '<path d="M7 4h11v13a3 3 0 0 1-3 3H6"/><path d="M7 4a2 2 0 0 0-2 2v11a3 3 0 0 0 3 3M10 8h5M10 12h5"/>',
+        megaphone: '<path d="M4 10v4h3l7 4V6L7 10H4Z"/><path d="M17 9a4 4 0 0 1 0 6M7 14l1 5h2"/>',
+        question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>',
+        dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>',
+        flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+        film_play: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>'
     };
 
     var TYPE_ICONS = {
         text: "type", image: "image", video: "film", audio: "volume", container: "box", shape: "square", divider: "minus",
         gradient: "blend", marquee: "marquee", clock: "clock", timer: "timer", list: "list", wheel: "wheel",
         now_playing: "music", qr: "qr", embed: "globe", stat_card: "badge", poll: "poll", prediction: "prediction", confetti: "party",
-        counter: "hash", progress_bar: "progress", data_display: "braces", game_panel: "gamepad"
+        counter: "hash", progress_bar: "progress", data_display: "braces", game_panel: "gamepad",
+        emote_rain: "smile", subathon_timer: "hourglass", train_meter: "train", leaderboard: "trophy",
+        credits: "scroll", shoutout_card: "megaphone", qa_queue: "question", trivia: "question",
+        marble_race: "dice", bar_race: "flag"
     };
 
     function icon(name, extraClass) {

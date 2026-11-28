@@ -271,6 +271,14 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "particle_size",
         "gravity",
         "colors",
+        # emote rain
+        "emote_size",
+        "per_message",
+        "burst_count",
+        "emote_duration_s",
+        "max_on_screen",
+        "motion",
+        "burst_emotes",
     }
 )
 
@@ -970,6 +978,20 @@ def _render_widget_element(
             + f'data-spore-confetti-gravity="{_widget_jinja(eid, "gravity", _num_or(props.get("gravity"), 1))}" '
             + f'data-spore-confetti-colors="{_widget_jinja(eid, "colors", str(props.get("colors") or ""))}">'
             + '<canvas class="spore-confetti-canvas"></canvas></div>'
+        )
+
+    if etype == "emote_rain":
+        return (
+            open_tag
+            + 'data-spore-type="emote_rain" '
+            + f'data-spore-emote-size="{_widget_jinja(eid, "emote_size", _num_or(props.get("emote_size"), 56))}" '
+            + f'data-spore-emote-per-message="{_widget_jinja(eid, "per_message", _num_or(props.get("per_message"), 8))}" '
+            + f'data-spore-emote-burst="{_widget_jinja(eid, "burst_count", _num_or(props.get("burst_count"), 30))}" '
+            + f'data-spore-emote-duration="{_widget_jinja(eid, "emote_duration_s", _num_or(props.get("emote_duration_s"), 5))}" '
+            + f'data-spore-emote-max="{_widget_jinja(eid, "max_on_screen", _num_or(props.get("max_on_screen"), 120))}" '
+            + f'data-spore-emote-motion="{_widget_jinja(eid, "motion", str(props.get("motion") or "fall"))}" '
+            + f'data-spore-emote-list="{_widget_jinja(eid, "burst_emotes", str(props.get("burst_emotes") or "25"))}">'
+            + "</div>"
         )
 
     if etype == "wheel":
@@ -2545,6 +2567,15 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("icon", "text"),
         ("value_color", "color"),
         ("label_color", "color"),
+    ],
+    "emote_rain": [
+        ("motion", "select", ["fall", "bounce", "float"]),
+        ("emote_size", "number"),
+        ("per_message", "number"),
+        ("burst_count", "number"),
+        ("emote_duration_s", "number"),
+        ("max_on_screen", "number"),
+        ("burst_emotes", "text"),
     ],
     "confetti": [
         ("particle_count", "number"),

@@ -98,6 +98,15 @@ def _alert_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     return preset
 
 
+# Global Twitch emotes (name, id) for mock chat messages.
+_MOCK_EMOTES = [("Kappa", "25"), ("LUL", "425618"), ("PogChamp", "305954156"), ("HeyGuys", "30259"),
+                ("<3", "555555584"), ("SeemsGood", "64138")]
+
+
+def _is_plain_message(message: str) -> bool:
+    return not str(message or "").startswith("/")
+
+
 def _chat_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     uname = random.choice(pools["usernames"])
     parent = random.choice(pools["usernames"])
@@ -121,6 +130,15 @@ def _chat_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
         "twmsgid": f"mock-{int(time.time() * 1000)}",
         "timestamp": time.time(),
     }
+    # Most mock messages carry a few Twitch emotes, so emote widgets have something to show.
+    if _is_plain_message(message) and random.random() < 0.6:
+        picks = random.sample(_MOCK_EMOTES, k=random.randint(1, 3))
+        fragments: List[Dict[str, Any]] = [{"type": "text", "text": message + " "}]
+        for name, emote_id in picks:
+            fragments.append({"type": "emote", "text": name, "emote_id": emote_id, "emote_name": name})
+            fragments.append({"type": "text", "text": " "})
+        payload["message"] = message + " " + " ".join(name for name, _id in picks)
+        payload["fragments"] = fragments
     if random.random() < 0.25:
         payload["reply"] = {
             "parent_message_id": f"mock-parent-{int(time.time())}",

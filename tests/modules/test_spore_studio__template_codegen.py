@@ -411,6 +411,19 @@ def test_render_widget_list_and_confetti():
     assert '<canvas class="spore-confetti-canvas"></canvas>' in conf
 
 
+def test_render_widget_emote_rain():
+    html = _widget("emote_rain", {"motion": "bounce", "emote_size": "x", "burst_emotes": "25\n1902"})
+    assert 'class="spore-element spore-widget spore-emote_rain"' in html and 'data-spore-type="emote_rain"' in html
+    assert 'data-spore-emote-motion="{{ w_motion|default("bounce") }}"' in html
+    assert 'data-spore-emote-size="{{ w_emote_size|default(56) }}"' in html  # invalid number -> default
+    assert 'data-spore-emote-per-message="{{ w_per_message|default(8) }}"' in html
+    assert html.endswith("></div>")
+    # Every prop is a Source Settings field and never leaks into inline CSS.
+    keys = {f[0] for f in tc._WIDGET_CONFIG_FIELDS["emote_rain"]}
+    assert keys == {"motion", "emote_size", "per_message", "burst_count", "emote_duration_s", "max_on_screen", "burst_emotes"}
+    assert keys <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_wheel(fonts):
     html = _widget("wheel", {"spin_ms": "bad", "variance": "no", "result_font_family": "Renogare"},
                    wheel_segments=[{"label": "A"}, "junk", {"label": 5, "color": "#123456"}])
@@ -579,7 +592,7 @@ def test_render_element_accessible_after_jinja(fonts):
     """Every block type renders through Jinja without leaving template syntax behind."""
     for etype in ("text", "counter", "data_display", "marquee", "image", "video", "audio", "progress_bar",
                   "shape", "divider", "gradient", "clock", "timer", "list", "confetti", "wheel",
-                  "now_playing", "qr", "embed", "stat_card", "poll", "container"):
+                  "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain"):
         out = _jinja(tc._render_element(_el(etype, {"text": "x"})))
         assert "{{" not in out and "{%" not in out, etype
         assert 'id="e1"' in out, etype
