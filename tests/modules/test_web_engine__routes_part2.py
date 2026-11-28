@@ -984,3 +984,12 @@ def test_instant_replay_route_and_request(engine, sio, monkeypatch, tmp_path):
     assert call(sio, "instant_replay_request", {"mode": "last"}) == {"ok": True}
     assert call(sio, "instant_replay_request") == {"ok": True}
     assert modes == ["last", "save"]
+
+
+def test_stream_health_request_and_dock_page(engine, sio, monkeypatch):
+    from modules import stream_health
+
+    monkeypatch.setattr(stream_health, "get_stream_health", lambda: SimpleNamespace(request=lambda: {"obs": {"cpu": 1}}))
+    assert call(sio, "stream_health_request") == {"obs": {"cpu": 1}}
+    monkeypatch.setattr(stream_health, "get_stream_health", lambda: (_ for _ in ()).throw(RuntimeError("x")))
+    assert call(sio, "stream_health_request") == {}

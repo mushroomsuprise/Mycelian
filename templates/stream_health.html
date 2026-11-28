@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mycelian Stream Health</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"
+        integrity="sha512-q/dWJ3kcmjBLU4Qc47E4A9kTB4m3wuTY7vkFJDTZKjTs8jhyGQnaUrxa0Ytd0ssMZhbNua9hE+E7Qv1j+DyZwA=="
+        crossorigin="anonymous"></script>
+    <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <script src="/assets/default_assets/template_logger.js"></script>
+    <script>MycelianLog.init({ templateName: 'stream_health' });</script>
+    <style>
+        /* OBS dock: Stream health. Colours come from the app theme (injected on load and
+           replaced live by theme_update). */
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            padding: 8px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            background: var(--color-bg-base, #0a0a0a);
+            color: var(--color-text-primary, #fff);
+            font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+        }
+        .sh-head { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; min-width: 0; }
+        .sh-pill { padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; letter-spacing: .04em;
+            text-transform: uppercase; background: var(--color-bg-surface, #1b1b1b); color: var(--color-text-muted, #999);
+            border: 1px solid var(--color-border-subtle, #333); white-space: nowrap; }
+        .sh-pill.is-live { background: var(--color-error, #e5484d); color: #fff; border-color: transparent; }
+        .sh-pill.is-rec { background: var(--color-warning, #f5a524); color: #111; border-color: transparent; }
+        .sh-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            color: var(--color-text-secondary, #bbb); }
+        .sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+        .sh-tile { background: var(--color-bg-surface, #151515); border: 1px solid var(--color-border-subtle, #2a2a2a);
+            border-radius: 8px; padding: 7px 9px; min-width: 0; }
+        .sh-k { font-size: 11px; color: var(--color-text-muted, #999); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sh-v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; }
+        .sh-sub { font-size: 11px; color: var(--color-text-muted, #999); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sh-tile.is-warn { border-color: var(--color-warning, #f5a524); }
+        .sh-tile.is-warn .sh-v { color: var(--color-warning, #f5a524); }
+        .sh-tile.is-bad { border-color: var(--color-error, #e5484d); }
+        .sh-tile.is-bad .sh-v { color: var(--color-error, #e5484d); }
+        .sh-tile.is-good .sh-v { color: var(--color-success, #30a46c); }
+        .sh-h { margin: 12px 2px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+            color: var(--color-text-muted, #999); }
+        .sh-note { margin: 8px 2px 0; font-size: 11px; color: var(--color-text-muted, #999); }
+        .sh-note:empty { display: none; }
+        @media (prefers-reduced-motion: no-preference) { .sh-v { transition: color .2s; } }
+    </style>
+</head>
+
+<body>
+    <div class="sh-head">
+        <span class="sh-pill" id="shLive">Offline</span>
+        <span class="sh-pill" id="shRec" hidden>Rec</span>
+        <span class="sh-title" id="shTitle">Connecting to Mycelian…</span>
+    </div>
+
+    <div class="sh-h">Stream</div>
+    <div class="sh-grid" id="shStream"></div>
+    <div class="sh-h">OBS</div>
+    <div class="sh-grid" id="shObs"></div>
+    <div class="sh-h">This session</div>
+    <div class="sh-grid" id="shSession"></div>
+    <div class="sh-note" id="shNote"></div>
+
+    <script>
+        (function () {
+            var POLL_MS = 2000;
+            var last = null;
+
+            function el(id) { return document.getElementById(id); }
+            function fmtInt(n) { return (n == null || isNaN(n)) ? '–' : Number(n).toLocaleString(); }
+            function fmtDur(s) {
+                if (s == null || s < 0) { return '–'; }
+                s = Math.floor(s);
+                var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+                function pad(v) { return (v < 10 ? '0' : '') + v; }
+                return (h ? h + ':' + pad(m) : m) + ':' + pad(sec);
+            }
+
+            /* tile(key, value, sub, level): level is '', 'good', 'warn' or 'bad'. */
+            function tiles(host, rows) {
+                var html = '';
+                rows.forEach(function (r) {
+                    html += '<div class="sh-tile' + (r[3] ? ' is-' + r[3] : '') + '"><div class="sh-k"></div>' +
+                        '<div class="sh-v"></div><div class="sh-sub"></div></div>';
+                });
+                if (host.childElementCount !== rows.length) { host.innerHTML = html; }
+                rows.forEach(function (r, i) {
+                    var t = host.children[i];
+                    t.className = 'sh-tile' + (r[3] ? ' is-' + r[3] : '');
+                    t.children[0].textContent = r[0];
+                    t.children[1].textContent = r[1];
+                    t.children[2].textContent = r[2] || '';
+                    t.title = r[0] + ': ' + r[1] + (r[2] ? ' (' + r[2] + ')' : '');
+                });
+            }
+
+            function paint(d) {
+                last = d || {};
+                var obs = last.obs || {}, tw = last.twitch || {}, ses = last.session || {};
+                var live = !!tw.live || !!obs.streaming;
+                var liveEl = el('shLive');
+                liveEl.textContent = obs.reconnecting ? 'Reconnecting' : (live ? 'Live' : 'Offline');
+                liveEl.classList.toggle('is-live', live);
+                var rec = el('shRec');
+                rec.hidden = !obs.recording;
+                rec.textContent = obs.record_paused ? 'Rec paused' : 'Rec ' + (obs.record_timecode || '').replace(/\.\d+$/, '');
+                rec.classList.toggle('is-rec', !!obs.recording);
+                el('shTitle').textContent = tw.title ? (tw.title + (tw.game ? ' · ' + tw.game : '')) :
+                    (tw.connected ? (live ? '' : 'Not live on Twitch') : 'Twitch not connected');
+
+                var adSub = '';
+                var adVal = '–';
+                if (tw.next_ad_in_s != null) {
+                    adVal = fmtDur(tw.next_ad_in_s);
+                    adSub = (tw.ad_seconds ? tw.ad_seconds + ' s' : '') + (tw.snoozes != null ? ' · ' + tw.snoozes + ' snoozes' : '');
+                } else if (tw.ads_unavailable) {
+                    adSub = 'Reconnect Twitch for ads';
+                } else if (live) {
+                    adSub = 'None scheduled';
+                }
+                var adLevel = tw.next_ad_in_s != null && tw.next_ad_in_s < 60 ? 'warn' : '';
+                tiles(el('shStream'), [
+                    ['Viewers', tw.live ? fmtInt(tw.viewers) : '–', '', ''],
+                    ['Uptime', tw.live ? fmtDur(tw.uptime_s) : (obs.streaming ? (obs.stream_timecode || '').replace(/\.\d+$/, '') : '–'),
+                        tw.live ? '' : (obs.streaming ? 'from OBS' : ''), ''],
+                    ['Next ad', adVal, adSub, adLevel]
+                ]);
+
+                if (!obs.connected) {
+                    tiles(el('shObs'), [['OBS', 'Not connected', 'Settings → OBS in Mycelian', 'warn']]);
+                } else {
+                    var drop = obs.stream_dropped_pct || 0;
+                    var kb = obs.kbps;
+                    tiles(el('shObs'), [
+                        ['Bitrate', kb == null ? '–' : fmtInt(kb) + ' kb/s', obs.streaming ? (obs.congestion > 0.2 ? 'congested' : '') : 'not streaming',
+                            obs.streaming && kb != null && kb < 500 ? 'warn' : ''],
+                        ['Dropped frames', obs.streaming ? drop.toFixed(1) + '%' : '–', obs.streaming ? fmtInt(obs.stream_dropped) + ' frames' : '',
+                            drop >= 5 ? 'bad' : (drop >= 1 ? 'warn' : '')],
+                        ['CPU', (obs.cpu || 0).toFixed(1) + '%', obs.memory_mb ? fmtInt(obs.memory_mb) + ' MB RAM' : '',
+                            obs.cpu >= 90 ? 'bad' : (obs.cpu >= 70 ? 'warn' : '')],
+                        ['FPS', (obs.fps || 0).toFixed(0), (obs.render_ms || 0).toFixed(1) + ' ms per frame', ''],
+                        ['Render lag', (obs.render_missed_pct || 0).toFixed(1) + '%', 'frames missed',
+                            obs.render_missed_pct >= 5 ? 'bad' : (obs.render_missed_pct >= 1 ? 'warn' : '')],
+                        ['Encoder lag', (obs.encoder_skipped_pct || 0).toFixed(1) + '%', 'frames skipped',
+                            obs.encoder_skipped_pct >= 5 ? 'bad' : (obs.encoder_skipped_pct >= 1 ? 'warn' : '')],
+                        ['Scene', obs.scene || '–', '', ''],
+                        ['Replay buffer', obs.replay_buffer == null ? 'Off in OBS' : (obs.replay_buffer ? 'Running' : 'Stopped'), '',
+                            obs.replay_buffer ? 'good' : ''],
+                        ['Virtual camera', obs.virtual_cam ? 'On' : 'Off', '', obs.virtual_cam ? 'good' : ''],
+                        ['Disk free', obs.disk_free_mb ? (obs.disk_free_mb / 1024).toFixed(1) + ' GB' : '–', '',
+                            obs.recording && obs.disk_free_mb && obs.disk_free_mb < 5120 ? 'warn' : '']
+                    ]);
+                }
+
+                tiles(el('shSession'), [
+                    ['Follows', fmtInt(ses.follows), '', ''],
+                    ['Subs', fmtInt(ses.subs), '', ''],
+                    ['Gifted subs', fmtInt(ses.gift_subs), '', ''],
+                    ['Bits', fmtInt(ses.bits), '', ''],
+                    ['Raids', fmtInt(ses.raids), '', ''],
+                    ['Tips', fmtInt(ses.donations), '', ''],
+                    ['Chat messages', fmtInt(ses.chat), ses.unique_users ? fmtInt(ses.unique_users) + ' people' : '', '']
+                ]);
+                el('shNote').textContent = obs.error ? 'OBS: ' + obs.error : '';
+            }
+
+            var socket = MycelianOverlay.connect('http://' + document.domain + ':' + location.port, {});
+            var timer = null;
+            function poll() {
+                if (!socket.connected) { return; }
+                socket.emit('stream_health_request', {}, function (d) { if (d) { paint(d); } });
+            }
+            socket.on('connect', function () {
+                socket.emit('get_current_theme');
+                poll();
+                if (!timer) { timer = setInterval(poll, POLL_MS); }
+            });
+            socket.on('disconnect', function () {
+                el('shTitle').textContent = 'Lost connection to Mycelian. Reconnecting…';
+            });
+            socket.on('theme_update', function (data) {
+                if (!data || !data.css) { return; }
+                var style = document.getElementById('mycelian-theme-vars');
+                if (!style) {
+                    style = document.createElement('style');
+                    style.id = 'mycelian-theme-vars';
+                    document.head.insertBefore(style, document.head.firstChild);
+                }
+                style.textContent = data.css;
+                if (data.theme_type) { document.documentElement.setAttribute('data-theme-type', data.theme_type); }
+            });
+            /* Uptime and the ad countdown tick between polls. */
+            setInterval(function () {
+                if (!last || !last.twitch) { return; }
+                if (last.twitch.live && last.twitch.uptime_s != null) { last.twitch.uptime_s += 1; }
+                if (last.twitch.next_ad_in_s != null) { last.twitch.next_ad_in_s = Math.max(0, last.twitch.next_ad_in_s - 1); }
+                paint(last);
+            }, 1000);
+            paint({});
+        })();
+    </script>
+</body>
+
+</html>

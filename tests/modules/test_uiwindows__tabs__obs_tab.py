@@ -519,3 +519,16 @@ def test_build_test_button_runs_connection_test(env):
         assert env.progress[0].result[0] == "done"
 
     run_ui(build, check)
+
+
+def test_dock_addresses(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from modules import web_engine
+    from modules.uiwindows.tabs import obs_tab as ot
+
+    monkeypatch.setattr(web_engine, "web_engine_instance", None)
+    assert ot.dock_address("stream_health") == "http://127.0.0.1:5000/stream_health"
+    monkeypatch.setattr(web_engine, "web_engine_instance", NS(port=5123, _local_connect_host=lambda: "localhost"))
+    assert ot.dock_address("activity_feed") == "http://localhost:5123/activity_feed"
+    assert [d[0] for d in ot.DOCKS] == ["stream_health", "activity_feed", "source_controls"]

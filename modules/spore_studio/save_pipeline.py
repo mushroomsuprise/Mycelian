@@ -46,7 +46,7 @@ def _is_codegen_owned_config_value(el_id: str) -> bool:
 
 
 # First-party overlays: excluded from Spore Studio's picker and non-deletable.
-SPORE_STUDIO_PROTECTED_TEMPLATES = frozenset({"activity_feed", "source_controls"})
+SPORE_STUDIO_PROTECTED_TEMPLATES = frozenset({"activity_feed", "source_controls", "stream_health"})
 
 
 # Names that would conflict with built-in Flask routes or our own helpers.

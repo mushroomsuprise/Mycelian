@@ -893,6 +893,20 @@ class ObsServiceImpl:
                             if fut:
                                 fut.set_result((False, str(e), None))
                     continue
+                if op == "__health_stats__":
+                    if self._req_client is None:
+                        if fut:
+                            fut.set_result((False, "Not connected", None))
+                    else:
+                        try:
+                            payload = self._health_stats_locked()
+                            if fut:
+                                fut.set_result((True, None, payload))
+                        except Exception as e:
+                            self._note_request_error(e)
+                            if fut:
+                                fut.set_result((False, str(e), None))
+                    continue
                 if op == "__last_replay__":
                     if self._req_client is None:
                         if fut:
@@ -1239,6 +1253,9 @@ class ObsServiceImpl:
             scene = _attr(data, "scene_name", "sceneName") or ""
             prev = _attr(data, "previous_scene_name", "previousSceneName") or ""
             ts = time.time()
+            if scene:
+                with obs._cache_lock:
+                    obs._snapshot["current_program_scene_name"] = str(scene)
             obs._enqueue_connector_event(
                 {
                     "event_type": "obs_scene_changed",
@@ -1401,6 +1418,32 @@ class ObsServiceImpl:
             return out
         except Exception:
             return {}
+
+    def _health_stats_locked(self) -> Dict[str, Any]:
+        """Raw OBS numbers for the stream-health dock (one round of requests)."""
+        cl = self._req_client
+
+        def ask(request: str, optional: bool = False) -> Any:
+            try:
+                resp = cl.send(request, {}, raw=True)
+            except Exception:
+                if not optional:
+                    raise
+                return None  # e.g. the replay buffer is not enabled in OBS
+            return resp if isinstance(resp, dict) else {}
+
+        replay = ask("GetReplayBufferStatus", optional=True)
+        vcam = ask("GetVirtualCamStatus", optional=True)
+        with self._cache_lock:
+            scene = str(self._snapshot.get("current_program_scene_name") or "")
+        return {
+            "stats": ask("GetStats"),
+            "stream": ask("GetStreamStatus"),
+            "record": ask("GetRecordStatus"),
+            "replay_buffer": None if replay is None else bool(replay.get("outputActive")),
+            "virtual_cam": None if vcam is None else bool(vcam.get("outputActive")),
+            "scene": scene,
+        }
 
     def _filters_for_source(self, source_name: str) -> List[str]:
         cl = self._req_client

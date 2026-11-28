@@ -110,7 +110,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connect OBS (WebSocket)',
         category=HelpCategory.CONNECTION_GUIDES,
         summary='Connect Mycelian to OBS so it can refresh its own browser sources',
-        keywords=['obs', 'websocket', 'connection', 'port', 'password', '4455'],
+        keywords=['obs', 'websocket', 'connection', 'port', 'password', '4455', 'stream health', 'dock', 'docks', 'dropped frames', 'bitrate'],
         related_topics=['connection_guides_overview', 'obs_setup', 'templates_intro', 'status_footer'],
         ui_context='settings',
     ),

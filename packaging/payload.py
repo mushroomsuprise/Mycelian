@@ -43,6 +43,7 @@ TEMPLATE_STEMS = (
     "starting_soon",
     "be_right_back",
     "stream_ending",
+    "stream_health",
 )
 
 # Spore Studio sidecars shipped with their built-in templates (needed to open them in

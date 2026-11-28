@@ -903,3 +903,17 @@ def test_replay_waiters_resolve_on_save():
     svc._replay_saved("/v/r.mkv")
     assert a.result(0) == b.result(0) == "/v/r.mkv" and svc.last_replay_path() == "/v/r.mkv"
     assert not svc.expect_replay_save().done()
+
+
+def test_health_stats_round():
+    class Client:
+        def send(self, request, data=None, raw=False):
+            if request == "GetReplayBufferStatus":
+                raise RuntimeError("not enabled")
+            return {"GetStats": {"cpuUsage": 5}, "GetVirtualCamStatus": {"outputActive": True}}.get(request, {})
+
+    svc = svc_with(Client())
+    svc._snapshot["current_program_scene_name"] = "Main"
+    out = svc._health_stats_locked()
+    assert out["stats"] == {"cpuUsage": 5} and out["replay_buffer"] is None and out["virtual_cam"] is True
+    assert out["scene"] == "Main" and out["stream"] == {} and out["record"] == {}

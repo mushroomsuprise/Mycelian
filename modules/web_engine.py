@@ -97,7 +97,7 @@ def _inject_served_overlay_scripts(html: str) -> str:
 # OBS docks (not overlays, which stay transparent and unthemed) are served with the
 # current theme so their first paint is themed; their theme_update handler then
 # replaces this same <style id="mycelian-theme-vars"> live.
-_THEMED_DOCK_TEMPLATES = frozenset({"source_controls", "activity_feed"})
+_THEMED_DOCK_TEMPLATES = frozenset({"source_controls", "activity_feed", "stream_health"})
 
 
 def _inject_spore_animation_css(html: str) -> str:
@@ -9438,6 +9438,17 @@ class WebEngine:
             except Exception as e:
                 logger.error("Error switching OBS scene: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
+
+        @self.socketio.on("stream_health_request")
+        def handle_stream_health_request(data=None):
+            """The stream-health dock polls this; the answer is the cached snapshot."""
+            try:
+                from .stream_health import get_stream_health
+
+                return get_stream_health().request()
+            except Exception as e:
+                logger.debug("stream_health_request failed: %s", e)
+                return {}
 
         @self.socketio.on("instant_replay_request")
         def handle_instant_replay_request(data=None):

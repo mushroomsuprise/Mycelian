@@ -15,6 +15,7 @@ from ...ui_buttons import outline_button
 from ...ui_timer import layout_schedule
 from .integration_ui import (
     AccountCard,
+    CopyRow,
     IntegrationPage,
     clear_credentials_button,
     field,
@@ -26,6 +27,28 @@ from .integration_ui import (
 )
 
 logger = logging.getLogger(__name__)
+
+# OBS custom browser docks Mycelian serves: (route, label).
+DOCKS = (
+    ("stream_health", "Stream health"),
+    ("activity_feed", "Activity feed"),
+    ("source_controls", "Source controls"),
+)
+
+
+def dock_address(route: str) -> str:
+    """The address OBS loads for a dock (this computer's overlay server)."""
+    from ... import web_engine
+
+    host, port = "127.0.0.1", 5000
+    engine = web_engine.web_engine_instance
+    if engine is not None:
+        try:
+            port = int(getattr(engine, "port", port) or port)
+            host = engine._local_connect_host()
+        except Exception:
+            logger.debug("dock address: using defaults", exc_info=True)
+    return f"http://{host}:{port}/{route}"
 
 
 class ObsTab:
@@ -275,6 +298,14 @@ class ObsTab:
                 hint(
                     "OBS on another computer? Use that computer's IP address as the host, and allow the port "
                     "through its firewall."
+                )
+            with section("dock_to_left", "OBS docks"):
+                for route, label in DOCKS:
+                    CopyRow(label, dock_address(route), copied=f"{label} dock address copied")
+                hint(
+                    "In OBS, open <b>Docks → Custom Browser Docks</b>, type a name, paste the address and click "
+                    "<b>Apply</b>. <b>Stream health</b> shows viewers, uptime, the next ad, bitrate, dropped frames, "
+                    "CPU and this session's totals."
                 )
         self._status_timer = layout_schedule(5.0, self._refresh_status, active=True)
         self._refresh_status()
