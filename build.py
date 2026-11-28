@@ -732,10 +732,11 @@ def get_hidden_imports(current_os):
         ]
     )
 
-    # Audio and multimedia
+    # Audio and multimedia (edge_tts: optional neural voices for alert TTS)
     hidden_imports.extend(
         [
             "obsws_python",
+            "edge_tts",
         ]
     )
 

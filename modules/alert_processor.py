@@ -27,6 +27,7 @@ import logging
 import threading
 import time
 from collections import deque
+from types import SimpleNamespace
 
 from .alertutils import AlertObj, initialize_alert_state
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
@@ -114,11 +115,70 @@ def _broadcast_queue_state() -> None:
 
 
 def enqueue_alert(obj: AlertObj) -> None:
-    """Append an alert under the queue lock (safe from any thread)."""
+    """Append an alert under the queue lock (safe from any thread).
+
+    Alert rules (Alerts → Rules) may drop it first (below a minimum, ignored user…);
+    an alert set to interrupt cuts short a lower-priority one that is playing.
+    """
+    from . import alert_rules
+
+    try:
+        rules = alert_rules.get_rules()
+        reason = alert_rules.filter_reason(obj, rules)
+    except Exception:
+        logger.debug("Alert rules check failed; queuing anyway", exc_info=True)
+        rules, reason = None, ""
+    if reason:
+        logger.info("Alert not queued (%s): %s", getattr(obj, "alert_type", ""), reason)
+        return
     with _ALERT_QUEUE_LOCK:
         ALERT_QUEUE.append(obj)
     wake_alert_queue()
     _broadcast_queue_state()
+    if rules is not None:
+        _maybe_interrupt_for(obj, rules)
+
+
+def _maybe_interrupt_for(obj: AlertObj, rules) -> None:
+    """Skip the playing alert when ``obj`` may interrupt and outranks it."""
+    from . import alert_rules
+
+    try:
+        if not alert_rules.interrupts(obj, rules):
+            return
+        current = current_alert_info()
+        if not current:
+            return
+        playing_priority = alert_rules.priority_of(SimpleNamespace(alert_type=current.get("type")), rules)
+        if alert_rules.priority_of(obj, rules) <= playing_priority:
+            return
+        logger.info("Interrupting %s for higher-priority %s", current.get("type"), getattr(obj, "alert_type", ""))
+        web_engine.skip_current_alert(source="priority_interrupt")
+    except Exception:
+        logger.debug("Priority interrupt failed", exc_info=True)
+
+
+def _pop_next_locked() -> AlertObj | None:
+    """The queued alert to play next: highest priority, first come within a priority.
+
+    Call with ``_ALERT_QUEUE_LOCK`` held.
+    """
+    if not ALERT_QUEUE:
+        return None
+    from . import alert_rules
+
+    try:
+        rules = alert_rules.get_rules()
+        best_index, best = 0, None
+        for index, obj in enumerate(ALERT_QUEUE):
+            priority = alert_rules.priority_of(obj, rules)
+            if best is None or priority > best:
+                best_index, best = index, priority
+    except Exception:
+        best_index = 0
+    obj = ALERT_QUEUE[best_index]
+    del ALERT_QUEUE[best_index]
+    return obj
 
 
 def snapshot_alert_queue() -> list[AlertObj]:
@@ -128,10 +188,17 @@ def snapshot_alert_queue() -> list[AlertObj]:
 
 
 def play_order_snapshot() -> list[AlertObj]:
-    """Queued alerts in the order alert_queue() will play them (stackable first)."""
+    """Queued alerts in the order alert_queue() will play them (stackable first, then by priority)."""
     queued = [a for a in snapshot_alert_queue() if not getattr(a, "skip_alert", False)]
     stackable = [a for a in queued if getattr(a, "stackable", False)]
     rest = [a for a in queued if not getattr(a, "stackable", False)]
+    try:
+        from . import alert_rules
+
+        rules = alert_rules.get_rules()
+        rest.sort(key=lambda a: -alert_rules.priority_of(a, rules))  # stable: arrival order within a priority
+    except Exception:
+        pass
     return stackable + rest
 
 
@@ -394,6 +461,13 @@ def _process_alert(alert: AlertObj):
         # Copy for JSON serialization; the AlertObj itself stays unchanged.
         alert_data = dict(vars(alert))
         _drop_missing_alert_audio(alert_data)
+        try:
+            from . import alert_rules
+
+            alert_rules.pick_random_visual(alert_data)
+            alert_rules.prepare_tts(alert_data)
+        except Exception:
+            logger.debug("Alert visual/TTS preparation failed", exc_info=True)
         queue_seq = web_engine.assign_next_alert_queue_seq()
         alert_data["queue_seq"] = queue_seq
 
@@ -588,7 +662,7 @@ def alert_queue():
                     processed_stackable = True
 
             with _ALERT_QUEUE_LOCK:
-                alert = ALERT_QUEUE.popleft() if ALERT_QUEUE else None
+                alert = _pop_next_locked()
             if alert is not None:
                 logger.debug(f"Processing alert from queue: {alert.alert_type}")
                 process_alert(alert)

@@ -344,6 +344,19 @@
   </div>
 </div>
 
+<h2 id="rules">Rules for an alert type</h2>
+
+<p>Each alert type's list has a <strong>Rules for this type</strong> button. Rules apply to every alert of that type; test alerts and replays always play.</p>
+<ul>
+  <li><strong>Priority</strong>: when several alerts are waiting, the highest priority plays first. Alerts with the same priority play in the order they arrived.</li>
+  <li><strong>Interrupt</strong>: an alert of this type cuts short a lower-priority alert that is already playing (for example, a raid interrupting a follow).</li>
+  <li><strong>Skip these events</strong>: a minimum amount (bits, donation, raiders, gifted subs…), a minimum number of resub months, anonymous events, and users to ignore such as bots.</li>
+</ul>
+
+<h2>Message text for one alert</h2>
+
+<p><strong>Message text</strong> in the <strong>Visual</strong> section replaces the alert type's text for this alert only, for example a special line for 1,000 bits. It uses the same placeholders as the type's text in <span class="hx-path"><span>Source Settings</span><span>alerts</span></span>. Leave it empty to use that text.</p>
+
 <h2>Suggested durations</h2>
 
 <div class="hx-table-wrap"><table>

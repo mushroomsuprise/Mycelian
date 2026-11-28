@@ -2851,6 +2851,13 @@ class AlertObj:
     # GIF options:
     gif_dir: str = None
     gif_name: str = None
+    # Random visual: pick a different image from this folder each time it plays
+    gif_random: bool = False
+    gif_random_dir: str = None
+
+    # Message text for this alert only (same {placeholders} as the type's template;
+    # empty = use the type's template)
+    message_template: str = ""
 
     # Audio randomization options:
     # Basic randomization - if True, use randomized audio based on chances

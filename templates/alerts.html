@@ -1044,9 +1044,15 @@
             return isAudioActive();
         }
 
+        // Edge neural voice clip for the current alert (when the app made one).
+        let ttsAudioElement = null;
+
         function isTtsPlaying() {
+            if (ttsAudioElement && !ttsAudioElement.paused && !ttsAudioElement.ended) {
+                return true;
+            }
             if (!('speechSynthesis' in window)) {
-                return false;
+                return ttsActive;
             }
             return ttsActive || window.speechSynthesis.speaking;
         }
@@ -1163,6 +1169,16 @@
         }
 
         function stopAlertSpeech() {
+            if (ttsAudioElement) {
+                try {
+                    ttsAudioElement.pause();
+                    ttsAudioElement.removeAttribute('src');
+                    ttsAudioElement.load();
+                } catch (error) {
+                    console.warn('Unable to stop TTS audio:', error);
+                }
+                ttsAudioElement = null;
+            }
             if (!('speechSynthesis' in window)) {
                 ttsActive = false;
                 activeSpeechUtterance = null;
@@ -1195,6 +1211,11 @@
         }
 
         function getTtsText(alertData) {
+            // The app sends the text with Alerts → Text to speech filters applied
+            // (minimum amount, blocked words, length cap).
+            if (typeof alertData.tts_text === 'string') {
+                return alertData.tts_text.trim();
+            }
             const source = alertData.tts_source || 'alert_message';
             if (source === 'custom_message') {
                 return (alertData.tts_custom_message || '').trim();
@@ -1216,6 +1237,31 @@
                 return false;
             }
 
+            const config = window.alertConfig || {};
+
+            // Microsoft Edge neural voice: the app already made the clip.
+            if (alertData.tts_audio_url) {
+                try {
+                    const clip = new Audio(alertData.tts_audio_url);
+                    clip.volume = Math.max(0, Math.min(1, Number(config.ttsVolume ?? 1.0)));
+                    ttsAudioElement = clip;
+                    ttsActive = true;
+                    clip.onended = () => { if (ttsAudioElement === clip) { ttsAudioElement = null; ttsActive = false; } };
+                    clip.onerror = () => { if (ttsAudioElement === clip) { ttsAudioElement = null; ttsActive = false; } };
+                    const started = clip.play();
+                    if (started && typeof started.catch === 'function') {
+                        started.catch((error) => {
+                            console.warn('TTS clip failed to play:', error);
+                            if (ttsAudioElement === clip) { ttsAudioElement = null; ttsActive = false; }
+                        });
+                    }
+                    return true;
+                } catch (error) {
+                    console.warn('TTS clip failed, using the browser voice:', error);
+                    ttsAudioElement = null;
+                }
+            }
+
             if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
                 console.warn('Browser speech synthesis is not available');
                 ttsActive = false;
@@ -1225,11 +1271,20 @@
 
             const text = getTtsText(alertData);
             const utterance = new SpeechSynthesisUtterance(text);
-            const config = window.alertConfig || {};
 
             utterance.rate = Number(config.ttsRate ?? 1.0);
             utterance.pitch = Number(config.ttsPitch ?? 1.0);
             utterance.volume = Number(config.ttsVolume ?? 1.0);
+            // Chosen voice (Alerts → Text to speech): matched by name, partly is enough.
+            const wantVoice = String(alertData.tts_voice || '').trim().toLowerCase();
+            if (wantVoice) {
+                const voices = window.speechSynthesis.getVoices() || [];
+                const match = voices.find((v) => v.name.toLowerCase() === wantVoice)
+                    || voices.find((v) => v.name.toLowerCase().includes(wantVoice));
+                if (match) {
+                    utterance.voice = match;
+                }
+            }
 
             utterance.onstart = () => {
                 ttsActive = true;
@@ -2895,6 +2950,11 @@
                     break;
                 default:
                     template = alertTextTemplates.default;
+            }
+            // An alert can carry its own text (Alerts → this alert → Message text).
+            const own = alertData.message_template != null ? String(alertData.message_template).trim() : '';
+            if (own) {
+                template = own;
             }
             return applyAlertTextTemplate(template, alertData);
         }

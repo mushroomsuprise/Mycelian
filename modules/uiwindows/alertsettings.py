@@ -33,7 +33,7 @@ from types import SimpleNamespace
 from typing import Optional
 
 from nicegui import background_tasks, context, ui
-from ..ui_tooltip import clickable
+from ..ui_tooltip import clickable, icon_label
 from ..notification_engine import nav_actions_main_tab, nav_actions_settings, nav_alerts, notify, notify_progress
 from ..ui_buttons import destructive_button, outline_button, primary_button
 from ..ui_form_controls import form_input, form_number, form_select
@@ -539,6 +539,40 @@ TWITCH_REWARD_UI_FIELD_NAMES = (
     "twitch_skip_queue_switch",
 )
 
+# Newer per-alert fields: form element -> (AlertObj field, default). Kept together so
+# reset, load, save and test all handle them the same way.
+_EXTRA_ALERT_FIELDS = {
+    "gif_random_switch": ("gif_random", False),
+    "gif_random_dir_input": ("gif_random_dir", ""),
+    "message_template_input": ("message_template", ""),
+}
+
+
+def _reset_extra_alert_fields(elements: dict) -> None:
+    for key, (_field, default) in _EXTRA_ALERT_FIELDS.items():
+        el = elements.get(key)
+        if el is not None:
+            el.value = default
+
+
+def _load_extra_alert_fields(elements: dict, alert_data: dict) -> None:
+    for key, (name, default) in _EXTRA_ALERT_FIELDS.items():
+        el = elements.get(key)
+        if el is None:
+            continue
+        value = alert_data.get(name, default)
+        el.value = bool(value) if isinstance(default, bool) else ("" if value is None else str(value))
+
+
+def _collect_extra_alert_fields(elements: dict) -> dict:
+    out = {}
+    for key, (name, default) in _EXTRA_ALERT_FIELDS.items():
+        el = elements.get(key)
+        value = getattr(el, "value", default) if el is not None else default
+        out[name] = bool(value) if isinstance(default, bool) else str(value or "")
+    return out
+
+
 _TEST_ALERT_REQUIRED_ELEMENTS = (
     "duration_input",
     "stackable_switch",
@@ -930,6 +964,7 @@ def _refresh_alert_dims(alert_type: str) -> None:
         "tts_source": not tts,
         "tts_custom": not custom,
         "random": not on("randomized_switch"),
+        "gif_random": not on("gif_random_switch"),
         "extra": not (on("randomized_switch") and on("randomized_extra_switch")),
         "extra_switch": not on("randomized_switch"),
         "per_stream": not on("twitch_max_per_stream_switch"),
@@ -976,13 +1011,33 @@ def _build_playback_section(alert_type: str) -> None:
 
 
 def create_visual_settings_section(alert_type: str):
-    """GIF / image file card."""
+    """GIF / image file card, an optional random image folder, and this alert's own text."""
     with _section("image", "Visual"):
         _media_card(
             alert_type, icon="gif_box", browse="gif", dir_key="gif_dir_input", file_key="gif_file_input",
             empty="No GIF or image", browse_tip="Browse for GIF/image file",
             dir_tip="Directory containing the GIF file", file_tip="Name of the GIF file", preview="image",
         )
+        with _row("Random image", "Show a different image from a folder each time this alert plays "
+                  "(the image above is used if the folder is empty)"):
+            _switch_field(alert_type, "gif_random_switch")
+        card = _media_card(
+            alert_type, icon="collections", browse="gif_random", dir_key="gif_random_dir_input", file_key=None,
+            empty="No folder", browse_tip="Browse for a folder of images",
+            dir_tip="Folder of GIF / PNG / JPG / WebP images to pick from", dir_label="Folder",
+        )
+        _dim_on(alert_type, "gif_random", card)
+        ui.element("div").classes("alr-div")
+        with _row("Message text", "Text for this alert only, e.g. a special line for 1,000 bits. Uses the same "
+                  "{placeholders} as the alert type's text in Source Settings. Leave empty to use that text.",
+                  grow=True):
+            _el(alert_type)["message_template_input"] = form_input(
+                tooltip="Leave empty to use the alert type's text",
+                placeholder="Same as the alert type",
+                classes="w-full",
+                on_change=_tracker(alert_type, "message_template_input"),
+            )
+    _watch_dims(alert_type, "gif_random_switch")
 
 
 def create_audio_settings_section(alert_type: str):
@@ -1024,6 +1079,14 @@ def create_tts_settings_section(alert_type: str):
     with _section("record_voice_over", "Text-to-speech"):
         with _row("Speak this alert", "Speak this alert using the browser text-to-speech system"):
             _switch_field(alert_type, "tts_enabled_switch")
+
+            def open_voice() -> None:
+                from .alert_rules_ui import open_tts_dialog
+
+                open_tts_dialog()
+
+            ui.button(icon="settings_voice", on_click=open_voice).props("flat round dense size=sm").props(
+                icon_label("Voice settings (voice, neural voices, filters) for every spoken alert"))
         with _row("Speak", "Choose whether TTS should speak the alert message or a custom static message") as source_row:
 
             def handle_tts_source_change(e, at=alert_type):
@@ -1346,6 +1409,16 @@ def _build_alert_list(alert_type: str, select) -> None:
             ).classes("contents")
         view["new"] = new_btn
         view["list"] = ui.element("div").classes("alr-list")
+        with ui.element("div").classes("alr-rail-foot"):
+            tab_label = _ALERT_TYPE_TO_TAB.get(alert_type, alert_type)
+
+            def open_rules(at=alert_type, label=tab_label) -> None:
+                from .alert_rules_ui import open_type_rules_dialog
+
+                open_type_rules_dialog(at, label)
+
+            outline_button("Rules for this type", open_rules, icon="rule").props("dense").classes("w-full").tooltip(
+                "Priority, interrupting, and which events to skip (minimum amount, anonymous, ignored users)")
         if alert_type == "subs":
             with ui.element("div").classes("alr-rail-foot"):
                 with _row("Resub fallback", "When enabled, the Resub Fallback alert plays for resubs that don't match any configured month alert"):
@@ -2187,6 +2260,7 @@ def set_default_values_for_new_alert(alert_type: str):
         "tts_source_select"
     ].value = "alert_message"
     alert_settings_state.get_elements(alert_type)["tts_custom_message_input"].value = ""
+    _reset_extra_alert_fields(alert_settings_state.get_elements(alert_type))
     update_tts_custom_message_visibility(alert_type)
 
     # Set appropriate default values for amount-based alerts
@@ -2275,6 +2349,7 @@ def clear_alert_inputs(tab_type: str):
         "tts_source_select"
     ].value = "alert_message"
     alert_settings_state.get_elements(tab_type)["tts_custom_message_input"].value = ""
+    _reset_extra_alert_fields(alert_settings_state.get_elements(tab_type))
     update_tts_custom_message_visibility(tab_type)
 
 
@@ -2363,6 +2438,7 @@ def load_alert_settings(alert_type: str, alert_id: str, quiet: bool = False):
         elements["tts_custom_message_input"].value = str(
             alert_data.get("tts_custom_message", "") or ""
         )
+        _load_extra_alert_fields(elements, alert_data)
         update_tts_custom_message_visibility(alert_type)
         # Only set audio_only_switch if it exists (only available in points alerts)
         if "audio_only_switch" in elements and elements["audio_only_switch"]:
@@ -2575,6 +2651,8 @@ _BROWSE_TARGETS = {
                (".mp3", ".wav", ".ogg", ".m4a", ".flac"), "folder", "random_dir_input", None),
     "extra": ("Choose a folder of extra sounds", "A random sound from this folder can play after the main sound", "audio",
               (".mp3", ".wav", ".ogg", ".m4a", ".flac"), "folder", "extra_dir_input", None),
+    "gif_random": ("Choose a folder of images", "Each time the alert plays, one image from this folder is shown", "image",
+                   (".gif", ".png", ".jpg", ".jpeg", ".webp", ".apng", ".avif"), "folder", "gif_random_dir_input", None),
 }
 
 
@@ -2707,6 +2785,7 @@ def _collect_test_alert_data(alert_type: str, elements: dict) -> dict:
         "timestamp": time.time(),
         "alert_name": "Test Alert",
         "username": "TestUser",
+        **_collect_extra_alert_fields(elements),
     }
 
     if alert_type == "points" and "enable_alert_switch" in elements:
@@ -2984,6 +3063,7 @@ def save_alert(alert_type: str):
             "randomized_extra_chance": extra_chance,
             "gif_dir": gif_dir,
             "gif_name": gif_file,
+            **_collect_extra_alert_fields(alert_settings_state.get_elements(alert_type)),
             "alert_name": alert_settings_state.get_elements(alert_type)[
                 "alert_select"
             ].value
@@ -3772,6 +3852,7 @@ def set_default_values_for_new_point_reward(alert_type: str):
         "tts_source_select"
     ].value = "alert_message"
     alert_settings_state.get_elements(alert_type)["tts_custom_message_input"].value = ""
+    _reset_extra_alert_fields(alert_settings_state.get_elements(alert_type))
     update_tts_custom_message_visibility(alert_type)
 
     # Set default Twitch settings
@@ -3837,6 +3918,7 @@ def set_default_values_for_new_point_reward_non_twitch(alert_type: str):
         "tts_source_select"
     ].value = "alert_message"
     alert_settings_state.get_elements(alert_type)["tts_custom_message_input"].value = ""
+    _reset_extra_alert_fields(alert_settings_state.get_elements(alert_type))
     update_tts_custom_message_visibility(alert_type)
 
     # NOTE: Twitch settings are intentionally NOT set here - they should be loaded from API data
@@ -3979,6 +4061,7 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
                 elements["tts_custom_message_input"].value = (
                     alert_data.get("tts_custom_message", "") or ""
                 )
+            _load_extra_alert_fields(elements, alert_data)
             update_tts_custom_message_visibility(alert_type)
             # Only set audio_only_switch if it exists (only available in points alerts)
             if "audio_only_switch" in elements and elements["audio_only_switch"]:

@@ -96,6 +96,11 @@ def eng(monkeypatch):
     monkeypatch.setattr(ap, "is_shutdown_in_progress", lambda: False)
     monkeypatch.setattr(aps, "_current_session", None)
     monkeypatch.setattr(tcp, "delay_between_alerts_seconds", lambda: 0.0)
+    # Default alert rules (no filters, equal priority) unless a test sets some.
+    from modules import alert_rules
+
+    fake.rules = alert_rules.AlertRules()
+    monkeypatch.setattr(alert_rules, "get_rules", lambda: fake.rules)
     notices = []
     monkeypatch.setattr(ap, "notify", lambda *a, **k: notices.append(("notify", a, k)))
     monkeypatch.setattr(ap, "notify_critical", lambda *a, **k: notices.append(("critical", a, k)))
@@ -820,3 +825,44 @@ def test_cleanup_error_is_logged(eng, monkeypatch, caplog):
         ap.cleanup()
     assert "Error during alert processor cleanup" in caplog.text
     assert ap._initialized is True
+
+
+
+# ------------------------------------------------------------------ alert rules in the queue
+
+def test_rules_filter_events_but_never_tests_or_replays(eng):
+    from modules import alert_rules
+
+    eng.rules.types["bit"] = alert_rules.TypeRules(min_amount=100, ignore_users=["NightBot"])
+    ap.enqueue_alert(_alert("small", alert_type="bit", amt_cheered=50))
+    ap.enqueue_alert(_alert("bot", alert_type="bit", amt_cheered=500, username="nightbot"))
+    ap.enqueue_alert(_alert("test", alert_type="bit", amt_cheered=1, is_test=True))
+    ap.enqueue_alert(_alert("big", alert_type="bit", amt_cheered=500))
+    assert [a.alert_id for a in ap.snapshot_alert_queue()] == ["test", "big"]
+
+
+def test_highest_priority_plays_first_then_arrival_order(eng):
+    from modules import alert_rules
+
+    eng.rules.types["raid"] = alert_rules.TypeRules(priority=5)
+    f1, r, f2 = _alert("f1"), _alert("r", alert_type="raid"), _alert("f2")
+    for a in (f1, r, f2):
+        ap.ALERT_QUEUE.append(a)
+    assert ap.play_order_snapshot() == [r, f1, f2]
+    with ap._ALERT_QUEUE_LOCK:
+        assert [ap._pop_next_locked() for _ in range(3)] == [r, f1, f2]
+        assert ap._pop_next_locked() is None
+
+
+def test_interrupt_skips_a_lower_priority_alert(eng, monkeypatch):
+    from modules import alert_rules
+
+    skips = []
+    eng.skip_current_alert = lambda source="": skips.append(source)
+    eng.rules.types["raid"] = alert_rules.TypeRules(priority=5, interrupt=True)
+    monkeypatch.setattr(ap, "_current_alert", {"type": "follow"})
+    ap.enqueue_alert(_alert("r", alert_type="raid"))
+    assert skips == ["priority_interrupt"]
+    monkeypatch.setattr(ap, "_current_alert", {"type": "raid"})  # same priority: no interrupt
+    ap.enqueue_alert(_alert("r2", alert_type="raid"))
+    assert skips == ["priority_interrupt"]
