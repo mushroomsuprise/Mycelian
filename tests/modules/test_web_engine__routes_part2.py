@@ -197,6 +197,21 @@ def test_get_data_statistics_session(engine, sio, monkeypatch):
     assert call(sio, "get_data", {"path": "statistics/session"}) == {"db": True, "path": "statistics/session"}
 
 
+def test_get_data_statistics_leaderboard_and_credits(engine, sio, monkeypatch):
+    from modules import spore_stats
+
+    seen = []
+    monkeypatch.setattr(spore_stats, "handle_path", lambda path: seen.append(path) or {"data": [path], "path": path})
+    assert call(sio, "get_data", {"path": "statistics/leaderboard/bits/week/3"}) == {
+        "data": ["statistics/leaderboard/bits/week/3"], "path": "statistics/leaderboard/bits/week/3"}
+    assert call(sio, "get_data", {"path": "statistics/credits/session", "request_id": 4})["path"] == "statistics/credits/session"
+    assert seen == ["statistics/leaderboard/bits/week/3", "statistics/credits/session"]
+    # Paths it doesn't own fall through to the database.
+    monkeypatch.setattr(spore_stats, "handle_path", lambda path: None)
+    monkeypatch.setattr(web_engine.database_manager, "get_data", lambda p, e: {"db": True})
+    assert call(sio, "get_data", {"path": "statistics/leaderboardish"}) == {"db": True, "path": "statistics/leaderboardish"}
+
+
 # ------------------------------------------------------------------ alert state manager handlers
 
 

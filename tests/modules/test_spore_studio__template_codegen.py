@@ -411,6 +411,22 @@ def test_render_widget_list_and_confetti():
     assert '<canvas class="spore-confetti-canvas"></canvas>' in conf
 
 
+def test_render_widget_leaderboard_and_credits():
+    lb = _widget("leaderboard", {"metric": "subs", "period": "week", "first_color": "#ff0000"})
+    assert 'data-spore-lb-metric="{{ w_metric|default("subs") }}"' in lb
+    assert 'data-spore-lb-period="{{ w_period|default("week") }}"' in lb
+    assert 'data-spore-lb-first="{{ w_first_color|default("#ff0000") }}"' in lb
+    assert '<div class="spore-lb-rows"></div>' in lb
+    cr = _widget("credits", {"loop": True, "auto_start": False, "credits_title": ""})
+    assert 'data-spore-credits-loop="{{ w_loop|default("true") }}"' in cr
+    assert 'data-spore-credits-autostart="{{ w_auto_start|default("false") }}"' in cr
+    assert 'data-spore-credits-title="{{ w_credits_title|default("") }}"' in cr
+    for html in (lb, cr):
+        assert html.split(">", 1)[0].count("style=") == 1  # colours ride on data attributes, not a 2nd style
+    for etype in ("leaderboard", "credits"):
+        assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_train_meter():
     html = _widget("train_meter", {"train_title": "", "hide_when_idle": "off", "per_level": 4})
     assert 'data-spore-type="train_meter"' in html
@@ -604,7 +620,7 @@ def test_render_element_accessible_after_jinja(fonts):
     """Every block type renders through Jinja without leaving template syntax behind."""
     for etype in ("text", "counter", "data_display", "marquee", "image", "video", "audio", "progress_bar",
                   "shape", "divider", "gradient", "clock", "timer", "list", "confetti", "wheel",
-                  "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain", "train_meter"):
+                  "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain", "train_meter", "leaderboard", "credits"):
         out = _jinja(tc._render_element(_el(etype, {"text": "x"})))
         assert "{{" not in out and "{%" not in out, etype
         assert 'id="e1"' in out, etype

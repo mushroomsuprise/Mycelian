@@ -3619,6 +3619,128 @@
         if (el) { sporeTrainAdd(el, amount); }
     };
 
+    /* Leaderboard block: top viewers from Mycelian's statistics, refreshed on a timer
+       and whenever its feed fires (an alert by default). */
+    function sporeLbText(node, text) { if (node) { node.textContent = text == null ? '' : String(text); } }
+
+    function sporeLeaderboardPaint(el, rows) {
+        var list = el.querySelector('.spore-lb-rows');
+        if (!list) { return; }
+        var max = Math.max(1, Number(sporeAttr(el, 'data-spore-lb-rows', 5)) || 5);
+        var rowFmt = sporeAttr(el, 'data-spore-lb-row-format', '{rank}. {username}');
+        var valFmt = sporeAttr(el, 'data-spore-lb-value-format', '{value}');
+        var empty = sporeAttr(el, 'data-spore-lb-empty', 'No one yet');
+        while (list.firstChild) { list.removeChild(list.firstChild); }
+        var shown = (Array.isArray(rows) ? rows : []).slice(0, max);
+        if (!shown.length) {
+            var none = document.createElement('div');
+            none.className = 'spore-lb-empty';
+            sporeLbText(none, empty);
+            list.appendChild(none);
+            return;
+        }
+        shown.forEach(function (row) {
+            var line = document.createElement('div');
+            line.className = 'spore-lb-row' + (row.rank === 1 ? ' is-first' : '');
+            var name = document.createElement('span');
+            name.className = 'spore-lb-name';
+            sporeLbText(name, sporeFormatTokens(rowFmt, row));
+            var val = document.createElement('span');
+            val.className = 'spore-lb-value';
+            sporeLbText(val, sporeFormatTokens(valFmt, row));
+            line.appendChild(name);
+            line.appendChild(val);
+            list.appendChild(line);
+        });
+    }
+
+    function sporeLeaderboardRefresh(el) {
+        if (!el) { return; }
+        var path = 'statistics/leaderboard/' + sporeAttr(el, 'data-spore-lb-metric', 'bits') + '/' +
+            sporeAttr(el, 'data-spore-lb-period', 'session') + '/' + Math.max(1, Number(sporeAttr(el, 'data-spore-lb-rows', 5)) || 5);
+        sporeDbGet(path, function (rows) { sporeLeaderboardPaint(el, rows); });
+    }
+
+    function sporeLeaderboardInit(el) {
+        if (el.style && el.style.setProperty) {
+            el.style.setProperty('--spore-lb-first', sporeAttr(el, 'data-spore-lb-first', '#facc15'));
+        }
+        sporeLeaderboardRefresh(el);
+        var every = Number(sporeAttr(el, 'data-spore-lb-refresh', 30));
+        if (isFinite(every) && every >= 5 && !el._sporeLbTimer) {
+            el._sporeLbTimer = setInterval(function () { sporeLeaderboardRefresh(el); }, every * 1000);
+        }
+    }
+
+    window.sporeLeaderboardRefresh = function (id) { sporeLeaderboardRefresh(document.getElementById(id)); };
+
+    /* Credits block: end-of-stream credits from the session's statistics, scrolling up. */
+    function sporeCreditsBuild(el, data) {
+        var reel = el.querySelector('.spore-credits-reel');
+        if (!reel) { return null; }
+        if (el.style && el.style.setProperty) {
+            el.style.setProperty('--spore-credits-heading', sporeAttr(el, 'data-spore-credits-heading-color', '#c4b5fd'));
+            el.style.setProperty('--spore-credits-heading-size', (Number(sporeAttr(el, 'data-spore-credits-heading-size', 30)) || 30) + 'px');
+        }
+        while (reel.firstChild) { reel.removeChild(reel.firstChild); }
+        var showAmounts = sporeOn(el, 'data-spore-credits-amounts', true);
+        function add(cls, text) {
+            var node = document.createElement('div');
+            node.className = cls;
+            sporeLbText(node, text);
+            reel.appendChild(node);
+            return node;
+        }
+        var title = sporeAttr(el, 'data-spore-credits-title', '');
+        if (title) { add('spore-credits-title', title); }
+        var sections = (data && Array.isArray(data.sections)) ? data.sections : [];
+        if (!sections.length) { add('spore-credits-name', sporeAttr(el, 'data-spore-credits-empty', 'Thanks to everyone who watched!')); }
+        sections.forEach(function (sec) {
+            add('spore-credits-heading', sec.heading);
+            (sec.names || []).forEach(function (name, i) {
+                var amount = showAmounts && sec.amounts && sec.amounts.length ? sec.amounts[i] : null;
+                add('spore-credits-name', amount != null && amount !== '' ? name + ' · ' + amount : name);
+            });
+        });
+        var end = sporeAttr(el, 'data-spore-credits-end', '');
+        if (end) { add('spore-credits-end', end); }
+        return reel;
+    }
+
+    function sporeCreditsRoll(el) {
+        if (!el) { return; }
+        var period = sporeAttr(el, 'data-spore-credits-period', 'session');
+        sporeDbGet('statistics/credits/' + period, function (data) {
+            var reel = sporeCreditsBuild(el, data);
+            if (!reel) { return; }
+            if (el._sporeCreditsJob) { clearInterval(el._sporeCreditsJob); }
+            var speed = Math.max(5, Number(sporeAttr(el, 'data-spore-credits-speed', 60)) || 60);
+            var loop = sporeOn(el, 'data-spore-credits-loop', false);
+            var y = el.clientHeight || 400;
+            var last = Date.now();
+            reel.style.transform = 'translateY(' + y + 'px)';
+            el._sporeCreditsJob = setInterval(function () {
+                var now = Date.now();
+                y -= speed * Math.min(0.2, (now - last) / 1000);
+                last = now;
+                var height = reel.scrollHeight || reel.offsetHeight || 0;
+                if (y < -height) {
+                    if (loop) {
+                        y = el.clientHeight || 400;
+                    } else {
+                        clearInterval(el._sporeCreditsJob);
+                        el._sporeCreditsJob = null;
+                        if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('credits_finished', el.id, {}); }
+                        return;
+                    }
+                }
+                reel.style.transform = 'translateY(' + y.toFixed(1) + 'px)';
+            }, 33);
+        });
+    }
+
+    window.sporeCreditsRoll = function (id) { sporeCreditsRoll(document.getElementById(id)); };
+
     function sporeFeedDrives(elementId, targetId) {
         return (window.__sporeFeeds || []).some(function (feed) {
             return feed && feed.enabled && feed.elementId === elementId &&
@@ -3632,6 +3754,12 @@
         /* Generated templates drive lists through Data feeds; the legacy binder is for old HTML. */
         for (var i = 0; i < lists.length; i++) {
             if (!window.__sporeFeedsCompiled) { sporeBindList(lists[i]); }
+        }
+        var boards = document.querySelectorAll('[data-spore-type="leaderboard"]');
+        for (var lb = 0; lb < boards.length; lb++) { sporeLeaderboardInit(boards[lb]); }
+        var rolls = document.querySelectorAll('[data-spore-type="credits"]');
+        for (var cr = 0; cr < rolls.length; cr++) {
+            if (sporeOn(rolls[cr], 'data-spore-credits-autostart', true)) { sporeCreditsRoll(rolls[cr]); }
         }
         var trains = document.querySelectorAll('[data-spore-type="train_meter"]');
         for (var tr = 0; tr < trains.length; tr++) { sporeTrainPaint(trains[tr]); }
@@ -4067,6 +4195,8 @@
             sporeTrainAdd(el, amount);
         },
         train_end: function (feed, el) { sporeTrainEnd(el); },
+        leaderboard_refresh: function (feed, el) { sporeLeaderboardRefresh(el); },
+        credits_roll: function (feed, el) { sporeCreditsRoll(el); },
         list_replace: function (feed, el, item, raw, opt) {
             var entries = sporeFeedGet(raw, (opt && opt.items_field) || 'pool_entries');
             sporeListReplace(el, Array.isArray(entries) ? entries : []);

@@ -243,6 +243,34 @@
             border_color: "#000000",
             border_radius: 8
         },
+        leaderboard: {
+            lb_title: "Top cheerers",
+            metric: "bits",
+            period: "session",
+            max_rows: 5,
+            row_format: "{rank}. {username}",
+            value_format: "{value}",
+            empty_text: "No one yet",
+            refresh_s: 30,
+            first_color: "#facc15",
+            font_size: 20,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
+        credits: {
+            period: "session",
+            credits_title: "Thanks for watching!",
+            end_text: "See you next stream!",
+            scroll_speed: 60,
+            loop: false,
+            show_amounts: true,
+            auto_start: true,
+            heading_color: "#c4b5fd",
+            heading_size: 30,
+            font_size: 24,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         train_meter: {
             train_title: "Hype Train",
             window_s: 60,
@@ -361,6 +389,8 @@
         confetti: { w: 640, h: 360 },
         emote_rain: { w: 1280, h: 720 },
         train_meter: { w: 460, h: 96 },
+        leaderboard: { w: 320, h: 220 },
+        credits: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
         data_display: { w: 280, h: 60 },
@@ -741,6 +771,34 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        leaderboard: [
+            { key: "lb_title", label: "Title", type: "text", tooltip: "Heading above the list. Leave empty to hide it." },
+            { key: "metric", label: "Rank by", type: "select",
+              options: ["bits", "gift_subs", "subs", "donations", "raids", "chat", "redeems", "watch_streaks"],
+              tooltip: "bits / gift_subs / donations / raids add up amounts; subs, chat, redeems and watch_streaks count events" },
+            { key: "period", label: "Period", type: "select", options: ["session", "today", "week", "month", "all"],
+              tooltip: "session: since Mycelian started. today, week, month or all time." },
+            { key: "max_rows", label: "Rows", type: "number", min: 1, max: 50, tooltip: "How many viewers to show" },
+            { key: "row_format", label: "Name text", type: "text", tooltip: "{rank}, {username}, {value}" },
+            { key: "value_format", label: "Value text", type: "text", tooltip: "Right-hand column: {value}, {rank}, {username}" },
+            { key: "empty_text", label: "When empty", type: "text", tooltip: "Shown until someone qualifies" },
+            { key: "refresh_s", label: "Refresh every (seconds)", type: "number", min: 0, max: 3600,
+              tooltip: "Also refreshes whenever its Data feed fires (alerts by default). 0 turns the timer off." },
+            { key: "first_color", label: "First place color", type: "color", tooltip: "Highlight for the top viewer" }
+        ].concat(TEXT_STYLE_SCHEMA),
+        credits: [
+            { key: "period", label: "Period", type: "select", options: ["session", "today", "week", "month", "all"],
+              tooltip: "Whose names to show. session: since Mycelian started." },
+            { key: "credits_title", label: "Title", type: "text", tooltip: "First line of the roll" },
+            { key: "end_text", label: "Last line", type: "text", tooltip: "Shown after everyone" },
+            { key: "scroll_speed", label: "Speed (px per second)", type: "number", min: 5, max: 600 },
+            { key: "auto_start", label: "Roll when the overlay loads", type: "checkbox",
+              tooltip: "Put the credits in your ending scene with 'Refresh browser when scene becomes active' on" },
+            { key: "loop", label: "Loop", type: "checkbox", tooltip: "Start again after the last line" },
+            { key: "show_amounts", label: "Show amounts", type: "checkbox", tooltip: "e.g. 'Ann · 500' for cheers and gifts" },
+            { key: "heading_color", label: "Heading color", type: "color" },
+            { key: "heading_size", label: "Heading size (px)", type: "number", min: 8, max: 200 }
+        ].concat(TEXT_STYLE_SCHEMA),
         train_meter: [
             { key: "train_title", label: "Title", type: "text",
               tooltip: "Heading on the left, e.g. Hype Train or Follow train" },
@@ -968,6 +1026,8 @@
         confetti: "Confetti",
         emote_rain: "Emote rain",
         train_meter: "Train meter",
+        leaderboard: "Leaderboard",
+        credits: "Credits roll",
         counter: "Counter",
         data_display: "Data display",
         container: "Container",
@@ -995,7 +1055,7 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "emote_rain", "list", "poll", "prediction", "progress_bar", "stat_card", "train_meter", "wheel"] }
+        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "stat_card", "train_meter", "wheel"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5270,12 +5330,62 @@
             paintTrainPreview(node, el);
             return;
         }
+        if (el.type === "leaderboard" || el.type === "credits") {
+            paintStatsPreview(node, el);
+            return;
+        }
         if (el.type === "poll") {
             paintPollPreview(node, el, pollPreviewBucket(el.id));
         }
         if (el.type === "prediction") {
             paintPredictionPreview(node, el, pollPreviewBucket(el.id));
         }
+    }
+
+    /* Sample names; the real lists come from statistics in Preview and OBS. */
+    function paintStatsPreview(node, el) {
+        var p = el.props || {};
+        var names = ["MushroomFan", "SporeLord", "NightOwl", "PixelPal", "Ann"];
+        node.textContent = "";
+        node.style.overflow = "hidden";
+        node.style.display = "flex";
+        node.style.flexDirection = "column";
+        node.style.gap = "4px";
+        if (el.type === "credits") {
+            node.style.alignItems = "center";
+            node.style.justifyContent = "center";
+            var t = document.createElement("div");
+            t.textContent = p.credits_title != null ? p.credits_title : "Thanks for watching!";
+            t.style.cssText = "font-size:1.6em;font-weight:800;margin-bottom:12px";
+            node.appendChild(t);
+            var h = document.createElement("div");
+            h.textContent = "Subscribers";
+            h.style.cssText = "font-weight:800;color:" + (p.heading_color || "#c4b5fd") + ";font-size:" + (Number(p.heading_size) || 30) + "px";
+            node.appendChild(h);
+            names.slice(0, 3).forEach(function (n) { var d = document.createElement("div"); d.textContent = n; node.appendChild(d); });
+            node.title = "Rolls the session's followers, subs, cheers and more (Preview and OBS).";
+            return;
+        }
+        if (p.lb_title !== "") {
+            var title = document.createElement("div");
+            title.textContent = p.lb_title != null ? p.lb_title : "Top cheerers";
+            title.style.cssText = "font-weight:800;font-size:1.1em";
+            node.appendChild(title);
+        }
+        var rows = Math.max(1, Math.min(10, Number(p.max_rows) || 5));
+        for (var i = 0; i < rows; i++) {
+            var tokens = { rank: i + 1, username: names[i % names.length], value: (rows - i) * 100 };
+            var row = document.createElement("div");
+            row.style.cssText = "display:flex;justify-content:space-between;gap:12px" + (i === 0 ? ";font-weight:700;color:" + (p.first_color || "#facc15") : "");
+            var a = document.createElement("span");
+            var b = document.createElement("span");
+            a.textContent = String(p.row_format || "{rank}. {username}").replace(/\{(\w+)\}/g, function (m, k) { return tokens[k] != null ? tokens[k] : m; });
+            b.textContent = String(p.value_format || "{value}").replace(/\{(\w+)\}/g, function (m, k) { return tokens[k] != null ? tokens[k] : m; });
+            row.appendChild(a);
+            row.appendChild(b);
+            node.appendChild(row);
+        }
+        node.title = "Shows real totals from your statistics in Preview and OBS.";
     }
 
     /* A train mid-way through level 2 (live trains play in Preview and OBS). */
@@ -7726,7 +7836,8 @@
                 node.appendChild(track);
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
-                    el.type === "emote_rain" || el.type === "train_meter" ||
+                    el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
+                    el.type === "credits" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10399,7 +10510,7 @@
             if (type === "wheel") { ensureWheelDefaults(el); }
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
-                    type === "emote_rain" || type === "train_meter") {
+                    type === "emote_rain" || type === "train_meter" || type === "leaderboard") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

@@ -1537,3 +1537,46 @@ test("combo train adds per event, levels up and runs out", () => {
     s.feed.target = { id: "train_end" };
     s.fire({});
 });
+
+/* ------------------------------------------------------------------ leaderboard and credits */
+
+function answerGetData(s, data) {
+    const req = s.socket.emitted.filter((e) => e[0] === "get_data").at(-1);
+    assert.ok(req, "get_data requested");
+    s.socket._recv("get_data", { request_id: req[1].request_id, data });
+    return req[1].path;
+}
+
+test("leaderboard asks for its metric and paints rows", () => {
+    const s = feedSetup('<div id="e" data-spore-type="leaderboard" data-spore-lb-metric="gift_subs" data-spore-lb-period="week" ' +
+        'data-spore-lb-rows="2" data-spore-lb-row-format="#{rank} {username}" data-spore-lb-value-format="{value} gifts">' +
+        '<div class="spore-lb-rows"></div></div>', { target: { id: "leaderboard_refresh" } });
+    s.fire({});
+    const path = answerGetData(s, [{ rank: 1, username: "Ann", value: 10 }, { rank: 2, username: "Bo", value: 3 }, { rank: 3, username: "Cy", value: 1 }]);
+    assert.equal(path, "statistics/leaderboard/gift_subs/week/2");
+    const rows = s.doc.querySelectorAll(".spore-lb-row");
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].querySelector(".spore-lb-name").textContent, "#1 Ann");
+    assert.equal(rows[0].querySelector(".spore-lb-value").textContent, "10 gifts");
+    assert.ok(rows[0].classList.contains("is-first"));
+    s.fire({});
+    answerGetData(s, []);
+    assert.equal(s.doc.querySelector(".spore-lb-empty").textContent, "No one yet");
+});
+
+test("credits build sections and roll until finished", () => {
+    const s = feedSetup('<div id="e" data-spore-type="credits" data-spore-credits-title="Thanks!" data-spore-credits-end="Bye" ' +
+        'data-spore-credits-speed="600"><div class="spore-credits-reel"></div></div>', { target: { id: "credits_roll" } });
+    s.fire({});
+    const path = answerGetData(s, { sections: [
+        { heading: "Subscribers", names: ["Ann", "Bo"], amounts: [] },
+        { heading: "Cheers", names: ["Cy"], amounts: [500] },
+    ] });
+    assert.equal(path, "statistics/credits/session");
+    const texts = s.doc.querySelectorAll(".spore-credits-reel > div").map((d) => d.textContent);
+    assert.deepEqual(texts, ["Thanks!", "Subscribers", "Ann", "Bo", "Cheers", "Cy · 500", "Bye"]);
+    s.clock.tick(20000);
+    s.fire({});
+    answerGetData(s, { sections: [] });
+    assert.ok(s.doc.querySelectorAll(".spore-credits-reel > div").map((d) => d.textContent).includes("Thanks to everyone who watched!"));
+});

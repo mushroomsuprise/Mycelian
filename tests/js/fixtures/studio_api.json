@@ -771,6 +771,29 @@
      ]
     }
    ],
+   "credits": [
+    {
+     "default_enabled": true,
+     "description": "The credits finished rolling (not used when they loop).",
+     "event": "credits_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      }
+     ]
+    }
+   ],
    "list": [
     {
      "default_enabled": false,
@@ -1351,6 +1374,58 @@
      "delay_ms": 0
     }
    },
+   "credits": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "instant_alert",
+      "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "credits_roll",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "data_display": {
     "enabled": true,
     "filters": {
@@ -1707,6 +1782,58 @@
     },
     "target": {
      "id": "set_src",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
+   "leaderboard": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "next_alert",
+      "instant_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "leaderboard_refresh",
      "options": {}
     },
     "timing": {
@@ -2450,6 +2577,10 @@
    "game_panel": [
     "game_tracker_game"
    ],
+   "leaderboard": [
+    "next_alert",
+    "instant_alert"
+   ],
    "now_playing": [
     "spotify_data_update"
    ],
@@ -2469,11 +2600,13 @@
    "audio": "play_media",
    "confetti": "confetti_burst",
    "counter": "counter_increment",
+   "credits": "credits_roll",
    "data_display": "set_text",
    "embed": "set_embed_url",
    "emote_rain": "emote_rain_chat",
    "game_panel": "repaint",
    "image": "set_src",
+   "leaderboard": "leaderboard_refresh",
    "list": "list_add",
    "marquee": "set_text",
    "now_playing": "repaint",
@@ -5376,6 +5509,106 @@
      ]
     }
    ],
+   "credits": [
+    {
+     "accepts": "trigger",
+     "description": "Builds the credits from the session's statistics and rolls them.",
+     "id": "credits_roll",
+     "label": "Roll the credits",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "data_display": [
     {
      "accepts": "item",
@@ -5975,6 +6208,106 @@
      "description": "Uses the mapped text as the image URL or asset file.",
      "id": "set_src",
      "label": "Set the image",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "leaderboard": [
+    {
+     "accepts": "trigger",
+     "description": "Reads the latest totals now (it also refreshes on its own timer).",
+     "id": "leaderboard_refresh",
+     "label": "Refresh the leaderboard",
      "options": []
     },
     {

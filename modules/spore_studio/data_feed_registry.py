@@ -284,6 +284,14 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "confetti": [
         _target("confetti_burst", "Burst confetti", "Fires a burst using this block's count, duration, spread and colors.", accepts="trigger"),
     ],
+    "leaderboard": [
+        _target("leaderboard_refresh", "Refresh the leaderboard",
+                "Reads the latest totals now (it also refreshes on its own timer).", accepts="trigger"),
+    ],
+    "credits": [
+        _target("credits_roll", "Roll the credits", "Builds the credits from the session's statistics and rolls them.",
+                accepts="trigger"),
+    ],
     "train_meter": [
         _target("train_hype", "Follow the Twitch hype train",
                 "Shows the level, progress and time left from Hype train update events, and celebrates when it ends."),
@@ -331,6 +339,8 @@ DEFAULT_TARGET: Dict[str, str] = {
     "confetti": "confetti_burst",
     "emote_rain": "emote_rain_chat",
     "train_meter": "train_hype",
+    "leaderboard": "leaderboard_refresh",
+    "credits": "credits_roll",
 }
 
 # Sources a block starts with when a feed is added from scratch.
@@ -340,13 +350,14 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "confetti": ["giveaway_winner"],
     "emote_rain": ["new-message"],
     "train_meter": ["hype_train_active"],
+    "leaderboard": ["next_alert", "instant_alert"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
 
 BLOCK_TYPES = (
-    "audio", "clock", "confetti", "container", "counter", "data_display", "divider", "embed", "emote_rain",
-    "game_panel", "gradient", "image", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
+    "audio", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed", "emote_rain",
+    "game_panel", "gradient", "image", "leaderboard", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
     "qr", "shape", "stat_card", "text", "timer", "train_meter", "video", "wheel",
 )
 
@@ -398,6 +409,10 @@ _TEMPLATE_FIELD = _p("template", "Template name")
 _ELEMENT_FIELD = _p("elementId", "Block id")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
+    "credits": [
+        _out("finished", "credits_finished", "finished", "The credits finished rolling (not used when they loop).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD]),
+    ],
     "train_meter": [
         _out("started", "train_started", "started", "A train starts (hype train or the first event of a combo).",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("level", "Level", "number")]),

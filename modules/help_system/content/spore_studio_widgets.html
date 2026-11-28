@@ -388,6 +388,25 @@
 </tbody>
 </table></div>
 
+<h3>Credits roll</h3>
+
+<p>End-of-stream credits built from your statistics: new followers, subscribers, gifted subs, cheers, donations, raids and chatters, each under a heading, scrolling up the block. Put it in your ending scene; with <strong>Roll when the overlay loads</strong> on and OBS's <em>Refresh browser when scene becomes active</em> ticked, it rolls each time you switch to that scene. Default size 1280 × 720.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Period</strong></td><td>session</td><td>Whose names to show. <code>session</code> is since Mycelian started; also today, week, month or all.</td></tr>
+<tr><td><strong>Title</strong> / <strong>Last line</strong></td><td>Thanks for watching! / See you next stream!</td><td>First and last lines of the roll</td></tr>
+<tr><td><strong>Speed (px per second)</strong></td><td>60</td><td>How fast the names scroll</td></tr>
+<tr><td><strong>Roll when the overlay loads</strong></td><td>on</td><td>Off: roll only from a Data feed (<em>Roll the credits</em>) or <code>sporeCreditsRoll('id')</code></td></tr>
+<tr><td><strong>Loop</strong></td><td>off</td><td>Start again after the last line</td></tr>
+<tr><td><strong>Show amounts</strong></td><td>on</td><td>“Ann · 500” for cheers, gifts, donations and raids</td></tr>
+<tr><td><strong>Heading color</strong> / <strong>size</strong></td><td>#c4b5fd / 30</td><td>Section headings</td></tr>
+</tbody>
+</table></div>
+
+<p>Output <code>credits_finished</code> fires when the roll ends, for example to switch scenes with a connector.</p>
+
 <h3>Emote rain</h3>
 
 <p>Rains Twitch emotes across the block: each chat message's emotes (and GIFs) fall, bounce or float up as images. The block is see-through and emotes stay inside it, so size it to the area to cover (a new block is 1280 × 720). On the canvas it shows a still scatter of the burst emotes; the rain plays in Preview and OBS.</p>
@@ -406,6 +425,24 @@
 </table></div>
 
 <p>A new Emote rain block starts with a Data feed on <strong>Chat message</strong> that runs <em>Rain the message's emotes</em>. Add a second feed with <em>Burst of emotes</em> to celebrate an alert, e.g. a cheer or raid. Emote images load from Twitch, so OBS needs an internet connection. From Advanced JS: <code>sporeEmoteRain('id')</code> fires a burst.</p>
+
+<h3>Leaderboard</h3>
+
+<p>Your top viewers from Mycelian's statistics: top cheerers, gifters, donors, raiders, chatters and more, for this session, today, this week, this month or all time. It refreshes on a timer and whenever its Data feed fires (any alert by default). Default size 320 × 220.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Title</strong></td><td>Top cheerers</td><td>Heading above the list; empty hides it</td></tr>
+<tr><td><strong>Rank by</strong></td><td>bits</td><td><code>bits</code>, <code>gift_subs</code>, <code>donations</code> and <code>raids</code> add up amounts; <code>subs</code>, <code>chat</code>, <code>redeems</code> and <code>watch_streaks</code> count events</td></tr>
+<tr><td><strong>Period</strong></td><td>session</td><td>Since Mycelian started, today, week, month or all</td></tr>
+<tr><td><strong>Rows</strong></td><td>5</td><td>How many viewers to show</td></tr>
+<tr><td><strong>Name text</strong> / <strong>Value text</strong></td><td><code>{rank}. {username}</code> / <code>{value}</code></td><td>Left and right columns</td></tr>
+<tr><td><strong>When empty</strong></td><td>No one yet</td><td>Shown until someone qualifies</td></tr>
+<tr><td><strong>Refresh every (seconds)</strong></td><td>30</td><td>0 turns the timer off</td></tr>
+<tr><td><strong>First place color</strong></td><td>#facc15</td><td>Highlight for the top viewer</td></tr>
+</tbody>
+</table></div>
 
 <h3>List</h3>
 

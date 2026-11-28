@@ -271,6 +271,24 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "particle_size",
         "gravity",
         "colors",
+        # leaderboard / credits
+        "lb_title",
+        "metric",
+        "period",
+        "max_rows",
+        "row_format",
+        "value_format",
+        "empty_text",
+        "refresh_s",
+        "first_color",
+        "credits_title",
+        "end_text",
+        "scroll_speed",
+        "loop",
+        "show_amounts",
+        "auto_start",
+        "heading_color",
+        "heading_size",
         # train meter
         "train_title",
         "window_s",
@@ -989,6 +1007,39 @@ def _render_widget_element(
             + f'data-spore-confetti-gravity="{_widget_jinja(eid, "gravity", _num_or(props.get("gravity"), 1))}" '
             + f'data-spore-confetti-colors="{_widget_jinja(eid, "colors", str(props.get("colors") or ""))}">'
             + '<canvas class="spore-confetti-canvas"></canvas></div>'
+        )
+
+    if etype == "leaderboard":
+        title = props.get("lb_title")
+        return (
+            open_tag
+            + 'data-spore-type="leaderboard" '
+            + f'data-spore-lb-metric="{_widget_jinja(eid, "metric", str(props.get("metric") or "bits"))}" '
+            + f'data-spore-lb-period="{_widget_jinja(eid, "period", str(props.get("period") or "session"))}" '
+            + f'data-spore-lb-rows="{_widget_jinja(eid, "max_rows", _num_or(props.get("max_rows"), 5))}" '
+            + f'data-spore-lb-row-format="{_widget_jinja(eid, "row_format", str(props.get("row_format") or "{rank}. {username}"))}" '
+            + f'data-spore-lb-value-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") or "{value}"))}" '
+            + f'data-spore-lb-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") or "No one yet"))}" '
+            + f'data-spore-lb-refresh="{_widget_jinja(eid, "refresh_s", _num_or(props.get("refresh_s"), 30))}" '
+            + f'data-spore-lb-first="{_widget_jinja(eid, "first_color", str(props.get("first_color") or "#facc15"))}">'
+            + f'<div class="spore-lb-title">{_widget_jinja(eid, "lb_title", str(title if title is not None else "Top cheerers"))}</div>'
+            + '<div class="spore-lb-rows"></div></div>'
+        )
+
+    if etype == "credits":
+        return (
+            open_tag
+            + 'data-spore-type="credits" '
+            + f'data-spore-credits-period="{_widget_jinja(eid, "period", str(props.get("period") or "session"))}" '
+            + f'data-spore-credits-title="{_widget_jinja(eid, "credits_title", str(props.get("credits_title") if props.get("credits_title") is not None else "Thanks for watching!"))}" '
+            + f'data-spore-credits-end="{_widget_jinja(eid, "end_text", str(props.get("end_text") if props.get("end_text") is not None else "See you next stream!"))}" '
+            + f'data-spore-credits-speed="{_widget_jinja(eid, "scroll_speed", _num_or(props.get("scroll_speed"), 60))}" '
+            + f'data-spore-credits-loop="{_widget_jinja(eid, "loop", _on_attr(props, "loop", False))}" '
+            + f'data-spore-credits-amounts="{_widget_jinja(eid, "show_amounts", _on_attr(props, "show_amounts", True))}" '
+            + f'data-spore-credits-autostart="{_widget_jinja(eid, "auto_start", _on_attr(props, "auto_start", True))}" '
+            + f'data-spore-credits-heading-color="{_widget_jinja(eid, "heading_color", str(props.get("heading_color") or "#c4b5fd"))}" '
+            + f'data-spore-credits-heading-size="{_widget_jinja(eid, "heading_size", _num_or(props.get("heading_size"), 30))}">'
+            + '<div class="spore-credits-reel"></div></div>'
         )
 
     if etype == "train_meter":
@@ -2600,6 +2651,28 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("icon", "text"),
         ("value_color", "color"),
         ("label_color", "color"),
+    ],
+    "leaderboard": [
+        ("lb_title", "text"),
+        ("metric", "select", ["bits", "gift_subs", "subs", "donations", "raids", "chat", "redeems", "watch_streaks"]),
+        ("period", "select", ["session", "today", "week", "month", "all"]),
+        ("max_rows", "number"),
+        ("row_format", "text"),
+        ("value_format", "text"),
+        ("empty_text", "text"),
+        ("refresh_s", "number"),
+        ("first_color", "color"),
+    ],
+    "credits": [
+        ("period", "select", ["session", "today", "week", "month", "all"]),
+        ("credits_title", "text"),
+        ("end_text", "text"),
+        ("scroll_speed", "number"),
+        ("loop", "checkbox"),
+        ("show_amounts", "checkbox"),
+        ("auto_start", "checkbox"),
+        ("heading_color", "color"),
+        ("heading_size", "number"),
     ],
     "train_meter": [
         ("train_title", "text"),

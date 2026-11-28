@@ -8219,6 +8219,14 @@ class WebEngine:
                 path = data["path"]
                 request_etag = data.get("request_etag", False)
 
+                if path.startswith("statistics/leaderboard") or path.startswith("statistics/credits"):
+                    from . import spore_stats
+
+                    stats_result = self._run_off_hub(spore_stats.handle_path, path)
+                    if stats_result is not None:
+                        _emit_get_data(stats_result)
+                        return stats_result
+
                 if path == "statistics/session":
                     try:
                         sm = statistics_manager.get_statistics_manager()
