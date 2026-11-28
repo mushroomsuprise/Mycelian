@@ -40,6 +40,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from nicegui import background_tasks, run, ui
+from ..ui_tooltip import clickable
 from nicegui.elements.mixins.text_element import TextElement
 
 from .. import template_config_parser, web_engine
@@ -884,7 +885,7 @@ def create_toggle_control(template_name, element):
         _set_switch(sw, new)
         send_websocket_event(template_name, action, {"enabled": new})
 
-    sw.on("click", toggle)
+    clickable(sw).on("click", toggle)
     sw.on("keydown", toggle, js_handler="(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); emit(); } }")
     return live
 
@@ -1166,7 +1167,7 @@ def create_banner_control(template_name, element):
                 state["permanent"] = not state["permanent"]
                 _set_switch(perm, state["permanent"])
 
-            perm.on("click", toggle_permanent)
+            clickable(perm).on("click", toggle_permanent)
             perm.on(
                 "keydown",
                 toggle_permanent,
@@ -1179,7 +1180,7 @@ def create_banner_control(template_name, element):
                 _icon("campaign")
                 _Tag("span", "Show")
             show.on("click", show_banner)
-            _Tag("button", "Clear").classes("scx-btn is-plain").props('type="button"').on("click", clear_banner)
+            clickable(_Tag("button", "Clear").classes("scx-btn is-plain").props('type="button"')).on("click", clear_banner)
 
 
 # ------------------------------------------------------------------- send paths

@@ -46,6 +46,8 @@ _ORIG_CREATE_ATTR = "_mycelian_orig_create_window"
 # Subprocess-local state. Only ever touched inside the webview process.
 _tray_mode = False
 _allow_close = False
+# Set by the main process while there are unsaved edits (modules/unsaved_work.py).
+_close_guard = False
 _event_sender = None
 _app_url = ""
 
@@ -106,9 +108,16 @@ def _on_window_closing():
     Every backend (cocoa, winforms, gtk, qt) treats a ``False`` from any handler as
     "cancel", so this is the one place that can stop the window from being destroyed.
     """
-    if _allow_close or not _tray_mode:
+    if _allow_close:
         return None
-    if _is_app_quit_request():
+    app_quit = _is_app_quit_request()
+    if _close_guard:
+        # Unsaved edits: hold the close (or Cmd+Q) and let the main process ask first.
+        _send_native_event("mycelian_close_requested", app_quit=app_quit)
+        return False
+    if not _tray_mode:
+        return None
+    if app_quit:
         # A real quit. Let it through and tell the main process to tear down, or the
         # window would vanish while every background service kept running.
         _send_native_event("mycelian_quit_requested")
@@ -371,6 +380,10 @@ def _attach_tray_hooks(window) -> None:
         global _allow_close
         _allow_close = True
 
+    def mycelian_set_close_guard(enabled) -> None:
+        global _close_guard
+        _close_guard = bool(enabled)
+
     def mycelian_set_dock_visible(visible) -> None:
         _set_macos_dock_visible(bool(visible))
 
@@ -402,6 +415,7 @@ def _attach_tray_hooks(window) -> None:
         window.events.closing += _on_window_closing
         window.mycelian_set_tray_mode = mycelian_set_tray_mode
         window.mycelian_allow_close = mycelian_allow_close
+        window.mycelian_set_close_guard = mycelian_set_close_guard
         window.mycelian_set_dock_visible = mycelian_set_dock_visible
         window.mycelian_prepare_for_blank = mycelian_prepare_for_blank
         window.mycelian_force_quit = mycelian_force_quit

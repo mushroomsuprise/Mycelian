@@ -98,6 +98,7 @@ class FakeTimer:
 def _reset(monkeypatch):
     monkeypatch.setattr(nwb, "_tray_mode", False)
     monkeypatch.setattr(nwb, "_allow_close", False)
+    monkeypatch.setattr(nwb, "_close_guard", False)
     monkeypatch.setattr(nwb, "_event_sender", None)
     monkeypatch.setattr(nwb, "_app_url", "")
     monkeypatch.setattr(nwb, "_help_window", None)
@@ -270,6 +271,27 @@ def test_closing_from_app_quit_passes_through(monkeypatch, sender):
     monkeypatch.setattr(nwb, "_tray_mode", True)
     assert applicationShouldTerminate_() is None
     assert events(sender) == [("mycelian_quit_requested", {})]
+
+
+@pytest.mark.parametrize("tray", [False, True])
+def test_close_guard_holds_close_and_quit_for_unsaved_edits(monkeypatch, sender, tray):
+    monkeypatch.setattr(nwb, "_tray_mode", tray)
+    monkeypatch.setattr(nwb, "_close_guard", True)
+    assert nwb._on_window_closing() is False
+    assert applicationShouldTerminate_() is False  # Cmd+Q is held too
+    assert events(sender) == [("mycelian_close_requested", {"app_quit": False}),
+                              ("mycelian_close_requested", {"app_quit": True})]
+    monkeypatch.setattr(nwb, "_allow_close", True)  # the confirmed quit goes through
+    assert nwb._on_window_closing() is None
+
+
+def test_set_close_guard_hook(monkeypatch, sender):
+    win = FakeWindow()
+    nwb._attach_tray_hooks(win)
+    win.mycelian_set_close_guard(1)
+    assert nwb._close_guard is True
+    win.mycelian_set_close_guard(0)
+    assert nwb._close_guard is False
 
 
 # --------------------------------------------------------------------------- Dock visibility

@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from nicegui import ui
+from ..ui_buttons import outline_button, primary_button
 
 from ..giveaway_manager import DEFAULT_CONFIG, format_winners_message, get_giveaway_manager
 from ..notification_engine import nav_actions_settings, notify
@@ -206,9 +207,9 @@ class GiveawaysPanel:
                 ui.element("div").classes("cx-spacer")
                 self._stats(pool, per_draw)
                 with ui.element("div").classes("gp-actions"):
-                    ui.button("Stop entries", icon="stop_circle", on_click=self._stop).props("outline no-caps color=primary").tooltip(
+                    outline_button("Stop entries", self._stop, icon="stop_circle").tooltip(
                         "Close entries. The pool stays so you can draw.")
-                    ui.button(draw_label, icon="casino", on_click=self._draw).props("unelevated no-caps color=primary").set_enabled(pool > 0)
+                    primary_button(draw_label, self._draw, icon="casino").set_enabled(pool > 0)
             elif closed:
                 raw_html(f'<span class="gp-state">{icon("emoji_events" if winners else "lock")}</span>')
                 if winners:
@@ -226,11 +227,11 @@ class GiveawaysPanel:
                 ui.element("div").classes("cx-spacer")
                 self._stats(pool, None)
                 with ui.element("div").classes("gp-actions"):
-                    ui.button("New giveaway", icon="restart_alt", on_click=self._confirm_new).props("outline no-caps color=primary").tooltip(
+                    outline_button("New giveaway", self._confirm_new, icon="restart_alt").tooltip(
                         "Empty the pool and clear the keyword")
-                    ui.button("Reopen entries", icon="play_circle", on_click=self._start).props("outline no-caps color=primary")
+                    outline_button("Reopen entries", self._start, icon="play_circle")
                     again = ("Draw again" if per_draw == 1 else f"Draw {per_draw} more") if winners else draw_label
-                    ui.button(again, icon="casino", on_click=self._draw).props("unelevated no-caps color=primary").set_enabled(pool > 0)
+                    primary_button(again, self._draw, icon="casino").set_enabled(pool > 0)
             else:
                 keyword = status["keyword"]
                 raw_html(f'<span class="gp-state">{icon("redeem")}</span>')
@@ -569,7 +570,7 @@ class GiveawaysPanel:
     def _confirm_new(self) -> None:
         gm = get_giveaway_manager()
         pool = gm.get_pool_size()
-        with ui.dialog() as dialog, ui.card().classes("w-[420px] p-4"):
+        with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
             ui.label("Start a new giveaway?").classes("text-lg font-bold mb-1")
             ui.label((f"This empties the pool ({plural(pool, 'entrant')}), " if pool else "This ")
                      + "clears the keyword and forgets the last draw. The overlay clears too.").classes("secondary-text mb-3")

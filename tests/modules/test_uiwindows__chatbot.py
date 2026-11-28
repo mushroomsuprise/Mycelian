@@ -751,8 +751,8 @@ def test_delete_dialog_shows_confirmation_and_cancel(monkeypatch, mgr, notes):
         tab.delete_chatbot_item("x", "event")
 
     async def check(user):
-        await user.should_see("Confirm Delete")
-        await user.should_see("Are you sure you want to delete this event? This action cannot be undone.")
+        await user.should_see("Delete this event?")  # names the item when it still exists
+        await user.should_see("This can't be undone.")
         user.find(kind=ui.button, content="Cancel").click()
 
     run_ui(build, check)

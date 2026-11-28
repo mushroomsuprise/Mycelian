@@ -10,12 +10,12 @@ example values. Styles live in ``connector_editor_styles`` (``.ce-*`` / ``.ce-vm
 
 from __future__ import annotations
 
-import html as html_lib
 import json
-from typing import Any, Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from nicegui import ui
-from ..ui_tooltip import icon_label
+from ..ui_kit import esc as _shared_esc
+from ..ui_tooltip import clickable, icon_label
 
 from ..notification_engine import notify
 
@@ -36,8 +36,7 @@ def icon_html(name: str) -> str:
     return f'<span class="ce-icon">{name}</span>'
 
 
-def esc(text: Any) -> str:
-    return html_lib.escape(str(text if text is not None else ""))
+esc = _shared_esc  # one escape helper app-wide (modules/ui_kit.py)
 
 
 def raw_html(markup: str, classes: str = "contents") -> ui.html:
@@ -141,7 +140,7 @@ class VariableKit:
                     with row:
                         raw_html(f'<code>{{{esc(var["key"])}}}</code><span class="ce-vm-label">{esc(var.get("label", ""))}'
                                  f'{" · format…" if var.get("date") else ""}</span><span class="ce-vm-ex">{esc(self.example(var))}</span>')
-                    row.on("click", lambda _e, v=var: pick(v))
+                    clickable(row).on("click", lambda _e, v=var: pick(v))
                     count += 1
                 if not count:
                     ui.label(f"No variables match. {self.empty_hint}").classes("ce-vm-empty")
@@ -162,7 +161,7 @@ class VariableKit:
                 row = ui.element("div").classes("ce-vm-row is-fmt")
                 with row:
                     raw_html(f'<span class="ce-vm-label">{esc(opt.get("label", ""))}</span><span class="ce-vm-ex">{esc(self.render(token))}</span>')
-                row.on("click", lambda _e, t=token: insert(t))
+                clickable(row).on("click", lambda _e, t=token: insert(t))
             ui.label("Custom").classes("ce-vm-group")
             with ui.element("div").classes("flex items-center gap-1").style("padding: 0 4px"):
                 custom = ui.input(placeholder="%A at %-I:%M %p").props("outlined dense").classes("grow")
@@ -244,4 +243,4 @@ class VariableKit:
                     m, k, lambda t, mm=m: (self.insert(self.target, t), mm.close())))
             if row_tools is not None:
                 row_tools(var)
-        row.on("click", lambda _e, k=var["key"]: self.insert(self.target, "{" + k + "}"))
+        clickable(row).on("click", lambda _e, k=var["key"]: self.insert(self.target, "{" + k + "}"))

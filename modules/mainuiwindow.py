@@ -86,6 +86,7 @@ from . import alertutils, database_manager, dataobjects, layout_events, tray_con
 from .theme_manager import get_theme_manager, generate_css_variables
 from .ui_font import apply_app_font, get_app_font_css_block
 from .ui_styles import get_full_theme_css, SUB_TAB_SEAM_SCRIPT
+from .ui_tab_registry import MAIN_TAB_LABELS as _MAIN_TAB_LABELS, MAIN_TABS as _MAIN_TABS
 from .ui_timer import app_schedule, layout_schedule, run_on_ui_loop
 
 logger = logging.getLogger(__name__)
@@ -1104,16 +1105,8 @@ _LAZY_PRELOAD_SLOW_MS = 250.0
 # every tab again for each rebuilt page.
 _preload_first_client: Optional[str] = None
 _main_tabs_opened: set = set()
-_MAIN_TAB_PRELOAD_ORDER = (
-    "Alerts",
-    "Source Settings",
-    "Source Controls",
-    "Connectors",
-    "Chatbot",
-    "Spore Studio",
-    "Games Tracker",
-    "Settings",
-)
+# Every lazy main tab, in tab-strip order (Activity Feed is built up front).
+_MAIN_TAB_PRELOAD_ORDER = tuple(label for label in _MAIN_TAB_LABELS if label != "Activity Feed")
 
 
 def _start_lazy_tab_preload(lazy_tabs: dict, tabs) -> None:
@@ -1429,27 +1422,18 @@ def create_ui_elements():
             ):
                 with ui.column().classes("grow min-w-0"):
                     with ui.tabs().classes("w-full mycelian-main-tabs").props("inline-label") as tabs:
-                        activity_tab = ui.tab("Activity Feed", icon="dynamic_feed")
-                        alerts_tab = ui.tab("Alerts", icon="notifications_active")
-                        source_settings_tab = ui.tab("Source Settings", icon="tune")
-                        source_controls_tab = ui.tab("Source Controls", icon="smart_button")
-                        connectors_tab = ui.tab("Connectors", icon="hub")
-                        chatbot_tab = ui.tab("Chatbot", icon="smart_toy")
-                        spore_studio_tab = ui.tab("Spore Studio", icon="brush")
-                        games_tracker_tab = ui.tab("Games Tracker", icon="sports_esports")
-                        settings_tab = ui.tab("Settings", icon="settings")
-
-                main_tabs_by_label = {
-                    "Activity Feed": activity_tab,
-                    "Alerts": alerts_tab,
-                    "Source Settings": source_settings_tab,
-                    "Source Controls": source_controls_tab,
-                    "Connectors": connectors_tab,
-                    "Chatbot": chatbot_tab,
-                    "Settings": settings_tab,
-                    "Spore Studio": spore_studio_tab,
-                    "Games Tracker": games_tracker_tab,
-                }
+                        main_tabs_by_label = {
+                            spec.label: ui.tab(spec.label, icon=spec.tab_icon()) for spec in _MAIN_TABS
+                        }
+                activity_tab = main_tabs_by_label["Activity Feed"]
+                alerts_tab = main_tabs_by_label["Alerts"]
+                source_settings_tab = main_tabs_by_label["Source Settings"]
+                source_controls_tab = main_tabs_by_label["Source Controls"]
+                connectors_tab = main_tabs_by_label["Connectors"]
+                chatbot_tab = main_tabs_by_label["Chatbot"]
+                spore_studio_tab = main_tabs_by_label["Spore Studio"]
+                games_tracker_tab = main_tabs_by_label["Games Tracker"]
+                settings_tab = main_tabs_by_label["Settings"]
                 register_main_tabs(main_tabs_by_label)
                 try:
                     from .dataobjects import state_manager
@@ -1599,17 +1583,7 @@ def create_ui_elements():
                     label = _tab_label(tab)
                     if label:
                         return label
-                    known = {
-                        id(activity_tab): "Activity Feed",
-                        id(alerts_tab): "Alerts",
-                        id(source_settings_tab): "Source Settings",
-                        id(source_controls_tab): "Source Controls",
-                        id(connectors_tab): "Connectors",
-                        id(chatbot_tab): "Chatbot",
-                        id(spore_studio_tab): "Spore Studio",
-                        id(games_tracker_tab): "Games Tracker",
-                        id(settings_tab): "Settings",
-                    }
+                    known = {id(t): label for label, t in main_tabs_by_label.items()}
                     return known.get(id(tab), "")
 
                 main_unsaved_dialog_open = {"value": False}
@@ -1910,52 +1884,22 @@ def create_ui_elements():
                         return
                     main_unsaved_dialog_open["value"] = True
 
-                    with ui.dialog().props("persistent") as dialog, ui.card().classes(
-                        "w-[460px] p-4"
-                    ):
-                        ui.label("Unsaved changes").classes("text-lg font-bold mb-2")
-                        ui.label(message).classes("secondary-text mb-4")
-                        # The save itself reports why it failed; this only says we stayed.
-                        save_failed_label = ui.label(
-                            "Couldn't save, so you're still here and your changes are kept. "
-                            "Fix the problem, or discard the changes."
-                        ).classes("text-negative text-sm mb-3")
-                        save_failed_label.set_visibility(False)
+                    from .ui_dialog_layout import confirm_unsaved
 
-                        def release() -> None:
-                            main_unsaved_dialog_open["value"] = False
+                    def release() -> None:
+                        main_unsaved_dialog_open["value"] = False
 
-                        def stay() -> None:
-                            release()
-                            dialog.close()
+                    def leave() -> None:
+                        release()
+                        tabs_component.value = target_tab
 
-                        def confirm_leave():
-                            on_discard()
-                            release()
-                            tabs_component.value = target_tab
-                            dialog.close()
-
-                        def save_and_leave():
-                            def finished(ok: bool) -> None:
-                                if not ok:
-                                    save_failed_label.set_visibility(True)
-                                    return
-                                release()
-                                tabs_component.value = target_tab
-                                dialog.close()
-
-                            on_save(finished)
-
-                        with ui.row().classes("w-full justify-end gap-2"):
-                            ui.button("Keep editing", on_click=stay).props("outline")
-                            ui.button(
-                                "Discard and leave", on_click=confirm_leave
-                            ).props("outline")
-                            ui.button("Save and leave", on_click=save_and_leave).props(
-                                "color=primary"
-                            )
-
-                        dialog.open()
+                    confirm_unsaved(
+                        message,
+                        on_discard=on_discard,
+                        on_save=on_save,
+                        on_done=leave,
+                        on_stay=release,
+                    )
 
         with StartupTimer("create_ui_elements.service_footer"):
             create_service_status_footer()

@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from nicegui import background_tasks, run, ui
+from ...ui_tooltip import clickable as make_clickable
 
 from ... import dataobjects, twitch_avatars
 from ...notification_engine import notify
@@ -328,7 +329,7 @@ class StatisticsTab:
         current = self.hidden_viewers
         lowered = {c.lower() for c in current}
         options = sorted({*current, *(k for k in known if k.lower() not in lowered)}, key=str.lower)
-        with self.root, ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-full p-4 gap-3"):
+        with self.root, ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4 gap-3"):
             ui.label("Hidden viewers").classes("text-lg font-semibold")
             ui.label(
                 "Left out of Spotlight, Leaderboards and the highlights image, for example bots or your own account. "
@@ -1008,7 +1009,7 @@ class StatisticsTab:
                         ui.html(f'<div class="mst-spot-kicker">{_icon(icon, "text-sm align-middle")} {html.escape(kicker)}</div>', sanitize=False)
                         ui.label(row["username"]).classes("mst-spot-name")
                         ui.label(f"{compact(row['value'])} {unit}").classes("mst-spot-value")
-                spot.on("click", lambda _e, u=row["username"]: self._open_viewer(u))
+                make_clickable(spot).on("click", lambda _e, u=row["username"]: self._open_viewer(u))
             if not picks:
                 ui.html(f'<div class="mst-empty">{_icon("filter_list_off")}All Spotlight picks are hidden. Use the filter button to show some.</div>', sanitize=False)
             elif not shown:
@@ -1048,7 +1049,7 @@ class StatisticsTab:
                         )
                         ui.label(compact(count)).classes("mst-bar-value")
                     if metric_key:
-                        row.on("click", lambda _e, k=metric_key: self._select_metric(k))
+                        make_clickable(row).on("click", lambda _e, k=metric_key: self._select_metric(k))
 
     _HEATMAP_SCOPES = {"chat": ("Chat messages", ("chat_message",), "messages"), "all": ("All events", None, "events")}
 
@@ -1148,7 +1149,7 @@ class StatisticsTab:
                     )
                     ui.label(compact(r["value"])).classes("mst-rank-value")
                 if clickable:
-                    row.on("click", lambda _e, u=r["username"]: self._open_viewer(u))
+                    make_clickable(row).on("click", lambda _e, u=r["username"]: self._open_viewer(u))
 
     # ======================================================================
     # Lifetime (aggregates; live)

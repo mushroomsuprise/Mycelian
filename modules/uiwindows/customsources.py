@@ -39,6 +39,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 from urllib.parse import quote
 
 from nicegui import ui
+from ..ui_kit import esc as _shared_esc
+from ..ui_tooltip import clickable
 from nicegui.elements.mixins.text_element import TextElement
 
 from .. import web_engine as web_engine_module
@@ -2129,8 +2131,7 @@ class _Text(TextElement):
         super().__init__(tag=tag, text=text)
 
 
-def _esc(text: Any) -> str:
-    return html.escape(str(text if text is not None else ""), quote=True)
+_esc = _shared_esc  # one escape helper app-wide (modules/ui_kit.py)
 
 
 def _icon_html(name: str) -> str:
@@ -2849,9 +2850,9 @@ def create_custom_sources_tab():
             w, h = _resolve_preview_size_for_config(sel.value, fd, try_obs=True)
             _resize_preview_iframes(w, h)
 
-        zoom_out_btn.on("click", lambda _e: step_zoom(-1))
-        zoom_in_btn.on("click", lambda _e: step_zoom(1))
-        zoom_fit_btn.on("click", lambda _e: reset_preview_zoom())
+        clickable(zoom_out_btn).on("click", lambda _e: step_zoom(-1))
+        clickable(zoom_in_btn).on("click", lambda _e: step_zoom(1))
+        clickable(zoom_fit_btn).on("click", lambda _e: reset_preview_zoom())
         preview_width_input.on_value_change(on_preview_size_change)
         preview_height_input.on_value_change(on_preview_size_change)
 
@@ -3035,41 +3036,31 @@ def _prompt_unsaved_config(
     config_select,
     config_container,
 ) -> None:
-    """Ask to save, discard, or stay before leaving a dirty template."""
-    with ui.dialog().props("persistent") as dialog, ui.card().classes("w-[460px] p-4"):
-        ui.label("Unsaved changes").classes("text-lg font-bold mb-2")
-        ui.label(
-            f"You have unsaved changes to {previous_name}. Save them before switching?"
-        ).classes("secondary-text mb-4")
+    """Ask to save, discard, or keep editing before leaving a dirty template."""
+    from ..ui_dialog_layout import confirm_unsaved
 
-        def stay() -> None:
-            dialog.close()
+    def discard_and_switch() -> None:
+        _discard_config_edits(previous_name)
+        _suppress_and_select(config_select, next_name)
+        _apply_config_selection(next_name, config_parser, config_container)
 
-        def discard_and_switch() -> None:
-            _discard_config_edits(previous_name)
-            dialog.close()
-            _suppress_and_select(config_select, next_name)
-            _apply_config_selection(next_name, config_parser, config_container)
+    def save_and_switch(done) -> None:
+        _suppress_and_select(config_select, previous_name)
+        save_config(config_parser, config_select, config_container)
+        if _config_is_dirty(previous_name):
+            done(False)  # save_config already said why; the edits stay
+            return
+        done(True)
+        _suppress_and_select(config_select, next_name)
+        _apply_config_selection(next_name, config_parser, config_container)
 
-        def save_and_switch() -> None:
-            _suppress_and_select(config_select, previous_name)
-            save_config(config_parser, config_select, config_container)
-            if _config_is_dirty(previous_name):
-                # save_config already said why; the dialog stays open with the edits.
-                return
-            dialog.close()
-            _suppress_and_select(config_select, next_name)
-            _apply_config_selection(next_name, config_parser, config_container)
-
-        with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Keep editing", on_click=stay).props("outline")
-            ui.button("Discard and switch", on_click=discard_and_switch).props(
-                "outline"
-            )
-            ui.button("Save and switch", on_click=save_and_switch).props(
-                "color=primary"
-            )
-        dialog.open()
+    confirm_unsaved(
+        f"You have unsaved changes to {previous_name}. Save them before switching?",
+        on_discard=discard_and_switch,
+        on_save=save_and_switch,
+        discard_label="Discard and switch",
+        save_label="Save and switch",
+    )
 
 
 def _suppress_and_select(config_select, config_name) -> None:
@@ -3725,20 +3716,17 @@ def reset_config(config_parser, config_select, config_container):
         _perform_config_reset(config_parser, config_name, config_container)
         return
 
-    with ui.dialog().props("persistent") as dialog, ui.card().classes("w-[460px] p-4"):
-        ui.label("Discard unsaved changes?").classes("text-lg font-bold mb-2")
-        ui.label(
-            f"Go back to the last saved version of {config_name}? Your unsaved edits will be lost."
-        ).classes("secondary-text mb-4")
+    from ..ui_dialog_layout import confirm_dialog
 
-        def confirm_reset() -> None:
-            dialog.close()
-            _perform_config_reset(config_parser, config_name, config_container)
-
-        with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Keep editing", on_click=dialog.close).props("outline")
-            ui.button("Discard changes", on_click=confirm_reset).props("color=primary")
-        dialog.open()
+    confirm_dialog(
+        "Discard unsaved changes?",
+        f"Go back to the last saved version of {config_name}? Your unsaved edits will be lost.",
+        on_confirm=lambda: _perform_config_reset(config_parser, config_name, config_container),
+        confirm="Discard changes",
+        cancel="Keep editing",
+        danger=True,
+        icon="undo",
+    )
 
 
 def _perform_config_reset(config_parser, config_name, config_container) -> None:

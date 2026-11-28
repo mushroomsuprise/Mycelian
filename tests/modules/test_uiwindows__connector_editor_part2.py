@@ -458,6 +458,36 @@ def test_action_card_buttons(env):
     editor(env, check, "c1", [conn])
 
 
+def test_action_remove_undo_and_drag_reorder(env):
+    from types import SimpleNamespace as NS
+
+    acts = [create_action(A.SEND_CHAT_MESSAGE, f"a{i}", "n", message=f"m{i}") for i in range(3)]
+    conn = chat_connector(actions=acts)
+
+    async def check(user, ed):
+        ids = lambda: [a["action_id"] for a in ed.state.actions]  # noqa: E731
+        assert ids() == ["a0", "a1", "a2"]
+        # Drag: card drops report the dragged index; the drag handle is draggable.
+        handles = [e for e in ed.actions_box.descendants() if "ce-drag" in e.classes]
+        assert len(handles) == 3 and handles[0].props.get("draggable") == "true"
+        ed._drop_action(NS(args=0), 2)
+        assert ids() == ["a1", "a2", "a0"]
+        ed._drop_action(NS(args="junk"), 1)  # malformed: ignored
+        ed._move_action_to(1, 1)
+        ed._move_action_to(5, 0)
+        assert ids() == ["a1", "a2", "a0"]
+        # Remove, then undo puts it back where it was.
+        ed._remove_action(1)
+        assert ids() == ["a1", "a0"]
+        await user.should_see("Removed action 2.")
+        user.find(kind=ui.button, content="Undo").click()
+        assert ids() == ["a1", "a2", "a0"] and ed._last_removed is None
+        ed._undo_remove()  # nothing to undo
+        assert ids() == ["a1", "a2", "a0"]
+
+    editor(env, check, "c1", [conn])
+
+
 def test_unknown_action_and_labels(env, monkeypatch):
     conn = chat_connector(actions=[])
 

@@ -9,15 +9,16 @@ few chatbot-only rules below. Reply previews are rendered with sample values by
 
 from __future__ import annotations
 
-import html as html_lib
 import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import ui
+from ..ui_kit import esc as _shared_esc
+from ..ui_buttons import primary_button
 
-from ..ui_tooltip import tip
+from ..ui_tooltip import clickable, tip
 
 from ..notification_engine import notify
 from .service_brand_icons import SERVICE_BRAND_SVG
@@ -65,8 +66,7 @@ def _brand(key: str) -> str:
     return f'<span class="cx-brand is-{key}">{svg}</span>' if svg else _icon(key)
 
 
-def _esc(text: Any) -> str:
-    return html_lib.escape(str(text if text is not None else ""))
+_esc = _shared_esc  # one escape helper app-wide (modules/ui_kit.py)
 
 
 def _tag(kind: str, glyph: str, text: str) -> str:
@@ -338,11 +338,11 @@ class ItemsPanel:
                             with chip:
                                 ui.label(label)
                                 self._badges[key] = ui.label("0").classes("cx-count")
-                            chip.on("click", lambda _e, k=key: self._set_status(k))
+                            clickable(chip).on("click", lambda _e, k=key: self._set_status(k))
                             self._chips[key] = chip
                     if self.actions.refresh:
                         ui.button(icon="refresh", on_click=self.actions.refresh).props("outline dense color=primary").tooltip("Reload")
-                    ui.button(new_label, icon="add", on_click=self.actions.new).props("unelevated no-caps color=primary")
+                    primary_button(new_label, self.actions.new, icon="add")
                 with ui.scroll_area().classes("w-full grow"):
                     self.grid = ui.element("div").classes("w-full")
         self.refresh()
@@ -449,7 +449,7 @@ class ItemsPanel:
             ui.html(_icon(icon), sanitize=False).classes("contents")
             ui.label(title).classes("cx-empty-title")
             ui.label(text)
-            ui.button(button, icon="add", on_click=self.actions.new).props("unelevated no-caps color=primary")
+            primary_button(button, self.actions.new, icon="add")
 
     def _card_shell(self, iid: str, item: Any, tile_html: str, subtitle_html: str, reply: str, tags: List[str],
                     noun: str, extra_buttons: Callable[[], None]) -> ui.element:

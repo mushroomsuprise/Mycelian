@@ -263,3 +263,26 @@ def test_inject_css_only_once(monkeypatch):
     run_ui(build)
     assert len(head) == 1 and len(js) == 1
     assert "spore-nudge" in js[0]
+
+
+def test_dirty_reports_and_guarded_reload(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from modules import ui_dialog_layout
+
+    ev.on_editor_dirty(NS(args={"dirty": True}))
+    assert ev.spore_studio_has_unsaved_changes() is True
+    reloads, asked = [], []
+    monkeypatch.setattr(ev, "_refresh_iframe", lambda state: reloads.append(dict(state)))
+    monkeypatch.setattr(ui_dialog_layout, "confirm_dialog", lambda *a, **kw: asked.append(kw))
+    state = {"iframe": object(), "pending_template": "x"}
+    ev._reload_guarded(state, "msg")
+    assert reloads == [] and len(asked) == 1
+    asked[0]["on_cancel"]()  # keep editing: the pending template is dropped
+    assert "pending_template" not in state
+    asked[0]["on_confirm"]()
+    assert len(reloads) == 1 and ev.spore_studio_has_unsaved_changes() is False
+    ev._reload_guarded(state, "msg")  # clean: reloads straight away
+    assert len(reloads) == 2 and len(asked) == 1
+    ev.on_editor_dirty(NS(args=None))  # malformed: ignored
+    assert ev.spore_studio_has_unsaved_changes() is False

@@ -14,6 +14,8 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from nicegui import run, ui
+from ..ui_buttons import outline_button, primary_button
+from ..ui_tooltip import clickable
 
 from .. import twitch_polls
 from ..notification_engine import notify
@@ -246,8 +248,8 @@ class PollsPanel:
                 ui.label("No overlay has a Poll widget yet").classes("cx-empty-title")
                 ui.label("Add a Poll widget to a template in Spore Studio and save it. Each overlay with a Poll widget gets its own poll here.")
                 with ui.element("div").classes("flex gap-2"):
-                    ui.button("Open Spore Studio", icon="auto_awesome", on_click=self._open_spore).props("unelevated no-caps color=primary")
-                    ui.button("Check again", icon="refresh", on_click=self.refresh).props("outline no-caps color=primary")
+                    primary_button("Open Spore Studio", self._open_spore, icon="auto_awesome")
+                    outline_button("Check again", self.refresh, icon="refresh")
 
     def _rescan(self) -> None:
         """Pick up overlays added in Spore Studio since the tab was built (runs when the list opens)."""
@@ -394,7 +396,7 @@ class PollsPanel:
             if full:
                 add.tooltip(f"Twitch polls have at most {TWITCH_CHOICES_MAX} options")
             else:
-                add.on("click", self._add_option)
+                clickable(add).on("click", self._add_option)
             if len(categories) < 2:
                 raw_html(f'<div class="gp-hint">{icon("info")}A poll needs at least two options.</div>', "")
             if on_twitch:

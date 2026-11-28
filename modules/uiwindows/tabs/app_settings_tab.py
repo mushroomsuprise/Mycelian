@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from typing import Dict, Any, Optional
 
 from nicegui import ui
+from ...ui_tooltip import clickable
 
 from ...font_utils import SYSTEM_DEFAULT_LABEL, get_available_font_families
 from ...ui_buttons import outline_button, primary_button
@@ -383,7 +384,7 @@ class AppSettingsTab:
                     th = ui.element("th")
                     with th:
                         ui.html(f'<span class="d" style="background:var(--color-notify-{lv})"></span>{LEVEL_LABELS[lv]}', sanitize=False).classes("contents")
-                    th.on("click", lambda _e, level=lv: self._toggle_level_column(level))
+                    clickable(th).on("click", lambda _e, level=lv: self._toggle_level_column(level))
                     th.tooltip(f"Tick or untick {LEVEL_LABELS[lv].lower()} for every feature")
             for sid, label, icon in sources:
                 muted = prefs.muted.get(sid, [])

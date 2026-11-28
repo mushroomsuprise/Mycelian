@@ -95,6 +95,23 @@ def icon_label(text: str) -> str:
     return f"aria-label={_attr(text)} {TOOLTIP_ATTR}={_attr(text)}"
 
 
+CLICKABLE_ATTR = "data-mclick"
+
+
+def clickable(element: Any, label: str = "") -> Any:
+    """Make a clickable div/label usable from the keyboard like a button.
+
+    Adds ``role=button`` and ``tabindex=0`` so Tab reaches it; the page-wide script in
+    :mod:`modules.ui_shortcuts` turns Enter / Space on it into a click, so its existing
+    ``on("click")`` handler runs. ``label`` names it for screen readers.
+    """
+    props = f"role=button tabindex=0 {CLICKABLE_ATTR}"
+    if label:
+        props += f" aria-label={_attr(label)}"
+    element.props(props)
+    return element
+
+
 def _attr(text: str) -> str:
     # NiceGUI parses props like an HTML attribute list; quote and escape the value.
     escaped = str(text).replace("\\", "\\\\").replace('"', '\\"')

@@ -11,7 +11,6 @@ variables only; scoped under ``.itg``.
 
 from __future__ import annotations
 
-import html
 import logging
 import re
 import time
@@ -19,6 +18,8 @@ import webbrowser
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from nicegui import ui
+from ...ui_kit import esc as _shared_esc
+from ...ui_tooltip import clickable
 
 from ...ui_buttons import outline_button, primary_button
 from ..service_brand_icons import OBS_HALO_ATTRS, SERVICE_BRAND_SVG
@@ -365,8 +366,7 @@ def inject_integration_styles() -> None:
     inject_page_stylesheet(_STYLE_ID, promote_color_importance(scope_selectors(INTEGRATION_CSS, ".itg")))
 
 
-def esc(text: Any) -> str:
-    return html.escape(str(text if text is not None else ""))
+esc = _shared_esc  # one escape helper app-wide (modules/ui_kit.py)
 
 
 def icon_html(name: str) -> str:
@@ -396,7 +396,7 @@ def open_url(url: str) -> None:
 def link(label: str, url: str) -> Any:
     """Inline text link that opens the system browser."""
     el = ui.label(label).classes("itg-link")
-    el.on("click", lambda _e, u=url: open_url(u))
+    clickable(el).on("click", lambda _e, u=url: open_url(u))
     return el
 
 
@@ -951,7 +951,7 @@ def list_item(
             btn = ui.button(icon="close").props("flat round dense size=sm").classes("itg-ibtn").tooltip(remove_tip)
             btn.on("click.stop", lambda _e: on_remove())
     if on_click is not None:
-        li.on("click", lambda _e: on_click())
+        clickable(li).on("click", lambda _e: on_click())
     return li
 
 
@@ -969,7 +969,7 @@ def tokens(names: Sequence[str], on_click: Callable[[str], Any]) -> Any:
     with box:
         for name in names:
             t = ui.label(name).classes("itg-token").tooltip("Insert")
-            t.on("click", lambda _e, n=name: on_click(n))
+            clickable(t).on("click", lambda _e, n=name: on_click(n))
     return box
 
 

@@ -14,6 +14,8 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from nicegui import run, ui
+from ..ui_buttons import outline_button
+from ..ui_tooltip import clickable
 
 from .. import twitch_predictions as tp
 from ..notification_engine import notify
@@ -228,7 +230,7 @@ class PredictionsPanel:
                 with ui.element("div").classes("flex gap-2"):
                     ui.button("Open Spore Studio", icon="auto_awesome", on_click=lambda: open_in_spore_studio("predictions")).props(
                         "unelevated no-caps color=primary")
-                    ui.button("Check again", icon="refresh", on_click=self.refresh).props("outline no-caps color=primary")
+                    outline_button("Check again", self.refresh, icon="refresh")
 
     # -- hero ----------------------------------------------------------------
 
@@ -381,7 +383,7 @@ class PredictionsPanel:
             if full:
                 add.tooltip(f"Twitch predictions have at most {tp.OUTCOMES_MAX} outcomes")
             else:
-                add.on("click", self._add_outcome)
+                clickable(add).on("click", self._add_outcome)
             for problem in tp.config_problems(config):
                 raw_html(f'<div class="gp-alert">{icon("warning")}<span>{esc(problem)}</span></div>', "")
             raw_html(f'<div class="gp-hint">{icon("info")}Question up to {tp.TITLE_MAX} characters; {tp.OUTCOMES_MIN} to '

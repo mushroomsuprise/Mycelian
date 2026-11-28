@@ -9,6 +9,7 @@ import re
 from typing import Dict, Any, Optional, List, Tuple
 
 from nicegui import ui
+from ...ui_tooltip import clickable
 
 from ...dataobjects import state_manager
 from ...theme_manager import (
@@ -711,7 +712,7 @@ class ThemeTab:
             with ui.element("div").classes("thm-nstyles"):
                 for value, label in _NOTIFY_STYLES:
                     chip = ui.element("div").classes("thm-nstyle" + (" is-on" if value == style else ""))
-                    chip.on("click", lambda _e, v=value: self._set_notify_look("notify_style", v))
+                    clickable(chip).on("click", lambda _e, v=value: self._set_notify_look("notify_style", v))
                     with chip:
                         ui.label(label)
             with ui.element("div").classes("thm-nrow"):

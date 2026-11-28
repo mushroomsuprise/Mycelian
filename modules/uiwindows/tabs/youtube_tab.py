@@ -7,6 +7,7 @@ import logging
 from typing import Dict, Any, List, Optional
 
 from nicegui import run, ui
+from ...ui_tooltip import clickable
 
 from ...ui_buttons import outline_button, primary_button
 from ...notification_engine import notify, notify_progress
@@ -718,7 +719,7 @@ class YouTubeTab:
                     with ui.element("span"):
                         ui.html("Have a list?&nbsp;", sanitize=False).classes("inline")
                         self._channel_raw_link = ui.label("Paste several at once").classes("itg-link inline")
-                        self._channel_raw_link.on("click", lambda _e: self._toggle_raw_channels())
+                        clickable(self._channel_raw_link).on("click", lambda _e: self._toggle_raw_channels())
                 self._channel_raw_box = ui.element("div").style("margin-top:8px")
                 with self._channel_raw_box:
                     with fields(one=True):

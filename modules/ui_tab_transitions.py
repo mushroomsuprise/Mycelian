@@ -11,38 +11,11 @@ from __future__ import annotations
 
 from typing import Any, List, Optional, Sequence, Union
 
-# Canonical main tab order (matches mainuiwindow.py tab strip)
-MAIN_TAB_ORDER: List[str] = [
-    "Activity Feed",
-    "Alerts",
-    "Source Settings",
-    "Source Controls",
-    "Connectors",
-    "Chatbot",
-    "Spore Studio",
-    "Games Tracker",
-    "Settings",
-]
+from .ui_tab_registry import MAIN_TAB_LABELS, SETTINGS_TAB_LABELS
 
-# Canonical settings subtab order (matches build_ui_v2 tab strip)
-SETTINGS_TAB_ORDER: List[str] = [
-    "Twitch",
-    "OBS",
-    "PSN",
-    "Steam",
-    "Spotify",
-    "YouTube",
-    "Streamlabs",
-    "StreamElements",
-    "Discord",
-    "Game Hooks",
-    "Games Tracker",
-    "Database",
-    "Statistics",
-    "Theme",
-    "App Settings",
-    "About",
-]
+# Canonical tab orders (one list for the whole app: modules/ui_tab_registry.py)
+MAIN_TAB_ORDER: List[str] = list(MAIN_TAB_LABELS)
+SETTINGS_TAB_ORDER: List[str] = list(SETTINGS_TAB_LABELS)
 
 
 def _tab_label(tab: Any) -> str:

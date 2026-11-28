@@ -33,6 +33,26 @@ SHORTCUTS_HEAD_HTML = """
     e.preventDefault();
     if (typeof emitEvent === 'function') emitEvent('mycelian-save', {});
   });
+  // Clickable divs/labels (ui_tooltip.clickable): Enter or Space clicks them.
+  document.addEventListener('keydown', function (e) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute('data-mclick')) return;
+    e.preventDefault();
+    t.click();
+  });
+  // Embedded editors (Spore Studio) report unsaved edits with postMessage. Only frames
+  // inside this page are trusted, whatever their origin (the overlay server's port).
+  window.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (!d || d.type !== 'mycelian-spore-dirty') return;
+    var frames = document.querySelectorAll('iframe');
+    var ours = false;
+    for (var i = 0; i < frames.length; i++) { if (frames[i].contentWindow === e.source) { ours = true; break; } }
+    if (!ours || typeof emitEvent !== 'function') return;
+    emitEvent('mycelian-spore-dirty', { dirty: !!d.dirty });
+  });
 })();
 </script>
 """
@@ -117,6 +137,13 @@ def handle_save_shortcut(_event: Any = None) -> str:
         return ""
 
 
+def _on_spore_dirty(event: Any) -> None:
+    from .uiwindows.spore_studio.editor_view import on_editor_dirty
+
+    on_editor_dirty(event)
+
+
 def install() -> None:
-    """Route the page's save shortcut here (app-wide, every page)."""
+    """Route the page's save shortcut and editor dirty reports here (every page)."""
     layout_events.set_default(layout_events.EVENT_SAVE_SHORTCUT, handle_save_shortcut)
+    layout_events.set_default(layout_events.EVENT_SPORE_DIRTY, _on_spore_dirty)

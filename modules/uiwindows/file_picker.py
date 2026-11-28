@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
 from nicegui import background_tasks, ui
+from ..ui_tooltip import clickable
 
 from ..notification_engine import notify
 from ..ui_buttons import outline_button, primary_button
@@ -585,7 +586,7 @@ class _FilePicker:
             ui.label("Places").classes("fpk-side-h")
             for icon, label, path in places:
                 active = best is not None and os.path.normcase(str(path)) == os.path.normcase(str(best))
-                place = ui.element("div").on("click", lambda _e, p=path: self._load_folder(p))
+                place = clickable(ui.element("div")).on("click", lambda _e, p=path: self._load_folder(p))
                 place.classes("fpk-place is-active" if active else "fpk-place")
                 with place:
                     ui.html(f"{_icon(icon)}<span>{html_lib.escape(label)}</span>", sanitize=False).classes("contents")
@@ -605,7 +606,7 @@ class _FilePicker:
                 lead = _icon("folder_special" if self.root is not None else "home") if i == 0 else ""
                 crumb = ui.element("div")
                 if not last:
-                    crumb.on("click", lambda _e, p=path: self._load_folder(p))
+                    clickable(crumb).on("click", lambda _e, p=path: self._load_folder(p))
                 crumb.classes("fpk-crumb is-last" if last else "fpk-crumb")
                 with crumb:
                     ui.html(f"{lead}<span>{html_lib.escape(label)}</span>", sanitize=False).classes("contents")
@@ -720,7 +721,7 @@ class _FilePicker:
         )
         classes = ("fpk-card" if self.view == "grid" else "fpk-row") + (" is-selected" if selected else "") + (" is-dim" if dim else "")
         el = ui.element("div")
-        el.on("click", lambda _e, en=entry: self._on_click(en))
+        clickable(el).on("click", lambda _e, en=entry: self._on_click(en))
         el.on("dblclick", lambda _e, en=entry: self._on_dblclick(en))
         el.classes(classes)
         name = html_lib.escape(entry.name)

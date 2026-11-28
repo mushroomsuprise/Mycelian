@@ -185,15 +185,20 @@ def test_tab_is_a_main_tab_before_settings():
     assert theme_mock._MAIN_TABS[-2:] == ("Games Tracker", "Settings")
     assert "Games Tracker" in tab_visibility._MAIN_TAB_LABELS
     assert "game_tracker" in notify_settings.SOURCE_IDS
-    main = (ROOT / "modules" / "mainuiwindow.py").read_text()
-    assert main.index('ui.tab("Spore Studio"') < main.index('ui.tab("Games Tracker"') < main.index('ui.tab("Settings"')
+    # The window builds its tab strip from the shared registry.
+    from modules import ui_tab_registry
+
+    labels = ui_tab_registry.MAIN_TAB_LABELS
+    assert labels.index("Spore Studio") < labels.index("Games Tracker") < labels.index("Settings")
     # Its options are a Settings sub-tab right after Game Hooks.
     sub = ui_tab_transitions.SETTINGS_TAB_ORDER
     assert sub[sub.index("Game Hooks") + 1] == "Games Tracker"
     labels = [t[-1] for t in theme_mock._SUB_TABS]
     assert labels[labels.index("Game Hooks") + 1] == "Games Tracker"
     src = (ROOT / "modules" / "uiwindows" / "settings.py").read_text()
-    assert src.index('ui.tab("Game Hooks"') < src.index('ui.tab("Games Tracker", icon="emoji_events")') < src.index('ui.tab("Database"')
+    settings_labels = ui_tab_registry.SETTINGS_TAB_LABELS
+    assert settings_labels.index("Game Hooks") < settings_labels.index("Games Tracker") < settings_labels.index("Database")
+    assert dict((t.label, t.icon) for t in ui_tab_registry.SETTINGS_TABS)["Games Tracker"] == "emoji_events"
     assert '"Games Tracker": games_tracker_tab' in src and "GamesTrackerSettingsTab()" in src
     from modules.help_system.help_content import HELP_TOPICS
 

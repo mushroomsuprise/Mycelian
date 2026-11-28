@@ -9,6 +9,7 @@ import time
 from typing import Dict, Any, Optional
 
 from nicegui import run, ui
+from ...ui_tooltip import clickable
 from ...notification_engine import notify, notify_progress
 
 from ...ui_buttons import outline_button, primary_button
@@ -118,7 +119,7 @@ class PSNTab:
             self._banner = banner()
             # The mismatch link opens Games Tracker; listening on the banner itself (set up now,
             # before the page renders it) avoids NiceGUI's re-render for late page-level listeners.
-            self._banner.on("click", lambda _e: _open_games_tracker(),
+            clickable(self._banner).on("click", lambda _e: _open_games_tracker(),
                             js_handler="(e) => { if (e.target.closest('[data-open-games-tracker]')) emit(); }")
 
         with page.column():

@@ -45,6 +45,11 @@ def _reset_state(monkeypatch):
     # Never start the real unload timer; tests call _blank_if_still_hidden themselves.
     scheduled = []
     monkeypatch.setattr(tc, "_schedule_blank", lambda: scheduled.append(1))
+    # Nothing unsaved unless a test says so (other tests may have built real tabs).
+    from modules import unsaved_work
+
+    monkeypatch.setattr(unsaved_work, "unsaved_areas", lambda: [])
+    monkeypatch.setattr(unsaved_work, "start_close_guard_sync", lambda: None)
 
 
 class RecThread:
@@ -596,6 +601,20 @@ def test_close_request_minimizes_when_enabled(monkeypatch):
     monkeypatch.setattr(tc, "quit_application", lambda *, reason: calls.append(("quit", reason)))
     tc.handle_close_request()
     assert calls == ["window_close"]
+    # Cmd+Q held by the close guard quits (after the unsaved check), never minimizes.
+    tc.handle_close_request(app_quit=True)
+    assert calls == ["window_close", ("quit", "app_quit")]
+
+
+def test_blank_waits_while_spore_studio_has_unsaved_edits(monkeypatch, pushed):
+    win = FakeWindow()
+    monkeypatch.setattr(tc, "_main_window", lambda: win)
+    monkeypatch.setattr(tc, "_minimized", True)
+    monkeypatch.setattr(tc, "_unsaved_work_in_window", lambda: True)
+    rescheduled = []
+    monkeypatch.setattr(tc, "_schedule_blank", lambda: rescheduled.append(1))
+    assert tc._blank_if_still_hidden() is False
+    assert win.calls == [] and rescheduled == [1] and tc._blanked is False
 
 
 def test_quit_application_starts_worker(fakes, threads):
@@ -658,7 +677,7 @@ def test_native_event_handlers_behaviour(monkeypatch, pushed):
     state = SimpleNamespace(enabled=True, minimized=False)
     monkeypatch.setattr(tc, "minimize_to_tray_enabled", lambda: state.enabled)
     monkeypatch.setattr(tc, "is_minimized", lambda: state.minimized)
-    monkeypatch.setattr(tc, "handle_close_request", lambda: calls.append("close"))
+    monkeypatch.setattr(tc, "handle_close_request", lambda app_quit=False: calls.append(("close", app_quit)))
     monkeypatch.setattr(tc, "quit_application", lambda *, reason: calls.append(("quit", reason)))
     monkeypatch.setattr(tc, "minimize_to_tray", lambda *, reason: calls.append(("min", reason)))
     monkeypatch.setattr(tc, "restore_from_tray", lambda *, reason: calls.append(("restore", reason)))
@@ -672,6 +691,7 @@ def test_native_event_handlers_behaviour(monkeypatch, pushed):
     assert pushed == [("mycelian_set_tray_mode", True)] * 3
 
     h["mycelian_close_requested"](None)
+    h["mycelian_close_requested"](SimpleNamespace(args={"app_quit": True}))
     h["mycelian_quit_requested"](None)
     h["minimized"](None)
     state.minimized = True
@@ -683,7 +703,7 @@ def test_native_event_handlers_behaviour(monkeypatch, pushed):
     state.minimized = True
     h["mycelian_window_shown"](None)
     h["restored"](None)
-    assert calls == ["close", ("quit", "app_quit"), ("min", "window_minimize"),
+    assert calls == [("close", False), ("close", True), ("quit", "app_quit"), ("min", "window_minimize"),
                      ("restore", "window_shown"), ("restore", "window_shown")]
 
 

@@ -193,7 +193,7 @@ def show_npsso_instruction_dialog(
         continue_btn.text = "Continue"
 
     with ui.dialog() as dialog:
-        with ui.card().classes("w-[600px] p-6"):
+        with ui.card().classes("w-[640px] max-w-[94vw] p-6"):
             ui.label("Connect PlayStation Network").classes("text-2xl font-bold mb-4")
 
             with ui.column().classes("gap-4"):

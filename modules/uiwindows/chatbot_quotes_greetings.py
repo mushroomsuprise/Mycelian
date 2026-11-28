@@ -9,15 +9,16 @@ user presses Save (nothing applies while a dialog is still open).
 
 from __future__ import annotations
 
-import html as html_lib
 import logging
 import re
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import background_tasks, run, ui
+from ..ui_kit import esc as _shared_esc
+from ..ui_buttons import outline_button, primary_button
 
-from ..ui_tooltip import icon_label, tip
+from ..ui_tooltip import clickable, icon_label, tip
 
 from ..chatbot_core import Greeting, Quote
 from ..chatbot_manager import DEFAULT_QUOTE_REPLY_FORMAT, get_manager
@@ -98,8 +99,7 @@ def _icon(name: str) -> str:
     return f'<span class="cx-icon">{name}</span>'
 
 
-def _esc(text: Any) -> str:
-    return html_lib.escape(str(text if text is not None else ""))
+_esc = _shared_esc  # one escape helper app-wide (modules/ui_kit.py)
 
 
 def _avatar_color(name: str) -> str:
@@ -177,7 +177,7 @@ def _toolbar(icon: str, title: str, sub: str, placeholder: str, new_label: str, 
         if extra:
             extra()
         tip(ui.button(icon="refresh", on_click=on_refresh).props("outline dense color=primary"), "Reload")
-        ui.button(new_label, icon="add", on_click=on_new).props("unelevated no-caps color=primary")
+        primary_button(new_label, on_new, icon="add")
     return sub_label
 
 
@@ -206,7 +206,7 @@ def _seg(options, current: str, on_pick: Callable[[str], None]) -> None:
                 with opt:
                     _html(_ic(icon))
                     ui.label(label)
-                opt.on("click", lambda _e, v=value: pick(v))
+                clickable(opt).on("click", lambda _e, v=value: pick(v))
 
     def pick(value: str) -> None:
         state["value"] = value
@@ -320,7 +320,7 @@ class QuotesPanel:
                     _html(_icon("format_quote"))
                     ui.label("No quotes yet").classes("cx-empty-title")
                     ui.label("Add one here, or let mods add them in chat with !add_quote \"the quote\" author.")
-                    ui.button("Add a quote", icon="add", on_click=lambda: open_quote_editor(None, self.refresh)).props("unelevated no-caps color=primary")
+                    primary_button("Add a quote", lambda: open_quote_editor(None, self.refresh), icon="add")
                 return
             if not quotes:
                 with ui.element("div").classes("cx-empty"):
@@ -381,7 +381,7 @@ def post_quote(quote: Quote) -> None:
 
 
 def confirm_delete_quote(quote: Quote, on_done: Callable[[], None]) -> None:
-    with ui.dialog() as dialog, ui.card().classes("w-[420px] p-4"):
+    with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
         ui.label(f"Delete quote #{quote.quote_number}?").classes("text-lg font-bold mb-1")
         ui.label(f"“{quote.text[:140]}{'…' if len(quote.text) > 140 else ''}”").classes("secondary-text mb-1")
         ui.label("Its number stays free; use Renumber in Quote settings to close gaps.").classes("text-xs muted-text mb-3")
@@ -445,8 +445,8 @@ def open_quote_editor(quote_id: Optional[str], on_saved: Callable[[], None]) -> 
         if quote:
             ui.button("Delete", icon="delete", on_click=lambda: (dialog.close(), confirm_delete_quote(quote, on_saved))).props(
                 "flat no-caps color=negative")
-        ui.button("Cancel", on_click=dialog.close).props("outline no-caps color=primary")
-        ui.button("Save" if quote else "Add quote", icon="check", on_click=lambda: save()).props("unelevated no-caps color=primary")
+        outline_button("Cancel", dialog.close)
+        primary_button("Save" if quote else "Add quote", lambda: save(), icon="check")
 
     def problem() -> str:
         if not state["text"].strip():
@@ -533,7 +533,7 @@ def open_quote_settings(on_saved: Callable[[], None]) -> None:
                 preview = ui.label("")
             with ui.element("div").classes("ce-row"):
                 reset = ui.label("Reset to default").classes("ce-link").style("font-size: .74rem")
-                reset.on("click", lambda: fmt.set_value(DEFAULT_QUOTE_REPLY_FORMAT))
+                clickable(reset).on("click", lambda: fmt.set_value(DEFAULT_QUOTE_REPLY_FORMAT))
                 ui.label("When a quote has no author, the “ — {author}” part is left out.").classes("ce-unit")
         gaps = manager.quote_number_gaps()
         if gaps:
@@ -554,7 +554,7 @@ def open_quote_settings(on_saved: Callable[[], None]) -> None:
                         "outline no-caps dense color=primary").tooltip("Number the quotes 1, 2, 3… in their current order")
     with foot:
         ui.element("div").classes("ce-spacer")
-        ui.button("Cancel", on_click=dialog.close).props("outline no-caps color=primary")
+        outline_button("Cancel", dialog.close)
 
         def save() -> None:
             if not manager.save_quote_settings(enabled=state["enabled"], cooldown_seconds=state["cooldown"],
@@ -566,7 +566,7 @@ def open_quote_settings(on_saved: Callable[[], None]) -> None:
             dialog.close()
             on_saved()
 
-        ui.button("Save settings", icon="check", on_click=save).props("unelevated no-caps color=primary")
+        primary_button("Save settings", save, icon="check")
 
     def refresh() -> None:
         preview.set_text(manager.format_quote_reply(sample, state["format"] or DEFAULT_QUOTE_REPLY_FORMAT))
@@ -691,7 +691,7 @@ class GreetingsPanel:
         self.refresh()
 
     def _confirm_reset_all(self) -> None:
-        with ui.dialog() as dialog, ui.card().classes("w-[420px] p-4"):
+        with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
             ui.label("Greet everyone again?").classes("text-lg font-bold mb-1")
             ui.label("Mycelian forgets who it has greeted, so every viewer is greeted again the next time they chat.").classes(
                 "secondary-text mb-3")
@@ -773,7 +773,7 @@ class GreetingsPanel:
 
 
 def confirm_delete_greeting(greeting: Greeting, on_done: Callable[[], None]) -> None:
-    with ui.dialog() as dialog, ui.card().classes("w-[420px] p-4"):
+    with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
         ui.label(f"Delete {greeting.username}'s greeting?").classes("text-lg font-bold mb-1")
         ui.label("They'll get the greeting for everyone else instead.").classes("secondary-text mb-3")
 
@@ -838,8 +838,8 @@ def open_greeting_editor(greeting_id: Optional[str], on_saved: Callable[[], None
         if greeting:
             ui.button("Delete", icon="delete", on_click=lambda: (dialog.close(), confirm_delete_greeting(greeting, on_saved))).props(
                 "flat no-caps color=negative")
-        ui.button("Cancel", on_click=dialog.close).props("outline no-caps color=primary")
-        save_btn = ui.button("Save" if greeting else "Add greeting", icon="check", on_click=lambda: save()).props("unelevated no-caps color=primary")
+        outline_button("Cancel", dialog.close)
+        save_btn = primary_button("Save" if greeting else "Add greeting", lambda: save(), icon="check")
 
     def set_found(kind: str, text: str) -> None:
         icon = {"ok": "verified", "warn": "error_outline", "busy": "hourglass_empty"}.get(kind, "")
@@ -942,7 +942,7 @@ def open_default_greeting(on_saved: Callable[[], None]) -> None:
     with foot:
         status = ui.label("").classes("ce-f-error")
         ui.element("div").classes("ce-spacer")
-        ui.button("Cancel", on_click=dialog.close).props("outline no-caps color=primary")
+        outline_button("Cancel", dialog.close)
 
         def save() -> None:
             if not state["text"].strip():
@@ -956,7 +956,7 @@ def open_default_greeting(on_saved: Callable[[], None]) -> None:
             dialog.close()
             on_saved()
 
-        ui.button("Save", icon="check", on_click=save).props("unelevated no-caps color=primary")
+        primary_button("Save", save, icon="check")
 
     def refresh() -> None:
         preview.set_text(render_greeting_preview(state["text"], "NewViewer"))

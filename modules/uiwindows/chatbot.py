@@ -31,7 +31,7 @@ from typing import Any, Dict, Optional
 
 from nicegui import ui
 from ..notification_engine import notify
-from ..ui_buttons import apply_flat_btn_props
+from ..ui_tab_registry import CHATBOT_TAB_LABELS, CHATBOT_TABS
 from ..ui_timer import layout_schedule
 
 from ..help_system.contextual_help import set_chatbot_ui_references
@@ -149,13 +149,10 @@ def create_chatbot_tab():
             "mycelian-sub-tab-shell w-full flex-1 min-h-0 flex flex-col"
         ):
             with ui.tabs().classes("w-full settings-tabs mycelian-sub-tabs").props("inline-label") as chatbot_tabs:
-                commands_tab = ui.tab("Commands", icon="terminal")
-                events_tab = ui.tab("Events", icon="celebration")
-                quotes_tab = ui.tab("Quotes", icon="format_quote")
-                greetings_tab = ui.tab("Greetings", icon="waving_hand")
-                giveaways_tab = ui.tab("Giveaways", icon="redeem")
-                polls_tab = ui.tab("Polls", icon="poll")
-                predictions_tab = ui.tab("Predictions", icon="insights")
+                sub = {spec.label: ui.tab(spec.label, icon=spec.tab_icon()) for spec in CHATBOT_TABS}
+            commands_tab, events_tab = sub["Commands"], sub["Events"]
+            quotes_tab, greetings_tab = sub["Quotes"], sub["Greetings"]
+            giveaways_tab, polls_tab, predictions_tab = sub["Giveaways"], sub["Polls"], sub["Predictions"]
 
             set_chatbot_ui_references(chatbot_tabs)
             chatbot_tabs.on_value_change(_on_chatbot_subtab_change)
@@ -288,15 +285,8 @@ def get_container_for_tab(tab_type: str):
         return None
 
 
-_CHATBOT_SUBTAB_KIND = {
-    "Commands": "commands",
-    "Events": "events",
-    "Quotes": "quotes",
-    "Greetings": "greetings",
-    "Giveaways": "giveaways",
-    "Polls": "polls",
-    "Predictions": "predictions",
-}
+# Sub-tab label -> panel kind ("Commands" -> "commands").
+_CHATBOT_SUBTAB_KIND = {label: label.lower() for label in CHATBOT_TAB_LABELS}
 # Sub-tabs whose panel has been built for the current Chatbot tab.
 _built_chatbot_kinds: set = set()
 
@@ -514,7 +504,7 @@ def reset_command_counter(command_id: str):
 
     label = _item_label(get_chatbot_manager(), command_id) or "command"
 
-    with ui.dialog().props("persistent") as dialog, ui.card().classes("w-[420px] p-4"):
+    with ui.dialog().props("persistent") as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
         ui.label("Reset command counter?").classes("text-lg font-bold mb-2")
         ui.label(
             "This sets the command's use count back to zero."
@@ -676,28 +666,20 @@ def delete_chatbot_item(item_id: str, item_type: str):
                 details=f"{type(e).__name__}: {e}",
             )
 
-    # Show confirmation dialog
-    with ui.dialog().props("persistent") as dialog:
-        with ui.card():
-            ui.label("Confirm Delete").classes("text-lg font-semibold mb-2")
-            ui.label(
-                f"Are you sure you want to delete this {item_type}? This action cannot be undone."
-            ).classes("mb-4")
+    from ..ui_dialog_layout import confirm_dialog
 
-            with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
-                delete_btn = ui.button(
-                    "Delete",
-                    # Close first: deleting refreshes the list this dialog was opened from.
-                    on_click=lambda: [
-                        dialog.close(),
-                        confirm_delete(),
-                    ],
-                )
-                delete_btn.classes("btn-danger mycelian-btn")
-                apply_flat_btn_props(delete_btn)
-
-    dialog.open()
+    try:
+        name = _item_label(get_chatbot_manager(), item_id)
+    except Exception:
+        name = ""
+    # Closing first matters: deleting refreshes the list this dialog was opened from.
+    confirm_dialog(
+        f"Delete “{name}”?" if name else f"Delete this {item_type}?",
+        "This can't be undone.",
+        on_confirm=confirm_delete,
+        confirm="Delete",
+        danger=True,
+    )
 
 
 def refresh_chatbot_items():

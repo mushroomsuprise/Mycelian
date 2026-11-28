@@ -22,7 +22,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from nicegui import background_tasks, ui
-from ..ui_tooltip import icon_label
+from ..ui_buttons import outline_button, primary_button
+from ..ui_tooltip import clickable, icon_label
 
 from ..chatbot_core import ChatCommand, ChatEvent, EventType
 from ..chatbot_manager import get_manager
@@ -482,18 +483,17 @@ class ChatbotEditor:
         if not self._dirty():
             self.dialog.close()
             return
-        with ui.dialog().props("persistent") as confirm, ui.card().classes("w-[440px] p-4"):
-            ui.label("Unsaved changes").classes("text-lg font-bold mb-1")
-            ui.label(f"Close this {self.kind} without saving? Your edits will be lost.").classes("secondary-text mb-3")
+        from ..ui_dialog_layout import confirm_dialog
 
-            def discard() -> None:
-                confirm.close()
-                self.dialog.close()
-
-            with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Keep editing", on_click=confirm.close).props("outline no-caps")
-                ui.button("Discard", on_click=discard).props("color=negative unelevated no-caps")
-        confirm.open()
+        confirm_dialog(
+            "Unsaved changes",
+            f"Close this {self.kind} without saving? Your edits will be lost.",
+            on_confirm=self.dialog.close,
+            confirm="Discard",
+            cancel="Keep editing",
+            danger=True,
+            icon="delete_outline",
+        )
 
     def _build_header(self) -> None:
         s = self.state
@@ -525,9 +525,9 @@ class ChatbotEditor:
             ui.element("div").classes("ce-spacer")
             ui.button("Save & test", icon="play_arrow", on_click=lambda: self.save(test_after=True)).props(
                 "outline no-caps color=primary").tooltip("Save, then run it once with sample data")
-            ui.button("Cancel", on_click=self.request_close).props("outline no-caps color=primary")
+            outline_button("Cancel", self.request_close)
             label = ("Create command" if self.kind == "command" else "Create event") if self.state.is_new else "Save"
-            ui.button(label, icon="check", on_click=lambda: self.save()).props("unelevated no-caps color=primary")
+            primary_button(label, lambda: self.save(), icon="check")
 
     def _set(self, key: str, value: Any) -> None:
         setattr(self.state, key, value)
@@ -609,7 +609,7 @@ class ChatbotEditor:
                     if icon:
                         _html(_ic(icon))
                     ui.label(label)
-                opt.on("click", lambda _e, v=value: on_pick(v))
+                clickable(opt).on("click", lambda _e, v=value: on_pick(v))
 
     def _num(self, value: Any, on_change: Callable[[int], None], width: str = "72px", minimum: int = 0) -> ui.number:
         return ui.number(value=value or 0, min=minimum, step=1, format="%g",
@@ -653,7 +653,7 @@ class ChatbotEditor:
                 used = int(getattr(self.existing, "usage_count", 0) or 0)
                 if used and s.usage_limit:
                     reset = ui.label(f"used {used} · reset").classes("ce-link")
-                    reset.on("click", self._reset_usage)
+                    clickable(reset).on("click", self._reset_usage)
             with ui.element("div").classes("ce-row"):
                 ui.label("Type").classes("ce-mini")
                 self._seg(list(_COMMAND_TYPES), s.command_type,
@@ -761,7 +761,7 @@ class ChatbotEditor:
         with add:
             _html(_ic("add"))
             ui.label("Add input")
-        add.on("click", self._add_input)
+        clickable(add).on("click", self._add_input)
 
     def _input_row(self, idx: int, inp: Dict[str, Any]) -> None:
         with ui.element("div").classes("ce-arg"):
@@ -928,7 +928,7 @@ class ChatbotEditor:
                                         ui.label(entry["hint"]).classes("ce-popt-hint")
                                     if entry.get("warning"):
                                         ui.label("May not fire").classes("ce-popt-warn")
-                                opt.on("click", lambda _e, v=entry["value"]: self._choose_event(v))
+                                clickable(opt).on("click", lambda _e, v=entry["value"]: self._choose_event(v))
 
         search.on_value_change(lambda e: fill(e.value or ""))
         fill()
@@ -956,7 +956,7 @@ class ChatbotEditor:
             with add:
                 _html(_ic("travel_explore"))
                 ui.label("Look up Twitch info")
-            add.on("click", lambda: (setattr(self, "_picking_lookup", True), self._rerender(self.lookup_box, self._build_lookup)))
+            clickable(add).on("click", lambda: (setattr(self, "_picking_lookup", True), self._rerender(self.lookup_box, self._build_lookup)))
             return
         if s.lookup.get("id") == "advanced":
             self._advanced_card()
@@ -987,7 +987,7 @@ class ChatbotEditor:
                 _html(_ic("tune"))
                 ui.label("Need something else?")
                 adv = ui.label("Use any Twitch API request (advanced)").classes("ce-link")
-                adv.on("click", lambda: self._choose_lookup("advanced"))
+                clickable(adv).on("click", lambda: self._choose_lookup("advanced"))
 
         current = (self.state.lookup or {}).get("id")
         def fill(query: str = "") -> None:
@@ -1015,7 +1015,7 @@ class ChatbotEditor:
                                         ui.label(entry["hint"]).classes("ce-popt-hint")
                                     if not ok and not shared:
                                         ui.label(reason or "Not available").classes("ce-popt-warn")
-                                opt.on("click", lambda _e, v=entry["id"]: self._choose_lookup(v))
+                                clickable(opt).on("click", lambda _e, v=entry["id"]: self._choose_lookup(v))
 
         search.on_value_change(lambda e: fill(e.value or ""))
         fill()
@@ -1221,7 +1221,7 @@ class ChatbotEditor:
                         ui.button(icon="close", on_click=lambda _e, i=idx: (rows.pop(i), write(rows), render())).props("flat round dense").props(
                             icon_label("Remove parameter")).classes("is-danger")
                 add = ui.label("+ Add parameter").classes("ce-link").style("font-size: .74rem")
-                add.on("click", lambda: (rows.append(("", "")), render()))
+                clickable(add).on("click", lambda: (rows.append(("", "")), render()))
 
         render()
 
@@ -1297,7 +1297,7 @@ class ChatbotEditor:
                 with pill:
                     _html(_glyph(key))
                     ui.label(label)
-                pill.on("click", lambda _e, k=key: self._flip_target(k))
+                clickable(pill).on("click", lambda _e, k=key: self._flip_target(k))
             ui.element("div").classes("ce-sep")
         ui.label("Discord").classes("ce-mini")
         for entry in list(s.discord_channels):
@@ -1392,7 +1392,7 @@ class ChatbotEditor:
             with add:
                 _html(_ic("add"))
                 ui.label("New custom variable")
-            add.on("click", lambda: self.open_custom_variable())
+            clickable(add).on("click", lambda: self.open_custom_variable())
 
         def tools(var: dict) -> None:
             if var.get("group") == "Custom" and str(var.get("key", "")).startswith("custom_"):
@@ -1584,8 +1584,8 @@ def open_custom_variable_builder(name: Optional[str], on_saved: Callable[[], Non
                         error.set_text("Couldn't delete the variable. Check Settings → Database and try again.")
 
                 ui.button("Delete", icon="delete", on_click=delete).props("flat no-caps color=negative")
-            ui.button("Cancel", on_click=dialog.close).props("outline no-caps color=primary")
-            ui.button("Save variable" if existing else "Create variable", icon="check", on_click=lambda: save()).props("unelevated no-caps color=primary")
+            outline_button("Cancel", dialog.close)
+            primary_button("Save variable" if existing else "Create variable", lambda: save(), icon="check")
 
     def field(label: str, pkey: str, placeholder: str = "", width: str = "", default: str = "") -> None:
         state["params"].setdefault(pkey, default)
@@ -1635,7 +1635,7 @@ def open_custom_variable_builder(name: Optional[str], on_saved: Callable[[], Non
                     with opt:
                         _html(_ic(icon))
                         ui.label(label)
-                    opt.on("click", lambda _e, v=value: (params.update(source=v, field=""), render_builder(), refresh()))
+                    clickable(opt).on("click", lambda _e, v=value: (params.update(source=v, field=""), render_builder(), refresh()))
         if params["source"] == "lookup":
             entries = [e for e in lookups_catalog() if e.get("group") != "Do something"]
             opts = {e["id"]: f"{e.get('group', '')} · {e.get('label', e['id'])}" for e in entries}
@@ -1703,7 +1703,7 @@ def open_custom_variable_builder(name: Optional[str], on_saved: Callable[[], Non
                             ui.button(icon="close", on_click=lambda _e, i=idx: (rows.pop(i), write(), render_rows())).props(
                                 "flat round dense").props(icon_label("Remove parameter")).classes("is-danger")
                     add = ui.label("+ Add parameter").classes("ce-link").style("font-size: .74rem")
-                    add.on("click", lambda: (rows.append(("", "")), render_rows()))
+                    clickable(add).on("click", lambda: (rows.append(("", "")), render_rows()))
 
             render_rows()
             with ui.element("div").classes("ce-row"):
@@ -1727,7 +1727,7 @@ def open_custom_variable_builder(name: Optional[str], on_saved: Callable[[], Non
                 k = ui.element("div").classes("cv-kind" + (" is-on" if value == state["kind"] else ""))
                 with k:
                     _html(f'<div class="cv-kind-t">{_ic(icon)}{_esc(title)}</div><div class="cv-kind-d">{_esc(desc)}</div>', "contents")
-                k.on("click", lambda _e, v=value: pick_kind(v))
+                clickable(k).on("click", lambda _e, v=value: pick_kind(v))
 
     def pick_kind(kind: str) -> None:
         if kind != state["kind"]:

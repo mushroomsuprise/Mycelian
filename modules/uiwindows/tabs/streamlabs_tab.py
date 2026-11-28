@@ -9,6 +9,7 @@ import threading
 from typing import Any, Dict, Optional
 
 from nicegui import ui
+from ...ui_tooltip import clickable
 
 from ...api_credentials_manager import (
     get_streamlabs_credentials,
@@ -352,7 +353,7 @@ class StreamlabsTab:
                 link("dev.streamlabs.com", _REGISTER_URL).classes("inline")
                 ui.html(" with the redirect URI above. ", sanitize=False).classes("inline")
                 guide = ui.label("How to connect").classes("itg-link inline")
-                guide.on("click", lambda _e: self._show_guide())
+                clickable(guide).on("click", lambda _e: self._show_guide())
                 ui.html(" walks through it.", sanitize=False).classes("inline")
 
     def build(self, parent_container) -> None:

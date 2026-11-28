@@ -23,7 +23,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from nicegui import background_tasks, run, ui
-from ..ui_tooltip import icon_label
+from ..ui_buttons import outline_button
+from ..ui_tooltip import clickable, icon_label
 
 from .. import connector_actions, connector_integration, connector_manager, connector_triggers
 from .. import connector_variables as cv
@@ -505,6 +506,9 @@ class ConnectorEditor:
         self._live: List[Callable[[], None]] = []
         self._picking_trigger = self.state.trigger_type is None
         self._picking_action = False
+        # (index, action) of the last removed action, for the Undo bar.
+        self._last_removed: Optional[tuple] = None
+        self._undo_token = 0
         self._ctx_cache: Tuple[Any, dict] = (None, {})
         self._obs_bootstrapped = False
         self._template_actions: Optional[dict] = None
@@ -573,18 +577,17 @@ class ConnectorEditor:
         if not self._dirty():
             self.dialog.close()
             return
-        with ui.dialog().props("persistent") as confirm, ui.card().classes("w-[440px] p-4"):
-            ui.label("Unsaved changes").classes("text-lg font-bold mb-1")
-            ui.label("Close this connector without saving? Your edits will be lost.").classes("secondary-text mb-3")
+        from ..ui_dialog_layout import confirm_dialog
 
-            def discard() -> None:
-                confirm.close()
-                self.dialog.close()
-
-            with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Keep editing", on_click=confirm.close).props("outline no-caps")
-                ui.button("Discard", on_click=discard).props("color=negative unelevated no-caps")
-        confirm.open()
+        confirm_dialog(
+            "Unsaved changes",
+            "Close this connector without saving? Your edits will be lost.",
+            on_confirm=self.dialog.close,
+            confirm="Discard",
+            cancel="Keep editing",
+            danger=True,
+            icon="delete_outline",
+        )
 
     # -- header / footer -------------------------------------------------
 
@@ -617,7 +620,7 @@ class ConnectorEditor:
             ui.element("div").classes("ce-spacer")
             ui.button("Save & test", icon="play_arrow", on_click=lambda: self.save(test_after=True)).props(
                 "outline no-caps color=primary").tooltip("Save, then run it once with sample data")
-            ui.button("Cancel", on_click=self.request_close).props("outline no-caps color=primary")
+            outline_button("Cancel", self.request_close)
             ui.button("Create connector" if self.state.is_new else "Save", icon="check", on_click=lambda: self.save()).props(
                 "unelevated no-caps color=primary")
 
@@ -766,7 +769,7 @@ class ConnectorEditor:
                                         ui.label(entry["hint"]).classes("ce-popt-hint")
                                     if entry.get("warning"):
                                         ui.label(entry.get("badge") or "May not fire").classes("ce-popt-warn")
-                                opt.on("click", lambda _e, v=entry["value"]: self._choose_trigger(v))
+                                clickable(opt).on("click", lambda _e, v=entry["value"]: self._choose_trigger(v))
 
         search.on_value_change(lambda e: fill(e.value or ""))
         fill()
@@ -843,7 +846,7 @@ class ConnectorEditor:
         return ("Also used by: " + ", ".join(names) + " (both will run)") if names else ""
 
     def _record_hotkey(self, combo_input: ui.input) -> None:
-        with ui.dialog() as rec, ui.card().classes("w-[380px] p-4 items-center"):
+        with ui.dialog() as rec, ui.card().classes("w-[400px] max-w-[92vw] p-4 items-center"):
             ui.label("Press the key combination").classes("text-lg font-bold")
             ui.label("Hold the modifiers, then press the key. Esc cancels.").classes("secondary-text text-sm")
 
@@ -901,7 +904,7 @@ class ConnectorEditor:
                             c.classes(add="is-on")
                         self.refresh_live()
 
-                    chip.on("click", flip)
+                    clickable(chip).on("click", flip)
         _html(f'<div class="ce-note">{_ic("info")}<span>Runs once at this local time. No days picked means every day.</span></div>', "")
 
     def _trigger_settings_webhook(self, tcfg: dict) -> None:
@@ -1025,7 +1028,7 @@ class ConnectorEditor:
             with add:
                 _html(_ic("add"))
                 ui.label("Add condition")
-            add.on("click", self._add_condition)
+            clickable(add).on("click", self._add_condition)
 
     def _rerender_conditions(self) -> None:
         self.cond_box.clear()
@@ -1066,7 +1069,7 @@ class ConnectorEditor:
                     c["join"] = "and" if c.get("join") == "or" else "or"
                     self._rerender_conditions()
 
-                join.on("click", flip_join)
+                clickable(join).on("click", flip_join)
 
             def set_field(e, c=cond) -> None:
                 c["field"] = e.value
@@ -1098,7 +1101,7 @@ class ConnectorEditor:
                             el.classes(add="is-on") if c["ignore_case"] else el.classes(remove="is-on")
                             self.refresh_live()
 
-                        case.on("click", flip_case)
+                        clickable(case).on("click", flip_case)
             ui.button(icon="close", on_click=lambda _e, i=idx: self._remove_condition(i)).props("flat round dense").classes(
                 "is-danger").tooltip("Remove condition")
 
@@ -1140,6 +1143,11 @@ class ConnectorEditor:
     def _build_actions(self, container: ui.element) -> None:
         self.actions_box = container
         self._action_refs: Dict[int, Dict[str, Any]] = {}
+        if self._last_removed is not None:
+            with ui.element("div").classes("ce-undo"):
+                ui.label(f"Removed action {self._last_removed[0] + 1}.")
+                ui.element("div").style("flex: 1 1 auto")
+                ui.button("Undo", icon="undo", on_click=self._undo_remove).props("flat dense no-caps color=primary")
         with ui.element("div").classes("ce-actions"):
             for idx in range(len(self.state.actions)):
                 self._action_card(idx)
@@ -1150,7 +1158,7 @@ class ConnectorEditor:
             with add:
                 _html(_ic("add"))
                 ui.label("Add action")
-            add.on("click", self._start_action_pick)
+            clickable(add).on("click", self._start_action_pick)
 
     def _rerender_actions(self) -> None:
         self.actions_box.clear()
@@ -1197,7 +1205,7 @@ class ConnectorEditor:
                                     ui.label(spec.label).classes("ce-popt-title")
                                     if spec.hint:
                                         ui.label(spec.hint).classes("ce-popt-hint")
-                                opt.on("click", lambda _e, v=spec.value: self._add_action(v))
+                                clickable(opt).on("click", lambda _e, v=spec.value: self._add_action(v))
                 if not shown:
                     ui.label("No actions match.").classes("ce-step-sub")
 
@@ -1248,8 +1256,32 @@ class ConnectorEditor:
         card = ui.element("div").classes("ce-action")
         refs: Dict[str, Any] = {"card": card}
         self._action_refs[idx] = refs
+        # Drag-to-reorder runs in the page: only the drop reaches Python.
+        card.on("dragover", js_handler="(e) => { e.preventDefault(); e.currentTarget.classList.add('is-drop'); }")
+        card.on("dragleave", js_handler="(e) => e.currentTarget.classList.remove('is-drop')")
+        card.on(
+            "drop",
+            lambda e, i=idx: self._drop_action(e, i),
+            js_handler=(
+                "(e) => { e.preventDefault(); e.currentTarget.classList.remove('is-drop');"
+                " const from = e.dataTransfer.getData('text/x-mycelian-action');"
+                " if (from !== '') emit(Number(from)); }"
+            ),
+        )
         with card:
             with ui.element("div").classes("ce-action-head"):
+                handle = ui.element("span").classes("ce-drag")
+                handle.props(f'draggable=true {icon_label("Drag to reorder")}')
+                with handle:
+                    ui.icon("drag_indicator")
+                handle.on(
+                    "dragstart",
+                    js_handler=(
+                        f"(e) => {{ e.dataTransfer.setData('text/x-mycelian-action', '{idx}');"
+                        " e.dataTransfer.effectAllowed = 'move'; }"
+                    ),
+                )
+                handle.on("click", js_handler="(e) => e.stopPropagation()")
                 ui.label(str(idx + 1)).classes("ce-action-n")
                 tile = _html(f'<span class="ce-tile is-action">{_glyph(brand)}</span>', "")
                 text = ui.element("div").classes("ce-action-text")
@@ -1257,7 +1289,7 @@ class ConnectorEditor:
                     ui.label(self._action_title(action)).classes("ce-action-title")
                     summary = ui.label("").classes("ce-action-sum")
                 for el in (tile, text):
-                    el.on("click", lambda _e, i=idx: self._toggle_action(i))
+                    clickable(el).on("click", lambda _e, i=idx: self._toggle_action(i))
                 delay = _html("", "")
 
                 def upd(a=action, s=summary, d=delay, c=card) -> bool:
@@ -1326,9 +1358,50 @@ class ConnectorEditor:
         self.state.actions.insert(idx + 1, clone)
         self._rerender_actions()
 
+    def _drop_action(self, event: Any, dest: int) -> None:
+        try:
+            src = int(getattr(event, "args", None))
+        except (TypeError, ValueError):
+            return
+        self._move_action_to(src, dest)
+
+    def _move_action_to(self, src: int, dest: int) -> None:
+        """Move action ``src`` to position ``dest`` (drag and drop)."""
+        acts = self.state.actions
+        if src == dest or not (0 <= src < len(acts)) or not (0 <= dest < len(acts)):
+            return
+        acts.insert(dest, acts.pop(src))
+        self._last_removed = None
+        self._rerender_actions()
+
+    _UNDO_SECONDS = 8.0
+
     def _remove_action(self, idx: int) -> None:
         if 0 <= idx < len(self.state.actions):
-            self.state.actions.pop(idx)
+            self._last_removed = (idx, self.state.actions.pop(idx))
+            self._undo_token += 1
+            token = self._undo_token
+
+            def expire() -> None:
+                if self._undo_token == token and self._last_removed is not None:
+                    self._last_removed = None
+                    if not getattr(self.actions_box, "is_deleted", False):
+                        self._rerender_actions()
+
+            try:
+                layout_schedule(self._UNDO_SECONDS, expire, once=True)
+            except Exception:
+                pass
+        self._rerender_actions()
+
+    def _undo_remove(self) -> None:
+        """Put the last removed action back where it was."""
+        if self._last_removed is None:
+            return
+        idx, action = self._last_removed
+        self._last_removed = None
+        self._undo_token += 1
+        self.state.actions.insert(min(idx, len(self.state.actions)), action)
         self._rerender_actions()
 
     def _rerender_action_body(self, idx: int) -> None:
@@ -1486,7 +1559,7 @@ class ConnectorEditor:
                         p.classes(add="is-on")
                     changed([t for t in ("twitch", "youtube") if t in targets])
 
-                pill.on("click", flip)
+                clickable(pill).on("click", flip)
 
     def _macro_field(self, cfg: dict, f: Field, changed: Callable[[Any], None]) -> None:
         try:
@@ -1540,7 +1613,7 @@ class ConnectorEditor:
                 with add:
                     _html(_ic("add"))
                     ui.label("Add step")
-                add.on("click", add_step)
+                clickable(add).on("click", add_step)
 
         def add_step() -> None:
             steps.append({"type": "key", "target": "", "delay": 0.1})

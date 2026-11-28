@@ -8,11 +8,12 @@ status hero, the side cards, the entrant grid and the poll bars, using theme var
 
 from __future__ import annotations
 
-import html as html_lib
 import webbrowser
 from typing import Any, Callable, Optional
 
 from nicegui import ui
+from ..ui_kit import esc as _shared_esc
+from ..ui_tooltip import clickable
 
 from ..notification_engine import notify
 from .editor_variables import raw_html
@@ -186,8 +187,7 @@ def icon(name: str) -> str:
     return f'<span class="cx-icon">{name}</span>'
 
 
-def esc(text: Any) -> str:
-    return html_lib.escape(str(text if text is not None else ""))
+esc = _shared_esc  # one escape helper app-wide (modules/ui_kit.py)
 
 
 def avatar_color(name: str) -> str:
@@ -272,7 +272,7 @@ def seg(options: dict, current: Any, on_pick: Callable[[Any], None]) -> ui.eleme
                 opt = ui.element("div").classes("is-on" if value == state["value"] else "")
                 with opt:
                     ui.label(label)
-                opt.on("click", lambda _e, v=value: pick(v))
+                clickable(opt).on("click", lambda _e, v=value: pick(v))
 
     def pick(value: Any) -> None:
         if value == state["value"]:
@@ -291,7 +291,7 @@ def overlay_rows(template: str, on_customize: Callable[[], None], customize_labe
     row = ui.element("div").classes("gp-url").tooltip("Copy the address to add as a Browser Source in OBS")
     with row:
         raw_html(f'<span class="gp-url-t">{esc(url)}</span>{icon("content_copy")}')
-    row.on("click", lambda: copy_text(url, "Overlay address copied"))
+    clickable(row).on("click", lambda: copy_text(url, "Overlay address copied"))
     with ui.element("div").classes("gp-btns"):
         ui.button(customize_label, icon=customize_icon, on_click=on_customize).props("outline no-caps dense color=primary")
         ui.button("Preview", icon="open_in_new", on_click=lambda: webbrowser.open(url, new=2)).props(

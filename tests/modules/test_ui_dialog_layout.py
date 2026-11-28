@@ -71,3 +71,67 @@ def test_dialog_header_close_button_without_callback_and_custom_width():
     assert slots.dialog.value is False
     cards = [d for d in slots.dialog.descendants() if isinstance(d, ui.card)]
     assert "w-[20rem]" in cards[0].classes
+
+
+def _buttons(user):
+    return {b.text: b for b in user.find(kind=ui.button).elements if b.text}
+
+
+def test_dialog_sizes():
+    assert dl.dialog_width("sm") == dl.DIALOG_SIZES["sm"]
+    assert dl.dialog_width("nope") == dl.DIALOG_SIZES["md"]
+
+
+def test_confirm_dialog_confirm_and_cancel():
+    calls = []
+
+    def build():
+        dl.confirm_dialog("Delete it?", "Gone for good.", on_confirm=lambda: calls.append("yes"),
+                          on_cancel=lambda: calls.append("no"), confirm="Delete", danger=True)
+        dl.confirm_dialog("Plain?", on_confirm=lambda: calls.append("plain"))
+
+    async def check(user):
+        await user.should_see("Delete it?")
+        await user.should_see("Gone for good.")
+        buttons = [b for b in user.find(kind=ui.button).elements if b.text in ("Delete", "Cancel", "Confirm")]
+        delete = next(b for b in buttons if b.text == "Delete")
+        assert "negative" in str(delete.props.get("color"))
+        user.find(kind=ui.button, content="Delete").click()
+        user.find(kind=ui.button, content="Confirm").click()
+        assert calls == ["yes", "plain"]
+
+    run_ui(build, check)
+
+
+def test_confirm_unsaved_keep_discard_and_failed_save():
+    calls, result = [], {"ok": False}
+
+    def build():
+        dl.confirm_unsaved("Unsaved stuff.", on_discard=lambda: calls.append("discard"),
+                           on_save=lambda done: (calls.append("save"), done(result["ok"])),
+                           on_done=lambda: calls.append("done"), on_stay=lambda: calls.append("stay"))
+
+    async def check(user):
+        await user.should_see("Unsaved stuff.")
+        user.find(kind=ui.button, content="Save and leave").click()
+        assert calls == ["save"]  # failed: dialog stays and says so
+        await user.should_see("Couldn't save")
+        result["ok"] = True
+        user.find(kind=ui.button, content="Save and leave").click()
+        assert calls == ["save", "save", "done"]
+
+    run_ui(build, check)
+
+    calls.clear()
+
+    def build2():
+        dl.confirm_unsaved("Again.", on_discard=lambda: calls.append("discard"), on_done=lambda: calls.append("done"),
+                           on_stay=lambda: calls.append("stay"))
+
+    async def check2(user):
+        assert "Save and leave" not in _buttons(user)  # no on_save: no save button
+        user.find(kind=ui.button, content="Keep editing").click()
+        user.find(kind=ui.button, content="Discard and leave").click()
+        assert calls == ["stay", "discard", "done"]
+
+    run_ui(build2, check2)

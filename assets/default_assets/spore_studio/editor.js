@@ -1166,6 +1166,19 @@
         if (el) {
             el.textContent = isDirty ? "Unsaved changes" : "";
         }
+        postDirtyToHost();
+    }
+
+    /* Tell the Mycelian app window (our parent frame) whether anything is unsaved, so
+       quitting the app or reloading the editor can warn first. Container edits count. */
+    var lastPostedDirty = null;
+    function postDirtyToHost() {
+        if (!window.parent || window.parent === window) { return; }
+        var containers = window.MycelianContainerEditor;
+        var dirty = !!state.dirty || !!(containers && containers.isDirty && containers.isDirty());
+        if (dirty === lastPostedDirty) { return; }
+        lastPostedDirty = dirty;
+        try { window.parent.postMessage({ type: "mycelian-spore-dirty", dirty: dirty }, "*"); } catch (e) { /* no host */ }
     }
 
     function composeTextDecoration(props) {
@@ -12301,6 +12314,8 @@
         setupKeyboard();
         setupAssetTools();
         setupSocket();
+        // Container edits have no setDirty hook; re-check now and then (posts only on change).
+        setInterval(postDirtyToHost, 1500);
         window.addEventListener("beforeunload", function (ev) {
             var containers = window.MycelianContainerEditor;
             var containerDirty = !!(containers && containers.isDirty());

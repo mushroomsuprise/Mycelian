@@ -13,6 +13,7 @@ from typing import Dict, Any, Optional, List, Set, Tuple
 from urllib.parse import urlparse
 
 from nicegui import run, ui
+from ...ui_tooltip import clickable
 from ...notification_engine import nav_actions_settings, notify, notify_progress
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
@@ -564,7 +565,7 @@ class DatabaseViewer:
             ui.html(icon_html("home"), sanitize=False)
             root = ui.label("Root").classes("dbx-crumb" if self.current_path else "dbx-crumb-cur")
             if self.current_path:
-                root.on("click", lambda: self._select_path(""))
+                clickable(root).on("click", lambda: self._select_path(""))
 
                 parts = self.current_path.split("/")
                 accumulated_path = ""
@@ -580,7 +581,7 @@ class DatabaseViewer:
                         ui.label(part).classes("dbx-crumb-cur")
                     else:
                         crumb = ui.label(part).classes("dbx-crumb")
-                        crumb.on("click", lambda p=accumulated_path: self._select_path(p))
+                        clickable(crumb).on("click", lambda p=accumulated_path: self._select_path(p))
 
     def _select_path(self, path: str) -> None:
         """Select and display a path"""
@@ -1505,7 +1506,7 @@ class DatabaseTab:
                 card = ui.element("div").classes("itg-choice").props("role=radio tabindex=0")
                 with card:
                     inner = ui.html("", sanitize=False).style("display: contents")
-                card.on("click", lambda _e, k=key: self._on_database_type_change(k))
+                clickable(card).on("click", lambda _e, k=key: self._on_database_type_change(k))
                 card.on("keydown", lambda _e, k=key: self._on_database_type_change(k), js_handler=_ACTIVATE_KEY_JS)
                 self._choices[key] = (card, inner)
 

@@ -14,7 +14,6 @@ if str(ROOT / "tests") not in sys.path:
     sys.path.insert(0, str(ROOT / "tests"))
 
 import pytest  # noqa: E402
-from nicegui import ui  # noqa: E402
 
 from modules import ui_buttons as ub  # noqa: E402
 from ui_sim import run_ui  # noqa: E402
@@ -34,7 +33,6 @@ def _classes(el):
         (ub.primary_button, {"color": "primary", "unelevated": True, "no-caps": True}),
         (ub.outline_button, {"outline": True, "color": "primary", "no-caps": True}),
         (ub.destructive_button, {"color": "negative", "outline": True, "no-caps": True}),
-        (ub.success_button, {"color": "positive", "unelevated": True, "no-caps": True}),
     ],
 )
 def test_styled_factories_set_props_classes_and_click(factory, expected_props):
@@ -69,53 +67,6 @@ def test_styled_button_without_extra_classes_only_base_class():
     assert "icon" not in _props(made["btn"])
 
 
-@pytest.mark.parametrize("dense, has_dense", [(True, True), (False, False)])
-def test_dock_control_button_dense_switch(dense, has_dense):
-    made = {}
-    clicks = []
-
-    def build():
-        made["btn"] = ub.dock_control_button("Dock", lambda: clicks.append(1), dense=dense, extra_classes="z")
-
-    async def check(user):
-        user.find("Dock").click()
-
-    run_ui(build, check)
-    props = _props(made["btn"])
-    assert props.get("flat") is True and props.get("no-caps") is True
-    assert ("dense" in props) is has_dense
-    assert _classes(made["btn"]) == ["mycelian-btn", "control-button", "z"]
-    assert clicks == [1]
-
-
-def test_dock_control_button_default_classes():
-    made = {}
-
-    def build():
-        made["btn"] = ub.dock_control_button("Dock", lambda: None)
-
-    run_ui(build)
-    assert _classes(made["btn"]) == ["mycelian-btn", "control-button"]
-
-
-def test_warning_button():
-    made = {}
-    clicks = []
-
-    def build():
-        made["a"] = ub.warning_button("Spin", lambda: clicks.append("spin"), icon="refresh")
-        made["b"] = ub.warning_button("Other", lambda: None, extra_classes="k")
-
-    async def check(user):
-        user.find("Spin").click()
-
-    run_ui(build, check)
-    assert _props(made["a"]).get("flat") is True
-    assert _classes(made["a"]) == ["mycelian-btn", "btn-warning"]
-    assert _classes(made["b"]) == ["mycelian-btn", "btn-warning", "k"]
-    assert clicks == ["spin"]
-
-
 def test_browser_link_opens_system_browser(monkeypatch):
     import webbrowser
 
@@ -134,25 +85,6 @@ def test_browser_link_opens_system_browser(monkeypatch):
     props = _props(made["btn"])
     assert props.get("align") == "left" and props.get("dense") is True
     assert _classes(made["btn"]) == ["text-theme-info", "px-0"]
-
-
-@pytest.mark.parametrize("dense", [True, False])
-def test_themed_control_button(dense):
-    made = {}
-    clicks = []
-
-    def build():
-        made["btn"] = ub.themed_control_button("Theme", lambda: clicks.append(1), icon="star", dense=dense)
-
-    async def check(user):
-        user.find("Theme").click()
-
-    run_ui(build, check)
-    props = _props(made["btn"])
-    assert ("dense" in props) is dense
-    assert props.get("flat") is True
-    assert _classes(made["btn"]) == ["mycelian-btn", "control-button"]
-    assert clicks == [1]
 
 
 class _FakeBtn:

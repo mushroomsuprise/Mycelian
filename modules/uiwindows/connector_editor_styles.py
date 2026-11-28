@@ -154,6 +154,12 @@ body:not(.body--dark) .cxe :is(p, span, div, label):not([class]) { color: inheri
 .ce-action.is-invalid { border-color: color-mix(in srgb, var(--color-warning) 60%, transparent); }
 .ce-action-head { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; cursor: pointer; }
 .ce-action-n { width: 20px; font-size: .72rem; font-weight: 700; color: var(--color-text-muted); text-align: center; flex: 0 0 auto; }
+.ce-drag { display: inline-flex; align-items: center; color: var(--color-text-muted); cursor: grab; flex: 0 0 auto; }
+.ce-drag:active { cursor: grabbing; }
+.ce-drag .q-icon { font-size: 18px; }
+.ce-action.is-drop { outline: 2px dashed var(--color-primary); outline-offset: 2px; }
+.ce-undo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 4px 4px 12px; border-radius: 8px;
+  background: var(--color-bg-surface); border: 1px solid var(--color-border-default); font-size: .8125rem; }
 .ce-action-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .ce-action-title { font-size: .82rem; font-weight: 650; white-space: nowrap; color: var(--color-text-primary); }
 .ce-action-sum { font-size: .72rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

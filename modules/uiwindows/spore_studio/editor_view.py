@@ -106,7 +106,41 @@ def _state() -> Dict[str, Any]:
     return {"iframe": None, "placeholder": None, "container": None, "pending_template": ""}
 
 
-_live_state: Dict[str, Any] = {"current": None}
+_live_state: Dict[str, Any] = {"current": None, "dirty": False}
+
+
+def spore_studio_has_unsaved_changes() -> bool:
+    """True while the editor reports unsaved template or container edits."""
+    return bool(_live_state.get("dirty"))
+
+
+def on_editor_dirty(event: Any) -> None:
+    """Page event from the editor iframe (``layout_events.EVENT_SPORE_DIRTY``)."""
+    args = getattr(event, "args", None)
+    if isinstance(args, dict):
+        _live_state["dirty"] = bool(args.get("dirty"))
+
+
+def _reload_guarded(state: Dict[str, Any], message: str) -> None:
+    """Reload the editor iframe, asking first when it holds unsaved edits."""
+    if not spore_studio_has_unsaved_changes():
+        _refresh_iframe(state)
+        return
+    from ...ui_dialog_layout import confirm_dialog
+
+    def go() -> None:
+        _live_state["dirty"] = False
+        _refresh_iframe(state)
+
+    confirm_dialog(
+        "Discard unsaved Spore Studio changes?",
+        message,
+        on_confirm=go,
+        on_cancel=lambda: state.pop("pending_template", None),
+        confirm="Discard and reload",
+        danger=True,
+        icon="refresh",
+    )
 
 
 def open_template(name: str) -> None:
@@ -120,7 +154,10 @@ def open_template(name: str) -> None:
         return
     state["pending_template"] = cleaned
     if state.get("iframe") is not None:
-        _refresh_iframe(state)
+        _reload_guarded(
+            state,
+            f"Opening “{cleaned}” reloads the editor, and the edits you haven't saved are lost.",
+        )
 
 
 def create_spore_studio_tab() -> None:
@@ -148,7 +185,9 @@ def create_spore_studio_tab() -> None:
             ui.button(
                 "Reload editor",
                 icon="refresh",
-                on_click=lambda: _refresh_iframe(state),
+                on_click=lambda: _reload_guarded(
+                    state, "Reloading the editor throws away the edits you haven't saved."
+                ),
             ).props("dense flat").tooltip(
                 "Reload the editor after the overlay server restarts"
             )

@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from nicegui import ui
+from .ui_tooltip import clickable
 
 from . import notification_engine as ne
 from .notify_settings import LEVEL_LABELS, SOURCE_LABELS, level_of, source_label
@@ -197,15 +198,12 @@ def render() -> None:
         with S.chips:
             for key, label, color in _FILTERS:
                 chip = ui.element("div").classes("ncx-chip" + (" is-on" if S.level_filter == key else ""))
-                # Reachable and usable from the keyboard like a button.
-                chip.props(f'tabindex=0 role=button aria-pressed={"true" if S.level_filter == key else "false"}')
-                chip.on("keydown.enter", lambda _e, k=key: _set_filter(k))
-                chip.on("keydown.space.prevent", lambda _e, k=key: _set_filter(k))
+                chip.props(f'aria-pressed={"true" if S.level_filter == key else "false"}')
                 if color:
                     chip.style(f"--c: var(--color-notify-{color})")
                 with chip:
                     ui.html(("<span class='d'></span>" if color else "") + f"{label} <b>{counts[key]}</b>", sanitize=False).classes("contents")
-                chip.on("click", lambda _e, k=key: _set_filter(k))
+                clickable(chip).on("click", lambda _e, k=key: _set_filter(k))
     unread = sum(1 for e in history if float(e.get("ts") or 0) > S.last_read_ts)
     if S.new_pill is not None and not getattr(S.new_pill, "is_deleted", False):
         S.new_pill.set_text(f"{unread} new")
@@ -277,7 +275,7 @@ def _item(entry: Dict[str, Any]) -> None:
             ui.button("Copy", icon="content_copy", on_click=lambda: _copy(eid)).props("flat dense no-caps")
             ui.button("Dismiss", icon="close", on_click=lambda: ne.remove_history_item(eid)).props("flat dense no-caps")
     if nav:
-        item.on("click", lambda _e: _run(eid, actions.index(nav)))
+        clickable(item).on("click", lambda _e: _run(eid, actions.index(nav)))
 
 
 def _run(entry_id: str, index: int) -> None:
@@ -381,7 +379,7 @@ def create_notification_tray_button() -> None:
             ui.label("Notifications").classes("ncx-title")
             S.new_pill = ui.label("").classes("ncx-pill")
             ui.element("div").classes("ncx-spacer")
-            ui.label("Mark all read").classes("ncx-link").on("click", lambda: mark_all_read())
+            clickable(ui.label("Mark all read").classes("ncx-link")).on("click", lambda: mark_all_read())
             from .help_system.contextual_help import help_button
 
             help_button(topic_id="notifications", tooltip="How notifications work", size="sm")

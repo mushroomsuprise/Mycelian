@@ -29,6 +29,7 @@ EVENT_FEED = "mycelian-afx"
 EVENT_TOAST_ACTION = "mycelian-toast-action"
 EVENT_WINDOW_GEOMETRY = "mycelian-window-geometry"
 EVENT_SAVE_SHORTCUT = "mycelian-save"
+EVENT_SPORE_DIRTY = "mycelian-spore-dirty"
 
 EVENTS = (
     EVENT_COLOR_PICKER,
@@ -38,6 +39,7 @@ EVENTS = (
     EVENT_TOAST_ACTION,
     EVENT_WINDOW_GEOMETRY,
     EVENT_SAVE_SHORTCUT,
+    EVENT_SPORE_DIRTY,
 )
 
 Handler = Callable[[Any], Any]

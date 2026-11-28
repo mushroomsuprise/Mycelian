@@ -33,9 +33,9 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import context, ui
 
-from ..ui_tooltip import tip
+from ..ui_tooltip import clickable, tip
 from ..notification_engine import notify
-from ..ui_buttons import destructive_button, primary_button
+from ..ui_buttons import primary_button
 
 
 from .. import (
@@ -109,7 +109,7 @@ def create_connectors_tab():
             search_input.tooltip("Filter connectors by name, description, trigger or action")
             with ui.element("div").classes("cx-filters"):
                 for key, label in (("all", "All"), ("on", "On"), ("off", "Off")):
-                    chip = ui.element("div").on("click", lambda _e, k=key: _set_status_filter(k))
+                    chip = clickable(ui.element("div")).on("click", lambda _e, k=key: _set_status_filter(k))
                     chip.classes("cx-filter is-on" if key == "all" else "cx-filter")
                     with chip:
                         ui.label(label)
@@ -705,7 +705,7 @@ def load_connectors():
                         folder_enable_sw.disable()
 
                 members = ui.element("div").classes("cx-members")
-                members.on("click", lambda f=folder_id: _open_folder_floating_window(f))
+                clickable(members).on("click", lambda f=folder_id: _open_folder_floating_window(f))
                 members.tooltip("Open folder")
                 with members:
                     if not member_ids:
@@ -1296,21 +1296,15 @@ def delete_connector(connector_id: str):
     display_name = ((existing.name or "").strip() if existing is not None else "") or "this connector"
     quoted = f"“{display_name}”" if existing is not None and (existing.name or "").strip() else display_name
 
-    # Show confirmation dialog
-    with ui.dialog().props("persistent") as dialog:
-        with ui.card().classes("w-[440px] max-w-full"):
-            ui.label(f"Delete {quoted}?").classes("text-lg font-semibold mb-2")
-            ui.label(
-                "Its trigger, conditions and actions are removed. This can't be undone."
-            ).classes("mb-4")
+    from ..ui_dialog_layout import confirm_dialog
 
-            with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
-                destructive_button(
-                    "Delete", lambda: [confirm_delete(), dialog.close()], icon="delete"
-                )
-
-    dialog.open()
+    confirm_dialog(
+        f"Delete {quoted}?",
+        "Its trigger, conditions and actions are removed. This can't be undone.",
+        on_confirm=confirm_delete,
+        confirm="Delete",
+        danger=True,
+    )
 
 
 

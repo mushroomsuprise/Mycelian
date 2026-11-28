@@ -23,6 +23,7 @@ from .connection_status_tracker import service_configured as _service_configured
 from .service_alerts import ServiceAlertTracker
 from .notify_settings import LEVEL_TO_TYPE, current_prefs, level_of, normalize_source, source_label
 from .path_utils import get_data_path
+from .ui_tooltip import clickable
 
 logger = logging.getLogger(__name__)
 
@@ -1327,7 +1328,7 @@ def create_service_status_footer() -> None:
                     "service-status-item service-status-item--hidden "
                     "service-status-item--trim cursor-pointer select-none"
                 ) as trim_item:
-                    trim_item.on("click", _on_alert_trim_footer_click)
+                    clickable(trim_item).on("click", _on_alert_trim_footer_click)
                     ui.html(
                         "Alert trim",
                         tag="span",
@@ -1358,7 +1359,7 @@ def create_service_status_footer() -> None:
                     "service-status-item service-status-item--hidden "
                     "service-status-item--copy cursor-pointer select-none"
                 ) as copy_item:
-                    copy_item.on("click", _on_template_copy_footer_click)
+                    clickable(copy_item).on("click", _on_template_copy_footer_click)
                     copy_name = ui.html(
                         "Copying",
                         tag="span",

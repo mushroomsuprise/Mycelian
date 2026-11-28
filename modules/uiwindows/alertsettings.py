@@ -33,6 +33,7 @@ from types import SimpleNamespace
 from typing import Optional
 
 from nicegui import background_tasks, context, ui
+from ..ui_tooltip import clickable
 from ..notification_engine import nav_actions_main_tab, nav_actions_settings, nav_alerts, notify, notify_progress
 from ..ui_buttons import destructive_button, outline_button, primary_button
 from ..ui_form_controls import form_input, form_number, form_select
@@ -390,45 +391,28 @@ def _save_alert_type(alert_type: str, done) -> None:
 
 
 def _prompt_unsaved_alert(alert_type: str, message: str, on_discard, on_saved) -> None:
-    """Stay, discard, or save before leaving an edited alert form."""
-    with ui.dialog().props("persistent") as dialog, ui.card().classes("w-[460px] p-4"):
-        ui.label("Unsaved changes").classes("text-lg font-bold mb-2")
-        ui.label(message).classes("secondary-text mb-4")
-        busy = {"value": False}
+    """Keep editing, discard, or save before leaving an edited alert form."""
+    from ..ui_dialog_layout import confirm_unsaved
 
-        def stay() -> None:
-            if not busy["value"]:
-                alert_settings_state.unsaved_prompt_open = False
-                dialog.close()
-
-        def discard() -> None:
-            if busy["value"]:
-                return
-            dialog.close()
-            on_discard()
-
-        def save_and_continue() -> None:
-            if busy["value"]:
-                return
-            busy["value"] = True
-
-            def finished(ok: bool) -> None:
-                busy["value"] = False
-                if not ok:
-                    # The save already said why; the dialog stays open with the edits.
-                    return
-                dialog.close()
+    def save(done) -> None:
+        def finished(ok: bool) -> None:
+            done(ok)  # closes the dialog on success; the save already said why it failed
+            if ok:
                 on_saved()
 
-            _save_alert_type(alert_type, finished)
+        _save_alert_type(alert_type, finished)
 
-        with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Keep editing", on_click=stay).props("outline")
-            ui.button("Discard and switch", on_click=discard).props("outline")
-            ui.button("Save and switch", on_click=save_and_continue).props(
-                "color=primary"
-            )
-        dialog.open()
+    def stay() -> None:
+        alert_settings_state.unsaved_prompt_open = False
+
+    confirm_unsaved(
+        message,
+        on_discard=on_discard,
+        on_save=save,
+        on_stay=stay,
+        discard_label="Discard and switch",
+        save_label="Save and switch",
+    )
 
 
 def request_alert_tab_change(tab_name: str) -> None:
@@ -1288,7 +1272,7 @@ def _render_alert_list(alert_type: str) -> None:
                 classes += " is-active"
             if off:
                 classes += " is-off"
-            item = ui.element("div").on("click", lambda _e, at=alert_type, aid=alert_id: _pick_alert(at, aid))
+            item = clickable(ui.element("div")).on("click", lambda _e, at=alert_type, aid=alert_id: _pick_alert(at, aid))
             item.classes(classes)
             items[alert_id] = item
             with item:
@@ -1353,7 +1337,7 @@ def _build_alert_list(alert_type: str, select) -> None:
                     "flat round dense size=sm"
                 )
                 refresh_btn.tooltip("Refresh the list of Twitch point rewards")
-        new_btn = ui.element("div").on("click", lambda _e, at=alert_type: _pick_alert(at, "new"))
+        new_btn = clickable(ui.element("div")).on("click", lambda _e, at=alert_type: _pick_alert(at, "new"))
         new_btn.classes("alr-new")
         with new_btn:
             ui.html(

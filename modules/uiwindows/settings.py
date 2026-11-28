@@ -44,7 +44,8 @@ from ..path_utils import reveal_in_file_manager
 from ..startup_profiler import StartupTimer, log_startup_summary
 from ..ui_form_controls import form_input, form_number, form_select
 from ..ui_settings_layout import settings_header, settings_section, settings_surface
-from .service_brand_icons import SERVICE_BRAND_SVG, service_tab_icon
+from .service_brand_icons import SERVICE_BRAND_SVG
+from ..ui_tab_registry import SETTINGS_TAB_LABELS, SETTINGS_TABS
 
 # from ..psnapi import PSNClient # No longer needed here for status display
 
@@ -375,7 +376,7 @@ class SettingsUI:
             "to": default_name if default_name != title else "",
         }
 
-        with ui.dialog() as dialog, ui.card().classes("w-[420px] max-w-[92vw] p-4"):
+        with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
             ui.label("Add to OBS").classes("text-lg font-bold mb-1")
             ui.label(title).classes("secondary-text text-sm mb-3")
 
@@ -1101,41 +1102,10 @@ class SettingsUI:
                 with ui.element("div").classes(
                     "mycelian-sub-tab-shell w-full flex-1 min-h-0 flex flex-col"
                 ):
-                    settings_tab_names = [
-                        "Twitch",
-                        "OBS",
-                        "PSN",
-                        "Steam",
-                        "Spotify",
-                        "YouTube",
-                        "Streamlabs",
-                        "StreamElements",
-                        "Discord",
-                        "Game Hooks",
-                        "Games Tracker",
-                        "Database",
-                        "Statistics",
-                        "Theme",
-                        "App Settings",
-                        "About",
-                    ]
+                    settings_tab_names = list(SETTINGS_TAB_LABELS)
                     with ui.tabs().classes("w-full settings-tabs mycelian-sub-tabs") as tabs:
-                        ui.tab("Twitch", icon=service_tab_icon("twitch"))
-                        ui.tab("OBS", icon=service_tab_icon("obs"))
-                        ui.tab("PSN", icon=service_tab_icon("psn"))
-                        ui.tab("Steam", icon=service_tab_icon("steam"))
-                        ui.tab("Spotify", icon=service_tab_icon("spotify"))
-                        ui.tab("YouTube", icon=service_tab_icon("youtube"))
-                        ui.tab("Streamlabs", icon=service_tab_icon("streamlabs"))
-                        ui.tab("StreamElements", icon=service_tab_icon("streamelements"))
-                        ui.tab("Discord", icon=service_tab_icon("discord"))
-                        ui.tab("Game Hooks", icon="memory")
-                        ui.tab("Games Tracker", icon="emoji_events")
-                        ui.tab("Database", icon="storage")
-                        ui.tab("Statistics", icon="analytics")
-                        ui.tab("Theme", icon="palette")
-                        ui.tab("App Settings", icon="tune")
-                        ui.tab("About", icon="info")
+                        for spec in SETTINGS_TABS:
+                            ui.tab(spec.label, icon=spec.tab_icon())
 
                     with ui.row().classes(
                         "w-full items-center gap-2 px-1 pb-1"
@@ -1194,48 +1164,10 @@ class SettingsUI:
                                         pass  # Already removed or not in children
 
                                     # Load actual content (tab .build() enters parent_container)
-                                    if tab_name == "App Settings":
-                                        self._tabs_by_name[
-                                            "App Settings"
-                                        ].build(container)
-                                    elif tab_name == "Theme":
-                                        self._tabs_by_name["Theme"].build(container)
-                                    elif tab_name == "Twitch":
-                                        self._tabs_by_name["Twitch"].build(container)
-                                    elif tab_name == "PSN":
-                                        self._tabs_by_name["PSN"].build(container)
-                                    elif tab_name == "Steam":
-                                        self._tabs_by_name["Steam"].build(container)
-                                    elif tab_name == "Spotify":
-                                        self._tabs_by_name["Spotify"].build(container)
-                                    elif tab_name == "YouTube":
-                                        self._tabs_by_name["YouTube"].build(container)
-                                    elif tab_name == "Streamlabs":
-                                        self._tabs_by_name["Streamlabs"].build(container)
-                                    elif tab_name == "StreamElements":
-                                        self._tabs_by_name["StreamElements"].build(container)
-                                    elif tab_name == "Discord":
-                                        self._tabs_by_name["Discord"].build(container)
-                                    elif tab_name == "OBS":
-                                        self._tabs_by_name["OBS"].build(container)
-                                    elif tab_name == "Game Hooks":
-                                        self._tabs_by_name["Game Hooks"].build(
-                                            container
-                                        )
-                                    elif tab_name == "Games Tracker":
-                                        self._tabs_by_name["Games Tracker"].build(
-                                            container
-                                        )
-                                    elif tab_name == "Database":
-                                        self._tabs_by_name["Database"].build(
-                                            container
-                                        )
-                                    elif tab_name == "Statistics":
-                                        self._tabs_by_name["Statistics"].build(
-                                            container
-                                        )
-                                    elif tab_name == "About":
+                                    if tab_name == "About":
                                         self._build_about_tab(container)
+                                    elif tab_name in self._tabs_by_name:
+                                        self._tabs_by_name[tab_name].build(container)
 
                                     self._settings_loaded_tabs.add(tab_name)
                                     self._note_settings_tab_loaded(tab_name)
@@ -1267,25 +1199,8 @@ class SettingsUI:
                         # Create tab panels with lazy loading
                         self._settings_tab_containers = {}
 
-                        # Panel DOM order matches tab strip (for correct slide direction)
-                        settings_panel_order = [
-                            "Twitch",
-                            "OBS",
-                            "PSN",
-                            "Steam",
-                            "Spotify",
-                            "YouTube",
-                            "Streamlabs",
-                            "StreamElements",
-                            "Discord",
-                            "Game Hooks",
-                            "Games Tracker",
-                            "Database",
-                            "Statistics",
-                            "Theme",
-                            "App Settings",
-                            "About",
-                        ]
+                        # Panel DOM order matches the tab strip
+                        settings_panel_order = list(SETTINGS_TAB_LABELS)
                         self._load_settings_tab_content = load_tab_content
                         self._settings_preload_order = list(settings_panel_order)
 
@@ -1673,93 +1588,74 @@ class SettingsUI:
     def _open_unsaved_settings_dialog(
         self, tabs_component, prev_name: str, next_name: str
     ) -> None:
-        with ui.dialog().props("persistent") as dialog, ui.card().classes(
-            "w-[460px] p-4"
-        ):
-            ui.label("Unsaved changes").classes("text-lg font-bold mb-2")
-            prompt = ui.label(
-                "You have unsaved changes on this tab. Save them before switching?"
-            ).classes("secondary-text mb-4")
+        from ..ui_dialog_layout import confirm_unsaved
 
-            def _save_failed_inline() -> None:
-                # The save path already notified once; say it here too, without a second toast.
-                prompt.set_text(
-                    f"Couldn't save {prev_name} settings, so you're still on that tab. "
-                    "Your changes are still here: fix the problem and save again, or discard them."
-                )
+        def _release() -> None:
+            self._unsaved_dialog_open = False
 
-            def _release() -> None:
-                self._unsaved_dialog_open = False
+        def stay() -> None:
+            _release()
+            self._sync_settings_jump(prev_name)
 
-            def stay() -> None:
-                _release()
-                self._sync_settings_jump(prev_name)
-                dialog.close()
-
-            def confirm_switch():
-                self._settings_switch_guard = True
-                try:
-                    current_tab = self._tabs_by_name.get(prev_name)
-                    if current_tab is not None:
-                        current_tab._suppress_dirty = True
-                        try:
-                            current_tab.discard()
-                            if hasattr(current_tab, "mark_clean"):
-                                current_tab.mark_clean()
-                        finally:
-                            current_tab._suppress_dirty = False
-                        self._snapshot_tab_fields(current_tab)
-                        current_tab.dirty = False
-                    self._complete_settings_tab_switch(
-                        tabs_component, prev_name, next_name
-                    )
-                finally:
-                    _release()
-                    dialog.close()
-
-            def save_and_switch():
+        def discard_and_switch() -> None:
+            self._settings_switch_guard = True
+            try:
                 current_tab = self._tabs_by_name.get(prev_name)
-                try:
-                    if current_tab:
-                        self.save_tab(prev_name)
-                except Exception as exc:
-                    logger.error(
-                        "Error saving settings tab %s: %s", prev_name, exc, exc_info=True
-                    )
-                    notify(
-                        "Your changes are still here.",
-                        type="error",
-                        source="app",
-                        title=f"Couldn't save {prev_name} settings",
-                        hint="Try Save again, or choose Discard and switch.",
-                        details=f"{type(exc).__name__}: {exc}",
-                    )
-                    _save_failed_inline()
-                    return
-                if current_tab and self._tab_is_dirty(prev_name):
-                    _save_failed_inline()
-                    return
+                if current_tab is not None:
+                    current_tab._suppress_dirty = True
+                    try:
+                        current_tab.discard()
+                        if hasattr(current_tab, "mark_clean"):
+                            current_tab.mark_clean()
+                    finally:
+                        current_tab._suppress_dirty = False
+                    self._snapshot_tab_fields(current_tab)
+                    current_tab.dirty = False
+                self._complete_settings_tab_switch(tabs_component, prev_name, next_name)
+            finally:
                 _release()
-                try:
-                    if current_tab:
-                        self._snapshot_tab_fields(current_tab)
-                        current_tab.dirty = False
-                    self._complete_settings_tab_switch(
-                        tabs_component, prev_name, next_name
-                    )
-                finally:
-                    dialog.close()
 
-            with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Keep editing", on_click=stay).props("outline")
-                ui.button("Discard and switch", on_click=confirm_switch).props(
-                    "outline"
+        def save_and_switch(done) -> None:
+            current_tab = self._tabs_by_name.get(prev_name)
+            try:
+                if current_tab:
+                    self.save_tab(prev_name)
+            except Exception as exc:
+                logger.error(
+                    "Error saving settings tab %s: %s", prev_name, exc, exc_info=True
                 )
-                ui.button("Save and switch", on_click=save_and_switch).props(
-                    "color=primary"
+                notify(
+                    "Your changes are still here.",
+                    type="error",
+                    source="app",
+                    title=f"Couldn't save {prev_name} settings",
+                    hint="Try Save again, or choose Discard and switch.",
+                    details=f"{type(exc).__name__}: {exc}",
                 )
+                done(False)
+                return
+            if current_tab and self._tab_is_dirty(prev_name):
+                done(False)  # the save path already said why
+                return
+            _release()
+            if current_tab:
+                self._snapshot_tab_fields(current_tab)
+                current_tab.dirty = False
+            done(True)
+            self._complete_settings_tab_switch(tabs_component, prev_name, next_name)
 
-            dialog.open()  # Explicitly open the dialog
+        confirm_unsaved(
+            "You have unsaved changes on this tab. Save them before switching?",
+            on_discard=discard_and_switch,
+            on_save=save_and_switch,
+            on_stay=stay,
+            discard_label="Discard and switch",
+            save_label="Save and switch",
+            failed_text=(
+                f"Couldn't save {prev_name} settings, so you're still on that tab. "
+                "Your changes are still here: fix the problem and save again, or discard them."
+            ),
+        )
 
     def load_next_unloaded_settings_tab(self) -> bool:
         """Build one Settings subtab that is still a spinner.

@@ -271,11 +271,26 @@ def _cancel_blank() -> None:
             pass
 
 
+def _unsaved_work_in_window() -> bool:
+    """Edits that only live in the page (Spore Studio) and would be lost by unloading it."""
+    try:
+        from .uiwindows.spore_studio.editor_view import spore_studio_has_unsaved_changes
+
+        return spore_studio_has_unsaved_changes()
+    except Exception:
+        return False
+
+
 def _blank_if_still_hidden() -> bool:
     """Point the hidden window at about:blank so Vue, the DOM and UI timers stop."""
     global _blanked
     with _state_lock:
         if not _minimized or _blanked:
+            return False
+        if _unsaved_work_in_window():
+            # Keep the page (and the unsaved editor) alive; try again later.
+            logger.info("Tray: hidden window kept loaded (unsaved Spore Studio changes)")
+            _schedule_blank()
             return False
         window = _main_window()
         if window is None:
@@ -396,17 +411,21 @@ def _flush_pending_update_prompt() -> None:
 # ----- close interception -----
 
 
-def handle_close_request() -> None:
-    """Decide what the window close button means.
+def handle_close_request(*, app_quit: bool = False) -> None:
+    """Decide what the window close button (or Cmd+Q, ``app_quit``) means.
 
     Called from the ``mycelian_close_requested`` native event, which the webview child
-    only emits after vetoing a close while tray mode is on.
+    emits after vetoing a close: in tray mode, or while there are unsaved edits (the
+    close guard from :mod:`modules.unsaved_work`).
     """
-    if minimize_to_tray_enabled():
+    from .unsaved_work import request_quit
+
+    if not app_quit and minimize_to_tray_enabled():
+        # Hiding keeps the page (and any unsaved edits) loaded.
         if minimize_to_tray(reason="window_close"):
             return
         logger.warning("Tray: minimize failed on close; quitting instead")
-    quit_application(reason="window_close")
+    request_quit("app_quit" if app_quit else "window_close")
 
 
 def quit_application(*, reason: str) -> None:
@@ -462,9 +481,17 @@ def register_native_event_handlers() -> None:
         if url:
             set_window_url(url)
         push_tray_mode(minimize_to_tray_enabled())
+        try:
+            from . import unsaved_work
 
-    def _on_close_requested(_event) -> None:
-        handle_close_request()
+            unsaved_work.reset_close_guard()  # a new window starts unguarded
+            unsaved_work.start_close_guard_sync()
+        except Exception as e:
+            logger.debug("Tray: close guard sync not started: %s", e)
+
+    def _on_close_requested(event) -> None:
+        args = getattr(event, "args", None) or {}
+        handle_close_request(app_quit=bool(args.get("app_quit")))
 
     def _on_quit_requested(_event) -> None:
         # The window is already on its way out (Cmd+Q / Quit menu); tear the rest down.
@@ -661,7 +688,9 @@ def _read_from_tray(conn: Any) -> None:
                 daemon=True,
             ).start()
         elif action == "quit":
-            quit_application(reason="menu")
+            from .unsaved_work import request_quit
+
+            request_quit("menu")
         elif action == "ready":
             logger.warning("Tray: icon is visible")
         elif action == "unavailable":

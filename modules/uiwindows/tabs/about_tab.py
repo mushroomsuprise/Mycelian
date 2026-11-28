@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from nicegui import run, ui
+from ...ui_tooltip import clickable
 
 from ...build_info import resolve_build_number
 from ...notification_engine import notify
@@ -274,7 +275,7 @@ class AboutTab:
 
         size = get_log_file_size()
         size_text = f"{size / (1024 * 1024):.1f} MB" if size >= 1024 * 1024 else f"{max(size, 0) // 1024} KB"
-        with ui.dialog() as dialog, ui.card().classes("w-[420px] p-4"):
+        with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[92vw] p-4"):
             ui.label("Clear the log file?").classes("text-lg font-bold mb-1")
             ui.label(f"This deletes everything in mycelian.log ({size_text}). Logging carries on from an empty file. "
                      "If you are about to report a problem, copy the diagnostics report first.").classes("secondary-text mb-3")
@@ -530,7 +531,7 @@ class AboutTab:
                     f'<span class="abt-url-path">{html.escape(path_part)}</span></span>{_icon("content_copy")}',
                     sanitize=False,
                 ).classes("contents")
-            row.on("click", lambda _e, b=copy_btn: self._copy_source(url, b))
+            clickable(row).on("click", lambda _e, b=copy_btn: self._copy_source(url, b))
         self._cards.append((card, f"{title} {info.get('name', '')} {url}".lower()))
 
     def _copy_source(self, url: str, button) -> None:

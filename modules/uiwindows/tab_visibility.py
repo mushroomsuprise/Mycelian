@@ -14,24 +14,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Dict, List
 
+from ..ui_tab_registry import CHATBOT_TAB_LABELS, MAIN_TAB_LABELS
+
 logger = logging.getLogger(__name__)
 
-_MAIN_TAB_LABELS = frozenset(
-    {
-        "Activity Feed",
-        "Alerts",
-        "Source Settings",
-        "Source Controls",
-        "Connectors",
-        "Chatbot",
-        "Spore Studio",
-        "Games Tracker",
-        "Settings",
-    }
-)
-_CHATBOT_SUB_TABS = frozenset(
-    {"Commands", "Events", "Quotes", "Greetings", "Giveaways", "Polls", "Predictions"}
-)
+_MAIN_TAB_LABELS = frozenset(MAIN_TAB_LABELS)
+_CHATBOT_SUB_TABS = frozenset(CHATBOT_TAB_LABELS)
 
 _show_callbacks: Dict[str, Callable[[], Any]] = {}
 # Strips already hooked (kept by reference so a rebuilt strip is never mistaken for one).

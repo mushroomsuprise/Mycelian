@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import context, ui
+from ..ui_tooltip import clickable
 
 from .. import update_sync
 from ..ui_buttons import outline_button, primary_button
@@ -347,7 +348,7 @@ class UpdateDialog:
                                     f'<div class="upd-notes">{release_notes_html(notes)}</div></details>',
                                     sanitize=False,
                                 ).classes("contents")
-                        row.on("click", lambda _e, r=release: select(r))
+                        clickable(row).on("click", lambda _e, r=release: select(r))
                 ui.html(
                     f'<div class="upd-callout">{icon("info_outline")}<div><b>Before you go back</b><ul>'
                     "<li>Your template settings are merged into the older version. Settings it doesn't have are removed.</li>"
