@@ -242,6 +242,23 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "qa_update",
+        "label": "Q&A update",
+        "alert_system": "either",
+        "description": (
+            "Fired when the Q&A queue changes (a question asked, approved, shown or hidden) and "
+            "when an overlay loads. showing is false when no question is on screen."
+        ),
+        "payload": [
+            {"key": "showing", "label": "A question is on screen", "type": "boolean"},
+            {"key": "username", "label": "Asked by", "type": "string"},
+            {"key": "question", "label": "Question", "type": "string"},
+            {"key": "queued", "label": "Questions waiting", "type": "number"},
+            {"key": "pending", "label": "Questions waiting for approval", "type": "number"},
+            {"key": "upcoming", "label": "Next questions", "type": "array"},
+        ],
+    },
+    {
         "event": "prediction_state",
         "label": "Prediction update",
         "alert_system": "either",

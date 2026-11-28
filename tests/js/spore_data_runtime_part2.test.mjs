@@ -1752,3 +1752,33 @@ test("a visible element with a chain starts it on load; one-time chains stop", (
     s.clock.tick(5000);
     assert.ok(!s.has("spore-emph-tada"));
 });
+
+/* ------------------------------------------------------------------ Q&A card */
+
+test("Q&A card asks for the state on load, paints questions and the empty state", () => {
+    const s = feedSetup('<div id="e" data-spore-type="qa_card" data-spore-qa-empty="Ask away" data-spore-qa-hide-empty="false">' +
+        '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div></div>',
+    { source: { kind: "event", events: ["qa_update"] }, target: { id: "qa_show" } });
+    const el = s.doc.getElementById("e");
+    const txt = (sel) => el.querySelector(sel).textContent;
+    s.win.sporeInitWidgets();
+    s.win.sporeInitWidgets();
+    assert.equal(s.socket.emitted.filter((e) => e[0] === "qa_request_state").length, 1);
+    assert.ok(el.classList.contains("is-empty"));
+    assert.equal(txt(".spore-qa-text"), "Ask away");
+    s.fire({ showing: true, id: "a1", username: "Ann", question: "Next game?", queued: 2 });
+    assert.equal(txt(".spore-qa-name"), "Ann asks");
+    assert.equal(txt(".spore-qa-text"), "Next game?");
+    assert.equal(txt(".spore-qa-count"), "2 more waiting");
+    assert.ok(!el.classList.contains("is-empty") && el.classList.contains("is-new"));
+    s.fire({ showing: false, queued: 0 });
+    assert.ok(el.classList.contains("is-empty"));
+    assert.equal(txt(".spore-qa-name"), "");
+    assert.equal(txt(".spore-qa-count"), "");
+});
+
+test("Q&A control actions go to the server", () => {
+    const s = setup();
+    for (const a of ["qa_next", "qa_hide", "qa_approve_next"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
+    assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "qa_control").map((e) => plain(e[1]).op), ["next", "hide", "approve_next"]);
+});

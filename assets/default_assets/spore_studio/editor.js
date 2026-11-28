@@ -243,6 +243,17 @@
             border_color: "#000000",
             border_radius: 8
         },
+        qa_card: {
+            qa_name_format: "{username} asks",
+            qa_count_format: "{queued} more waiting",
+            show_count: true,
+            hide_empty: true,
+            empty_text: "Ask with !ask in chat",
+            accent_color: "#22c55e",
+            font_size: 28,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         shoutout_card: {
             so_title: "{username} is here!",
             so_sub: "Last seen playing {game}",
@@ -416,6 +427,7 @@
         leaderboard: { w: 320, h: 220 },
         subathon_timer: { w: 360, h: 110 },
         shoutout_card: { w: 560, h: 420 },
+        qa_card: { w: 640, h: 160 },
         credits: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
@@ -797,6 +809,15 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        qa_card: [
+            { key: "qa_name_format", label: "Asked-by line", type: "text", tooltip: "{username}. Empty hides the line." },
+            { key: "show_count", label: "Show how many are waiting", type: "checkbox", tooltip: "A small line under the question" },
+            { key: "qa_count_format", label: "Waiting line", type: "text", tooltip: "{queued} questions waiting, {pending} waiting for a mod" },
+            { key: "hide_empty", label: "Hide when no question is showing", type: "checkbox",
+              tooltip: "Off: the card stays and shows the text below" },
+            { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no question is on screen and the card stays visible" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "Side stripe" }
+        ].concat(TEXT_STYLE_SCHEMA),
         shoutout_card: [
             { key: "so_title", label: "Title", type: "text",
               tooltip: "{username}, {login}, {viewers} (raid size), {game}" },
@@ -1082,6 +1103,7 @@
         leaderboard: "Leaderboard",
         subathon_timer: "Subathon timer",
         shoutout_card: "Shoutout card",
+        qa_card: "Q&A card",
         credits: "Credits roll",
         counter: "Counter",
         data_display: "Data display",
@@ -1110,7 +1132,7 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "shoutout_card", "stat_card", "train_meter", "wheel"] }
+        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "stat_card", "train_meter", "wheel"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5433,6 +5455,37 @@
             paintStatsPreview(node, el);
             return;
         }
+        if (el.type === "qa_card") {
+            var qp = el.props || {};
+            node.textContent = "";
+            node.style.display = "flex";
+            node.style.flexDirection = "column";
+            node.style.justifyContent = "center";
+            node.style.gap = "6px";
+            node.style.padding = "16px 20px";
+            node.style.boxSizing = "border-box";
+            node.style.borderRadius = "14px";
+            node.style.background = "rgba(15,15,25,.85)";
+            node.style.borderLeft = "6px solid " + (qp.accent_color || "#22c55e");
+            if (qp.qa_name_format !== "") {
+                var qn = document.createElement("div");
+                qn.textContent = String(qp.qa_name_format || "{username} asks").replace(/\{username\}/g, "MossyMika");
+                qn.style.cssText = "font-size:.7em;font-weight:700;opacity:.8;text-transform:uppercase;letter-spacing:.05em";
+                node.appendChild(qn);
+            }
+            var qt = document.createElement("div");
+            qt.textContent = "What's your favourite game this year?";
+            qt.style.cssText = "font-weight:700;line-height:1.3";
+            node.appendChild(qt);
+            if (qp.show_count !== false) {
+                var qc = document.createElement("div");
+                qc.textContent = String(qp.qa_count_format || "{queued} more waiting").replace(/\{queued\}/g, "3").replace(/\{pending\}/g, "1");
+                qc.style.cssText = "font-size:.65em;opacity:.7";
+                node.appendChild(qc);
+            }
+            node.title = "Shows the question on screen from Chatbot > Q&A.";
+            return;
+        }
         if (el.type === "shoutout_card") {
             var so = el.props || {};
             node.textContent = "";
@@ -7977,7 +8030,7 @@
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
-                    el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" ||
+                    el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" || el.type === "qa_card" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10827,7 +10880,7 @@
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
-                    type === "shoutout_card") {
+                    type === "shoutout_card" || type === "qa_card") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

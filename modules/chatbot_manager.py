@@ -1159,6 +1159,13 @@ class ChatbotManager:
             if not message_data.get("user_id") and message_data.get("userid"):
                 message_data["user_id"] = str(message_data["userid"])
 
+            # Built-in Q&A (!ask), when turned on in the Chatbot tab's Q&A page.
+            from .qa_queue import get_qa_queue
+
+            qa = get_qa_queue()
+            if qa.handles(command_name):
+                return qa.handle_chat(arguments, message_data)
+
             # Handle built-in quote commands first
             if self.quotes_enabled:
                 if command_name == "quote":

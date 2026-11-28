@@ -280,6 +280,12 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "show_added",
         "subathon_autostart",
         "label_size",
+        # Q&A card
+        "qa_name_format",
+        "qa_count_format",
+        "show_count",
+        "hide_empty",
+        "empty_text",
         # shoutout card
         "so_title",
         "so_sub",
@@ -1038,6 +1044,18 @@ def _render_widget_element(
             + f'data-spore-subathon-autostart="{_widget_jinja(eid, "subathon_autostart", _on_attr(props, "subathon_autostart", False))}">'
             + f'<div class="spore-subathon-label">{_widget_jinja(eid, "subathon_label", str(label if label is not None else "Subathon"))}</div>'
             + '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div></div>'
+        )
+
+    if etype == "qa_card":
+        return (
+            open_tag.replace('class="', 'class="is-empty ', 1)
+            + 'data-spore-type="qa_card" '
+            + f'data-spore-qa-name-format="{_widget_jinja(eid, "qa_name_format", str(props.get("qa_name_format") or "{username} asks"))}" '
+            + f'data-spore-qa-count-format="{_widget_jinja(eid, "qa_count_format", str(props.get("qa_count_format") or "{queued} more waiting"))}" '
+            + f'data-spore-qa-show-count="{_widget_jinja(eid, "show_count", _on_attr(props, "show_count", True))}" '
+            + f'data-spore-qa-hide-empty="{_widget_jinja(eid, "hide_empty", _on_attr(props, "hide_empty", True))}" '
+            + f'data-spore-qa-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") if props.get("empty_text") is not None else "Ask with !ask in chat"))}">'
+            + '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div></div>'
         )
 
     if etype == "shoutout_card":
@@ -2706,6 +2724,13 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("ended_text", "text"),
         ("show_added", "checkbox"),
         ("subathon_autostart", "checkbox"),
+    ],
+    "qa_card": [
+        ("qa_name_format", "text"),
+        ("qa_count_format", "text"),
+        ("show_count", "checkbox"),
+        ("hide_empty", "checkbox"),
+        ("empty_text", "text"),
     ],
     "shoutout_card": [
         ("so_title", "text"),

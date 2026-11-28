@@ -911,3 +911,21 @@ def test_spore_js_relay_rejects_remote_clients(engine, sio, sio2, monkeypatch):
     sio.emit("spore_js_join", {"channel": "abcdef123456"})
     sio.emit("spore_js_relay", {"channel": "abcdef123456", "msg": {"type": "x"}})
     assert received(sio2, "spore_js_relay") == []
+
+
+def test_qa_request_state_and_controls(engine, sio, monkeypatch):
+    from modules import qa_queue
+
+    ops = []
+    fake = SimpleNamespace(overlay_state=lambda: {"showing": False},
+                           control=lambda op: ops.append(op) or {"ok": True, "op": op})
+    monkeypatch.setattr(qa_queue, "get_qa_queue", lambda: fake)
+    assert call(sio, "qa_request_state") == {"showing": False}
+    flush(engine)
+    assert [(e["name"], e["args"][0]) for e in sio.get_received()] == [("qa_update", {"showing": False})]
+    assert call(sio, "qa_control", {"op": "next"}) == {"ok": True, "op": "next"}
+    assert call(sio, "qa_control", "hide") == {"ok": True, "op": "hide"}
+    assert ops == ["next", "hide"]
+    monkeypatch.setattr(qa_queue, "get_qa_queue", _boom)
+    assert call(sio, "qa_request_state") == {}
+    assert call(sio, "qa_control", {"op": "next"}) == {"ok": False, "reason": "error"}

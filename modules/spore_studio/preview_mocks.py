@@ -393,6 +393,18 @@ def _prediction_payload(ended: bool) -> Dict[str, Any]:
     }
 
 
+def _qa_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    questions = ["What's your favourite game this year?", "How long have you been streaming?",
+                 "Any tips for a new streamer?", "What keyboard do you use?"]
+    names = list((pools or {}).get("usernames") or []) or ["MossyMika", "SporeKid", "GlowShroom"]
+    pick = random.choice(questions)
+    return {
+        "showing": True, "id": "mock", "username": random.choice(names), "question": pick,
+        "asked_at": time.time() - 40, "queued": 3, "pending": 1,
+        "upcoming": [{"username": n, "question": q} for n, q in zip(names, [q for q in questions if q != pick])],
+    }
+
+
 def _twitch_goal_payload() -> Dict[str, Any]:
     """A sample Twitch Creator Goal part way to its target."""
     now = time.time()
@@ -597,6 +609,10 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
     "twitch_goal_sync": (
         "twitch_goal_sync",
         lambda pools: _twitch_goal_payload(),
+    ),
+    "qa_update": (
+        "qa_update",
+        lambda pools: _qa_payload(pools),
     ),
     "prediction_state": (
         "prediction_state",

@@ -9378,6 +9378,34 @@ class WebEngine:
                 logger.error("Error handling skip_alert: %s", e, exc_info=True)
                 return {"ok": False, "success": False, "reason": "error"}
 
+        @self.socketio.on("qa_request_state")
+        def handle_qa_request_state(data=None):
+            """Replay the Q&A overlay state (qa_update) to an overlay that just loaded."""
+            client_sid = request.sid
+            try:
+                from .qa_queue import get_qa_queue
+
+                state = get_qa_queue().overlay_state()
+                self.safe_emit("qa_update", state, to=client_sid)
+                return state
+            except Exception as e:
+                logger.debug("qa_request_state failed: %s", e)
+                return {}
+
+        @self.socketio.on("qa_control")
+        def handle_qa_control(data=None):
+            """Q&A from Source Controls / Stream Deck: {op: next | hide | approve_next | clear_queue}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            op = (data or {}).get("op") if isinstance(data, dict) else data
+            try:
+                from .qa_queue import get_qa_queue
+
+                return get_qa_queue().control(str(op or ""))
+            except Exception as e:
+                logger.error("Error handling qa_control: %s", e, exc_info=True)
+                return {"ok": False, "reason": "error"}
+
         @self.socketio.on("activity_feed_skip_alert")
         def handle_activity_feed_skip_alert(data=None):
             """Dock Skip: {alert_id} skips that alert (playing or queued); no id / type

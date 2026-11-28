@@ -202,6 +202,24 @@
 </tbody>
 </table></div>
 
+<h3>Q&amp;A card</h3>
+
+<p>Shows the question on screen from <a href="help:chatbot_qa">Chatbot → Q&amp;A</a> (viewers ask with <code>!ask</code>), with who asked and, optionally, how many are waiting. It picks up the current question when the overlay loads. Default size 640 × 160.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Asked-by line</strong></td><td><code>{username} asks</code></td><td>Empty hides the line</td></tr>
+<tr><td><strong>Show how many are waiting</strong></td><td>on</td><td>A small line under the question</td></tr>
+<tr><td><strong>Waiting line</strong></td><td><code>{queued} more waiting</code></td><td>Also <code>{pending}</code> (waiting for a mod)</td></tr>
+<tr><td><strong>Hide when no question is showing</strong></td><td>on</td><td>Off: the card stays with the text below</td></tr>
+<tr><td><strong>Text when empty</strong></td><td>Ask with !ask in chat</td><td>Shown when nothing is on screen and the card stays</td></tr>
+<tr><td><strong>Accent color</strong></td><td>#22c55e</td><td>Side stripe</td></tr>
+</tbody>
+</table></div>
+
+<p>A new block starts with one feed on <code>qa_update</code> using <em>Show the Q&amp;A question</em>. Output: <code>qa_question_shown</code>. Show the next question from Source Controls with <strong>Q&amp;A: show next question</strong>.</p>
+
 <h3>Shoutout card</h3>
 
 <p>When someone raids, shows their avatar, the game they last streamed and one of their recent clips, then hides again. Lookups go through your Twitch connection in Mycelian, so Twitch must be connected. Default size 560 × 420; the card starts hidden.</p>

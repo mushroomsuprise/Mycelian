@@ -431,6 +431,15 @@ def test_render_widget_subathon_timer():
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["subathon_timer"]} <= tc._NON_STYLE_PROP_KEYS
 
 
+def test_render_widget_qa_card():
+    html = _widget("qa_card", {"hide_empty": False, "empty_text": ""})
+    assert 'data-spore-type="qa_card"' in html and 'class="is-empty ' in html
+    assert 'data-spore-qa-hide-empty="{{ w_hide_empty|default("false") }}"' in html
+    assert 'data-spore-qa-empty="{{ w_empty_text|default("") }}"' in html
+    assert '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div>' in html
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["qa_card"]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_shoutout_card():
     html = _widget("shoutout_card", {"so_seconds": 30, "show_clip": False})
     assert 'data-spore-type="shoutout_card"' in html and 'class="is-hidden ' in html

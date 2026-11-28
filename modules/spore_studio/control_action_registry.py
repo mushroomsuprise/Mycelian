@@ -37,6 +37,12 @@ _CONTROL_ACTIONS: List[Dict[str, Any]] = [
     _act("skip_alert", "Skip current alert", handler="global_socket"),
     _act("clear_alert_queue", "Clear alert queue", handler="global_socket"),
     _act("refresh_alerts", "Refresh alerts", handler="global_socket"),
+    _act("qa_next", "Q&A: show next question", handler="global_socket",
+         description="Answers the question on screen and shows the next one in the Q&A queue."),
+    _act("qa_hide", "Q&A: hide question", handler="global_socket",
+         description="Takes the Q&A question off screen."),
+    _act("qa_approve_next", "Q&A: approve oldest", handler="global_socket",
+         description="Approves the oldest question waiting for a mod."),
     _act(
         "counter_adjust",
         "Adjust counter",

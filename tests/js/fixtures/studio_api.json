@@ -45,6 +45,27 @@
     "params": []
    },
    {
+    "action": "qa_next",
+    "description": "Answers the question on screen and shows the next one in the Q&A queue.",
+    "handler": "global_socket",
+    "label": "Q&A: show next question",
+    "params": []
+   },
+   {
+    "action": "qa_hide",
+    "description": "Takes the Q&A question off screen.",
+    "handler": "global_socket",
+    "label": "Q&A: hide question",
+    "params": []
+   },
+   {
+    "action": "qa_approve_next",
+    "description": "Approves the oldest question waiting for a mod.",
+    "handler": "global_socket",
+    "label": "Q&A: approve oldest",
+    "params": []
+   },
+   {
     "action": "counter_adjust",
     "description": "Increment, decrement, set, or reset a template counter.",
     "handler": "counter_adjust",
@@ -970,6 +991,39 @@
        "key": "max",
        "label": "Goal",
        "type": "number"
+      }
+     ]
+    }
+   ],
+   "qa_card": [
+    {
+     "default_enabled": true,
+     "description": "A new question appeared on screen.",
+     "event": "qa_question_shown",
+     "id": "question_shown",
+     "label": "question shown",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "username",
+       "label": "Asked by",
+       "type": "string"
+      },
+      {
+       "key": "question",
+       "label": "Question",
+       "type": "string"
       }
      ]
     }
@@ -2245,6 +2299,57 @@
      "delay_ms": 0
     }
    },
+   "qa_card": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "qa_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "qa_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "qr": {
     "enabled": true,
     "filters": {
@@ -2790,6 +2895,9 @@
     "prediction_state",
     "prediction_ended"
    ],
+   "qa_card": [
+    "qa_update"
+   ],
    "shoutout_card": [
     "next_alert",
     "instant_alert"
@@ -2819,6 +2927,7 @@
    "poll": "repaint",
    "prediction": "repaint",
    "progress_bar": "set_value",
+   "qa_card": "qa_show",
    "qr": "set_qr_text",
    "shoutout_card": "shoutout_show",
    "stat_card": "set_value",
@@ -3412,6 +3521,44 @@
      {
       "key": "winners",
       "label": "Winners",
+      "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when the Q&A queue changes (a question asked, approved, shown or hidden) and when an overlay loads. showing is false when no question is on screen.",
+    "event": "qa_update",
+    "label": "Q&A update",
+    "payload": [
+     {
+      "key": "showing",
+      "label": "A question is on screen",
+      "type": "boolean"
+     },
+     {
+      "key": "username",
+      "label": "Asked by",
+      "type": "string"
+     },
+     {
+      "key": "question",
+      "label": "Question",
+      "type": "string"
+     },
+     {
+      "key": "queued",
+      "label": "Questions waiting",
+      "type": "number"
+     },
+     {
+      "key": "pending",
+      "label": "Questions waiting for approval",
+      "type": "number"
+     },
+     {
+      "key": "upcoming",
+      "label": "Next questions",
       "type": "array"
      }
     ]
@@ -7239,6 +7386,106 @@
      ]
     }
    ],
+   "qa_card": [
+    {
+     "accepts": "item",
+     "description": "Paints the question on screen from a Q&A update (or the empty state when none is showing).",
+     "id": "qa_show",
+     "label": "Show the Q&A question",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "qr": [
     {
      "accepts": "item",
@@ -10032,6 +10279,44 @@
      {
       "key": "winners",
       "label": "Winners",
+      "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when the Q&A queue changes (a question asked, approved, shown or hidden) and when an overlay loads. showing is false when no question is on screen.",
+    "event": "qa_update",
+    "label": "Q&A update",
+    "payload": [
+     {
+      "key": "showing",
+      "label": "A question is on screen",
+      "type": "boolean"
+     },
+     {
+      "key": "username",
+      "label": "Asked by",
+      "type": "string"
+     },
+     {
+      "key": "question",
+      "label": "Question",
+      "type": "string"
+     },
+     {
+      "key": "queued",
+      "label": "Questions waiting",
+      "type": "number"
+     },
+     {
+      "key": "pending",
+      "label": "Questions waiting for approval",
+      "type": "number"
+     },
+     {
+      "key": "upcoming",
+      "label": "Next questions",
       "type": "array"
      }
     ]

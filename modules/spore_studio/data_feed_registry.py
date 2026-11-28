@@ -299,6 +299,10 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("subathon_start", "Start the timer", "Starts (or resumes) counting down.", accepts="trigger"),
         _target("subathon_pause", "Pause the timer", "Stops counting; added time still adds.", accepts="trigger"),
     ],
+    "qa_card": [
+        _target("qa_show", "Show the Q&A question",
+                "Paints the question on screen from a Q&A update (or the empty state when none is showing)."),
+    ],
     "shoutout_card": [
         _target("shoutout_show", "Show the shoutout",
                 "Looks the user up on Twitch (avatar, last game, a random clip) and shows the card. "
@@ -367,6 +371,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "leaderboard": "leaderboard_refresh",
     "subathon_timer": "subathon_add",
     "shoutout_card": "shoutout_show",
+    "qa_card": "qa_show",
     "credits": "credits_roll",
 }
 
@@ -380,13 +385,14 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "leaderboard": ["next_alert", "instant_alert"],
     "subathon_timer": ["next_alert", "instant_alert"],
     "shoutout_card": ["next_alert", "instant_alert"],
+    "qa_card": ["qa_update"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
 
 BLOCK_TYPES = (
     "audio", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed", "emote_rain",
-    "game_panel", "gradient", "image", "leaderboard", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
+    "game_panel", "gradient", "image", "leaderboard", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar", "qa_card",
     "qr", "shape", "shoutout_card", "stat_card", "subathon_timer", "text", "timer", "train_meter", "video", "wheel",
 )
 
@@ -438,6 +444,10 @@ _TEMPLATE_FIELD = _p("template", "Template name")
 _ELEMENT_FIELD = _p("elementId", "Block id")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
+    "qa_card": [
+        _out("question_shown", "qa_question_shown", "question shown", "A new question appeared on screen.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("username", "Asked by"), _p("question", "Question")]),
+    ],
     "shoutout_card": [
         _out("shown", "shoutout_shown", "shown", "The shoutout card appeared.",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("username", "Username")]),

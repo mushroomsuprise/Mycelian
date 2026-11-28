@@ -1542,6 +1542,10 @@
             if (socket) { socket.emit('clear_alert_queue', {}); }
             return;
         }
+        if (a === 'qa_next' || a === 'qa_hide' || a === 'qa_approve_next') {
+            if (socket) { socket.emit('qa_control', { op: a.slice(3) }); }
+            return;
+        }
         if (a === 'refresh_alerts') {
             if (socket) { socket.emit('refresh-alerts', {}); }
             return;
@@ -4515,6 +4519,43 @@
         });
     }
 
+    /* Q&A card: the question on screen from Mycelian's Q&A queue (qa_update). */
+    function sporeQaPaint(el, raw) {
+        var d = raw || {};
+        var showing = !!(d.showing && d.question);
+        function set(sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } }
+        var tokens = { username: d.username || '', queued: d.queued || 0, pending: d.pending || 0, question: d.question || '' };
+        if (showing) {
+            set('.spore-qa-name', sporeFormatTokens(sporeAttr(el, 'data-spore-qa-name-format', '{username} asks'), tokens));
+            set('.spore-qa-text', String(d.question));
+            el.classList.remove('is-empty');
+        } else {
+            set('.spore-qa-name', '');
+            set('.spore-qa-text', sporeAttr(el, 'data-spore-qa-empty', ''));
+            el.classList.add('is-empty');
+        }
+        set('.spore-qa-count', sporeOn(el, 'data-spore-qa-show-count', true) && tokens.queued
+            ? sporeFormatTokens(sporeAttr(el, 'data-spore-qa-count-format', '{queued} more waiting'), tokens) : '');
+        var id = showing ? String(d.id || d.question) : '';
+        if (id && id !== el._sporeQaId) {
+            el.classList.remove('is-new');
+            void el.offsetWidth;
+            el.classList.add('is-new');
+            if (typeof sporeEmitOutput === 'function') {
+                sporeEmitOutput('qa_question_shown', el.id, { username: tokens.username, question: tokens.question });
+            }
+        }
+        el._sporeQaId = id;
+    }
+
+    var _sporeQaAsked = false;
+    function sporeQaInit(el) {
+        sporeQaPaint(el, { showing: false });
+        if (_sporeQaAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
+        _sporeQaAsked = true;
+        socket.emit('qa_request_state', {});
+    }
+
     window.sporeShoutout = function (id, username) {
         var el = document.getElementById(id);
         if (el) { sporeShoutoutShow(el, { username: username }, { show_for: 'any' }); }
@@ -4663,6 +4704,8 @@
         }
         var subathons = document.querySelectorAll('[data-spore-type="subathon_timer"]');
         for (var sb = 0; sb < subathons.length; sb++) { sporeSubathonInit(subathons[sb]); }
+        var qaCards = document.querySelectorAll('[data-spore-type="qa_card"]');
+        for (var qa = 0; qa < qaCards.length; qa++) { sporeQaInit(qaCards[qa]); }
         var boards = document.querySelectorAll('[data-spore-type="leaderboard"]');
         for (var lb = 0; lb < boards.length; lb++) { sporeLeaderboardInit(boards[lb]); }
         var rolls = document.querySelectorAll('[data-spore-type="credits"]');
@@ -5115,6 +5158,7 @@
             sporeSubathonAdd(el, seconds);
         },
         subathon_start: function (feed, el) { sporeSubathonStart(el); },
+        qa_show: function (feed, el, item, raw) { sporeQaPaint(el, raw); },
         shoutout_show: function (feed, el, item, raw, opt) { sporeShoutoutShow(el, raw, opt || {}); },
         shoutout_hide: function (feed, el) { sporeShoutoutHide(el); },
         subathon_pause: function (feed, el) { sporeSubathonPause(el); },
