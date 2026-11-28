@@ -1,0 +1,220 @@
+{
+  "template_name": "be_right_back",
+  "alert_system": "instant",
+  "design": {
+    "width": 1920,
+    "height": 1080
+  },
+  "duration_seconds": 5,
+  "queued": false,
+  "elements": [
+    {
+      "id": "background",
+      "type": "gradient",
+      "category": "Background",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 1920,
+        "h": 1080
+      },
+      "props": {
+        "gradient_kind": "linear",
+        "angle": 160,
+        "color_stops": [
+          {
+            "color": "#0f172a",
+            "stop": 0
+          },
+          {
+            "color": "#134e4a",
+            "stop": 100
+          }
+        ],
+        "border_radius": 0,
+        "border_width": 0,
+        "border_color": "#000000",
+        "opacity": 1
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "color_stops": true
+      }
+    },
+    {
+      "id": "title",
+      "type": "text",
+      "category": "Text",
+      "position": {
+        "x": 260,
+        "y": 330
+      },
+      "size": {
+        "w": 1400,
+        "h": 150
+      },
+      "props": {
+        "text": "Be right back",
+        "font_size": 120,
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "font_weight": "bold",
+        "text_align": "center",
+        "vertical_align": "center",
+        "letter_spacing": 4
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out",
+        "anim_chain": [
+          {
+            "effect": "wobble",
+            "ms": 1200
+          }
+        ],
+        "anim_chain_loop": true,
+        "anim_chain_gap_ms": 8000
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "text": true,
+        "color": true,
+        "font_size": true,
+        "font_family": true
+      }
+    },
+    {
+      "id": "countdown",
+      "type": "timer",
+      "category": "Countdown",
+      "position": {
+        "x": 560,
+        "y": 520
+      },
+      "size": {
+        "w": 800,
+        "h": 150
+      },
+      "props": {
+        "mode": "count_down",
+        "start_seconds": 300,
+        "duration_seconds": 300,
+        "limit_seconds": 0,
+        "auto_start": true,
+        "format": "{mm}:{ss}",
+        "end_scene": "",
+        "font_size": 110,
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "font_weight": "bold",
+        "text_align": "center",
+        "vertical_align": "center"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out",
+        "anim_chain": [
+          {
+            "effect": "pulse",
+            "ms": 1200
+          }
+        ],
+        "anim_chain_loop": true,
+        "anim_chain_gap_ms": 1800
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "start_seconds": true,
+        "end_scene": true,
+        "auto_start": true,
+        "format": true,
+        "color": true,
+        "font_size": true
+      },
+      "timer": {
+        "running": true,
+        "elapsed": 0
+      }
+    },
+    {
+      "id": "subtitle",
+      "type": "text",
+      "category": "Text",
+      "position": {
+        "x": 260,
+        "y": 720
+      },
+      "size": {
+        "w": 1400,
+        "h": 80
+      },
+      "props": {
+        "text": "Don't go anywhere!",
+        "font_size": 44,
+        "color": "#99f6e4",
+        "font_family": "Arial",
+        "font_weight": "normal",
+        "text_align": "center",
+        "vertical_align": "center"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "text": true,
+        "color": true,
+        "font_size": true,
+        "font_family": true
+      }
+    }
+  ],
+  "advanced_js": "",
+  "streamdeck_options": {
+    "description": "",
+    "actions": {}
+  },
+  "dynamic_controls": {
+    "elements": [
+      {
+        "type": "timer_control",
+        "id": "timer_control_countdown",
+        "label": "Countdown",
+        "action": "timer_control",
+        "target_timer_id": "countdown"
+      }
+    ]
+  },
+  "canvas_transforms": []
+}

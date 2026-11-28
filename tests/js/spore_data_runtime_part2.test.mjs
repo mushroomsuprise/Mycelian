@@ -1865,3 +1865,17 @@ test("mini-game control actions go to the server", () => {
     for (const a of ["minigame_trivia", "minigame_skip", "minigame_stop"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
     assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "minigame_control").map((e) => plain(e[1]).op), ["trivia", "skip", "stop"]);
 });
+
+/* ------------------------------------------------------------------ countdown -> OBS scene */
+
+test("a countdown with an OBS scene asks Mycelian to switch scenes once it hits zero", () => {
+    const s = setup({ html: '<span id="t" data-spore-timer-end-scene=" Live "></span><span id="u" data-spore-timer-end-scene="Live"></span>' });
+    s.win.__sporeTimers.t = { duration_seconds: 2 };
+    s.win.__sporeTimers.u = { mode: "count_up", limit_seconds: 1, elementId: "u" };
+    s.win.sporeTimerStart("t");
+    s.win.sporeTimerStart("u");
+    s.clock.tick(1500);
+    assert.equal(s.socket.emitted.filter((e) => e[0] === "obs_switch_scene").length, 0);  // count-up never switches
+    s.clock.tick(1000);
+    assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "obs_switch_scene").map((e) => plain(e[1])), [{ scene: "Live" }]);
+});

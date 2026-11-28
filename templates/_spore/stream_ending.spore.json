@@ -1,0 +1,183 @@
+{
+  "template_name": "stream_ending",
+  "alert_system": "instant",
+  "design": {
+    "width": 1920,
+    "height": 1080
+  },
+  "duration_seconds": 5,
+  "queued": false,
+  "elements": [
+    {
+      "id": "background",
+      "type": "gradient",
+      "category": "Background",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 1920,
+        "h": 1080
+      },
+      "props": {
+        "gradient_kind": "linear",
+        "angle": 200,
+        "color_stops": [
+          {
+            "color": "#111827",
+            "stop": 0
+          },
+          {
+            "color": "#3b0764",
+            "stop": 100
+          }
+        ],
+        "border_radius": 0,
+        "border_width": 0,
+        "border_color": "#000000",
+        "opacity": 1
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "color_stops": true
+      }
+    },
+    {
+      "id": "title",
+      "type": "text",
+      "category": "Text",
+      "position": {
+        "x": 160,
+        "y": 70
+      },
+      "size": {
+        "w": 1600,
+        "h": 120
+      },
+      "props": {
+        "text": "Thanks for watching!",
+        "font_size": 90,
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "font_weight": "bold",
+        "text_align": "center",
+        "vertical_align": "center"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "text": true,
+        "color": true,
+        "font_size": true,
+        "font_family": true
+      }
+    },
+    {
+      "id": "credits",
+      "type": "credits",
+      "category": "Credits",
+      "position": {
+        "x": 460,
+        "y": 220
+      },
+      "size": {
+        "w": 1000,
+        "h": 760
+      },
+      "props": {
+        "period": "session",
+        "credits_title": "",
+        "end_text": "See you next stream!",
+        "scroll_speed": 60,
+        "loop": true,
+        "show_amounts": true,
+        "auto_start": true,
+        "heading_color": "#c4b5fd",
+        "heading_size": 34,
+        "font_size": 28,
+        "color": "#ffffff",
+        "font_family": "Arial"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {}
+    },
+    {
+      "id": "subtitle",
+      "type": "text",
+      "category": "Text",
+      "position": {
+        "x": 160,
+        "y": 990
+      },
+      "size": {
+        "w": 1600,
+        "h": 60
+      },
+      "props": {
+        "text": "Follow so you don't miss the next one",
+        "font_size": 34,
+        "color": "#c4b5fd",
+        "font_family": "Arial",
+        "font_weight": "normal",
+        "text_align": "center",
+        "vertical_align": "center"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "text": true,
+        "color": true,
+        "font_size": true,
+        "font_family": true
+      }
+    }
+  ],
+  "advanced_js": "",
+  "streamdeck_options": {
+    "description": "",
+    "actions": {}
+  },
+  "dynamic_controls": {
+    "elements": []
+  },
+  "canvas_transforms": []
+}

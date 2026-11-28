@@ -78,6 +78,7 @@ _DENY_EXACT = frozenset(
         "qa_control",
         "qa_request_state",
         "minigame_control",
+        "obs_switch_scene",
         "minigame_request_state",
         "twitch-api-request",
         "template_log",

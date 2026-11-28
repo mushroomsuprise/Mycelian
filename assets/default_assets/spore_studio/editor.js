@@ -2157,7 +2157,7 @@
             keys.push("max", "max_kind");
         }
         if (elType === "timer") {
-            keys.push("mode", "start_seconds", "limit_seconds", "format", "auto_start");
+            keys.push("mode", "start_seconds", "limit_seconds", "format", "auto_start", "end_scene");
         }
         if (elType === "list") {
             keys = keys.concat(LIST_FEED_KEYS);
@@ -2846,6 +2846,16 @@
                     modelTouch();
                 }),
                 "Seconds the countdown starts from"
+            ));
+            var sceneInput = inputEl("text", p.end_scene || "", function (v) {
+                p.end_scene = String(v || "").trim();
+                pushHistoryDebounced();
+                modelTouch();
+            });
+            sceneInput.placeholder = "Stay on this scene";
+            host.appendChild(formRowPropWithExpose(
+                el, "end_scene", "Switch OBS scene at zero", sceneInput,
+                "When the countdown ends, switch OBS to this scene (its exact name). Needs OBS connected in Mycelian."
             ));
         }
 
@@ -3958,6 +3968,7 @@
                 add("limit_seconds", slug + "_limit_seconds", "limit seconds");
                 add("format", slug + "_format", "format");
                 add("auto_start", slug + "_auto_start", "auto start");
+                add("end_scene", slug + "_end_scene", "OBS scene at zero");
             }
             if (el.type === "progress_bar") {
                 add("max", slug + "_max", "max");

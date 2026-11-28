@@ -81,7 +81,7 @@ def test_id_helpers():
     assert sdc.progress_bar_max_config_id("p") == "p_max"
     assert sdc.progress_bar_max_kind_config_id("p") == "p_max_kind"
     assert sdc.timer_config_ids("t") == {"mode": "t_mode", "start_seconds": "t_start_seconds",
-                                         "limit_seconds": "t_limit_seconds", "auto_start": "t_auto_start",
+                                         "limit_seconds": "t_limit_seconds", "auto_start": "t_auto_start", "end_scene": "t_end_scene",
                                          "format": "t_format"}
 
 

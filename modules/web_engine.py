@@ -9406,6 +9406,27 @@ class WebEngine:
                 logger.error("Error handling qa_control: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
+        @self.socketio.on("obs_switch_scene")
+        def handle_obs_switch_scene(data=None):
+            """A countdown reached zero with "Switch OBS scene at zero" set: {scene: name}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            scene = str((data or {}).get("scene") or "").strip() if isinstance(data, dict) else ""
+            if not scene or len(scene) > 256:
+                return {"ok": False, "reason": "no scene"}
+            try:
+                from .obs_service import obs_service
+
+                if not obs_service.is_connected():
+                    logger.info("Countdown wanted OBS scene %r, but OBS is not connected", scene)
+                    return {"ok": False, "reason": "obs not connected"}
+                obs_service.enqueue_obs_request("set_program_scene", {"scene_name": scene})
+                logger.info("Countdown finished: switching OBS to scene %r", scene)
+                return {"ok": True}
+            except Exception as e:
+                logger.error("Error switching OBS scene: %s", e, exc_info=True)
+                return {"ok": False, "reason": "error"}
+
         @self.socketio.on("minigame_request_state")
         def handle_minigame_request_state(data=None):
             """Replay the mini-game overlay state (minigame_update) to an overlay that just loaded."""

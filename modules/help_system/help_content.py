@@ -476,7 +476,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Spore Studio Examples & Recipes',
         category=HelpCategory.SPORE_STUDIO,
         summary='Step-by-step overlay builds with bindings, filters, and testing',
-        keywords=['examples', 'recipes', 'tutorial', 'follow alert', 'bit counter', 'sub counter', 'walkthrough', 'spore studio'],
+        keywords=['examples', 'recipes', 'tutorial', 'follow alert', 'bit counter', 'sub counter', 'walkthrough', 'spore studio', 'starting soon', 'be right back', 'brb', 'ending', 'scene kit', 'countdown', 'obs scene'],
         related_topics=['spore_studio_overview', 'spore_studio_bindings', 'spore_studio_counters', 'spore_studio_dynamic_controls', 'first_alert_setup', 'source_controls'],
     ),
     'spore_studio_counters': HelpTopic(

@@ -1,0 +1,303 @@
+{
+  "template_name": "starting_soon",
+  "alert_system": "instant",
+  "design": {
+    "width": 1920,
+    "height": 1080
+  },
+  "duration_seconds": 5,
+  "queued": false,
+  "elements": [
+    {
+      "id": "background",
+      "type": "gradient",
+      "category": "Background",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 1920,
+        "h": 1080
+      },
+      "props": {
+        "gradient_kind": "linear",
+        "angle": 135,
+        "color_stops": [
+          {
+            "color": "#1e1b4b",
+            "stop": 0
+          },
+          {
+            "color": "#581c87",
+            "stop": 100
+          }
+        ],
+        "border_radius": 0,
+        "border_width": 0,
+        "border_color": "#000000",
+        "opacity": 1
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "color_stops": true
+      }
+    },
+    {
+      "id": "title",
+      "type": "text",
+      "category": "Text",
+      "position": {
+        "x": 260,
+        "y": 300
+      },
+      "size": {
+        "w": 1400,
+        "h": 140
+      },
+      "props": {
+        "text": "Starting soon",
+        "font_size": 110,
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "font_weight": "bold",
+        "text_align": "center",
+        "vertical_align": "center",
+        "letter_spacing": 4
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "text": true,
+        "color": true,
+        "font_size": true,
+        "font_family": true
+      }
+    },
+    {
+      "id": "countdown",
+      "type": "timer",
+      "category": "Countdown",
+      "position": {
+        "x": 560,
+        "y": 470
+      },
+      "size": {
+        "w": 800,
+        "h": 190
+      },
+      "props": {
+        "mode": "count_down",
+        "start_seconds": 300,
+        "duration_seconds": 300,
+        "limit_seconds": 0,
+        "auto_start": true,
+        "format": "{mm}:{ss}",
+        "end_scene": "",
+        "font_size": 150,
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "font_weight": "bold",
+        "text_align": "center",
+        "vertical_align": "center"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out",
+        "anim_chain": [
+          {
+            "effect": "pulse",
+            "ms": 1200
+          }
+        ],
+        "anim_chain_loop": true,
+        "anim_chain_gap_ms": 1800
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "start_seconds": true,
+        "end_scene": true,
+        "auto_start": true,
+        "format": true,
+        "color": true,
+        "font_size": true
+      },
+      "timer": {
+        "running": true,
+        "elapsed": 0
+      }
+    },
+    {
+      "id": "subtitle",
+      "type": "text",
+      "category": "Text",
+      "position": {
+        "x": 260,
+        "y": 720
+      },
+      "size": {
+        "w": 1400,
+        "h": 80
+      },
+      "props": {
+        "text": "Grab a drink, the stream starts in a moment",
+        "font_size": 40,
+        "color": "#c4b5fd",
+        "font_family": "Arial",
+        "font_weight": "normal",
+        "text_align": "center",
+        "vertical_align": "center"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [],
+      "transforms": [],
+      "source_settings_expose": {
+        "text": true,
+        "color": true,
+        "font_size": true,
+        "font_family": true
+      }
+    },
+    {
+      "id": "song",
+      "type": "now_playing",
+      "category": "Now playing",
+      "position": {
+        "x": 660,
+        "y": 900
+      },
+      "size": {
+        "w": 600,
+        "h": 110
+      },
+      "props": {
+        "layout": "row",
+        "show_art": true,
+        "show_title": true,
+        "show_artist": true,
+        "show_progress": true,
+        "title_color": "#ffffff",
+        "artist_color": "#c4b5fd",
+        "bar_color": "#a855f7",
+        "font_size": 20,
+        "font_family": "Arial",
+        "color": "#ffffff",
+        "background_color": "rgba(15,23,42,0.55)"
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out"
+      },
+      "bindings": [],
+      "data_feed": [
+        {
+          "id": "feed1",
+          "enabled": true,
+          "label": "",
+          "source": {
+            "kind": "event",
+            "events": [
+              "spotify_data_update"
+            ],
+            "template_output": {
+              "template": "",
+              "event": "",
+              "match": {}
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            },
+            "refresh_ms": 0,
+            "refresh_on": []
+          },
+          "filters": {
+            "alert_type": "any",
+            "tier": "any",
+            "rules": [],
+            "match": "all",
+            "users_allow": "",
+            "users_block": "",
+            "cooldown_ms": 0,
+            "max_per_minute": 0,
+            "dedupe_ms": 0,
+            "skip_first": 0
+          },
+          "mapping": {
+            "text_field": "",
+            "value_field": "",
+            "template": "",
+            "split_field": "",
+            "prefix": "",
+            "suffix": "",
+            "decimals": "",
+            "fallback": ""
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "target": {
+            "id": "repaint",
+            "options": {}
+          }
+        }
+      ],
+      "transforms": [],
+      "source_settings_expose": {}
+    }
+  ],
+  "advanced_js": "",
+  "streamdeck_options": {
+    "description": "",
+    "actions": {}
+  },
+  "dynamic_controls": {
+    "elements": [
+      {
+        "type": "timer_control",
+        "id": "timer_control_countdown",
+        "label": "Countdown",
+        "action": "timer_control",
+        "target_timer_id": "countdown"
+      }
+    ]
+  },
+  "canvas_transforms": []
+}

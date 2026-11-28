@@ -1757,6 +1757,7 @@ def _render_element(
         limit_j = html.escape(_html_jinja_default(ids["limit_seconds"], limit), quote=False)
         auto_j = html.escape(_html_jinja_default(ids["auto_start"], auto), quote=False)
         fmt_j = html.escape(_html_jinja_default(ids["format"], fmt_default), quote=False)
+        scene_j = html.escape(_html_jinja_default(ids["end_scene"], str(props.get("end_scene") or "").strip()), quote=False)
         return (
             f'<div id="{html.escape(eid)}" class="{classes} spore-timer" '
             f'style="{html.escape(style, quote=True)}"{hidden_attr} '
@@ -1767,6 +1768,7 @@ def _render_element(
             f'data-spore-timer-limit="{limit_j}" '
             f'data-spore-timer-duration="{start_j}" '
             f'data-spore-timer-autostart="{auto_j}" '
+            f'data-spore-timer-end-scene="{scene_j}" '
             f'data-spore-timer-format="{fmt_j}">'
             f"00:00</div>"
         )
@@ -2516,6 +2518,19 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "description": (
                                 f"Display format for '{t_label}'. "
                                 "Tokens: {hh}, {h}, {mm}, {m}, {ss}, {s}, {time}, {total}."
+                            ),
+                        }
+                    )
+                if _expose_field(element, "end_scene"):
+                    elements_out.append(
+                        {
+                            "type": "text",
+                            "id": t_ids["end_scene"],
+                            "label": f"{t_label} OBS scene at zero",
+                            "value": str(props.get("end_scene") or ""),
+                            "description": (
+                                f"When '{t_label}' reaches zero, switch OBS to this scene "
+                                "(exact name; empty: stay)."
                             ),
                         }
                     )

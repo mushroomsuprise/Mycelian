@@ -1,0 +1,403 @@
+{
+    "template_name": "be_right_back",
+    "spore_studio": true,
+    "alert_system": "instant",
+    "elements": [
+        {
+            "type": "separator",
+            "label": "Canvas"
+        },
+        {
+            "type": "number",
+            "id": "DesignWidth",
+            "label": "Design Width",
+            "value": 1920,
+            "min": 50,
+            "max": 7680,
+            "description": "Logical canvas width in pixels."
+        },
+        {
+            "type": "number",
+            "id": "DesignHeight",
+            "label": "Design Height",
+            "value": 1080,
+            "min": 50,
+            "max": 4320,
+            "description": "Logical canvas height in pixels."
+        },
+        {
+            "type": "text",
+            "id": "TemplateTitle",
+            "label": "Title",
+            "value": "be_right_back",
+            "description": "Browser title for this overlay."
+        },
+        {
+            "type": "number",
+            "id": "Duration",
+            "label": "Duration",
+            "value": 5.0,
+            "min": 0.1,
+            "max": 600,
+            "step": 0.1,
+            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+        },
+        {
+            "type": "checkbox",
+            "id": "Queued",
+            "label": "Queued",
+            "value": false,
+            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+        },
+        {
+            "type": "separator",
+            "label": "Background"
+        },
+        {
+            "type": "number",
+            "id": "background_border_radius",
+            "label": "background border radius",
+            "value": 0,
+            "min": 0,
+            "max": 4096,
+            "description": "Border Radius for 'background' (pixels)."
+        },
+        {
+            "type": "number",
+            "id": "background_border_width",
+            "label": "background border width",
+            "value": 0,
+            "min": 0,
+            "max": 4096,
+            "description": "Border Width for 'background' (pixels)."
+        },
+        {
+            "type": "number",
+            "id": "background_opacity",
+            "label": "background opacity",
+            "value": 1.0,
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "description": "Opacity for 'background'."
+        },
+        {
+            "type": "color",
+            "id": "background_border_color",
+            "label": "background border color",
+            "value": "#000000",
+            "description": "Border color for 'background'."
+        },
+        {
+            "type": "separator",
+            "label": "Text"
+        },
+        {
+            "type": "text",
+            "id": "titleText",
+            "label": "title text",
+            "value": "Be right back",
+            "description": "Text shown by element 'title'."
+        },
+        {
+            "type": "color",
+            "id": "title_color",
+            "label": "title color",
+            "value": "#ffffff",
+            "description": "Color for 'title'."
+        },
+        {
+            "type": "text",
+            "id": "title_font_family",
+            "label": "title font family",
+            "value": "Arial",
+            "description": "Font Family for 'title'."
+        },
+        {
+            "type": "text",
+            "id": "title_font_weight",
+            "label": "title font weight",
+            "value": "bold",
+            "description": "Font Weight for 'title'."
+        },
+        {
+            "type": "text",
+            "id": "title_text_align",
+            "label": "title text align",
+            "value": "center",
+            "description": "Text Align for 'title'."
+        },
+        {
+            "type": "number",
+            "id": "title_font_size",
+            "label": "title font size",
+            "value": 120,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'title' (pixels)."
+        },
+        {
+            "type": "number",
+            "id": "title_letter_spacing",
+            "label": "title letter spacing",
+            "value": 4,
+            "min": 0,
+            "max": 4096,
+            "description": "Letter Spacing for 'title' (pixels)."
+        },
+        {
+            "type": "text",
+            "id": "subtitleText",
+            "label": "subtitle text",
+            "value": "Don't go anywhere!",
+            "description": "Text shown by element 'subtitle'."
+        },
+        {
+            "type": "color",
+            "id": "subtitle_color",
+            "label": "subtitle color",
+            "value": "#99f6e4",
+            "description": "Color for 'subtitle'."
+        },
+        {
+            "type": "text",
+            "id": "subtitle_font_family",
+            "label": "subtitle font family",
+            "value": "Arial",
+            "description": "Font Family for 'subtitle'."
+        },
+        {
+            "type": "text",
+            "id": "subtitle_font_weight",
+            "label": "subtitle font weight",
+            "value": "normal",
+            "description": "Font Weight for 'subtitle'."
+        },
+        {
+            "type": "text",
+            "id": "subtitle_text_align",
+            "label": "subtitle text align",
+            "value": "center",
+            "description": "Text Align for 'subtitle'."
+        },
+        {
+            "type": "number",
+            "id": "subtitle_font_size",
+            "label": "subtitle font size",
+            "value": 44,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'subtitle' (pixels)."
+        },
+        {
+            "type": "separator",
+            "label": "Countdown"
+        },
+        {
+            "type": "text",
+            "id": "countdown_mode",
+            "label": "countdown mode",
+            "value": "count_down",
+            "description": "Timer mode for 'countdown': count_down or count_up."
+        },
+        {
+            "type": "number",
+            "id": "countdown_start_seconds",
+            "label": "countdown start (seconds)",
+            "value": 300,
+            "min": 0,
+            "max": 8640000,
+            "description": "Seconds the countdown 'countdown' starts from."
+        },
+        {
+            "type": "number",
+            "id": "countdown_limit_seconds",
+            "label": "countdown limit (seconds)",
+            "value": 0,
+            "min": 0,
+            "max": 8640000,
+            "description": "Seconds at which count-up 'countdown' stops. 0 means no limit."
+        },
+        {
+            "type": "text",
+            "id": "countdown_format",
+            "label": "countdown format",
+            "value": "{mm}:{ss}",
+            "description": "Display format for 'countdown'. Tokens: {hh}, {h}, {mm}, {m}, {ss}, {s}, {time}, {total}."
+        },
+        {
+            "type": "text",
+            "id": "countdown_end_scene",
+            "label": "countdown OBS scene at zero",
+            "value": "",
+            "description": "When 'countdown' reaches zero, switch OBS to this scene (exact name; empty: stay)."
+        },
+        {
+            "type": "checkbox",
+            "id": "countdown_auto_start",
+            "label": "countdown auto start",
+            "value": true,
+            "description": "Start 'countdown' when the overlay loads."
+        },
+        {
+            "type": "color",
+            "id": "countdown_color",
+            "label": "countdown color",
+            "value": "#ffffff",
+            "description": "Color for 'countdown'."
+        },
+        {
+            "type": "text",
+            "id": "countdown_font_family",
+            "label": "countdown font family",
+            "value": "Arial",
+            "description": "Font Family for 'countdown'."
+        },
+        {
+            "type": "text",
+            "id": "countdown_font_weight",
+            "label": "countdown font weight",
+            "value": "bold",
+            "description": "Font Weight for 'countdown'."
+        },
+        {
+            "type": "text",
+            "id": "countdown_text_align",
+            "label": "countdown text align",
+            "value": "center",
+            "description": "Text Align for 'countdown'."
+        },
+        {
+            "type": "number",
+            "id": "countdown_font_size",
+            "label": "countdown font size",
+            "value": 110,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'countdown' (pixels)."
+        }
+    ],
+    "streamdeck_options": {
+        "description": "",
+        "actions": {}
+    },
+    "preview_mocks": [
+        {
+            "event": "instant_alert",
+            "label": "Random instant alert"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Follow",
+            "alert_type": "follow"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Sub",
+            "alert_type": "sub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Resub",
+            "alert_type": "resub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift sub",
+            "alert_type": "giftsub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Bits",
+            "alert_type": "bit"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Raid",
+            "alert_type": "raid"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Donation",
+            "alert_type": "donation"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Points",
+            "alert_type": "point"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Streak",
+            "alert_type": "streak"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Hype train",
+            "alert_type": "hype_train"
+        }
+    ],
+    "dynamic_controls": {
+        "elements": [
+            {
+                "type": "timer_control",
+                "id": "timer_control_countdown",
+                "label": "Countdown",
+                "action": "timer_control",
+                "target_timer_id": "countdown"
+            }
+        ]
+    },
+    "connector_actions": {
+        "countdown_start": {
+            "action_name": "Start countdown",
+            "trigger": "countdown_start",
+            "elements": []
+        },
+        "countdown_pause": {
+            "action_name": "Pause countdown",
+            "trigger": "countdown_pause",
+            "elements": []
+        },
+        "countdown_reset": {
+            "action_name": "Reset countdown",
+            "trigger": "countdown_reset",
+            "elements": []
+        }
+    },
+    "outputs": {
+        "countdown_finished": {
+            "event": "timer_finished",
+            "label": "countdown finished",
+            "description": "The timer reached its limit or countdown (not fired on pause).",
+            "element_id": "countdown",
+            "element_type": "timer",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block id",
+                    "type": "string"
+                },
+                {
+                    "key": "mode",
+                    "label": "Mode",
+                    "type": "string"
+                },
+                {
+                    "key": "elapsed",
+                    "label": "Elapsed seconds",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "countdown"
+            }
+        }
+    }
+}

@@ -947,3 +947,19 @@ def test_minigame_request_state_and_controls(engine, sio, monkeypatch):
     monkeypatch.setattr(minigames, "get_minigames", _boom)
     assert call(sio, "minigame_request_state") == {}
     assert call(sio, "minigame_control", {"op": "skip"}) == {"ok": False, "reason": "error"}
+
+
+def test_obs_switch_scene_from_a_countdown(engine, sio, monkeypatch):
+    from modules import obs_service as obs_mod
+
+    calls = []
+    fake = SimpleNamespace(is_connected=lambda: True,
+                           enqueue_obs_request=lambda op, args: calls.append((op, args)))
+    monkeypatch.setattr(obs_mod, "obs_service", fake)
+    assert call(sio, "obs_switch_scene", {"scene": " Main "}) == {"ok": True}
+    assert calls == [("set_program_scene", {"scene_name": "Main"})]
+    assert call(sio, "obs_switch_scene", {"scene": ""}) == {"ok": False, "reason": "no scene"}
+    assert call(sio, "obs_switch_scene", "Main") == {"ok": False, "reason": "no scene"}
+    fake.is_connected = lambda: False
+    assert call(sio, "obs_switch_scene", {"scene": "Main"}) == {"ok": False, "reason": "obs not connected"}
+    assert len(calls) == 1

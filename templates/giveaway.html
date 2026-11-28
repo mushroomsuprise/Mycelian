@@ -1750,6 +1750,12 @@
         sporeEmitOutput('timer_finished', spec.elementId || id, {
             mode: spec.mode, elapsed: elapsed
         });
+        /* "Switch OBS scene at zero" (Starting soon / Be right back kits). */
+        var endEl = document.getElementById(spec.elementId || id);
+        var scene = endEl ? String(endEl.getAttribute('data-spore-timer-end-scene') || '').trim() : '';
+        if (scene && spec.mode !== 'count_up' && typeof socket !== 'undefined' && socket && socket.emit) {
+            socket.emit('obs_switch_scene', { scene: scene });
+        }
     }
 
     function sporeTimerRender(id) {

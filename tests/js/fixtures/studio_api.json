@@ -4994,6 +4994,39 @@
    },
    {
     "alert_system": "either",
+    "description": "The timer reached its limit or countdown (not fired on pause).",
+    "event": "timer_finished",
+    "label": "countdown finished (be_right_back)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "mode",
+      "label": "Mode",
+      "type": "string"
+     },
+     {
+      "key": "elapsed",
+      "label": "Elapsed seconds",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "be_right_back",
+     "starting_soon"
+    ]
+   },
+   {
+    "alert_system": "either",
     "description": "Winners when the poll ends.",
     "event": "poll_result",
     "label": "poll1 result (poll)",
@@ -5134,6 +5167,28 @@
     "templates": [
      "steam_achievements",
      "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The credits finished rolling (not used when they loop).",
+    "event": "credits_finished",
+    "label": "credits finished (stream_ending)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     }
+    ],
+    "templates": [
+     "stream_ending"
     ]
    }
   ],
@@ -9312,6 +9367,43 @@
     "template": "activity_feed"
    },
    {
+    "description": "The timer reached its limit or countdown (not fired on pause).",
+    "element_id": "countdown",
+    "element_type": "timer",
+    "event": "timer_finished",
+    "generated": true,
+    "id": "be_right_back:countdown_finished",
+    "label": "countdown finished",
+    "match": {
+     "elementId": "countdown"
+    },
+    "origin": "declared",
+    "output_id": "countdown_finished",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "mode",
+      "label": "Mode",
+      "type": "string"
+     },
+     {
+      "key": "elapsed",
+      "label": "Elapsed seconds",
+      "type": "number"
+     }
+    ],
+    "template": "be_right_back"
+   },
+   {
     "description": "Winners when the poll ends.",
     "element_id": "poll1",
     "element_type": "poll",
@@ -9431,6 +9523,43 @@
     "template": "roulette"
    },
    {
+    "description": "The timer reached its limit or countdown (not fired on pause).",
+    "element_id": "countdown",
+    "element_type": "timer",
+    "event": "timer_finished",
+    "generated": true,
+    "id": "starting_soon:countdown_finished",
+    "label": "countdown finished",
+    "match": {
+     "elementId": "countdown"
+    },
+    "origin": "declared",
+    "output_id": "countdown_finished",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "mode",
+      "label": "Mode",
+      "type": "string"
+     },
+     {
+      "key": "elapsed",
+      "label": "Elapsed seconds",
+      "type": "number"
+     }
+    ],
+    "template": "starting_soon"
+   },
+   {
     "description": "The bar's value reached its goal.",
     "element_id": "progress",
     "element_type": "progress_bar",
@@ -9471,6 +9600,33 @@
      }
     ],
     "template": "steam_achievements"
+   },
+   {
+    "description": "The credits finished rolling (not used when they loop).",
+    "element_id": "credits",
+    "element_type": "credits",
+    "event": "credits_finished",
+    "generated": true,
+    "id": "stream_ending:credits_finished",
+    "label": "credits finished",
+    "match": {
+     "elementId": "credits"
+    },
+    "origin": "declared",
+    "output_id": "credits_finished",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     }
+    ],
+    "template": "stream_ending"
    },
    {
     "description": "The bar's value reached its goal.",
@@ -12109,6 +12265,39 @@
    },
    {
     "alert_system": "either",
+    "description": "The timer reached its limit or countdown (not fired on pause).",
+    "event": "timer_finished",
+    "label": "countdown finished (be_right_back)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "mode",
+      "label": "Mode",
+      "type": "string"
+     },
+     {
+      "key": "elapsed",
+      "label": "Elapsed seconds",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "be_right_back",
+     "starting_soon"
+    ]
+   },
+   {
+    "alert_system": "either",
     "description": "Winners when the poll ends.",
     "event": "poll_result",
     "label": "poll1 result (poll)",
@@ -12249,6 +12438,28 @@
     "templates": [
      "steam_achievements",
      "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The credits finished rolling (not used when they loop).",
+    "event": "credits_finished",
+    "label": "credits finished (stream_ending)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     }
+    ],
+    "templates": [
+     "stream_ending"
     ]
    }
   ]

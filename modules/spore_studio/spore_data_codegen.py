@@ -102,6 +102,7 @@ def timer_config_ids(element_id: str) -> Dict[str, str]:
         "start_seconds": f"{slug}_start_seconds",
         "limit_seconds": f"{slug}_limit_seconds",
         "auto_start": f"{slug}_auto_start",
+        "end_scene": f"{slug}_end_scene",
         "format": counter_format_config_id(slug),
     }
 
