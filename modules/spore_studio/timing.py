@@ -15,10 +15,35 @@ from typing import Any, Dict, List, Optional
 
 _DEFAULT_DURATION_SECONDS = 5.0
 _MIN_FLOOR_SECONDS = 0.1
-_ANIM_TYPES = frozenset(
-    {"none", "fade", "slideIn", "slideOut", "scaleIn", "scaleOut"}
+# Entrance / exit animations (sporeShow / sporeHide) and the emphasis effects an
+# element can play after its entrance ("Then play").
+ANIM_TYPES = (
+    "none", "fade", "slideIn", "slideOut", "scaleIn", "scaleOut",
+    "bounce", "typewriter", "flip", "zoom", "spring", "blur",
 )
+EMPHASIS_TYPES = ("bounce", "pulse", "shake", "wobble", "tada", "flip", "spring", "glow")
+_ANIM_TYPES = frozenset(ANIM_TYPES)
 _DEFAULT_ANIM_MS = 300
+_DEFAULT_EMPHASIS_MS = 600
+_MAX_CHAIN_STEPS = 8
+
+
+def anim_chain_steps(anims: Any) -> List[Dict[str, Any]]:
+    """The element's "Then play" steps, cleaned: ``[{"effect", "ms"}]`` (unknown effects dropped)."""
+    if not isinstance(anims, dict):
+        return []
+    out: List[Dict[str, Any]] = []
+    for row in anims.get("anim_chain") or []:
+        if not isinstance(row, dict):
+            continue
+        effect = str(row.get("effect") or "").strip()
+        if effect not in EMPHASIS_TYPES:
+            continue
+        ms = _coerce_int(row.get("ms"), _DEFAULT_EMPHASIS_MS)
+        out.append({"effect": effect, "ms": max(50, min(60000, ms))})
+        if len(out) >= _MAX_CHAIN_STEPS:
+            break
+    return out
 
 
 def _coerce_float(value: Any, default: float = 0.0) -> float:
@@ -55,7 +80,9 @@ def _element_animations_timeline_ms(element: Dict[str, Any]) -> int:
     delay = _coerce_int(anims.get("anim_delay_ms"), 0)
     in_ms = _anim_ms_for_type(anim_in, anims.get("anim_in_ms"))
     out_ms = _anim_ms_for_type(anim_out, anims.get("anim_out_ms"))
-    return max(0, delay) + in_ms + out_ms
+    # A looping chain runs while the element shows, so only a one-time chain adds time.
+    chain_ms = 0 if anims.get("anim_chain_loop") else sum(s["ms"] for s in anim_chain_steps(anims))
+    return max(0, delay) + in_ms + chain_ms + out_ms
 
 
 def _binding_step_ms(action: str, args: Dict[str, Any], element: Optional[Dict[str, Any]] = None) -> int:

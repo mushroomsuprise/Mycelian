@@ -419,7 +419,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Designing Templates in Spore Studio',
         category=HelpCategory.SPORE_STUDIO,
         summary='Blocks, canvas, assets, element properties, and Source Settings exposure',
-        keywords=['spore studio', 'blocks', 'canvas', 'assets', 'properties', 'container', 'text', 'image', 'video', 'expose', 'source settings', 'counter', 'data display'],
+        keywords=['spore studio', 'blocks', 'canvas', 'assets', 'properties', 'container', 'text', 'image', 'video', 'expose', 'source settings', 'counter', 'data display', 'animation', 'entrance', 'exit', 'bounce', 'typewriter', 'flip', 'zoom', 'spring', 'blur', 'then play', 'pulse'],
         related_topics=['spore_studio_overview', 'spore_studio_counters', 'spore_studio_data_feed', 'spore_studio_data_sources', 'spore_studio_dynamic_controls', 'spore_studio_bindings', 'spore_studio_widgets', 'color_picker', 'template_configuration', 'source_controls'],
     ),
     'spore_studio_widgets': HelpTopic(

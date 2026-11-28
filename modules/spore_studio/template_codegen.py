@@ -60,7 +60,7 @@ from .spore_data_codegen import (
     timer_mode,
     timer_start_seconds,
 )
-from .timing import effective_duration_seconds
+from .timing import ANIM_TYPES, anim_chain_steps, effective_duration_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -798,23 +798,9 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
         anims = {}
     anim_in = str(anims.get("anim_in") or "none").strip()
     anim_out = str(anims.get("anim_out") or "none").strip()
-    if anim_in not in (
-        "none",
-        "fade",
-        "slideIn",
-        "slideOut",
-        "scaleIn",
-        "scaleOut",
-    ):
+    if anim_in not in ANIM_TYPES:
         anim_in = "none"
-    if anim_out not in (
-        "none",
-        "fade",
-        "slideIn",
-        "slideOut",
-        "scaleIn",
-        "scaleOut",
-    ):
+    if anim_out not in ANIM_TYPES:
         anim_out = "none"
     try:
         in_ms = max(0, int(float(anims.get("anim_in_ms", 300))))
@@ -829,6 +815,19 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
     except (TypeError, ValueError):
         delay_ms = 0
     easing = str(anims.get("anim_easing") or "ease-out").strip() or "ease-out"
+    chain = anim_chain_steps(anims)
+    chain_attrs = ""
+    if chain:
+        try:
+            gap_ms = max(0, int(float(anims.get("anim_chain_gap_ms", 2000))))
+        except (TypeError, ValueError):
+            gap_ms = 2000
+        steps = ",".join(f"{s['effect']}:{s['ms']}" for s in chain)
+        chain_attrs = (
+            f' data-spore-anim-chain="{steps}"'
+            f' data-spore-anim-chain-loop="{"true" if anims.get("anim_chain_loop") else "false"}"'
+            f' data-spore-anim-chain-gap-ms="{gap_ms}"'
+        )
     return (
         f'data-spore-anim-in="{html.escape(anim_in, quote=True)}" '
         f'data-spore-anim-out="{html.escape(anim_out, quote=True)}" '
@@ -836,6 +835,7 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
         f'data-spore-anim-out-ms="{out_ms}" '
         f'data-spore-anim-delay-ms="{delay_ms}" '
         f'data-spore-anim-easing="{html.escape(easing, quote=True)}"'
+        + chain_attrs
     )
 
 

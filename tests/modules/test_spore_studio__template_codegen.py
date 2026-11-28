@@ -320,6 +320,16 @@ def test_fmt_anim_data_attrs():
     assert "anim-in=\"none\"" in tc._fmt_anim_data_attrs({"animations": "bad"})
 
 
+def test_fmt_anim_data_attrs_new_types_and_chain():
+    out = tc._fmt_anim_data_attrs({"animations": {"anim_in": "typewriter", "anim_out": "spring", "anim_chain": [
+        {"effect": "pulse", "ms": 200}, {"effect": "warp", "ms": 1}, {"effect": "glow", "ms": 10}, "junk"],
+        "anim_chain_loop": True, "anim_chain_gap_ms": "x"}})
+    assert 'anim-in="typewriter"' in out and 'anim-out="spring"' in out
+    assert 'data-spore-anim-chain="pulse:200,glow:50"' in out
+    assert 'data-spore-anim-chain-loop="true"' in out and 'data-spore-anim-chain-gap-ms="2000"' in out
+    assert "anim-chain" not in tc._fmt_anim_data_attrs({"animations": {"anim_in": "zoom", "anim_chain": []}})
+
+
 # ---------------------------------------------------------------- text modes
 
 @pytest.mark.parametrize("el,mode", [({"type": "counter"}, "counter"), ({"type": "data_display"}, "data_display"),

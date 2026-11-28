@@ -1686,3 +1686,69 @@ test("shoutout without Twitch keeps the name card and hides on time", () => {
     s.clock.tick(10000);
     assert.ok(s.el.classList.contains("is-hidden"));
 });
+
+/* ------------------------------------------------------------------ more animations + chains */
+
+function animSetup(attrs, text = "Hello world") {
+    const s = setup({
+        html: `<div id="e" data-spore-hidden="true" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" ${attrs}>${text}</div>`,
+        before: (win) => loadScript(win, "templates/_boilerplates/spore_anim_runtime.js", { expose: false }),
+    });
+    s.el = s.doc.getElementById("e");
+    s.has = (cls) => s.el.classList.contains(cls);
+    return s;
+}
+
+test("new entrance types reach the template's show/hide runtime", () => {
+    const s = animSetup('data-spore-anim-in="zoom" data-spore-anim-out="blur"');
+    assert.equal(s.win.sporeAnimClassFor("spring", "in"), "spore-anim-spring-in");
+    assert.equal(s.win.sporeAnimClassFor("typewriter", "out"), "spore-anim-type-out");
+    assert.equal(s.win.SPORE_ANIM_CLASS_MAP.fade.in, "spore-anim-fade-in");  // existing types untouched
+    s.win.sporeShow("e");
+    assert.ok(s.has("spore-anim-zoom-in"));
+    s.clock.tick(300);
+    assert.ok(!s.has("spore-anim-zoom-in"));
+    s.win.sporeHide("e");
+    assert.ok(s.has("spore-anim-blur-out"));
+    s.clock.tick(300);
+    assert.equal(s.el.getAttribute("data-spore-hidden"), "true");
+});
+
+test("typewriter steps by the number of characters", () => {
+    const s = animSetup('data-spore-anim-in="typewriter"', "Type me");
+    s.win.sporeShow("e");
+    assert.ok(s.has("spore-anim-type-in"));
+    assert.equal(s.el.style.animationTimingFunction, "steps(7, end)");
+});
+
+test("then-play chain runs after the entrance, loops with a gap and stops on hide", () => {
+    const s = animSetup('data-spore-anim-in="fade" data-spore-anim-out="fade" data-spore-anim-chain="pulse:200,bogus:5,bounce:400" ' +
+        'data-spore-anim-chain-loop="true" data-spore-anim-chain-gap-ms="1000"');
+    s.win.sporeShow("e");
+    s.clock.tick(300);  // entrance done
+    assert.ok(s.has("spore-emph-pulse"));
+    assert.equal(s.el.style.animationDuration, "0.2s");
+    s.clock.tick(200);
+    assert.ok(!s.has("spore-emph-pulse") && s.has("spore-emph-bounce"));
+    s.clock.tick(400);
+    assert.ok(!s.has("spore-emph-bounce"));
+    s.clock.tick(999);
+    assert.ok(!s.has("spore-emph-pulse"));
+    s.clock.tick(1);
+    assert.ok(s.has("spore-emph-pulse"));  // looped after the gap
+    s.win.sporeHide("e");
+    assert.ok(!s.has("spore-emph-pulse") && s.has("spore-anim-fade-out"));
+    s.clock.tick(5000);
+    assert.ok(!s.has("spore-emph-bounce") && !s.has("spore-emph-pulse"));
+});
+
+test("a visible element with a chain starts it on load; one-time chains stop", () => {
+    const s = animSetup('data-spore-anim-chain="tada:500"');
+    s.el.removeAttribute("data-spore-hidden");
+    s.win.sporeInitWidgets();
+    assert.ok(s.has("spore-emph-tada"));
+    s.clock.tick(500);
+    assert.ok(!s.has("spore-emph-tada"));
+    s.clock.tick(5000);
+    assert.ok(!s.has("spore-emph-tada"));
+});

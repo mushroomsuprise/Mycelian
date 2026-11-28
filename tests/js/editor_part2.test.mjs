@@ -113,6 +113,36 @@ test("animation defaults and timeline arithmetic (mirrors timing.py)", async () 
     assert.equal(E.computeMinDurationSeconds({ elements: [{ bindings: [{ action: "flash_class", args: { duration_ms: 10 } }] }] }), 0.1);
 });
 
+test("then-play chain: timing mirrors timing.py and the Animations section edits it", async () => {
+    const s = await blank();
+    const E = s.E;
+    const anims = { anim_in: "bounce", anim_in_ms: 300, anim_out: "blur", anim_out_ms: 200,
+        anim_chain: [{ effect: "tada", ms: 500 }, { effect: "pulse" }, { effect: "x", ms: 9 }] };
+    assert.deepEqual(plain(E.animChainSteps(anims)), [{ effect: "tada", ms: 500 }, { effect: "pulse", ms: 600 }]);
+    assert.equal(E.elementTimelineMs({ animations: anims }), 1600);
+    assert.equal(E.elementTimelineMs({ animations: Object.assign({}, anims, { anim_chain_loop: true }) }), 500);
+
+    const el = await s.add("text");
+    E.state.selectedId = el.id;
+    E.renderAll();
+    const sec = collapse(pane(s), "Animations");
+    assert.ok(sec);
+    buttonByText(sec, "+ Add effect").click();
+    buttonByText(sec, "+ Add effect").click();
+    assert.deepEqual(plain(el.animations.anim_chain), [{ effect: "pulse", ms: 600 }, { effect: "pulse", ms: 600 }]);
+    const rows = () => collapse(pane(s), "Animations").querySelectorAll(".ss-anim-chain-row");
+    setValue(s.win, rows()[1].querySelector("select"), "glow");
+    setValue(s.win, rows()[1].querySelector("input"), "99999");
+    assert.deepEqual(plain(el.animations.anim_chain[1]), { effect: "glow", ms: 60000 });
+    rows()[0].querySelector("button").click();
+    assert.deepEqual(plain(el.animations.anim_chain), [{ effect: "glow", ms: 60000 }]);
+    const anim = collapse(pane(s), "Animations");
+    const sel = anim.querySelectorAll("select").find((x) => x.querySelectorAll("option").some((o) => o.value === "typewriter"));
+    assert.ok(sel, "entrance offers the new types");
+    buttonByText(anim, "\u25b6 Preview").click();  // no entrance/exit: plays the effect on the canvas node
+    assert.ok(node(s, el).classList.contains("spore-emph-glow"));
+});
+
 test("duration: user choice is kept, the minimum comes from the layout and is shown on the Canvas tab", async () => {
     const s = await blank({ duration_seconds: 3 });
     const t = await s.add("text");

@@ -275,7 +275,13 @@
        "none",
        "fade",
        "slideIn",
-       "scaleIn"
+       "scaleIn",
+       "bounce",
+       "typewriter",
+       "flip",
+       "zoom",
+       "spring",
+       "blur"
       ],
       "type": "select"
      },
@@ -287,7 +293,13 @@
        "none",
        "fade",
        "slideOut",
-       "scaleOut"
+       "scaleOut",
+       "bounce",
+       "typewriter",
+       "flip",
+       "zoom",
+       "spring",
+       "blur"
       ],
       "type": "select"
      }
@@ -9104,7 +9116,13 @@
        "none",
        "fade",
        "slideIn",
-       "scaleIn"
+       "scaleIn",
+       "bounce",
+       "typewriter",
+       "flip",
+       "zoom",
+       "spring",
+       "blur"
       ],
       "type": "select"
      },
@@ -9116,7 +9134,13 @@
        "none",
        "fade",
        "slideOut",
-       "scaleOut"
+       "scaleOut",
+       "bounce",
+       "typewriter",
+       "flip",
+       "zoom",
+       "spring",
+       "blur"
       ],
       "type": "select"
      }

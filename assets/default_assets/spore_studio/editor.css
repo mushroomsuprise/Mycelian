@@ -2383,3 +2383,10 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
     background-size: 10px 10px; background-position: 0 0, 5px 5px;
 }
 .ss-color__text { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Animations section: "Then play" effect rows */
+.ss-anim-chain { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ss-anim-chain-head { font-weight: 600; font-size: 12px; }
+.ss-anim-chain-row { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.ss-anim-chain-row select { flex: 1; min-width: 0; }
+.ss-anim-chain-row input[type="number"] { width: 84px; }

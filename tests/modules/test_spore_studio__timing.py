@@ -53,6 +53,15 @@ def test_element_animations_non_dict():
     assert t._element_animations_timeline_ms({}) == 0
 
 
+def test_chain_adds_time_once_but_not_when_looping():
+    anims = {"anim_in": "bounce", "anim_in_ms": 300, "anim_out": "blur", "anim_out_ms": 200,
+             "anim_chain": [{"effect": "tada", "ms": 500}, {"effect": "pulse"}, {"effect": "x", "ms": 9}]}
+    assert t.anim_chain_steps(anims) == [{"effect": "tada", "ms": 500}, {"effect": "pulse", "ms": 600}]
+    assert t._element_animations_timeline_ms({"animations": anims}) == 300 + 1100 + 200
+    assert t._element_animations_timeline_ms({"animations": dict(anims, anim_chain_loop=True)}) == 500
+    assert len(t.anim_chain_steps({"anim_chain": [{"effect": "glow"}] * 20})) == 8
+
+
 def test_element_animations_negative_delay_clamped():
     el = {"animations": {"anim_in": " fade ", "anim_in_ms": 100, "anim_delay_ms": -500,
                          "anim_out": None}}

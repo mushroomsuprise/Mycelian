@@ -407,6 +407,20 @@ def test_anim_class_table():
     assert bb._ANIM_CLASS["slideIn"] == bb._ANIM_CLASS["slideOut"]
 
 
+def test_every_animation_type_and_effect_has_css():
+    from modules.spore_studio import timing
+
+    for name in timing.ANIM_TYPES:
+        assert name in bb._ANIM_CLASS, name
+        for cls in bb._ANIM_CLASS[name]:
+            assert not cls or ("." + cls + " {") in bb.ANIMATION_CSS, cls
+    for effect in timing.EMPHASIS_TYPES:
+        assert (".spore-emph-" + effect + " {") in bb.ANIMATION_CSS, effect
+    # A chain alone (no entrance/exit) still pulls in the animation CSS.
+    assert bb._element_uses_animations({"animations": {"anim_chain": [{"effect": "pulse"}]}})
+    assert not bb._element_uses_animations({"animations": {"anim_chain": [{"effect": "nope"}]}})
+
+
 @pytest.mark.parametrize("cls", [".spore-progress-bar", ".spore-wheel"])
 def test_widget_css_keeps_blocks_absolutely_positioned(cls):
     css = bb.PROGRESS_BAR_CSS + "\n" + bb.WIDGET_CSS

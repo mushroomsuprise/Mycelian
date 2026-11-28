@@ -1126,10 +1126,10 @@
     var ANIMATION_SCHEMA = [
         { key: "anim_in", label: "Entrance", type: "select",
           tooltip: "Animation played when a Show binding reveals this element",
-          options: ["none", "fade", "slideIn", "slideOut", "scaleIn", "scaleOut"] },
+          options: ["none", "fade", "slideIn", "slideOut", "scaleIn", "scaleOut", "bounce", "typewriter", "flip", "zoom", "spring", "blur"] },
         { key: "anim_out", label: "Exit", type: "select",
           tooltip: "Animation played when a Hide binding removes this element",
-          options: ["none", "fade", "slideIn", "slideOut", "scaleIn", "scaleOut"] },
+          options: ["none", "fade", "slideIn", "slideOut", "scaleIn", "scaleOut", "bounce", "typewriter", "flip", "zoom", "spring", "blur"] },
         { key: "anim_in_ms", label: "Entrance duration (ms)", type: "number",
           tooltip: "How long the entrance animation lasts",
           min: 0, max: 120000 },
@@ -1143,6 +1143,25 @@
           tooltip: "How the entrance and exit speed up and slow down",
           options: ["ease", "ease-in", "ease-out", "ease-in-out", "linear"] }
     ];
+
+    /* "Then play": emphasis effects after the entrance (mirrors timing.EMPHASIS_TYPES). */
+    var EMPHASIS_TYPES = ["bounce", "pulse", "shake", "wobble", "tada", "flip", "spring", "glow"];
+    var MAX_CHAIN_STEPS = 8;
+
+    function animChainSteps(anims) {
+        var out = [];
+        ((anims && anims.anim_chain) || []).forEach(function (row) {
+            if (!row || EMPHASIS_TYPES.indexOf(String(row.effect)) < 0 || out.length >= MAX_CHAIN_STEPS) { return; }
+            var ms = parseInt(String(row.ms), 10);
+            out.push({ effect: String(row.effect), ms: Math.max(50, Math.min(60000, isNaN(ms) ? 600 : ms)) });
+        });
+        return out;
+    }
+
+    function animChainMs(anims) {
+        if (!anims || anims.anim_chain_loop) { return 0; }
+        return animChainSteps(anims).reduce(function (sum, st) { return sum + st.ms; }, 0);
+    }
 
     var state = window.sporeState = {
         model: null,
@@ -4685,7 +4704,7 @@
         if (isNaN(delay)) { delay = 0; }
         var inMs = _animMsForType(anims.anim_in, anims.anim_in_ms);
         var outMs = _animMsForType(anims.anim_out, anims.anim_out_ms);
-        best = Math.max(best, Math.max(0, delay) + inMs + outMs);
+        best = Math.max(best, Math.max(0, delay) + inMs + animChainMs(anims) + outMs);
         (el.bindings || []).forEach(function (b) {
             best = Math.max(best, _bindingChainMs(b, el));
         });
@@ -9251,8 +9270,10 @@
 
         var animIn = el.animations && el.animations.anim_in;
         var animOut = el.animations && el.animations.anim_out;
-        var animSummary = (animIn && animIn !== "none") || (animOut && animOut !== "none")
-            ? [animIn && animIn !== "none" ? animIn : "", animOut && animOut !== "none" ? animOut : ""].filter(Boolean).join(" / ")
+        var chainCount = animChainSteps(el.animations).length;
+        var animSummary = (animIn && animIn !== "none") || (animOut && animOut !== "none") || chainCount
+            ? [animIn && animIn !== "none" ? animIn : "", chainCount ? "then " + chainCount : "",
+                animOut && animOut !== "none" ? animOut : ""].filter(Boolean).join(" / ")
             : "None";
         host.appendChild(buildCollapsibleSection("Animations", "Entrance and exit animations", function (body) {
             ensureElementAnimations(el);
@@ -9289,6 +9310,7 @@
                 });
                 body.appendChild(formRow(entry.label, ctrl, entry.tooltip || ""));
             });
+            buildAnimChainEditor(body, el);
         }, animSummary));
 
         var deleteBtn = document.createElement("button");
@@ -9310,6 +9332,178 @@
             restorePropertiesPanel(host, snap);
         }
         upgradeNativeTitles(host);
+    }
+
+    function animChainChanged(el) {
+        onLayoutTimingChanged();
+        renderStage();
+        pushHistory();
+        modelTouch();
+    }
+
+    /* "Then play" rows (effect + length), loop + pause, and a Preview of the whole sequence. */
+    function buildAnimChainEditor(body, el) {
+        var wrap = document.createElement("div");
+        wrap.className = "ss-anim-chain";
+        var head = document.createElement("div");
+        head.className = "ss-anim-chain-head";
+        head.textContent = "Then play";
+        head.title = "Effects played one after another once the entrance finishes (or on load when the element starts visible)";
+        wrap.appendChild(head);
+        var list = document.createElement("div");
+        wrap.appendChild(list);
+
+        function rows() {
+            el.animations = el.animations || {};
+            if (!Array.isArray(el.animations.anim_chain)) { el.animations.anim_chain = []; }
+            return el.animations.anim_chain;
+        }
+
+        function paint() {
+            list.textContent = "";
+            rows().forEach(function (row, idx) {
+                var line = document.createElement("div");
+                line.className = "ss-anim-chain-row";
+                var sel = document.createElement("select");
+                sel.setAttribute("aria-label", "Effect " + (idx + 1));
+                EMPHASIS_TYPES.forEach(function (name) {
+                    var op = document.createElement("option");
+                    op.value = name;
+                    op.textContent = name;
+                    if (name === row.effect) { op.selected = true; }
+                    sel.appendChild(op);
+                });
+                sel.addEventListener("change", function () { row.effect = sel.value; animChainChanged(el); });
+                var ms = document.createElement("input");
+                ms.type = "number";
+                ms.min = 50;
+                ms.max = 60000;
+                ms.step = 50;
+                ms.value = row.ms == null ? 600 : String(row.ms);
+                ms.title = "Length (ms)";
+                ms.setAttribute("aria-label", "Effect " + (idx + 1) + " length in milliseconds");
+                ms.addEventListener("change", function () {
+                    var v = parseInt(ms.value, 10);
+                    row.ms = isNaN(v) ? 600 : Math.max(50, Math.min(60000, v));
+                    animChainChanged(el);
+                });
+                var del = document.createElement("button");
+                del.type = "button";
+                del.className = "ss-btn ss-btn--icon";
+                del.textContent = "×";
+                del.title = "Remove this effect";
+                del.setAttribute("aria-label", "Remove effect " + (idx + 1));
+                del.addEventListener("click", function () {
+                    rows().splice(idx, 1);
+                    paint();
+                    animChainChanged(el);
+                });
+                line.appendChild(sel);
+                line.appendChild(ms);
+                line.appendChild(del);
+                list.appendChild(line);
+            });
+            add.disabled = rows().length >= MAX_CHAIN_STEPS;
+        }
+
+        var add = document.createElement("button");
+        add.type = "button";
+        add.className = "ss-btn";
+        add.textContent = "+ Add effect";
+        add.title = "Add an effect to the end of the sequence";
+        add.addEventListener("click", function () {
+            if (rows().length >= MAX_CHAIN_STEPS) { return; }
+            rows().push({ effect: "pulse", ms: 600 });
+            paint();
+            animChainChanged(el);
+        });
+        wrap.appendChild(add);
+
+        var loop = document.createElement("input");
+        loop.type = "checkbox";
+        loop.checked = !!(el.animations && el.animations.anim_chain_loop);
+        loop.addEventListener("change", function () {
+            el.animations.anim_chain_loop = loop.checked;
+            gapRow.style.display = loop.checked ? "" : "none";
+            animChainChanged(el);
+        });
+        wrap.appendChild(formRow("Repeat while shown", loop, "Keep playing the effects until the element hides"));
+        var gap = document.createElement("input");
+        gap.type = "number";
+        gap.min = 0;
+        gap.max = 600000;
+        gap.step = 100;
+        gap.value = String(el.animations && el.animations.anim_chain_gap_ms != null ? el.animations.anim_chain_gap_ms : 2000);
+        gap.addEventListener("change", function () {
+            var v = parseInt(gap.value, 10);
+            el.animations.anim_chain_gap_ms = isNaN(v) ? 2000 : Math.max(0, v);
+            animChainChanged(el);
+        });
+        var gapRow = formRow("Pause between repeats (ms)", gap, "Wait this long before the sequence plays again");
+        gapRow.style.display = loop.checked ? "" : "none";
+        wrap.appendChild(gapRow);
+
+        var preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "ss-btn";
+        preview.textContent = "▶ Preview";
+        preview.title = "Play the entrance, the effects above and the exit on the canvas";
+        preview.addEventListener("click", function () { previewElementAnimations(el); });
+        wrap.appendChild(preview);
+        body.appendChild(wrap);
+        paint();
+    }
+
+    var ANIM_PREVIEW_CLASS = {
+        fade: ["spore-anim-fade-in", "spore-anim-fade-out"],
+        slideIn: ["spore-anim-slidein", "spore-anim-slideout"],
+        slideOut: ["spore-anim-slidein", "spore-anim-slideout"],
+        scaleIn: ["spore-anim-scalein", "spore-anim-scaleout"],
+        scaleOut: ["spore-anim-scalein", "spore-anim-scaleout"],
+        bounce: ["spore-anim-bounce-in", "spore-anim-bounce-out"],
+        typewriter: ["spore-anim-type-in", "spore-anim-type-out"],
+        flip: ["spore-anim-flip-in", "spore-anim-flip-out"],
+        zoom: ["spore-anim-zoom-in", "spore-anim-zoom-out"],
+        spring: ["spore-anim-spring-in", "spore-anim-spring-out"],
+        blur: ["spore-anim-blur-in", "spore-anim-blur-out"]
+    };
+
+    /* One pass of entrance -> chain -> exit on the stage node (classes from the overlay CSS). */
+    function previewElementAnimations(el) {
+        var node = document.querySelector(".ss-element[data-spore-id=\"" + cssEscapeSs(el.id) + "\"]");
+        if (!node) { return; }
+        var a = el.animations || {};
+        var seq = [];
+        var inCls = ANIM_PREVIEW_CLASS[a.anim_in];
+        if (inCls) { seq.push({ cls: inCls[0], ms: Math.max(0, parseInt(a.anim_in_ms, 10) || 300), ease: a.anim_easing || "ease-out" }); }
+        animChainSteps(a).forEach(function (st) { seq.push({ cls: "spore-emph-" + st.effect, ms: st.ms }); });
+        var outCls = ANIM_PREVIEW_CLASS[a.anim_out];
+        if (outCls) { seq.push({ cls: outCls[1], ms: Math.max(0, parseInt(a.anim_out_ms, 10) || 300), ease: a.anim_easing || "ease-in", last: true }); }
+        if (!seq.length) { return; }
+        var token = (node._ssAnimPreview || 0) + 1;
+        node._ssAnimPreview = token;
+        var i = 0;
+        (function next() {
+            if (node._ssAnimPreview !== token) { return; }
+            if (i >= seq.length) { return; }
+            var st = seq[i++];
+            node.className = node.className.replace(/\s*\bspore-(anim|emph)-\S+/g, "");
+            void node.offsetWidth;
+            node.style.animationDuration = (st.ms / 1000) + "s";
+            if (st.ease) { node.style.animationTimingFunction = st.ease; }
+            if (st.cls === "spore-anim-type-in" || st.cls === "spore-anim-type-out") {
+                var chars = String(node.textContent || "").replace(/\s+/g, " ").trim().length;
+                node.style.animationTimingFunction = "steps(" + Math.max(4, Math.min(80, chars || 24)) + ", end)";
+            }
+            node.classList.add(st.cls);
+            setTimeout(function () {
+                if (node._ssAnimPreview !== token) { return; }
+                node.classList.remove(st.cls);
+                node.style.animationDuration = "";
+                node.style.animationTimingFunction = "";
+                next();
+            }, st.ms + (st.last ? 400 : 0));
+        })();
     }
 
     function inputEl(type, value, onChange) {

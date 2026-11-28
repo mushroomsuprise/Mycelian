@@ -375,6 +375,8 @@ def test_spore_studio_editor_served_themed(client, tmp_path, monkeypatch):
     assert res.status_code == 200
     assert res.headers["Content-Type"] == "text/html; charset=utf-8"
     assert res.get_data(as_text=True).endswith("<!--themed-->")
+    assert '<style id="spore-anim-css">' in res.get_data(as_text=True)  # the Preview button's keyframes
+    assert ".spore-emph-pulse" in res.get_data(as_text=True)
     monkeypatch.setattr(we, "_inject_theme_vars", mock.Mock(side_effect=RuntimeError("t")))
     res = client.get("/_spore_studio_editor")
     assert res.status_code == 500 and "Error serving editor" in res.get_data(as_text=True)

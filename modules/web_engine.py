@@ -100,6 +100,14 @@ def _inject_served_overlay_scripts(html: str) -> str:
 _THEMED_DOCK_TEMPLATES = frozenset({"source_controls", "activity_feed"})
 
 
+def _inject_spore_animation_css(html: str) -> str:
+    """The overlay's animation classes, so the editor's Preview plays the same keyframes."""
+    from .spore_studio.behavior_blocks import ANIMATION_CSS
+
+    tag = '<style id="spore-anim-css">' + ANIMATION_CSS + "</style>"
+    return html.replace("</head>", tag + "</head>", 1) if "</head>" in html else html
+
+
 def _inject_theme_vars(html: str) -> str:
     """Add the current theme's CSS variables and ``data-theme-type`` to a page."""
     try:
@@ -2040,6 +2048,7 @@ class WebEngine:
                 with open(editor_path, encoding="utf-8") as f:
                     html = f.read()
                 html = _inject_theme_vars(html)
+                html = _inject_spore_animation_css(html)
                 response = make_response(html)
                 response.headers["Content-Type"] = "text/html; charset=utf-8"
                 return response

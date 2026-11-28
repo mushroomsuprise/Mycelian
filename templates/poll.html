@@ -4451,8 +4451,123 @@
         });
     }
 
+    /* More entrance/exit animations and "Then play" emphasis chains. Templates keep their own copy
+       of the show/hide runtime (SPORE_ANIM_CLASS_MAP, sporeAnimateIn/Out), so this file, which is
+       refreshed on every save, adds the new types to it. */
+    var SPORE_MORE_ANIMS = {
+        bounce: { in: 'spore-anim-bounce-in', out: 'spore-anim-bounce-out' },
+        typewriter: { in: 'spore-anim-type-in', out: 'spore-anim-type-out' },
+        flip: { in: 'spore-anim-flip-in', out: 'spore-anim-flip-out' },
+        zoom: { in: 'spore-anim-zoom-in', out: 'spore-anim-zoom-out' },
+        spring: { in: 'spore-anim-spring-in', out: 'spore-anim-spring-out' },
+        blur: { in: 'spore-anim-blur-in', out: 'spore-anim-blur-out' }
+    };
+    var SPORE_EMPHASIS = ['bounce', 'pulse', 'shake', 'wobble', 'tada', 'flip', 'spring', 'glow'];
+
+    function sporeAnimChainSteps(el) {
+        var raw = String((el && el.getAttribute('data-spore-anim-chain')) || '');
+        var out = [];
+        raw.split(',').forEach(function (part) {
+            var bits = part.split(':');
+            var name = String(bits[0] || '').trim();
+            if (SPORE_EMPHASIS.indexOf(name) < 0) { return; }
+            var ms = parseInt(bits[1], 10);
+            out.push({ cls: 'spore-emph-' + name, ms: Math.max(50, isNaN(ms) ? 600 : ms) });
+        });
+        return out;
+    }
+
+    function sporeStopAnimChain(el) {
+        if (!el) { return; }
+        if (el._sporeChainTimer) { clearTimeout(el._sporeChainTimer); el._sporeChainTimer = null; }
+        el._sporeChainRun = (el._sporeChainRun || 0) + 1;
+        SPORE_EMPHASIS.forEach(function (name) { el.classList.remove('spore-emph-' + name); });
+        if (el._sporeChainStyled) { el.style.animationDuration = ''; el._sporeChainStyled = false; }
+    }
+
+    function sporeRunAnimChain(el) {
+        var steps = sporeAnimChainSteps(el);
+        if (!steps.length) { return; }
+        sporeStopAnimChain(el);
+        var run = el._sporeChainRun;
+        var loop = sporeOn(el, 'data-spore-anim-chain-loop', false);
+        var gap = Math.max(0, parseInt(sporeAttr(el, 'data-spore-anim-chain-gap-ms', 2000), 10) || 0);
+        var i = 0;
+        function alive() { return el._sporeChainRun === run && el.getAttribute('data-spore-hidden') !== 'true'; }
+        function next() {
+            if (!alive()) { return; }
+            if (i >= steps.length) {
+                if (!loop) { return; }
+                i = 0;
+                el._sporeChainTimer = setTimeout(next, gap);
+                return;
+            }
+            var step = steps[i++];
+            el.classList.remove(step.cls);
+            void el.offsetWidth;
+            el.style.animationDuration = (step.ms / 1000) + 's';
+            el._sporeChainStyled = true;
+            el.classList.add(step.cls);
+            el._sporeChainTimer = setTimeout(function () {
+                el.classList.remove(step.cls);
+                el.style.animationDuration = '';
+                el._sporeChainStyled = false;
+                next();
+            }, step.ms);
+        }
+        next();
+    }
+
+    function sporeTypewriterTiming(el, override, dir) {
+        var type = (override && override[dir === 'in' ? 'animIn' : 'animOut']) ||
+            sporeAttr(el, dir === 'in' ? 'data-spore-anim-in' : 'data-spore-anim-out', 'none');
+        if (type !== 'typewriter') { return; }
+        var chars = String(el.textContent || '').replace(/\s+/g, ' ').trim().length;
+        el.style.animationTimingFunction = 'steps(' + Math.max(4, Math.min(80, chars || 24)) + ', end)';
+    }
+
+    (function sporeExtendShowHide() {
+        if (typeof SPORE_ANIM_CLASS_MAP !== 'undefined' && SPORE_ANIM_CLASS_MAP) {
+            Object.keys(SPORE_MORE_ANIMS).forEach(function (k) {
+                if (!Object.prototype.hasOwnProperty.call(SPORE_ANIM_CLASS_MAP, k)) { SPORE_ANIM_CLASS_MAP[k] = SPORE_MORE_ANIMS[k]; }
+            });
+        }
+        if (typeof sporeAnimateIn === 'function' && !sporeAnimateIn._sporeChained) {
+            var baseIn = sporeAnimateIn;
+            sporeAnimateIn = function (el, override, done) {
+                sporeStopAnimChain(el);
+                baseIn(el, override, function () {
+                    if (done) { done(); }
+                    sporeRunAnimChain(el);
+                });
+                if (el) { sporeTypewriterTiming(el, override, 'in'); }
+            };
+            sporeAnimateIn._sporeChained = true;
+        }
+        if (typeof sporeAnimateOut === 'function' && !sporeAnimateOut._sporeChained) {
+            var baseOut = sporeAnimateOut;
+            sporeAnimateOut = function (el, override, done) {
+                sporeStopAnimChain(el);
+                baseOut(el, override, done);
+                if (el) { sporeTypewriterTiming(el, override, 'out'); }
+            };
+            sporeAnimateOut._sporeChained = true;
+        }
+    })();
+
+    function sporeInitAnimChains() {
+        var els = document.querySelectorAll('[data-spore-anim-chain]');
+        for (var i = 0; i < els.length; i++) {
+            if (els[i].getAttribute('data-spore-hidden') !== 'true') { sporeRunAnimChain(els[i]); }
+        }
+    }
+
+    window.sporeRunAnimChain = function (id) { sporeRunAnimChain(document.getElementById(id)); };
+    window.sporeStopAnimChain = function (id) { sporeStopAnimChain(document.getElementById(id)); };
+
     function sporeInitWidgets() {
         sporeAccentStaticText();
+        sporeInitAnimChains();
         var lists = document.querySelectorAll('[data-spore-type="list"]');
         /* Generated templates drive lists through Data feeds; the legacy binder is for old HTML. */
         for (var i = 0; i < lists.length; i++) {

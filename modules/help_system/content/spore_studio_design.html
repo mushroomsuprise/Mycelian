@@ -223,12 +223,16 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Field</th><th>Values</th></tr></thead>
 <tbody>
-<tr><td><strong>Entrance</strong> / <strong>Exit</strong></td><td><code>none</code>, <code>fade</code>, <code>slideIn</code>, <code>slideOut</code>, <code>scaleIn</code>, <code>scaleOut</code>. They play on every show and hide, from bindings or from <code>sporeShow</code> / <code>sporeHide</code> in Advanced JS.</td></tr>
+<tr><td><strong>Entrance</strong> / <strong>Exit</strong></td><td><code>none</code>, <code>fade</code>, <code>slideIn</code>, <code>slideOut</code>, <code>scaleIn</code>, <code>scaleOut</code>, <code>bounce</code>, <code>typewriter</code>, <code>flip</code>, <code>zoom</code>, <code>spring</code>, <code>blur</code>. They play on every show and hide, from bindings or from <code>sporeShow</code> / <code>sporeHide</code> in Advanced JS.</td></tr>
 <tr><td><strong>Entrance duration (ms)</strong> / <strong>Exit duration (ms)</strong></td><td>0–120000. Default 300.</td></tr>
 <tr><td><strong>Delay before entrance (ms)</strong></td><td>0–120000. Wait after show before the entrance starts.</td></tr>
 <tr><td><strong>Easing</strong></td><td><code>ease</code>, <code>ease-in</code>, <code>ease-out</code> (default), <code>ease-in-out</code>, <code>linear</code></td></tr>
+<tr><td><strong>Then play</strong></td><td>Up to 8 effects played one after another once the entrance finishes (or when the overlay loads, for an element that starts visible): <code>bounce</code>, <code>pulse</code>, <code>shake</code>, <code>wobble</code>, <code>tada</code>, <code>flip</code>, <code>spring</code>, <code>glow</code>, each with its own length (default 600 ms). Hiding the element stops them.</td></tr>
+<tr><td><strong>Repeat while shown</strong> / <strong>Pause between repeats (ms)</strong></td><td>Off by default. On: the effects keep playing, with this pause (default 2000) between rounds, until the element hides.</td></tr>
 </tbody>
 </table></div>
+
+<p><code>typewriter</code> reveals the element left to right one character's width at a time, so it suits single-line text. <strong>Preview</strong> plays the entrance, the effects and the exit on the canvas. A one-time effect sequence counts toward the template's minimum duration; a repeating one does not. From Advanced JS: <code>sporeRunAnimChain('id')</code>, <code>sporeStopAnimChain('id')</code>.</p>
 
 <p>Elements with an entrance or exit other than <code>none</code> show an <strong>anim</strong> badge on the canvas.</p>
 

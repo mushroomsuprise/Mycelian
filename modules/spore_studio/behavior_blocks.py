@@ -51,6 +51,8 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from .timing import anim_chain_steps
+
 
 # Animation CSS injected into the head when at least one binding asks for
 # an animation that needs keyframes. Kept tiny and standalone so it does
@@ -74,6 +76,25 @@ ANIMATION_CSS = """
   55% { transform: scale(1.04); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
+@keyframes sporeBounceIn { 0% { opacity: 0; transform: translateY(-60px); } 50% { opacity: 1; transform: translateY(12px); } 70% { transform: translateY(-6px); } 85% { transform: translateY(3px); } 100% { opacity: 1; transform: none; } }
+@keyframes sporeBounceOut { 0% { opacity: 1; transform: none; } 25% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0; transform: translateY(60px); } }
+@keyframes sporeTypeIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes sporeTypeOut { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 100% 0 0); } }
+@keyframes sporeFlipIn { from { opacity: 0; transform: perspective(600px) rotateY(90deg); } to { opacity: 1; transform: perspective(600px) rotateY(0); } }
+@keyframes sporeFlipOut { from { opacity: 1; transform: perspective(600px) rotateY(0); } to { opacity: 0; transform: perspective(600px) rotateY(-90deg); } }
+@keyframes sporeZoomIn { from { opacity: 0; transform: scale(0.05); } to { opacity: 1; transform: scale(1); } }
+@keyframes sporeZoomOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }
+@keyframes sporeSpringIn { 0% { opacity: 0; transform: scale(0.3); } 45% { opacity: 1; transform: scale(1.12); } 65% { transform: scale(0.94); } 82% { transform: scale(1.03); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes sporeSpringOut { 0% { opacity: 1; transform: scale(1); } 30% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(0.3); } }
+@keyframes sporeBlurIn { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: blur(0); } }
+@keyframes sporeBlurOut { from { opacity: 1; filter: blur(0); } to { opacity: 0; filter: blur(14px); } }
+@keyframes sporeEmphBounce { 0%, 20%, 53%, 80%, 100% { transform: translateY(0); } 40%, 43% { transform: translateY(-18px); } 70% { transform: translateY(-9px); } 90% { transform: translateY(-3px); } }
+@keyframes sporeEmphPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes sporeEmphWobble { 0%, 100% { transform: none; } 15% { transform: translateX(-8%) rotate(-5deg); } 30% { transform: translateX(6%) rotate(3deg); } 45% { transform: translateX(-4%) rotate(-3deg); } 60% { transform: translateX(3%) rotate(2deg); } 75% { transform: translateX(-1%) rotate(-1deg); } }
+@keyframes sporeEmphTada { 0%, 100% { transform: scale(1) rotate(0); } 10%, 20% { transform: scale(0.92) rotate(-3deg); } 30%, 50%, 70%, 90% { transform: scale(1.1) rotate(3deg); } 40%, 60%, 80% { transform: scale(1.1) rotate(-3deg); } }
+@keyframes sporeEmphFlip { from { transform: perspective(600px) rotateY(0); } to { transform: perspective(600px) rotateY(360deg); } }
+@keyframes sporeEmphSpring { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.15); } 50% { transform: scale(0.92); } 70% { transform: scale(1.05); } 85% { transform: scale(0.98); } }
+@keyframes sporeEmphGlow { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); } 50% { filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.9)); } }
 
 .spore-anim-fade-in { animation: sporeFadeIn 0.3s ease-out both; }
 .spore-anim-fade-out { animation: sporeFadeOut 0.3s ease-in both; }
@@ -83,6 +104,26 @@ ANIMATION_CSS = """
 .spore-anim-scaleout { animation: sporeScaleOut 0.3s ease-in both; }
 .sporeShake { animation: sporeShake 0.42s ease-in-out both; }
 .sporePop { animation: sporePop 0.35s ease-out both; }
+.spore-anim-bounce-in { animation: sporeBounceIn 0.3s ease-out both; }
+.spore-anim-bounce-out { animation: sporeBounceOut 0.3s ease-in both; }
+.spore-anim-type-in { animation: sporeTypeIn 0.3s steps(24, end) both; }
+.spore-anim-type-out { animation: sporeTypeOut 0.3s steps(24, end) both; }
+.spore-anim-flip-in { animation: sporeFlipIn 0.3s ease-out both; }
+.spore-anim-flip-out { animation: sporeFlipOut 0.3s ease-in both; }
+.spore-anim-zoom-in { animation: sporeZoomIn 0.3s ease-out both; }
+.spore-anim-zoom-out { animation: sporeZoomOut 0.3s ease-in both; }
+.spore-anim-spring-in { animation: sporeSpringIn 0.3s ease-out both; }
+.spore-anim-spring-out { animation: sporeSpringOut 0.3s ease-in both; }
+.spore-anim-blur-in { animation: sporeBlurIn 0.3s ease-out both; }
+.spore-anim-blur-out { animation: sporeBlurOut 0.3s ease-in both; }
+.spore-emph-bounce { animation: sporeEmphBounce 0.6s ease both; }
+.spore-emph-pulse { animation: sporeEmphPulse 0.6s ease-in-out both; }
+.spore-emph-shake { animation: sporeShake 0.6s ease-in-out both; }
+.spore-emph-wobble { animation: sporeEmphWobble 0.6s ease-in-out both; }
+.spore-emph-tada { animation: sporeEmphTada 0.6s ease both; }
+.spore-emph-flip { animation: sporeEmphFlip 0.6s ease-in-out both; }
+.spore-emph-spring { animation: sporeEmphSpring 0.6s ease-out both; }
+.spore-emph-glow { animation: sporeEmphGlow 0.6s ease-in-out both; }
 """.strip()
 
 VALUE_CHANGE_ANIMATION_CSS = """
@@ -296,6 +337,12 @@ _ANIM_CLASS = {
     "slideOut": ("spore-anim-slidein", "spore-anim-slideout"),
     "scaleIn": ("spore-anim-scalein", "spore-anim-scaleout"),
     "scaleOut": ("spore-anim-scalein", "spore-anim-scaleout"),
+    "bounce": ("spore-anim-bounce-in", "spore-anim-bounce-out"),
+    "typewriter": ("spore-anim-type-in", "spore-anim-type-out"),
+    "flip": ("spore-anim-flip-in", "spore-anim-flip-out"),
+    "zoom": ("spore-anim-zoom-in", "spore-anim-zoom-out"),
+    "spring": ("spore-anim-spring-in", "spore-anim-spring-out"),
+    "blur": ("spore-anim-blur-in", "spore-anim-blur-out"),
     "none": ("", ""),
 }
 
@@ -916,7 +963,7 @@ def _element_uses_animations(element: Dict[str, Any]) -> bool:
         val = str(anims.get(key) or "none").strip()
         if val and val != "none":
             return True
-    return False
+    return bool(anim_chain_steps(anims))
 
 
 def _elements_need_counter_image_transition_css(elements: List[Dict[str, Any]]) -> bool:
