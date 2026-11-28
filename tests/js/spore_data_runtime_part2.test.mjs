@@ -1499,3 +1499,41 @@ test("emote rain reads the IRC emote string and bursts from its list with a cap"
     s.win.sporeEmoteRain("e");
     assert.equal(s.doc.querySelectorAll(".spore-emote").length, 5);
 });
+
+/* ------------------------------------------------------------------ train meter */
+
+function trainHtml(attrs = "") {
+    return `<div id="e" data-spore-type="train_meter" data-spore-train-window="10" data-spore-train-per-level="3" ${attrs}>` +
+        '<span class="spore-train-level"></span><div class="spore-train-fill"></div>' +
+        '<span class="spore-train-count"></span><span class="spore-train-time"></span><div class="spore-train-timer-fill"></div></div>';
+}
+
+test("train meter follows a hype train and celebrates when it ends", () => {
+    const s = feedSetup(trainHtml(), { target: { id: "train_hype" } });
+    const el = s.doc.getElementById("e");
+    const expires = new Date(Date.now() + 90 * 1000).toISOString();
+    s.fire({ event_type: "progress", active: true, level: 2, progress: 500, goal: 2000, expires_at: expires });
+    assert.equal(el.querySelector(".spore-train-level").textContent, "Level 2");
+    assert.equal(el.querySelector(".spore-train-count").textContent, "500 / 2000");
+    assert.equal(el.querySelector(".spore-train-fill").style.width, "25%");
+    assert.ok(!el.classList.contains("is-idle"));
+    s.fire({ event_type: "end", active: false, level: 3 });
+    assert.equal(el.querySelector(".spore-train-level").textContent, "Level 3 reached!");
+    s.clock.tick(7000);
+    assert.ok(el.classList.contains("is-idle"));
+});
+
+test("combo train adds per event, levels up and runs out", () => {
+    const s = feedSetup(trainHtml(), { target: { id: "train_add", options: { amount_field: "gift_qty" } } });
+    const el = s.doc.getElementById("e");
+    s.fire({ gift_qty: 2 });
+    s.fire({});
+    assert.equal(el.querySelector(".spore-train-level").textContent, "Level 2");
+    assert.equal(el.querySelector(".spore-train-count").textContent, "0 / 3");
+    s.win.sporeTrainAdd("e", 1);
+    assert.equal(el.querySelector(".spore-train-count").textContent, "1 / 3");
+    s.clock.tick(11000);  // countdown runs out
+    assert.equal(el.querySelector(".spore-train-level").textContent, "Level 2 reached!");
+    s.feed.target = { id: "train_end" };
+    s.fire({});
+});

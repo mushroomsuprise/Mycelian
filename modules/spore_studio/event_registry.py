@@ -174,6 +174,26 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "hype_train_active",
+        "label": "Hype train update",
+        "alert_system": "either",
+        "description": (
+            "Fired when a Twitch hype train starts, progresses and ends. event_type is start, "
+            "progress or end; active is false once it ends. expires_at is when the train runs "
+            "out unless it gets more contributions."
+        ),
+        "payload": [
+            {"key": "event_type", "label": "Stage", "type": "string", "examples": ["start", "progress", "end"]},
+            {"key": "active", "label": "Running", "type": "boolean"},
+            {"key": "level", "label": "Level", "type": "number"},
+            {"key": "progress", "label": "Progress toward the next level", "type": "number"},
+            {"key": "goal", "label": "Points needed for the next level", "type": "number"},
+            {"key": "expires_at", "label": "Runs out at", "type": "string"},
+            {"key": "conductor_name", "label": "Conductor", "type": "string"},
+            {"key": "total_contributions", "label": "Total contributions (end)", "type": "number"},
+        ],
+    },
+    {
         "event": "giveaway_winner",
         "label": "Giveaway winner",
         "alert_system": "either",

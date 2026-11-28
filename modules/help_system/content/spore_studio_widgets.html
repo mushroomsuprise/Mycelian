@@ -616,6 +616,26 @@
 
 <p>The editor shows a sample value so you can judge the layout. The live overlay shows the real value.</p>
 
+<h3>Train meter</h3>
+
+<p>A level, a progress bar and a countdown for a running train. By default it follows the Twitch <strong>hype train</strong>: it appears when one starts, fills as people contribute, counts down to when it runs out, and shows a finished message when it ends. Point a feed at <em>Add to the train</em> instead to make a combo train from any event (a follow train, a sub train, a bits train): each event adds to it and restarts the countdown. Default size 460 × 96.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Title</strong></td><td>Hype Train</td><td>Heading on the left</td></tr>
+<tr><td><strong>Hide when no train</strong></td><td>on</td><td>Fade out until a train starts</td></tr>
+<tr><td><strong>Level text</strong></td><td><code>Level {level}</code></td><td><code>{level}</code>, <code>{progress}</code>, <code>{goal}</code>, <code>{count}</code></td></tr>
+<tr><td><strong>Progress text</strong></td><td><code>{progress} / {goal}</code></td><td>Under the bar</td></tr>
+<tr><td><strong>Finished text</strong></td><td><code>Level {level} reached!</code></td><td>Shown for a few seconds when the train ends</td></tr>
+<tr><td><strong>Combo countdown (seconds)</strong></td><td>60</td><td>Add to the train: time each event gives before it runs out</td></tr>
+<tr><td><strong>Events per level</strong></td><td>5</td><td>Add to the train: events that fill one level. The feed's <em>Add this much</em> field can add an amount instead of 1 (e.g. <code>gift_qty</code>).</td></tr>
+<tr><td><strong>Bar</strong>, <strong>Track</strong>, <strong>Countdown</strong> colors</td><td></td><td>Fill, background and the thin time-left bar</td></tr>
+</tbody>
+</table></div>
+
+<p>Outputs <code>train_started</code>, <code>train_level_up</code> and <code>train_ended</code> can drive other blocks, templates or connectors (for example, confetti when the train ends). From Advanced JS: <code>sporeTrainAdd('id', amount)</code>.</p>
+
 <h3>Wheel</h3>
 
 <p>A spinning prize wheel.</p>

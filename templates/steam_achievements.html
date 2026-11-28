@@ -3885,6 +3885,144 @@
         if (el) { sporeEmoteRainBurst(el); }
     };
 
+    /* Train meter block: a Twitch hype train (from hype_train_active) or a combo train
+       that any event can feed (each one adds to the count and restarts the countdown). */
+    function sporeTrainConfig(el) {
+        function num(name, fallback, min, max) {
+            var v = Number(sporeAttr(el, name, fallback));
+            if (!isFinite(v)) { v = fallback; }
+            return Math.max(min, Math.min(max, v));
+        }
+        return {
+            windowS: num('data-spore-train-window', 60, 3, 3600),
+            perLevel: num('data-spore-train-per-level', 5, 1, 10000),
+            hideIdle: sporeOn(el, 'data-spore-train-hide-idle', true),
+            levelFormat: sporeAttr(el, 'data-spore-train-level-format', 'Level {level}'),
+            countFormat: sporeAttr(el, 'data-spore-train-count-format', '{progress} / {goal}'),
+            doneFormat: sporeAttr(el, 'data-spore-train-done-format', 'Level {level} reached!')
+        };
+    }
+
+    function sporeTrainState(el) {
+        return el._sporeTrain || (el._sporeTrain = {
+            active: false, level: 1, progress: 0, goal: 1, count: 0, expiresAt: 0, timer: null, doneUntil: 0
+        });
+    }
+
+    function sporeTrainPaint(el) {
+        var cfg = sporeTrainConfig(el);
+        var st = sporeTrainState(el);
+        var now = Date.now();
+        var showing = st.active || st.doneUntil > now;
+        el.classList.toggle('is-idle', cfg.hideIdle && !showing);
+        el.classList.toggle('is-done', !st.active && st.doneUntil > now);
+        var tokens = { level: st.level, progress: Math.floor(st.progress), goal: Math.floor(st.goal), count: st.count };
+        var level = el.querySelector('.spore-train-level');
+        if (level) {
+            level.textContent = sporeFormatTokens(!st.active && st.doneUntil > now ? cfg.doneFormat : cfg.levelFormat, tokens);
+        }
+        var count = el.querySelector('.spore-train-count');
+        if (count) { count.textContent = st.active ? sporeFormatTokens(cfg.countFormat, tokens) : ''; }
+        var fill = el.querySelector('.spore-train-fill');
+        if (fill) {
+            var pct = st.goal > 0 ? Math.max(0, Math.min(100, (st.progress / st.goal) * 100)) : 0;
+            fill.style.width = (st.active ? pct : 100) + '%';
+        }
+        var left = Math.max(0, (st.expiresAt - now) / 1000);
+        var time = el.querySelector('.spore-train-time');
+        if (time) {
+            var m = Math.floor(left / 60);
+            var sec = Math.floor(left % 60);
+            time.textContent = st.active && st.expiresAt ? m + ':' + (sec < 10 ? '0' : '') + sec : '';
+        }
+        var tfill = el.querySelector('.spore-train-timer-fill');
+        if (tfill) {
+            var total = Math.max(1, st.windowMs || cfg.windowS * 1000);
+            tfill.style.width = (st.active && st.expiresAt ? Math.max(0, Math.min(100, (left * 1000 / total) * 100)) : 0) + '%';
+        }
+    }
+
+    function sporeTrainTick(el) {
+        var st = sporeTrainState(el);
+        if (st.timer) { return; }
+        st.timer = setInterval(function () {
+            var now = Date.now();
+            if (st.active && st.expiresAt && now >= st.expiresAt) { sporeTrainEnd(el); }
+            sporeTrainPaint(el);
+            if (!st.active && st.doneUntil <= now) {
+                clearInterval(st.timer);
+                st.timer = null;
+                sporeTrainPaint(el);
+            }
+        }, 250);
+    }
+
+    function sporeTrainEnd(el) {
+        var st = sporeTrainState(el);
+        if (!st.active) { return; }
+        st.active = false;
+        st.doneUntil = Date.now() + 6000;
+        st.count = 0;
+        sporeTrainPaint(el);
+        sporeTrainTick(el);
+        if (typeof sporeEmitOutput === 'function') {
+            sporeEmitOutput('train_ended', el.id, { level: st.level });
+        }
+    }
+
+    /* Twitch hype train payload: start / progress / end. */
+    function sporeTrainHype(el, raw) {
+        var data = raw || {};
+        var st = sporeTrainState(el);
+        if (data.event_type === 'end' || data.active === false) {
+            if (data.level != null) { st.level = Number(data.level) || st.level; }
+            sporeTrainEnd(el);
+            return;
+        }
+        var wasActive = st.active;
+        st.active = true;
+        st.doneUntil = 0;
+        if (data.level != null) { st.level = Number(data.level) || 1; }
+        if (data.progress != null) { st.progress = Number(data.progress) || 0; }
+        if (data.goal != null) { st.goal = Number(data.goal) || 1; }
+        var expires = data.expires_at ? Date.parse(data.expires_at) : NaN;
+        st.expiresAt = isFinite(expires) ? expires : Date.now() + 5 * 60 * 1000;
+        st.windowMs = Math.max(1000, st.expiresAt - Date.now());
+        sporeTrainPaint(el);
+        sporeTrainTick(el);
+        if (!wasActive && typeof sporeEmitOutput === 'function') {
+            sporeEmitOutput('train_started', el.id, { level: st.level });
+        }
+    }
+
+    /* Combo train: each event adds `amount` (1 by default) and restarts the countdown. */
+    function sporeTrainAdd(el, amount) {
+        var cfg = sporeTrainConfig(el);
+        var st = sporeTrainState(el);
+        var add = Number(amount);
+        if (!isFinite(add) || add <= 0) { add = 1; }
+        var before = st.active ? st.level : 1;
+        if (!st.active) { st.count = 0; }
+        st.active = true;
+        st.doneUntil = 0;
+        st.count += add;
+        st.level = Math.floor(st.count / cfg.perLevel) + 1;
+        st.progress = st.count % cfg.perLevel;
+        st.goal = cfg.perLevel;
+        st.windowMs = cfg.windowS * 1000;
+        st.expiresAt = Date.now() + st.windowMs;
+        sporeTrainPaint(el);
+        sporeTrainTick(el);
+        if (st.level > before && typeof sporeEmitOutput === 'function') {
+            sporeEmitOutput('train_level_up', el.id, { level: st.level, count: st.count });
+        }
+    }
+
+    window.sporeTrainAdd = function (id, amount) {
+        var el = document.getElementById(id);
+        if (el) { sporeTrainAdd(el, amount); }
+    };
+
     function sporeFeedDrives(elementId, targetId) {
         return (window.__sporeFeeds || []).some(function (feed) {
             return feed && feed.enabled && feed.elementId === elementId &&
@@ -3899,6 +4037,8 @@
         for (var i = 0; i < lists.length; i++) {
             if (!window.__sporeFeedsCompiled) { sporeBindList(lists[i]); }
         }
+        var trains = document.querySelectorAll('[data-spore-type="train_meter"]');
+        for (var tr = 0; tr < trains.length; tr++) { sporeTrainPaint(trains[tr]); }
         var wheels = document.querySelectorAll('[data-spore-type="wheel"]');
         for (var w = 0; w < wheels.length; w++) {
             sporePaintWheel(wheels[w]);
@@ -4325,6 +4465,12 @@
         confetti_burst: function (feed, el) { sporeConfettiBurst(el); },
         emote_rain_chat: function (feed, el, item, raw) { sporeEmoteRainChat(el, raw); },
         emote_rain_burst: function (feed, el) { sporeEmoteRainBurst(el); },
+        train_hype: function (feed, el, item, raw) { sporeTrainHype(el, raw); },
+        train_add: function (feed, el, item, raw, opt) {
+            var amount = opt && opt.amount_field ? sporeFeedGet(raw, opt.amount_field) : 1;
+            sporeTrainAdd(el, amount);
+        },
+        train_end: function (feed, el) { sporeTrainEnd(el); },
         list_replace: function (feed, el, item, raw, opt) {
             var entries = sporeFeedGet(raw, (opt && opt.items_field) || 'pool_entries');
             sporeListReplace(el, Array.isArray(entries) ? entries : []);

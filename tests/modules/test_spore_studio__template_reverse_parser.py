@@ -415,7 +415,7 @@ def test_reverse_parse_legacy_none_cases(tdir):
 ALL_TYPES = [
     "text", "counter", "data_display", "marquee", "image", "video", "audio", "progress_bar",
     "shape", "divider", "gradient", "clock", "timer", "list", "confetti", "wheel",
-    "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain",
+    "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain", "train_meter",
 ]
 # Elements the overlay doesn't place on the canvas.
 _UNPLACED = {"audio"}

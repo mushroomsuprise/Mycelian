@@ -271,6 +271,17 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "particle_size",
         "gravity",
         "colors",
+        # train meter
+        "train_title",
+        "window_s",
+        "per_level",
+        "hide_when_idle",
+        "level_format",
+        "count_format",
+        "done_format",
+        "bar_color",
+        "track_color",
+        "timer_color",
         # emote rain
         "emote_size",
         "per_message",
@@ -978,6 +989,28 @@ def _render_widget_element(
             + f'data-spore-confetti-gravity="{_widget_jinja(eid, "gravity", _num_or(props.get("gravity"), 1))}" '
             + f'data-spore-confetti-colors="{_widget_jinja(eid, "colors", str(props.get("colors") or ""))}">'
             + '<canvas class="spore-confetti-canvas"></canvas></div>'
+        )
+
+    if etype == "train_meter":
+        title = props.get("train_title")
+        return (
+            open_tag
+            + 'data-spore-type="train_meter" '
+            + f'data-spore-train-window="{_widget_jinja(eid, "window_s", _num_or(props.get("window_s"), 60))}" '
+            + f'data-spore-train-per-level="{_widget_jinja(eid, "per_level", _num_or(props.get("per_level"), 5))}" '
+            + f'data-spore-train-hide-idle="{_widget_jinja(eid, "hide_when_idle", _on_attr(props, "hide_when_idle", True))}" '
+            + f'data-spore-train-level-format="{_widget_jinja(eid, "level_format", str(props.get("level_format") or "Level {level}"))}" '
+            + f'data-spore-train-count-format="{_widget_jinja(eid, "count_format", str(props.get("count_format") or "{progress} / {goal}"))}" '
+            + f'data-spore-train-done-format="{_widget_jinja(eid, "done_format", str(props.get("done_format") or "Level {level} reached!"))}">'
+            + '<div class="spore-train-head">'
+            + f'<span class="spore-train-title">{_widget_jinja(eid, "train_title", str(title if title is not None else "Hype Train"))}</span>'
+            + '<span class="spore-train-level"></span></div>'
+            + f'<div class="spore-train-bar" style="background:{_widget_jinja(eid, "track_color", str(props.get("track_color") or "rgba(255,255,255,0.15)"))}">'
+            + f'<div class="spore-train-fill" style="background:{_widget_jinja(eid, "bar_color", str(props.get("bar_color") or "#a855f7"))}"></div></div>'
+            + '<div class="spore-train-foot"><span class="spore-train-count"></span><span class="spore-train-time"></span></div>'
+            + '<div class="spore-train-timer">'
+            + f'<div class="spore-train-timer-fill" style="background:{_widget_jinja(eid, "timer_color", str(props.get("timer_color") or "#f59e0b"))}"></div></div>'
+            + "</div>"
         )
 
     if etype == "emote_rain":
@@ -2567,6 +2600,18 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("icon", "text"),
         ("value_color", "color"),
         ("label_color", "color"),
+    ],
+    "train_meter": [
+        ("train_title", "text"),
+        ("window_s", "number"),
+        ("per_level", "number"),
+        ("hide_when_idle", "checkbox"),
+        ("level_format", "text"),
+        ("count_format", "text"),
+        ("done_format", "text"),
+        ("bar_color", "color"),
+        ("track_color", "color"),
+        ("timer_color", "color"),
     ],
     "emote_rain": [
         ("motion", "select", ["fall", "bounce", "float"]),

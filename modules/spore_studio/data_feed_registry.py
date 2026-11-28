@@ -284,6 +284,15 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "confetti": [
         _target("confetti_burst", "Burst confetti", "Fires a burst using this block's count, duration, spread and colors.", accepts="trigger"),
     ],
+    "train_meter": [
+        _target("train_hype", "Follow the Twitch hype train",
+                "Shows the level, progress and time left from Hype train update events, and celebrates when it ends."),
+        _target("train_add", "Add to the train",
+                "Each event adds to a combo train (a follow train, sub train…) and restarts its countdown.",
+                options=[_opt("amount_field", "Add this much (payload field)", "text", default="",
+                              tooltip="Empty adds 1 per event. A field such as amount or gift_qty adds that many.")]),
+        _target("train_end", "End the train", "Ends the train now (celebration, then hides).", accepts="trigger"),
+    ],
     "emote_rain": [
         _target("emote_rain_chat", "Rain the message's emotes",
                 "Drops each emote (and GIF) in a chat message, up to Emotes per message. Use with Chat message."),
@@ -321,6 +330,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "game_panel": "repaint",
     "confetti": "confetti_burst",
     "emote_rain": "emote_rain_chat",
+    "train_meter": "train_hype",
 }
 
 # Sources a block starts with when a feed is added from scratch.
@@ -329,6 +339,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "prediction": ["prediction_state", "prediction_ended"],
     "confetti": ["giveaway_winner"],
     "emote_rain": ["new-message"],
+    "train_meter": ["hype_train_active"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
@@ -336,7 +347,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 BLOCK_TYPES = (
     "audio", "clock", "confetti", "container", "counter", "data_display", "divider", "embed", "emote_rain",
     "game_panel", "gradient", "image", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
-    "qr", "shape", "stat_card", "text", "timer", "video", "wheel",
+    "qr", "shape", "stat_card", "text", "timer", "train_meter", "video", "wheel",
 )
 
 
@@ -387,6 +398,14 @@ _TEMPLATE_FIELD = _p("template", "Template name")
 _ELEMENT_FIELD = _p("elementId", "Block id")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
+    "train_meter": [
+        _out("started", "train_started", "started", "A train starts (hype train or the first event of a combo).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("level", "Level", "number")]),
+        _out("level_up", "train_level_up", "level up", "A combo train reaches a new level.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("level", "Level", "number"), _p("count", "Events so far", "number")]),
+        _out("ended", "train_ended", "ended", "The train ends (runs out of time, or the hype train finishes).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("level", "Level reached", "number")]),
+    ],
     "wheel": [
         _out(
             "result", "wheel_result", "result",

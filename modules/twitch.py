@@ -4763,6 +4763,7 @@ class Twitch_API:
                 "level": level,
                 "conductor_name": conductor_name,
                 "event_type": "start",
+                **_hype_train_timing(data.event),
             }
             web_engine.web_engine_instance.hype_train_status_update(
                 True, hype_train_data
@@ -4826,6 +4827,7 @@ class Twitch_API:
                 "progress": data.event.progress,
                 "goal": data.event.goal,
                 "event_type": "progress",
+                **_hype_train_timing(data.event),
             }
             web_engine.web_engine_instance.hype_train_status_update(
                 True, hype_train_data
@@ -7426,6 +7428,25 @@ def trigger_oauth_reconnection():
     except Exception as e:
         logger.error(f"Error triggering OAuth reconnection: {str(e)}", exc_info=True)
         return False
+
+
+def _hype_train_timing(event) -> dict:
+    """Progress, goal and expiry from a hype train EventSub event, for overlays.
+
+    ``expires_at`` lets a train meter count down; missing fields are left out.
+    """
+    out = {}
+    for key in ("progress", "goal"):
+        value = getattr(event, key, None)
+        if isinstance(value, (int, float)):
+            out[key] = value
+    expires = getattr(event, "expires_at", None)
+    if expires is not None:
+        try:
+            out["expires_at"] = expires.isoformat() if hasattr(expires, "isoformat") else str(expires)
+        except Exception:
+            pass
+    return out
 
 
 def get_twitch_connection_status():

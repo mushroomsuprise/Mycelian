@@ -243,6 +243,21 @@
             border_color: "#000000",
             border_radius: 8
         },
+        train_meter: {
+            train_title: "Hype Train",
+            window_s: 60,
+            per_level: 5,
+            hide_when_idle: true,
+            level_format: "Level {level}",
+            count_format: "{progress} / {goal}",
+            done_format: "Level {level} reached!",
+            bar_color: "#a855f7",
+            track_color: "rgba(255,255,255,0.15)",
+            timer_color: "#f59e0b",
+            font_size: 22,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         emote_rain: {
             motion: "fall",
             emote_size: 56,
@@ -345,6 +360,7 @@
     var DEFAULT_SIZE = {
         confetti: { w: 640, h: 360 },
         emote_rain: { w: 1280, h: 720 },
+        train_meter: { w: 460, h: 96 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
         data_display: { w: 280, h: 60 },
@@ -725,6 +741,25 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        train_meter: [
+            { key: "train_title", label: "Title", type: "text",
+              tooltip: "Heading on the left, e.g. Hype Train or Follow train" },
+            { key: "hide_when_idle", label: "Hide when no train", type: "checkbox",
+              tooltip: "Fade out until a train starts" },
+            { key: "level_format", label: "Level text", type: "text",
+              tooltip: "{level}, {progress}, {goal}, {count}" },
+            { key: "count_format", label: "Progress text", type: "text",
+              tooltip: "Shown under the bar: {progress}, {goal}, {count}, {level}" },
+            { key: "done_format", label: "Finished text", type: "text",
+              tooltip: "Shown for a few seconds when the train ends" },
+            { key: "window_s", label: "Combo countdown (seconds)", type: "number", min: 3, max: 3600,
+              tooltip: "Add to the train feeds: time each event gives before the train runs out" },
+            { key: "per_level", label: "Events per level", type: "number", min: 1, max: 10000,
+              tooltip: "Add to the train feeds: how many events fill one level" },
+            { key: "bar_color", label: "Bar color", type: "color", tooltip: "Progress fill" },
+            { key: "track_color", label: "Track color", type: "color", tooltip: "Behind the progress fill" },
+            { key: "timer_color", label: "Countdown color", type: "color", tooltip: "The thin time-left bar" }
+        ].concat(TEXT_STYLE_SCHEMA),
         emote_rain: [
             { key: "motion", label: "Motion", type: "select", options: ["fall", "bounce", "float"],
               tooltip: "fall: drop from the top. bounce: drop and bounce off the edges. float: rise from the bottom." },
@@ -932,6 +967,7 @@
         clock: "Clock",
         confetti: "Confetti",
         emote_rain: "Emote rain",
+        train_meter: "Train meter",
         counter: "Counter",
         data_display: "Data display",
         container: "Container",
@@ -959,7 +995,7 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "emote_rain", "list", "poll", "prediction", "progress_bar", "stat_card", "wheel"] }
+        { group: "Widgets", types: ["confetti", "counter", "emote_rain", "list", "poll", "prediction", "progress_bar", "stat_card", "train_meter", "wheel"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5230,12 +5266,54 @@
             paintEmoteRainPreview(node, el);
             return;
         }
+        if (el.type === "train_meter") {
+            paintTrainPreview(node, el);
+            return;
+        }
         if (el.type === "poll") {
             paintPollPreview(node, el, pollPreviewBucket(el.id));
         }
         if (el.type === "prediction") {
             paintPredictionPreview(node, el, pollPreviewBucket(el.id));
         }
+    }
+
+    /* A train mid-way through level 2 (live trains play in Preview and OBS). */
+    function paintTrainPreview(node, el) {
+        var p = el.props || {};
+        function fmt(t) {
+            return String(t || "").replace(/\{level\}/g, "2").replace(/\{progress\}/g, "3")
+                .replace(/\{goal\}/g, "5").replace(/\{count\}/g, "8");
+        }
+        node.textContent = "";
+        node.style.display = "flex";
+        node.style.flexDirection = "column";
+        node.style.justifyContent = "center";
+        node.style.gap = "6px";
+        var head = document.createElement("div");
+        head.style.cssText = "display:flex;justify-content:space-between;font-weight:800";
+        var title = document.createElement("span");
+        title.textContent = p.train_title != null ? p.train_title : "Hype Train";
+        var level = document.createElement("span");
+        level.textContent = fmt(p.level_format || "Level {level}");
+        head.appendChild(title);
+        head.appendChild(level);
+        var bar = document.createElement("div");
+        bar.style.cssText = "height:18px;border-radius:999px;overflow:hidden;background:" + (p.track_color || "rgba(255,255,255,0.15)");
+        var fill = document.createElement("div");
+        fill.style.cssText = "height:100%;width:60%;border-radius:inherit;background:" + (p.bar_color || "#a855f7");
+        bar.appendChild(fill);
+        var foot = document.createElement("div");
+        foot.style.cssText = "display:flex;justify-content:space-between;font-size:.8em;opacity:.85";
+        foot.innerHTML = "<span></span><span>0:42</span>";
+        foot.firstChild.textContent = fmt(p.count_format || "{progress} / {goal}");
+        var timer = document.createElement("div");
+        timer.style.cssText = "height:4px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,0.12)";
+        var tfill = document.createElement("div");
+        tfill.style.cssText = "height:100%;width:70%;background:" + (p.timer_color || "#f59e0b");
+        timer.appendChild(tfill);
+        [head, bar, foot, timer].forEach(function (c) { node.appendChild(c); });
+        node.title = "Shows while a train runs (Hype train update by default).";
     }
 
     /* A still scatter of the burst emotes (the rain plays in Preview and OBS). */
@@ -7648,7 +7726,7 @@
                 node.appendChild(track);
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
-                    el.type === "emote_rain" ||
+                    el.type === "emote_rain" || el.type === "train_meter" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10321,7 +10399,7 @@
             if (type === "wheel") { ensureWheelDefaults(el); }
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
-                    type === "emote_rain") {
+                    type === "emote_rain" || type === "train_meter") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

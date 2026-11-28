@@ -51,6 +51,9 @@ GENERATED_WIDGET_EVENTS = frozenset(
         "goal_reached",
         "list_row_added",
         "list_cleared",
+        "train_started",
+        "train_level_up",
+        "train_ended",
     }
 )
 

@@ -972,6 +972,91 @@
      ]
     }
    ],
+   "train_meter": [
+    {
+     "default_enabled": true,
+     "description": "A train starts (hype train or the first event of a combo).",
+     "event": "train_started",
+     "id": "started",
+     "label": "started",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "level",
+       "label": "Level",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "A combo train reaches a new level.",
+     "event": "train_level_up",
+     "id": "level_up",
+     "label": "level up",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "level",
+       "label": "Level",
+       "type": "number"
+      },
+      {
+       "key": "count",
+       "label": "Events so far",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "The train ends (runs out of time, or the hype train finishes).",
+     "event": "train_ended",
+     "id": "ended",
+     "label": "ended",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "level",
+       "label": "Level reached",
+       "type": "number"
+      }
+     ]
+    }
+   ],
    "wheel": [
     {
      "default_enabled": true,
@@ -2199,6 +2284,57 @@
      "delay_ms": 0
     }
    },
+   "train_meter": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "hype_train_active"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "train_hype",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "video": {
     "enabled": true,
     "filters": {
@@ -2324,6 +2460,9 @@
    "prediction": [
     "prediction_state",
     "prediction_ended"
+   ],
+   "train_meter": [
+    "hype_train_active"
    ]
   },
   "default_targets": {
@@ -2345,6 +2484,7 @@
    "stat_card": "set_value",
    "text": "set_text",
    "timer": "timer_start",
+   "train_meter": "train_hype",
    "video": "set_src",
    "wheel": "wheel_spin"
   },
@@ -2780,6 +2920,59 @@
       "key": "pool_entries",
       "label": "Pool entries (newest first)",
       "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when a Twitch hype train starts, progresses and ends. event_type is start, progress or end; active is false once it ends. expires_at is when the train runs out unless it gets more contributions.",
+    "event": "hype_train_active",
+    "label": "Hype train update",
+    "payload": [
+     {
+      "examples": [
+       "start",
+       "progress",
+       "end"
+      ],
+      "key": "event_type",
+      "label": "Stage",
+      "type": "string"
+     },
+     {
+      "key": "active",
+      "label": "Running",
+      "type": "boolean"
+     },
+     {
+      "key": "level",
+      "label": "Level",
+      "type": "number"
+     },
+     {
+      "key": "progress",
+      "label": "Progress toward the next level",
+      "type": "number"
+     },
+     {
+      "key": "goal",
+      "label": "Points needed for the next level",
+      "type": "number"
+     },
+     {
+      "key": "expires_at",
+      "label": "Runs out at",
+      "type": "string"
+     },
+     {
+      "key": "conductor_name",
+      "label": "Conductor",
+      "type": "string"
+     },
+     {
+      "key": "total_contributions",
+      "label": "Total contributions (end)",
+      "type": "number"
      }
     ]
    },
@@ -7019,6 +7212,128 @@
      ]
     }
    ],
+   "train_meter": [
+    {
+     "accepts": "item",
+     "description": "Shows the level, progress and time left from Hype train update events, and celebrates when it ends.",
+     "id": "train_hype",
+     "label": "Follow the Twitch hype train",
+     "options": []
+    },
+    {
+     "accepts": "item",
+     "description": "Each event adds to a combo train (a follow train, sub train\u2026) and restarts its countdown.",
+     "id": "train_add",
+     "label": "Add to the train",
+     "options": [
+      {
+       "default": "",
+       "key": "amount_field",
+       "label": "Add this much (payload field)",
+       "tooltip": "Empty adds 1 per event. A field such as amount or gift_qty adds that many.",
+       "type": "text"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Ends the train now (celebration, then hides).",
+     "id": "train_end",
+     "label": "End the train",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "video": [
     {
      "accepts": "item",
@@ -8758,6 +9073,59 @@
       "key": "pool_entries",
       "label": "Pool entries (newest first)",
       "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when a Twitch hype train starts, progresses and ends. event_type is start, progress or end; active is false once it ends. expires_at is when the train runs out unless it gets more contributions.",
+    "event": "hype_train_active",
+    "label": "Hype train update",
+    "payload": [
+     {
+      "examples": [
+       "start",
+       "progress",
+       "end"
+      ],
+      "key": "event_type",
+      "label": "Stage",
+      "type": "string"
+     },
+     {
+      "key": "active",
+      "label": "Running",
+      "type": "boolean"
+     },
+     {
+      "key": "level",
+      "label": "Level",
+      "type": "number"
+     },
+     {
+      "key": "progress",
+      "label": "Progress toward the next level",
+      "type": "number"
+     },
+     {
+      "key": "goal",
+      "label": "Points needed for the next level",
+      "type": "number"
+     },
+     {
+      "key": "expires_at",
+      "label": "Runs out at",
+      "type": "string"
+     },
+     {
+      "key": "conductor_name",
+      "label": "Conductor",
+      "type": "string"
+     },
+     {
+      "key": "total_contributions",
+      "label": "Total contributions (end)",
+      "type": "number"
      }
     ]
    },

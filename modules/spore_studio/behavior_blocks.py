@@ -969,6 +969,17 @@ WIDGET_CSS = """
 @keyframes sporeListSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .spore-confetti { pointer-events: none; overflow: hidden; }
 .spore-emote_rain { pointer-events: none; overflow: hidden; }
+.spore-train_meter { display: flex; flex-direction: column; justify-content: center; gap: 6px; transition: opacity .4s ease, transform .4s ease; }
+.spore-train_meter.is-idle { opacity: 0; transform: translateY(8px); }
+.spore-train-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-weight: 800; }
+.spore-train-level { opacity: .9; }
+.spore-train-bar { position: relative; height: 18px; border-radius: 999px; overflow: hidden; }
+.spore-train-fill { height: 100%; width: 0; border-radius: inherit; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.spore-train_meter.is-done .spore-train-fill { animation: sporeTrainPulse .9s ease-in-out infinite alternate; }
+@keyframes sporeTrainPulse { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+.spore-train-foot { display: flex; justify-content: space-between; font-size: .8em; opacity: .85; }
+.spore-train-timer { height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.12); }
+.spore-train-timer-fill { height: 100%; width: 0; transition: width .25s linear; }
 .spore-emote_rain .spore-emote { position: absolute; left: 0; top: 0; object-fit: contain; will-change: transform, opacity; }
 .spore-confetti-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 .spore-wheel { overflow: visible; }
@@ -1137,7 +1148,7 @@ ACCENT_CSS = """
 
 
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
-                           "game_panel", "emote_rain"})
+                           "game_panel", "emote_rain", "train_meter"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

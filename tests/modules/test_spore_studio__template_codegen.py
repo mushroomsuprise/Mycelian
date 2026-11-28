@@ -411,6 +411,18 @@ def test_render_widget_list_and_confetti():
     assert '<canvas class="spore-confetti-canvas"></canvas>' in conf
 
 
+def test_render_widget_train_meter():
+    html = _widget("train_meter", {"train_title": "", "hide_when_idle": "off", "per_level": 4})
+    assert 'data-spore-type="train_meter"' in html
+    assert 'data-spore-train-hide-idle="{{ w_hide_when_idle|default("false") }}"' in html
+    assert 'data-spore-train-per-level="{{ w_per_level|default(4) }}"' in html
+    assert '<span class="spore-train-title">{{ w_train_title|default("") }}</span>' in html  # empty title kept
+    for part in ("spore-train-level", "spore-train-fill", "spore-train-count", "spore-train-time", "spore-train-timer-fill"):
+        assert part in html
+    keys = {f[0] for f in tc._WIDGET_CONFIG_FIELDS["train_meter"]}
+    assert keys <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_emote_rain():
     html = _widget("emote_rain", {"motion": "bounce", "emote_size": "x", "burst_emotes": "25\n1902"})
     assert 'class="spore-element spore-widget spore-emote_rain"' in html and 'data-spore-type="emote_rain"' in html
@@ -592,7 +604,7 @@ def test_render_element_accessible_after_jinja(fonts):
     """Every block type renders through Jinja without leaving template syntax behind."""
     for etype in ("text", "counter", "data_display", "marquee", "image", "video", "audio", "progress_bar",
                   "shape", "divider", "gradient", "clock", "timer", "list", "confetti", "wheel",
-                  "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain"):
+                  "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain", "train_meter"):
         out = _jinja(tc._render_element(_el(etype, {"text": "x"})))
         assert "{{" not in out and "{%" not in out, etype
         assert 'id="e1"' in out, etype

@@ -98,6 +98,23 @@ def _alert_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     return preset
 
 
+def _hype_train_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    """A running hype train part-way through a level, two minutes left."""
+    from datetime import datetime, timedelta, timezone
+
+    goal = random.choice((1500, 2000, 3000))
+    return {
+        "active": True,
+        "event_type": random.choice(("start", "progress", "progress")),
+        "level": random.randint(1, 4),
+        "progress": random.randint(goal // 5, goal - 100),
+        "goal": goal,
+        "conductor_name": random.choice(pools["usernames"]),
+        "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
+        "timestamp": time.time(),
+    }
+
+
 # Global Twitch emotes (name, id) for mock chat messages.
 _MOCK_EMOTES = [("Kappa", "25"), ("LUL", "425618"), ("PogChamp", "305954156"), ("HeyGuys", "30259"),
                 ("<3", "555555584"), ("SeemsGood", "64138")]
@@ -548,6 +565,10 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
     "giveaway_stop": (
         "giveaway_stop",
         lambda pools: {},
+    ),
+    "hype_train_active": (
+        "hype_train_active",
+        lambda pools: _hype_train_payload(pools),
     ),
     "giveaway_winner": (
         "giveaway_winner",
