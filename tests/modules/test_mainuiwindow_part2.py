@@ -202,7 +202,8 @@ def test_build_root_ui_builds_shell(shell):
         assert set(lazy) == set(LAZY) and preload_tabs is tabs
         assert all(not p.loaded for p in lazy.values())
         intervals = sorted((t.interval, t.kw.get("once", False)) for t in shell.timers)
-        assert intervals == [(0.5, True), (5.0, False)]
+        # font re-apply, first-run wizard check (2 s, once), main tab fallback poll
+        assert intervals == [(0.5, True), (2.0, True), (5.0, False)]
         next(t for t in shell.timers if t.interval == 0.5).cb()
         assert "font" in log
 

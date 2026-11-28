@@ -30,6 +30,7 @@ EVENT_TOAST_ACTION = "mycelian-toast-action"
 EVENT_WINDOW_GEOMETRY = "mycelian-window-geometry"
 EVENT_SAVE_SHORTCUT = "mycelian-save"
 EVENT_SPORE_DIRTY = "mycelian-spore-dirty"
+EVENT_PALETTE = "mycelian-palette"
 
 EVENTS = (
     EVENT_COLOR_PICKER,
@@ -40,6 +41,7 @@ EVENTS = (
     EVENT_WINDOW_GEOMETRY,
     EVENT_SAVE_SHORTCUT,
     EVENT_SPORE_DIRTY,
+    EVENT_PALETTE,
 )
 
 Handler = Callable[[Any], Any]

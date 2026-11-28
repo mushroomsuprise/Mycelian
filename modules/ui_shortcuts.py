@@ -29,7 +29,13 @@ SHORTCUTS_HEAD_HTML = """
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.altKey || e.repeat) return;
     if (!(e.metaKey || e.ctrlKey)) return;
-    if (e.key !== 's' && e.key !== 'S') return;
+    var k = e.key;
+    if (k === 'k' || k === 'K') {
+      e.preventDefault();
+      if (typeof emitEvent === 'function') emitEvent('mycelian-palette', {});
+      return;
+    }
+    if (k !== 's' && k !== 'S') return;
     e.preventDefault();
     if (typeof emitEvent === 'function') emitEvent('mycelian-save', {});
   });
@@ -137,6 +143,12 @@ def handle_save_shortcut(_event: Any = None) -> str:
         return ""
 
 
+def _on_palette(event: Any) -> None:
+    from .command_palette import open_palette
+
+    open_palette(event)
+
+
 def _on_spore_dirty(event: Any) -> None:
     from .uiwindows.spore_studio.editor_view import on_editor_dirty
 
@@ -147,3 +159,4 @@ def install() -> None:
     """Route the page's save shortcut and editor dirty reports here (every page)."""
     layout_events.set_default(layout_events.EVENT_SAVE_SHORTCUT, handle_save_shortcut)
     layout_events.set_default(layout_events.EVENT_SPORE_DIRTY, _on_spore_dirty)
+    layout_events.set_default(layout_events.EVENT_PALETTE, _on_palette)

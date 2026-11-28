@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from nicegui import ui
+from .ui_kit import esc
 from .ui_tooltip import clickable
 
 from . import notification_engine as ne
@@ -33,6 +34,22 @@ NC_CSS = """
 .ncx-link { font-size: .76rem; font-weight: 650; cursor: pointer; color: color-mix(in srgb, var(--color-primary) 55%, var(--color-text-primary)); }
 .ncx-link:hover { text-decoration: underline; }
 .ncx-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 16px; }
+.ncx-svcs { margin: 0 12px 10px 16px; border: 1px solid var(--color-border-subtle); border-radius: 10px; overflow: hidden; }
+.ncx-svc-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--color-bg-surface); }
+.ncx-svc-title { font-weight: 700; font-size: .8125rem; }
+.ncx-svc-sum { font-size: .75rem; color: var(--color-notify-success, var(--color-success)); }
+.ncx-svc-sum.is-warn { color: var(--color-notify-warning, var(--color-warning)); }
+.ncx-svc { --c: var(--color-text-muted); display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--color-border-subtle); cursor: pointer; }
+.ncx-svc:hover { background: var(--color-hover-overlay); }
+.ncx-svc.is-success { --c: var(--color-notify-success, var(--color-success)); }
+.ncx-svc.is-warning { --c: var(--color-notify-warning, var(--color-warning)); }
+.ncx-svc.is-error { --c: var(--color-notify-error, var(--color-error)); }
+.ncx-svc.is-info { --c: var(--color-notify-info, var(--color-info)); }
+.ncx-svc-ic { font-size: 18px; color: var(--c); flex: 0 0 auto; }
+.ncx-svc-main { flex: 1 1 auto; min-width: 0; }
+.ncx-svc-name { font-size: .8125rem; font-weight: 600; }
+.ncx-svc-err { font-size: .75rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ncx-svc-state { font-size: .75rem; color: var(--c); flex: 0 0 auto; }
 .ncx-chip:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .ncx-undo { display: flex; align-items: center; gap: 8px; margin: 0 12px 10px 16px; padding: 4px 4px 4px 12px;
   border-radius: 8px; background: var(--color-bg-surface); border: 1px solid var(--color-border-default); font-size: .8125rem; }
@@ -104,6 +121,8 @@ class _CenterState:
     undo_label: Optional[ui.label] = None
     cleared: list = []
     undo_timer: Any = None
+    toggle: Any = None
+    services: Optional[ui.element] = None
 
 
 S = _CenterState()
@@ -180,11 +199,88 @@ def mark_all_read() -> None:
     render()
 
 
+_TIER_ICON = {"success": "check_circle", "warning": "warning", "error": "error", "info": "info",
+              "muted": "radio_button_unchecked"}
+
+
+def _last_problem(service_key: str, history: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The newest error/warning notification from ``service_key`` (history is newest first)."""
+    for entry in history:
+        if str(entry.get("source") or "") == service_key and _entry_level(entry) in ("error", "warning"):
+            return entry
+    return None
+
+
+def _open_service_settings(service_key: str) -> None:
+    sub = ne._SERVICE_SUBTABS.get(service_key)
+    if not sub:
+        return
+    if S.dialog is not None and S.dialog.value:
+        S.dialog.close()
+    from .help_system.contextual_help import navigate_to_settings_subtab
+
+    navigate_to_settings_subtab(sub, main_tab="Settings")
+
+
+def _check_again() -> None:
+    ne.schedule_service_status_probe(force=True)
+    from .ui_timer import layout_schedule
+
+    layout_schedule(2.0, render_services, once=True)
+
+
+def render_services(history: Optional[List[Dict[str, Any]]] = None) -> None:
+    """The Services section: each connected service's state and its last problem."""
+    box = S.services
+    if box is None or getattr(box, "is_deleted", False):
+        return
+    if history is None:
+        history = list(reversed(ne.get_history()))
+    try:
+        entries = ne.iter_service_footer_entries()
+    except Exception:
+        logger.debug("status center: service list failed", exc_info=True)
+        entries = []
+    problems = [e for e in entries if e.tier in ("error", "warning")]
+    box.clear()
+    with box:
+        with ui.element("div").classes("ncx-svc-head"):
+            ui.label("Services").classes("ncx-svc-title")
+            summary = (f"{len(problems)} need attention" if len(problems) != 1 else "1 needs attention") \
+                if problems else "All good"
+            ui.label(summary).classes("ncx-svc-sum" + (" is-warn" if problems else ""))
+            ui.element("div").classes("ncx-spacer")
+            clickable(ui.label("Check again").classes("ncx-link")).on("click", _check_again)
+        for entry in entries:
+            problem = _last_problem(entry.key, history) if entry.tier != "success" else None
+            row = ui.element("div").classes(f"ncx-svc is-{entry.tier}")
+            if entry.key in ne._SERVICE_SUBTABS:
+                clickable(row, f"Open {entry.label} settings").on(
+                    "click", lambda _e, k=entry.key: _open_service_settings(k))
+            with row:
+                detail = ""
+                if problem is not None:
+                    text = problem.get("title") or problem.get("message") or ""
+                    detail = (f'<div class="ncx-svc-err">{esc(text)}'
+                              f'<span> · {esc(_relative(float(problem.get("ts") or 0)))}</span></div>')
+                ui.html(
+                    f'<span class="ncx-i ncx-svc-ic">{_TIER_ICON.get(entry.tier, "info")}</span>'
+                    f'<div class="ncx-svc-main"><div class="ncx-svc-name">{esc(entry.label)}</div>{detail}</div>'
+                    f'<span class="ncx-svc-state">{esc(entry.display)}</span>',
+                    sanitize=False,
+                ).classes("contents")
+
+
 def render() -> None:
     """Rebuild the chips and the list (cheap; the history holds at most 200 entries)."""
     listing = S.listing
     if listing is None or getattr(listing, "is_deleted", False):
         return
+    if panel_is_open():  # service checks are skipped while the panel is closed
+        try:
+            render_services(list(reversed(ne.get_history())))
+        except Exception:
+            logger.debug("status center render failed", exc_info=True)
     history = list(reversed(ne.get_history()))
     counts: Dict[str, int] = {key: 0 for key, _l, _c in _FILTERS}
     for entry in history:
@@ -333,6 +429,12 @@ def _expire_undo() -> None:
         S.undo_bar.set_visibility(False)
 
 
+def open_panel() -> None:
+    """Open the notifications panel (command palette, status center)."""
+    if S.dialog is not None and not getattr(S.dialog, "is_deleted", False) and not S.dialog.value and S.toggle:
+        S.toggle()
+
+
 def create_notification_tray_button() -> None:
     """The bell (with unread badge) in the header row, and the side panel it opens."""
     from .help_system.help_render import inject_page_stylesheet, promote_color_importance
@@ -349,9 +451,12 @@ def create_notification_tray_button() -> None:
         else:
             render()
             S.dialog.open()
+            render_services()
             ui.run_javascript("window.MycelianToast&&MycelianToast.suppress(true)")
             S.last_read_ts = time.time()
             update_badge()
+
+    S.toggle = toggle
 
     def close() -> None:
         if S.dialog is not None and S.dialog.value:
@@ -391,6 +496,7 @@ def create_notification_tray_button() -> None:
             ui.element("div").classes("ncx-spacer")
             ui.button("Undo", icon="undo", on_click=undo_clear).props("flat dense color=primary")
         S.undo_bar.set_visibility(False)
+        S.services = ui.element("div").classes("ncx-svcs")
         S.chips = ui.element("div").classes("ncx-chips")
         with ui.element("div").classes("ncx-search"):
             search = ui.input(placeholder="Search notifications").props("outlined dense clearable").classes("w-full")
@@ -406,7 +512,7 @@ def create_notification_tray_button() -> None:
                     sanitize=False).classes("ncx-link").on("click", open_settings)
 
     with ui.row().classes("notification-tray-wrap relative inline-flex items-center justify-center shrink-0 overflow-visible"):
-        ui.button(icon="notifications", on_click=toggle).props("flat round dense").tooltip("Notifications")
+        ui.button(icon="notifications", on_click=toggle).props("flat round dense").tooltip("Status and notifications")
         S.badge = ui.label("").classes("notification-tray-badge badge-digits-1 hidden")
     _refresh()
 

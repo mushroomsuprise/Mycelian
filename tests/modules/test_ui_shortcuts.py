@@ -78,7 +78,8 @@ def test_install_routes_the_page_event(monkeypatch):
     monkeypatch.setattr(layout_events, "set_default", lambda event, handler: seen.update({event: handler}))
     ui_shortcuts.install()
     assert seen == {layout_events.EVENT_SAVE_SHORTCUT: ui_shortcuts.handle_save_shortcut,
-                    layout_events.EVENT_SPORE_DIRTY: ui_shortcuts._on_spore_dirty}
+                    layout_events.EVENT_SPORE_DIRTY: ui_shortcuts._on_spore_dirty,
+                    layout_events.EVENT_PALETTE: ui_shortcuts._on_palette}
     assert layout_events.EVENT_SPORE_DIRTY in layout_events.EVENTS
     assert "'mycelian-spore-dirty'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
     assert "contentWindow === e.source" in ui_shortcuts.SHORTCUTS_HEAD_HTML  # only our own frames

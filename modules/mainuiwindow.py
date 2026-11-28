@@ -277,6 +277,11 @@ def apply_theme(theme_name: str):
         ui.add_head_html(TOOLTIP_HEAD_HTML, shared=True)
         ui.add_head_html(SHORTCUTS_HEAD_HTML, shared=True)
         install_shortcuts()
+        from .command_palette import PALETTE_CSS
+        from .setup_wizard import SETUP_WIZARD_CSS
+
+        ui.add_head_html(f"<style id='mycelian-palette-css'>{PALETTE_CSS}</style>", shared=True)
+        ui.add_head_html(f"<style id='mycelian-setup-css'>{SETUP_WIZARD_CSS}</style>", shared=True)
 
         _base_css_injected = True
         logger.info(
@@ -1451,6 +1456,15 @@ def create_ui_elements():
                 initial_main_tab = main_tabs_by_label.get(saved_main, activity_tab)
                 initial_main_label = saved_main if saved_main in main_tabs_by_label else "Activity Feed"
                 with ui.row().classes("items-center gap-0 shrink-0 self-end mb-1"):
+                    from .command_palette import open_palette
+                    from .setup_wizard import create_continue_chip
+                    from .ui_tooltip import icon_label
+
+                    create_continue_chip()
+
+                    ui.button(icon="search", on_click=lambda: open_palette()).props(
+                        "flat round dense size=sm"
+                    ).props(icon_label("Search everything (Ctrl+K / Cmd+K)"))
                     help_button(tooltip="Help", size="sm")
                     create_notification_tray_button()
 
@@ -1911,8 +1925,40 @@ def create_ui_elements():
         # not run before first paint.
         _start_lazy_tab_preload(lazy_tabs, tabs)
 
+        # Fresh install: offer the setup wizard once startup has finished.
+        _schedule_first_run_wizard()
+
     # Mark UI elements as created
     _ui_elements_created = True
+
+
+_FIRST_RUN_MAX_WAIT_SEC = 30.0
+
+
+def _schedule_first_run_wizard(waited: float = 0.0) -> None:
+    """Open the setup wizard after deferred services are up (or after 30 s)."""
+
+    def check() -> None:
+        try:
+            from .service_manager import get_service_manager
+
+            ready = get_service_manager().ready.is_set()
+        except Exception:
+            ready = True
+        if not ready and waited < _FIRST_RUN_MAX_WAIT_SEC:
+            _schedule_first_run_wizard(waited + 1.0)
+            return
+        try:
+            from .setup_wizard import maybe_show_on_first_launch
+
+            maybe_show_on_first_launch()
+        except Exception:
+            logger.debug("first-run wizard check failed", exc_info=True)
+
+    try:
+        layout_schedule(1.0 if waited else 2.0, check, once=True)
+    except Exception:
+        logger.debug("first-run wizard not scheduled", exc_info=True)
 
 
 def reschedule_periodic_update_timer():

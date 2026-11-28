@@ -231,6 +231,8 @@ class AppSettings:
     notify_desktop_when_minimized: bool = True
     notify_record_muted: bool = True
     notify_muted: dict = field(default_factory=dict)  # source id -> list of muted levels
+    # Set once the first-run setup wizard was finished (or wasn't needed).
+    setup_complete: bool = False
     status_footer_enabled: bool = True
     status_footer_minimal: bool = False
     # Badge looks (see notification_engine.FOOTER_FULL_STYLES / FOOTER_MINIMAL_STYLES)

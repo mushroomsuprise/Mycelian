@@ -413,3 +413,43 @@ def test_toggle_without_dialog_is_noop(eng, monkeypatch):
 def test_exports():
     assert set(nc.__all__) == {"create_notification_tray_button", "render", "update_badge", "unread_count", "LEVEL_LABELS"}
     assert nc._MAX_SHOWN == 200 and nc._ICONS["success"] == "check_circle"
+
+
+def test_status_center_lists_services_with_last_problem(eng, monkeypatch):
+    from modules.notification_engine import ServiceFooterEntry
+
+    entries = [
+        ServiceFooterEntry("twitch", "Twitch", "Connected", "connected", "success", True),
+        ServiceFooterEntry("obs", "OBS", "Disconnected", "offline", "error", True),
+        ServiceFooterEntry("internet", "Internet", "OK", "online", "success", True),
+    ]
+    monkeypatch.setattr(ne, "iter_service_footer_entries", lambda: list(entries))
+    probes = []
+    monkeypatch.setattr(ne, "schedule_service_status_probe", lambda force=True: probes.append(force))
+    eng.history = [entry(1, type="negative", level="error", source="obs", title="OBS refused the connection", ago=120),
+                   entry(2, source="twitch", title="Connected to Twitch")]
+
+    def build():
+        nc.create_notification_tray_button()
+
+    async def check(user):
+        bell = next(b for b in user.find(kind=ui.button).elements if b.props.get("icon") == "notifications")
+        click(user, bell)  # opening the panel fills the Services section
+        box = nc.S.services
+        html = " ".join(str(getattr(e, "content", "")) for e in box.descendants())
+        assert "Twitch" in html and "OBS" in html and "Internet" in html
+        assert "OBS refused the connection" in html  # last problem shown under OBS
+        labels = [getattr(e, "text", "") for e in box.descendants()]
+        assert "1 needs attention" in labels
+        rows = [e for e in box.descendants() if "ncx-svc" in e.classes]
+        assert [("is-error" in r.classes) for r in rows] == [False, True, False]
+        assert rows[1].props.get("role") == "button" and "role" not in rows[2].props  # Internet has no settings
+        click(user, rows[1])
+        assert ("nav", "OBS", "Settings") in eng.calls
+        click(user, next(e for e in box.descendants() if getattr(e, "text", "") == "Check again"))
+        assert probes == [True]
+        entries[1] = ServiceFooterEntry("obs", "OBS", "Connected", "connected", "success", True)
+        nc.render_services()
+        assert "All good" in [getattr(e, "text", "") for e in nc.S.services.descendants()]
+
+    run_ui(build, check)
