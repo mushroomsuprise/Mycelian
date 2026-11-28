@@ -233,6 +233,26 @@ _add(ActionSpec("twitch_set_game", "Change category", "Twitch", "category", "Swi
           help="The closest Twitch category match is used."),
 ]))
 _add(ActionSpec("twitch_snooze_ad", "Snooze next ad", "Twitch", "snooze", "Push the next scheduled ad back 5 minutes"))
+_add(ActionSpec("twitch_create_clip", "Create a clip", "Twitch", "movie",
+                "Clip the last 30 seconds of your stream (you must be live)", [
+    Field("has_delay", "Account for my stream delay", "toggle", default=False,
+          help="Later actions can use {actionN.clip_url}, for example in a chat message. Needs a Twitch sign-in "
+               "made after this update."),
+]))
+_REWARD_CHANGES = {
+    "pause": "Pause", "unpause": "Unpause", "toggle_pause": "Pause / unpause (toggle)",
+    "enable": "Turn on", "disable": "Turn off", "toggle_enable": "Turn on / off (toggle)",
+    "cost": "Set the cost", "title": "Set the title", "prompt": "Set the description",
+}
+_add(ActionSpec("twitch_update_reward", "Change a channel point reward", "Twitch", "redeem",
+                "Pause, turn on or off, or edit a reward", [
+    Field("reward", "Reward", variables=True, required=True, placeholder="Hydrate!", width="half",
+          help="The reward's title or ID. Twitch only lets Mycelian change rewards created in Mycelian "
+               "(Alerts → Channel Points)."),
+    Field("change", "Change", "select", default="pause", options=_REWARD_CHANGES, width="half", rerender=True),
+    Field("value", "New value", variables=True, placeholder="500",
+          show=lambda c: c.get("change") in ("cost", "title", "prompt")),
+]))
 _add(ActionSpec("twitch_start_poll", "Start a poll", "Twitch", "ballot", "Start an overlay's poll from Chatbot → Polls", [
     Field("template", "Poll overlay", "select", options=_poll_template_options, required=True, strict=False),
 ]))
@@ -728,6 +748,12 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
     if action_type in ("twitch_shoutout", "twitch_raid"):
         verb = "Shoutout to" if action_type == "twitch_shoutout" else "Raid"
         return f"{verb} {render(c.get('target') or '')}".strip()
+    if action_type == "twitch_create_clip":
+        return "Clip" + (" (with stream delay)" if c.get("has_delay") else "")
+    if action_type == "twitch_update_reward":
+        verb = _REWARD_CHANGES.get(c.get("change") or "pause", "Change")
+        value = render(str(c.get("value") or "")) if c.get("change") in ("cost", "title", "prompt") else ""
+        return " · ".join(p for p in (render(c.get("reward") or "") or "Choose a reward", verb, value) if p)
     if action_type == "twitch_stream_marker":
         return " · ".join(p for p in ("Marker", _quote(render(c.get("description") or ""))) if p)
     if action_type == "twitch_set_title":

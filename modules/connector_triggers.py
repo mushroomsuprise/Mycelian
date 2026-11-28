@@ -391,6 +391,97 @@ class TwitchShoutoutReceivedTrigger(BaseTrigger):
             return False
         return self.evaluate_conditions(event_data)
 
+
+@dataclass
+class TwitchCharityDonationTrigger(BaseTrigger):
+    """Someone donates to the channel's Twitch charity campaign."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_CHARITY_DONATION
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_charity_donation":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class TwitchCharityProgressTrigger(BaseTrigger):
+    """The Twitch charity campaign total changes."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_CHARITY_PROGRESS
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_charity_progress":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class TwitchShieldModeTrigger(BaseTrigger):
+    """Shield Mode is turned on or off."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_SHIELD_MODE
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_shield_mode":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class TwitchBanTrigger(BaseTrigger):
+    """A viewer is banned or timed out."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_BAN
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_ban":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class TwitchUnbanTrigger(BaseTrigger):
+    """A viewer is unbanned."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_UNBAN
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_unban":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class TwitchVipChangeTrigger(BaseTrigger):
+    """A viewer gets or loses VIP."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_VIP_CHANGE
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_vip_change":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class TwitchModChangeTrigger(BaseTrigger):
+    """A viewer is made a moderator or loses moderator."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TWITCH_MOD_CHANGE
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "twitch_mod_change":
+            return False
+        return self.evaluate_conditions(event_data)
+
 @dataclass
 class DonationTrigger(BaseTrigger):
     """Trigger for donation events from the connector system"""
@@ -866,6 +957,13 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "twitch_ad_break_begin",
         "twitch_channel_update",
         "twitch_shoutout_received",
+        "twitch_charity_donation",
+        "twitch_charity_progress",
+        "twitch_shield_mode",
+        "twitch_ban",
+        "twitch_unban",
+        "twitch_vip_change",
+        "twitch_mod_change",
         "youtube_chat_message",
         "youtube_member",
         "youtube_member_milestone",
@@ -938,6 +1036,13 @@ def create_trigger(
         TriggerType.TWITCH_AD_BREAK_BEGIN: TwitchAdBreakBeginTrigger,
         TriggerType.TWITCH_CHANNEL_UPDATE: TwitchChannelUpdateTrigger,
         TriggerType.TWITCH_SHOUTOUT_RECEIVED: TwitchShoutoutReceivedTrigger,
+        TriggerType.TWITCH_CHARITY_DONATION: TwitchCharityDonationTrigger,
+        TriggerType.TWITCH_CHARITY_PROGRESS: TwitchCharityProgressTrigger,
+        TriggerType.TWITCH_SHIELD_MODE: TwitchShieldModeTrigger,
+        TriggerType.TWITCH_BAN: TwitchBanTrigger,
+        TriggerType.TWITCH_UNBAN: TwitchUnbanTrigger,
+        TriggerType.TWITCH_VIP_CHANGE: TwitchVipChangeTrigger,
+        TriggerType.TWITCH_MOD_CHANGE: TwitchModChangeTrigger,
         TriggerType.YOUTUBE_CHAT_MESSAGE: YouTubeChatMessageTrigger,
         TriggerType.YOUTUBE_MEMBER: YouTubeMemberTrigger,
         TriggerType.YOUTUBE_MEMBER_MILESTONE: YouTubeMemberMilestoneTrigger,

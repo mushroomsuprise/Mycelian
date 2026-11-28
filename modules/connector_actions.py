@@ -3804,6 +3804,144 @@ class GameGoalUpdateAction(BaseAction):
 
 
 # ---------------------------------------------------------------------------
+#  Twitch: create a clip, change a channel point reward
+# ---------------------------------------------------------------------------
+
+_HELIX = "https://api.twitch.tv/helix"
+
+
+def _helix_problem(what: str, exc: Exception) -> None:
+    status = getattr(exc, "status", 0)
+    if status in (401, 403):
+        report_action_problem(f"{what}: your Twitch sign-in doesn't allow this",
+                              "Open Settings → Twitch and click Connect to sign in again.", str(exc))
+    else:
+        report_action_problem(f"{what}: Twitch said no", _TWITCH_SIGN_IN_HINT, str(exc))
+
+
+@dataclass
+class TwitchCreateClipAction(BaseAction):
+    """Clip the last moments of the live stream; later actions get {actionN.clip_url}."""
+
+    has_delay: bool = False
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_CREATE_CLIP
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        try:
+            _status, data = await cl.helix_request(
+                "POST", f"{_HELIX}/clips",
+                {"broadcaster_id": cl.broadcaster_id(), "has_delay": "true" if self.has_delay else "false"})
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            if getattr(exc, "status", 0) == 404:
+                report_action_problem("the clip failed: you must be live", "Clips can only be made while you stream.")
+                return False
+            _helix_problem("The clip failed", exc)
+            return False
+        rows = cl._rows(data)
+        clip_id = str(rows[0].get("id") or "") if rows else ""
+        if not clip_id:
+            report_action_problem("the clip failed: Twitch sent no clip", "Try again in a few seconds.")
+            return False
+        _store_outputs(trigger_data, {"clip_id": clip_id, "clip_url": f"https://clips.twitch.tv/{clip_id}",
+                                      "edit_url": str(rows[0].get("edit_url") or "")})
+        return True
+
+
+REWARD_CHANGES = ("pause", "unpause", "toggle_pause", "enable", "disable", "toggle_enable", "cost", "title", "prompt")
+
+
+@dataclass
+class TwitchUpdateRewardAction(BaseAction):
+    """Pause, turn on/off or edit a channel point reward (Twitch only allows rewards made through Mycelian)."""
+
+    reward: str = ""  # title or ID
+    change: str = "pause"
+    value: str = ""  # new cost / title / prompt
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_UPDATE_REWARD
+
+    @staticmethod
+    def find(rewards: Sequence[Dict[str, Any]], wanted: str) -> Optional[Dict[str, Any]]:
+        key = wanted.strip().casefold()
+        for r in rewards:
+            if str(r.get("id") or "") == wanted.strip():
+                return r
+        for r in rewards:
+            if str(r.get("title") or "").strip().casefold() == key:
+                return r
+        return None
+
+    def body_for(self, reward: Dict[str, Any], value: str) -> Tuple[Optional[Dict[str, Any]], str]:
+        """(PATCH body, problem)."""
+        change = self.change if self.change in REWARD_CHANGES else "pause"
+        if change in ("pause", "unpause"):
+            return {"is_paused": change == "pause"}, ""
+        if change == "toggle_pause":
+            return {"is_paused": not bool(reward.get("is_paused"))}, ""
+        if change in ("enable", "disable"):
+            return {"is_enabled": change == "enable"}, ""
+        if change == "toggle_enable":
+            return {"is_enabled": not bool(reward.get("is_enabled"))}, ""
+        if change == "cost":
+            try:
+                cost = int(float(value))
+            except ValueError:
+                return None, f"the new cost “{value}” isn't a number"
+            if cost < 1:
+                return None, "the cost must be at least 1"
+            return {"cost": cost}, ""
+        if change == "title":
+            if not value:
+                return None, "the new title came out empty"
+            return {"title": value[:45]}, ""
+        return {"prompt": value[:200], "is_user_input_required": bool(reward.get("is_user_input_required"))}, ""
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        wanted = _render_text(self.reward, trigger_data, event_data)
+        if not wanted:
+            report_action_problem("no reward was named", "Type the reward's title, or a variable such as {reward_title}.")
+            return False
+        try:
+            _s, data = await cl.helix_request("GET", f"{_HELIX}/channel_points/custom_rewards",
+                                              {"broadcaster_id": cl.broadcaster_id(), "only_manageable_rewards": "true"})
+            reward = self.find(cl._rows(data), wanted)
+            if reward is None:
+                report_action_problem(
+                    f"Mycelian can't change the reward “{wanted}”",
+                    "Twitch only lets an app change rewards that app created. Create the reward in Mycelian "
+                    "(Alerts → Channel Points), or check the title.")
+                return False
+            body, problem = self.body_for(reward, _render_text(self.value, trigger_data, event_data))
+            if body is None:
+                report_action_problem(problem, "Check the value field and the variables it uses.")
+                return False
+            _s, data = await cl.helix_request("PATCH", f"{_HELIX}/channel_points/custom_rewards",
+                                              {"broadcaster_id": cl.broadcaster_id(), "id": reward["id"]}, json_data=body)
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            _helix_problem("The reward change failed", exc)
+            return False
+        rows = cl._rows(data)
+        new = rows[0] if rows else {**reward, **body}
+        _store_outputs(trigger_data, {"reward_title": str(new.get("title") or ""), "reward_cost": str(new.get("cost") or ""),
+                                      "reward_paused": "yes" if new.get("is_paused") else "no",
+                                      "reward_enabled": "yes" if new.get("is_enabled") else "no"})
+        return True
+
+
+# ---------------------------------------------------------------------------
 #  Logic: If / Pick at random / Wait until, and global variables
 # ---------------------------------------------------------------------------
 # Flow actions govern the actions right after them (by position in the connector's
@@ -4042,6 +4180,8 @@ def create_action(
         ActionType.TWITCH_CANCEL_PREDICTION: TwitchCancelPredictionAction,
         ActionType.GAME_LOOKUP: GameLookupAction,
         ActionType.GAME_GOAL_UPDATE: GameGoalUpdateAction,
+        ActionType.TWITCH_CREATE_CLIP: TwitchCreateClipAction,
+        ActionType.TWITCH_UPDATE_REWARD: TwitchUpdateRewardAction,
         ActionType.LOGIC_IF: LogicIfAction,
         ActionType.LOGIC_RANDOM: LogicRandomAction,
         ActionType.WAIT_UNTIL: WaitUntilAction,

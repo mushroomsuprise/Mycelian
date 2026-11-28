@@ -46,6 +46,13 @@ SIMPLE = [
     (TriggerType.OBS_RECORD_STATE, "obs_record_state"),
     (TriggerType.OBS_INPUT_MUTE, "obs_input_mute"),
     (TriggerType.OBS_REPLAY_SAVED, "obs_replay_saved"),
+    (TriggerType.TWITCH_CHARITY_DONATION, "twitch_charity_donation"),
+    (TriggerType.TWITCH_CHARITY_PROGRESS, "twitch_charity_progress"),
+    (TriggerType.TWITCH_SHIELD_MODE, "twitch_shield_mode"),
+    (TriggerType.TWITCH_BAN, "twitch_ban"),
+    (TriggerType.TWITCH_UNBAN, "twitch_unban"),
+    (TriggerType.TWITCH_VIP_CHANGE, "twitch_vip_change"),
+    (TriggerType.TWITCH_MOD_CHANGE, "twitch_mod_change"),
 ]
 
 AMOUNT_OVER_5 = [TriggerCondition(field="amount", operator=Op.GREATER_THAN, value=5)]

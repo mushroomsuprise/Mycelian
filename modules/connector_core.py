@@ -197,6 +197,13 @@ class TriggerType(Enum):
     TWITCH_AD_BREAK_BEGIN = "twitch_ad_break_begin"
     TWITCH_CHANNEL_UPDATE = "twitch_channel_update"
     TWITCH_SHOUTOUT_RECEIVED = "twitch_shoutout_received"
+    TWITCH_CHARITY_DONATION = "twitch_charity_donation"
+    TWITCH_CHARITY_PROGRESS = "twitch_charity_progress"
+    TWITCH_SHIELD_MODE = "twitch_shield_mode"
+    TWITCH_BAN = "twitch_ban"
+    TWITCH_UNBAN = "twitch_unban"
+    TWITCH_VIP_CHANGE = "twitch_vip_change"
+    TWITCH_MOD_CHANGE = "twitch_mod_change"
 
     # YouTube Live Chat Triggers
     YOUTUBE_CHAT_MESSAGE = "youtube_chat_message"
@@ -290,6 +297,8 @@ class ActionType(Enum):
     TWITCH_LOCK_PREDICTION = "twitch_lock_prediction"
     TWITCH_RESOLVE_PREDICTION = "twitch_resolve_prediction"
     TWITCH_CANCEL_PREDICTION = "twitch_cancel_prediction"
+    TWITCH_CREATE_CLIP = "twitch_create_clip"
+    TWITCH_UPDATE_REWARD = "twitch_update_reward"
 
     # Games Tracker
     GAME_LOOKUP = "game_lookup"

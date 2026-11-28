@@ -183,3 +183,57 @@ def test_hype_progress_trigger(api, monkeypatch, events):
 def test_connector_emit_never_raises(monkeypatch):
     monkeypatch.setattr(connector_integration, "emit_twitch_event", lambda *a: 1 / 0)
     tw._emit_connector_event("twitch_poll_begin", {})
+
+
+def test_phase7_scopes_are_requested_and_optional(api):
+    for scope in (AuthScope.CLIPS_EDIT, AuthScope.CHANNEL_READ_CHARITY, AuthScope.CHANNEL_READ_VIPS,
+                  AuthScope.MODERATION_READ):
+        assert scope in api.authscope and scope in OPTIONAL_SCOPES
+
+
+def test_moderation_and_charity_subscriptions(api, monkeypatch):
+    monkeypatch.setattr(tw, "token_scopes", lambda t: {"channel:read:charity", "moderator:manage:shield_mode",
+                                                        "channel:moderate", "channel:read:vips"})
+    es = eventsub()
+    for name in ("listen_channel_charity_campaign_donate", "listen_channel_charity_campaign_progress",
+                 "listen_channel_shield_mode_begin", "listen_channel_shield_mode_end", "listen_channel_ban",
+                 "listen_channel_unban", "listen_channel_vip_add", "listen_channel_vip_remove",
+                 "listen_channel_moderator_add", "listen_channel_moderator_remove"):
+        setattr(es, name, AsyncMock())
+    run(api._subscribe_extra_events(es))
+    es.listen_channel_charity_campaign_donate.assert_awaited_once_with("42", api.on_charity_donation)
+    es.listen_channel_shield_mode_begin.assert_awaited_once_with("42", "42", api.on_shield_mode_begin)
+    es.listen_channel_ban.assert_awaited_once_with("42", api.on_channel_ban)
+    es.listen_channel_vip_remove.assert_awaited_once_with("42", api.on_vip_remove)
+    es.listen_channel_moderator_add.assert_not_called()  # moderation:read not granted
+
+
+def test_moderation_and_charity_triggers(api, events):
+    from datetime import datetime, timedelta
+
+    amount = SimpleNamespace(value=1050, decimal_places=2, currency="USD")
+    run(api.on_charity_donation(SimpleNamespace(event=SimpleNamespace(
+        user_name="Ann", user_login="ann", user_id="1", amount=amount, charity_name="Trees"))))
+    run(api.on_charity_progress(SimpleNamespace(event=SimpleNamespace(
+        current_amount=SimpleNamespace(value=250, decimal_places=0, currency="EUR"),
+        target_amount=SimpleNamespace(value=1000, decimal_places=0, currency="EUR"), charity_name="Trees"))))
+    run(api.on_shield_mode_begin(SimpleNamespace(event=SimpleNamespace(moderator_user_name="Mod"))))
+    run(api.on_shield_mode_end(SimpleNamespace(event=SimpleNamespace(moderator_user_name=None))))
+    start = datetime(2026, 1, 1)
+    run(api.on_channel_ban(SimpleNamespace(event=SimpleNamespace(
+        user_name="Bo", user_login="bo", user_id="2", moderator_user_name="Mod", reason="spam", is_permanent=False,
+        banned_at=start, ends_at=start + timedelta(minutes=10)))))
+    run(api.on_channel_unban(SimpleNamespace(event=SimpleNamespace(
+        user_name="Bo", user_login="bo", user_id="2", moderator_user_name="Mod"))))
+    run(api.on_vip_add(SimpleNamespace(event=SimpleNamespace(user_name="Cy", user_login="cy", user_id="3"))))
+    run(api.on_moderator_remove(SimpleNamespace(event=SimpleNamespace(user_name="Cy", user_login="cy", user_id="3"))))
+    kinds = [k for k, _ in events]
+    assert kinds == ["twitch_charity_donation", "twitch_charity_progress", "twitch_shield_mode", "twitch_shield_mode",
+                     "twitch_ban", "twitch_unban", "twitch_vip_change", "twitch_mod_change"]
+    assert events[0][1]["amount"] == 10.5 and events[0][1]["currency"] == "USD"
+    assert events[1][1] == {"current_amount": 250, "target_amount": 1000, "currency": "EUR", "percent": 25.0,
+                            "charity_name": "Trees"}
+    assert events[2][1] == {"active": True, "moderator": "Mod"} and events[3][1]["active"] is False
+    assert events[4][1]["duration_seconds"] == 600 and events[4][1]["is_permanent"] is False
+    assert events[6][1]["added"] is True and events[7][1]["added"] is False
+    assert tw.charity_amount(None) == (0, "")

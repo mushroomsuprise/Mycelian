@@ -171,6 +171,18 @@ def _emit_connector_event(event_type: str, fields: dict) -> None:
         logger.debug("connector event %s skipped: %s", event_type, e)
 
 
+def charity_amount(amount) -> tuple:
+    """(value, currency) from a Twitch charity amount {value, decimal_places, currency}."""
+    if amount is None:
+        return 0, ""
+    try:
+        value = int(getattr(amount, "value", 0) or 0) / (10 ** int(getattr(amount, "decimal_places", 0) or 0))
+    except (TypeError, ValueError):
+        value = 0
+    value = int(value) if float(value).is_integer() else round(value, 2)
+    return value, str(getattr(amount, "currency", "") or "")
+
+
 def _poll_trigger_fields(event, *, ended: bool = False) -> dict:
     """Connector fields for a Twitch poll begin / end event."""
     choices = list(getattr(event, "choices", None) or [])
@@ -1838,6 +1850,10 @@ class Twitch_API:
             AuthScope.USER_WRITE_CHAT,
             AuthScope.USER_READ_EMOTES,
             AuthScope.USER_READ_BROADCAST,
+            AuthScope.CLIPS_EDIT,  # Create clip connector action
+            AuthScope.CHANNEL_READ_CHARITY,  # charity connector triggers
+            AuthScope.CHANNEL_READ_VIPS,  # VIP added / removed trigger
+            AuthScope.MODERATION_READ,  # moderator added / removed trigger
         ]
         self.client_id = ""
         self.client_secret = ""
@@ -5072,6 +5088,32 @@ class Twitch_API:
         await listen("shoutout", "moderator:manage:shoutouts",
                      lambda: eventsub.listen_channel_shoutout_receive(uid, uid, self.on_shoutout_receive))
 
+        async def charity():
+            await eventsub.listen_channel_charity_campaign_donate(uid, self.on_charity_donation)
+            await eventsub.listen_channel_charity_campaign_progress(uid, self.on_charity_progress)
+
+        async def shield():
+            await eventsub.listen_channel_shield_mode_begin(uid, uid, self.on_shield_mode_begin)
+            await eventsub.listen_channel_shield_mode_end(uid, uid, self.on_shield_mode_end)
+
+        async def bans():
+            await eventsub.listen_channel_ban(uid, self.on_channel_ban)
+            await eventsub.listen_channel_unban(uid, self.on_channel_unban)
+
+        async def vips():
+            await eventsub.listen_channel_vip_add(uid, self.on_vip_add)
+            await eventsub.listen_channel_vip_remove(uid, self.on_vip_remove)
+
+        async def mods():
+            await eventsub.listen_channel_moderator_add(uid, self.on_moderator_add)
+            await eventsub.listen_channel_moderator_remove(uid, self.on_moderator_remove)
+
+        await listen("charity", "channel:read:charity", charity)
+        await listen("shield mode", "moderator:manage:shield_mode", shield)
+        await listen("ban", "channel:moderate", bans)
+        await listen("VIP", "channel:read:vips", vips)
+        await listen("moderator", "moderation:read", mods)
+
     async def _on_prediction(self, kind: str, data) -> None:
         self._note_event_received()
         from . import twitch_predictions
@@ -5118,6 +5160,109 @@ class Twitch_API:
             "is_automatic": bool(getattr(event, "is_automatic", False)),
             "requester": str(getattr(event, "requester_user_name", "") or ""),
         })
+
+    async def on_charity_donation(self, data):
+        """channel.charity_campaign.donate — a donation to the channel's charity campaign."""
+        self._note_event_received()
+        event = data.event
+        value, currency = charity_amount(getattr(event, "amount", None))
+        _emit_connector_event("twitch_charity_donation", {
+            "username": str(getattr(event, "user_name", "") or ""),
+            "user_login": str(getattr(event, "user_login", "") or ""),
+            "user_id": str(getattr(event, "user_id", "") or ""),
+            "amount": value,
+            "currency": currency,
+            "charity_name": str(getattr(event, "charity_name", "") or ""),
+        })
+
+    async def on_charity_progress(self, data):
+        """channel.charity_campaign.progress — the campaign total changed."""
+        self._note_event_received()
+        event = data.event
+        current, currency = charity_amount(getattr(event, "current_amount", None))
+        target, _ = charity_amount(getattr(event, "target_amount", None))
+        _emit_connector_event("twitch_charity_progress", {
+            "current_amount": current,
+            "target_amount": target,
+            "currency": currency,
+            "percent": round(100.0 * current / target, 1) if target else 0,
+            "charity_name": str(getattr(event, "charity_name", "") or ""),
+        })
+
+    def _shield_mode(self, data, active: bool) -> None:
+        self._note_event_received()
+        event = data.event
+        _emit_connector_event("twitch_shield_mode", {
+            "active": active,
+            "moderator": str(getattr(event, "moderator_user_name", "") or ""),
+        })
+
+    async def on_shield_mode_begin(self, data):
+        """channel.shield_mode.begin"""
+        self._shield_mode(data, True)
+
+    async def on_shield_mode_end(self, data):
+        """channel.shield_mode.end"""
+        self._shield_mode(data, False)
+
+    async def on_channel_ban(self, data):
+        """channel.ban — a ban or a timeout."""
+        self._note_event_received()
+        event = data.event
+        permanent = bool(getattr(event, "is_permanent", False))
+        duration = 0
+        banned, ends = getattr(event, "banned_at", None), getattr(event, "ends_at", None)
+        if not permanent and banned is not None and ends is not None:
+            try:
+                duration = max(0, int((ends - banned).total_seconds()))
+            except Exception:
+                duration = 0
+        _emit_connector_event("twitch_ban", {
+            "username": str(getattr(event, "user_name", "") or ""),
+            "user_login": str(getattr(event, "user_login", "") or ""),
+            "user_id": str(getattr(event, "user_id", "") or ""),
+            "moderator": str(getattr(event, "moderator_user_name", "") or ""),
+            "reason": str(getattr(event, "reason", "") or ""),
+            "is_permanent": permanent,
+            "duration_seconds": duration,
+        })
+
+    async def on_channel_unban(self, data):
+        """channel.unban"""
+        self._note_event_received()
+        event = data.event
+        _emit_connector_event("twitch_unban", {
+            "username": str(getattr(event, "user_name", "") or ""),
+            "user_login": str(getattr(event, "user_login", "") or ""),
+            "user_id": str(getattr(event, "user_id", "") or ""),
+            "moderator": str(getattr(event, "moderator_user_name", "") or ""),
+        })
+
+    def _role_change(self, event_type: str, data, added: bool) -> None:
+        self._note_event_received()
+        event = data.event
+        _emit_connector_event(event_type, {
+            "username": str(getattr(event, "user_name", "") or ""),
+            "user_login": str(getattr(event, "user_login", "") or ""),
+            "user_id": str(getattr(event, "user_id", "") or ""),
+            "added": added,
+        })
+
+    async def on_vip_add(self, data):
+        """channel.vip.add"""
+        self._role_change("twitch_vip_change", data, True)
+
+    async def on_vip_remove(self, data):
+        """channel.vip.remove"""
+        self._role_change("twitch_vip_change", data, False)
+
+    async def on_moderator_add(self, data):
+        """channel.moderator.add"""
+        self._role_change("twitch_mod_change", data, True)
+
+    async def on_moderator_remove(self, data):
+        """channel.moderator.remove"""
+        self._role_change("twitch_mod_change", data, False)
 
     async def on_shoutout_receive(self, data):
         """channel.shoutout.receive — another streamer shouted this channel out."""

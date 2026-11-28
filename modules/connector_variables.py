@@ -297,6 +297,42 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("user_login", "Their login name", "friendlystreamer"),
         _v("viewer_count", "Their viewers", "120"),
     ],
+    "twitch_charity_donation": [
+        _v("username", "Donor", "TestUser"),
+        _v("amount", "Amount", "10"),
+        _v("currency", "Currency", "USD"),
+        _v("charity_name", "Charity", "Example Charity"),
+    ],
+    "twitch_charity_progress": [
+        _v("current_amount", "Raised so far", "250"),
+        _v("target_amount", "Goal", "1000"),
+        _v("currency", "Currency", "USD"),
+        _v("percent", "Percent of the goal", "25"),
+        _v("charity_name", "Charity", "Example Charity"),
+    ],
+    "twitch_shield_mode": [
+        _v("active", "Turned on (true/false)", "true"),
+        _v("moderator", "Moderator", "ModName"),
+    ],
+    "twitch_ban": [
+        _v("username", "Viewer", "TestUser"),
+        _v("moderator", "Moderator", "ModName"),
+        _v("reason", "Reason", "spam"),
+        _v("is_permanent", "Permanent ban (true/false)", "false"),
+        _v("duration_seconds", "Timeout length (seconds)", "600"),
+    ],
+    "twitch_unban": [
+        _v("username", "Viewer", "TestUser"),
+        _v("moderator", "Moderator", "ModName"),
+    ],
+    "twitch_vip_change": [
+        _v("username", "Viewer", "TestUser"),
+        _v("added", "Added (true/false)", "true"),
+    ],
+    "twitch_mod_change": [
+        _v("username", "Viewer", "TestUser"),
+        _v("added", "Added (true/false)", "true"),
+    ],
     "youtube_chat_message": [_USER, _MESSAGE, _v("user_id", "Channel ID", "UCabc123")],
     "youtube_member": [
         _USER,
@@ -524,6 +560,40 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
         _f("username", "Channel that shouted you out", "text"),
         _f("viewer_count", "Their viewers", "number"),
     ],
+    "twitch_charity_donation": [
+        _f("username", "Donor", "text"),
+        _f("amount", "Amount", "number"),
+        _f("currency", "Currency", "text"),
+        _f("charity_name", "Charity", "text"),
+    ],
+    "twitch_charity_progress": [
+        _f("current_amount", "Raised so far", "number"),
+        _f("target_amount", "Goal", "number"),
+        _f("percent", "Percent of the goal", "number"),
+    ],
+    "twitch_shield_mode": [
+        _f("active", "Turned on", "bool"),
+        _f("moderator", "Moderator", "text"),
+    ],
+    "twitch_ban": [
+        _f("username", "Viewer", "text"),
+        _f("moderator", "Moderator", "text"),
+        _f("reason", "Reason", "text"),
+        _f("is_permanent", "Permanent ban", "bool"),
+        _f("duration_seconds", "Timeout length (seconds)", "number"),
+    ],
+    "twitch_unban": [
+        _f("username", "Viewer", "text"),
+        _f("moderator", "Moderator", "text"),
+    ],
+    "twitch_vip_change": [
+        _f("username", "Viewer", "text"),
+        _f("added", "Added", "bool"),
+    ],
+    "twitch_mod_change": [
+        _f("username", "Viewer", "text"),
+        _f("added", "Added", "bool"),
+    ],
     "youtube_chat_message": [
         _f("username", "Username", "text"),
         _f("message", "Message", "text"),
@@ -723,6 +793,13 @@ TRIGGERS: List[Dict[str, Any]] = [
         "Another channel gives you a Twitch shoutout.",
     ),
     _t("youtube_chat_message", "Chat message", "YouTube", "Someone chats in your live stream."),
+    _t("twitch_charity_donation", "Charity donation", "Twitch", "Someone donates to your Twitch charity campaign. Needs a Twitch sign-in made after this update: open Settings → Twitch and click Connect once."),
+    _t("twitch_charity_progress", "Charity campaign progress", "Twitch", "Your Twitch charity campaign's total changes. Needs a Twitch sign-in made after this update: open Settings → Twitch and click Connect once."),
+    _t("twitch_shield_mode", "Shield Mode on or off", "Twitch", "You or a moderator turns Shield Mode on or off."),
+    _t("twitch_ban", "Viewer banned or timed out", "Twitch", "A viewer is banned or timed out in your chat."),
+    _t("twitch_unban", "Viewer unbanned", "Twitch", "A banned viewer is unbanned."),
+    _t("twitch_vip_change", "VIP added or removed", "Twitch", "Someone gets or loses VIP in your channel. Needs a Twitch sign-in made after this update: open Settings → Twitch and click Connect once."),
+    _t("twitch_mod_change", "Moderator added or removed", "Twitch", "Someone is made a moderator or stops being one. Needs a Twitch sign-in made after this update: open Settings → Twitch and click Connect once."),
     _t("youtube_member", "New member", "YouTube", "Someone becomes a channel member."),
     _t(
         "youtube_member_milestone",
@@ -1014,6 +1091,13 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "user_login": "friendlystreamer",
         "viewer_count": 120,
     },
+    "twitch_charity_donation": {"username": "TestUser", "amount": 10, "currency": "USD", "charity_name": "Example Charity"},
+    "twitch_charity_progress": {"current_amount": 250, "target_amount": 1000, "currency": "USD", "percent": 25, "charity_name": "Example Charity"},
+    "twitch_shield_mode": {"active": True, "moderator": "ModName"},
+    "twitch_ban": {"username": "TestUser", "moderator": "ModName", "reason": "spam", "is_permanent": False, "duration_seconds": 600},
+    "twitch_unban": {"username": "TestUser", "moderator": "ModName"},
+    "twitch_vip_change": {"username": "TestUser", "added": True},
+    "twitch_mod_change": {"username": "TestUser", "added": True},
     "youtube_chat_message": {
         "username": "TestUser",
         "message": "Hello chat!",

@@ -138,11 +138,19 @@
     <tr><td><strong>Ad break started</strong></td><td>Ad length (seconds), Started automatically</td><td><code>{duration_seconds}</code> <code>{is_automatic}</code> <code>{requester}</code></td></tr>
     <tr><td><strong>Title or category changed</strong></td><td>Stream title, Category, Previous category, Category changed, Stream language</td><td><code>{title}</code> <code>{category}</code> <code>{previous_category}</code> <code>{category_changed}</code> <code>{language}</code></td></tr>
     <tr><td><strong>Shoutout received</strong></td><td>Channel that shouted you out, Their viewers</td><td><code>{username}</code> <code>{user_login}</code> <code>{viewer_count}</code></td></tr>
+    <tr><td><strong>Charity donation</strong> *</td><td>Donor, Amount, Currency, Charity</td><td><code>{username}</code> <code>{amount}</code> <code>{currency}</code> <code>{charity_name}</code></td></tr>
+    <tr><td><strong>Charity campaign progress</strong> *</td><td>Raised so far, Goal, Percent of the goal</td><td><code>{current_amount}</code> <code>{target_amount}</code> <code>{percent}</code> <code>{currency}</code> <code>{charity_name}</code></td></tr>
+    <tr><td><strong>Shield Mode on or off</strong></td><td>Turned on, Moderator</td><td><code>{active}</code> <code>{moderator}</code></td></tr>
+    <tr><td><strong>Viewer banned or timed out</strong></td><td>Viewer, Moderator, Reason, Permanent ban, Timeout length (seconds)</td><td><code>{username}</code> <code>{moderator}</code> <code>{reason}</code> <code>{is_permanent}</code> <code>{duration_seconds}</code></td></tr>
+    <tr><td><strong>Viewer unbanned</strong></td><td>Viewer, Moderator</td><td><code>{username}</code> <code>{moderator}</code></td></tr>
+    <tr><td><strong>VIP added or removed</strong> *</td><td>Viewer, Added</td><td><code>{username}</code> <code>{added}</code></td></tr>
+    <tr><td><strong>Moderator added or removed</strong> *</td><td>Viewer, Added</td><td><code>{username}</code> <code>{added}</code></td></tr>
     </tbody>
     </table></div>
     <ul>
       <li>Sub tiers are <code>1</code>, <code>2</code> or <code>3</code>; Prime subs count as tier 1. A condition for Tier 3 is <em>Tier (1-3) is 3</em>.</li>
       <li><strong>Is a moderator</strong> is true for moderators and for you, the broadcaster.</li>
+      <li>* These need permissions added in this version: open <strong>Settings → Twitch</strong> and click <strong>Connect</strong> once to sign in again. Until then they don't fire (the log says which permission is missing).</li>
       <li><strong>Hype Train started</strong> and <strong>ended</strong> show <em>May not fire</em> in the list: Twitch decides when a train starts, so they can go a long time without firing.</li>
       <li><strong>Hype Train progress</strong> shows <em>Fires often</em>: it runs on every contribution. Add a condition such as <em>Level is 3</em>, or a cooldown, so it doesn't repeat.</li>
       <li><strong>Poll</strong> triggers fire for Twitch polls, including chatbot polls with <em>Also run it on Twitch</em> on. <strong>Prediction</strong> triggers fire for every prediction, whether started from <a href="help:chatbot_predictions">Chatbot → Predictions</a>, a connector or the Twitch dashboard.</li>

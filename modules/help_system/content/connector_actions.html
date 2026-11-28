@@ -82,6 +82,8 @@
           <div class="hm-cxe-popt"><b>Change stream title</b><span>Set a new stream title</span></div>
           <div class="hm-cxe-popt"><b>Change category</b><span>Switch the stream category</span></div>
           <div class="hm-cxe-popt"><b>Snooze next ad</b><span>Push the next scheduled ad back 5 minutes</span></div>
+          <div class="hm-cxe-popt"><b>Create a clip</b><span>Clip the last 30 seconds of your stream</span></div>
+          <div class="hm-cxe-popt"><b>Change a channel point reward</b><span>Pause, turn on or off, or edit a reward</span></div>
           <div class="hm-cxe-popt"><b>Start a poll</b><span>Start an overlay's poll from Chatbot → Polls</span></div>
           <div class="hm-cxe-popt"><b>End a poll</b><span>End an overlay's running poll</span></div>
           <div class="hm-cxe-popt"><b>Start a prediction</b><span>Start an overlay's prediction from Chatbot → Predictions</span></div>
@@ -176,6 +178,8 @@
     <tr><td><strong>Change stream title</strong></td><td><strong>New title</strong> {{icon:data_object}}</td><td>Up to 140 characters. Outputs <code>{actionN.new_title}</code>.</td></tr>
     <tr><td><strong>Change category</strong></td><td><strong>Category</strong> {{icon:data_object}}</td><td>Uses the closest Twitch category match. Outputs <code>{actionN.new_game}</code>.</td></tr>
     <tr><td><strong>Snooze next ad</strong></td><td>—</td><td>Pushes the next scheduled ad back 5 minutes. Outputs <code>{actionN.snooze_count}</code> (snoozes left).</td></tr>
+    <tr><td><strong>Create a clip</strong></td><td>Account for my stream delay</td><td>Clips the last 30 seconds while you are live. Outputs <code>{actionN.clip_url}</code>, <code>{actionN.clip_id}</code> and <code>{actionN.edit_url}</code>; for example post the link with a following <em>Send chat message</em>. Needs a sign-in made after this update (Settings → Twitch → Connect).</td></tr>
+    <tr><td><strong>Change a channel point reward</strong></td><td>Reward {{icon:data_object}}, Change (Pause, Unpause, Turn on, Turn off, toggles, Set the cost, Set the title, Set the description), New value {{icon:data_object}}</td><td>Twitch only lets Mycelian change rewards created in Mycelian (Alerts → Channel Points); others report <em>Mycelian can't change the reward</em>. Outputs <code>{actionN.reward_title}</code>, <code>{actionN.reward_cost}</code>, <code>{actionN.reward_paused}</code> and <code>{actionN.reward_enabled}</code>.</td></tr>
     <tr><td><strong>Start a poll</strong> / <strong>End a poll</strong></td><td><strong>Poll overlay</strong></td><td>Runs that overlay's poll as set up in <a href="help:chatbot_polls">Chatbot → Polls</a>. Ending a poll that isn't running is skipped, not reported.</td></tr>
     <tr><td><strong>Start a prediction</strong></td><td><strong>Prediction overlay</strong></td><td>Starts that overlay's prediction as set up in <a href="help:chatbot_predictions">Chatbot → Predictions</a>.</td></tr>
     <tr><td><strong>Lock prediction bets</strong> / <strong>Cancel prediction</strong></td><td>—</td><td>Act on the running prediction. Canceling refunds every bet.</td></tr>
