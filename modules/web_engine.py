@@ -1753,6 +1753,18 @@ class WebEngine:
                 },
             )
 
+        @self.app.route("/replay/<token>")
+        def serve_instant_replay(token):
+            """A replay saved by Instant replay (only registered files, by random token)."""
+            from . import instant_replay
+
+            path = instant_replay.lookup(token)
+            if not path:
+                return "Replay not found", 404
+            return send_from_directory(
+                os.path.dirname(path), os.path.basename(path), mimetype=instant_replay.mimetype_for(path)
+            )
+
         # Add custom static file route to handle subdirectories properly
         @self.app.route("/assets/<path:filename>")
         def serve_static_file(filename):
@@ -9425,6 +9437,21 @@ class WebEngine:
                 return {"ok": True}
             except Exception as e:
                 logger.error("Error switching OBS scene: %s", e, exc_info=True)
+                return {"ok": False, "reason": "error"}
+
+        @self.socketio.on("instant_replay_request")
+        def handle_instant_replay_request(data=None):
+            """Instant replay from Source Controls / Stream Deck: {mode: save | last}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            mode = str((data or {}).get("mode") or "save") if isinstance(data, dict) else "save"
+            try:
+                from . import instant_replay
+
+                instant_replay.trigger_in_background(mode)
+                return {"ok": True}
+            except Exception as e:
+                logger.error("Error starting instant replay: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
         @self.socketio.on("minigame_request_state")

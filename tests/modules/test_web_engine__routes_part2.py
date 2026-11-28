@@ -963,3 +963,24 @@ def test_obs_switch_scene_from_a_countdown(engine, sio, monkeypatch):
     fake.is_connected = lambda: False
     assert call(sio, "obs_switch_scene", {"scene": "Main"}) == {"ok": False, "reason": "obs not connected"}
     assert len(calls) == 1
+
+
+def test_instant_replay_route_and_request(engine, sio, monkeypatch, tmp_path):
+    from modules import instant_replay
+
+    clip = tmp_path / "r.mp4"
+    clip.write_bytes(b"0123456789")
+    token = instant_replay.register(str(clip))
+    client = engine.app.test_client()
+    resp = client.get(f"/replay/{token}")
+    assert resp.status_code == 200 and resp.mimetype == "video/mp4" and resp.data == b"0123456789"
+    resp.close()
+    ranged = client.get(f"/replay/{token}", headers={"Range": "bytes=2-4"})
+    assert ranged.status_code == 206 and ranged.data == b"234"
+    ranged.close()
+    assert client.get("/replay/unknown").status_code == 404
+    modes = []
+    monkeypatch.setattr(instant_replay, "trigger_in_background", lambda mode: modes.append(mode))
+    assert call(sio, "instant_replay_request", {"mode": "last"}) == {"ok": True}
+    assert call(sio, "instant_replay_request") == {"ok": True}
+    assert modes == ["last", "save"]

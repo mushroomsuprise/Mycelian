@@ -66,6 +66,20 @@
     "params": []
    },
    {
+    "action": "instant_replay",
+    "description": "Saves the OBS replay buffer and plays it on Instant replay blocks.",
+    "handler": "global_socket",
+    "label": "Instant replay",
+    "params": []
+   },
+   {
+    "action": "instant_replay_last",
+    "description": "Plays the last saved replay again.",
+    "handler": "global_socket",
+    "label": "Instant replay: play last again",
+    "params": []
+   },
+   {
     "action": "minigame_trivia",
     "description": "",
     "handler": "global_socket",
@@ -895,6 +909,60 @@
       {
        "key": "elementId",
        "label": "Block id",
+       "type": "string"
+      }
+     ]
+    }
+   ],
+   "instant_replay": [
+    {
+     "default_enabled": true,
+     "description": "A replay started playing.",
+     "event": "replay_started",
+     "id": "started",
+     "label": "started",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "file_name",
+       "label": "File name",
+       "type": "string"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "The replay ended (or was stopped) and the block hid.",
+     "event": "replay_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "file_name",
+       "label": "File name",
        "type": "string"
       }
      ]
@@ -2136,6 +2204,57 @@
      "delay_ms": 0
     }
    },
+   "instant_replay": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "instant_replay"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "replay_play",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "leaderboard": {
     "enabled": true,
     "filters": {
@@ -3185,6 +3304,9 @@
    "game_panel": [
     "game_tracker_game"
    ],
+   "instant_replay": [
+    "instant_replay"
+   ],
    "leaderboard": [
     "next_alert",
     "instant_alert"
@@ -3232,6 +3354,7 @@
    "emote_rain": "emote_rain_chat",
    "game_panel": "repaint",
    "image": "set_src",
+   "instant_replay": "replay_play",
    "leaderboard": "leaderboard_refresh",
    "list": "list_add",
    "marble_race": "marble_show",
@@ -3892,6 +4015,29 @@
      {
       "key": "message",
       "label": "Result message",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when Instant replay saves the OBS replay buffer (or replays the last save). url plays the file from Mycelian's overlay server.",
+    "event": "instant_replay",
+    "label": "Instant replay",
+    "payload": [
+     {
+      "key": "url",
+      "label": "Video address",
+      "type": "string"
+     },
+     {
+      "key": "file_name",
+      "label": "File name",
+      "type": "string"
+     },
+     {
+      "key": "id",
+      "label": "Replay id",
       "type": "string"
      }
     ]
@@ -7089,6 +7235,113 @@
      "description": "Uses the mapped text as the image URL or asset file.",
      "id": "set_src",
      "label": "Set the image",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "instant_replay": [
+    {
+     "accepts": "item",
+     "description": "Shows the block and plays the replay from an instant_replay event (url in the payload).",
+     "id": "replay_play",
+     "label": "Play the replay",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Stops playing and hides the block.",
+     "id": "replay_stop",
+     "label": "Stop the replay",
      "options": []
     },
     {
@@ -11163,6 +11416,29 @@
      {
       "key": "message",
       "label": "Result message",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when Instant replay saves the OBS replay buffer (or replays the last save). url plays the file from Mycelian's overlay server.",
+    "event": "instant_replay",
+    "label": "Instant replay",
+    "payload": [
+     {
+      "key": "url",
+      "label": "Video address",
+      "type": "string"
+     },
+     {
+      "key": "file_name",
+      "label": "File name",
+      "type": "string"
+     },
+     {
+      "key": "id",
+      "label": "Replay id",
       "type": "string"
      }
     ]

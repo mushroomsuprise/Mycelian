@@ -293,6 +293,13 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "show_count",
         "hide_empty",
         "empty_text",
+        # instant replay
+        "replay_label",
+        "replay_volume",
+        "replay_muted",
+        "playback_rate",
+        "max_seconds",
+        "video_fit",
         # shoutout card
         "so_title",
         "so_sub",
@@ -1088,6 +1095,19 @@ def _render_widget_element(
             + f'data-spore-qa-hide-empty="{_widget_jinja(eid, "hide_empty", _on_attr(props, "hide_empty", True))}" '
             + f'data-spore-qa-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") if props.get("empty_text") is not None else "Ask with !ask in chat"))}">'
             + '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div></div>'
+        )
+
+    if etype == "instant_replay":
+        return (
+            open_tag.replace('class="', 'class="is-hidden ', 1)
+            + 'data-spore-type="instant_replay" '
+            + f'data-spore-replay-label="{_widget_jinja(eid, "replay_label", str(props.get("replay_label") if props.get("replay_label") is not None else "Instant replay"))}" '
+            + f'data-spore-replay-volume="{_widget_jinja(eid, "replay_volume", _num_or(props.get("replay_volume"), 100))}" '
+            + f'data-spore-replay-muted="{_widget_jinja(eid, "replay_muted", _on_attr(props, "replay_muted", False))}" '
+            + f'data-spore-replay-rate="{_widget_jinja(eid, "playback_rate", _num_or(props.get("playback_rate"), 1))}" '
+            + f'data-spore-replay-max="{_widget_jinja(eid, "max_seconds", _num_or(props.get("max_seconds"), 0))}" '
+            + f'data-spore-replay-fit="{_widget_jinja(eid, "video_fit", "contain" if props.get("video_fit") == "contain" else "cover")}">'
+            + '<video class="spore-replay-video" playsinline preload="auto"></video><div class="spore-replay-label"></div></div>'
         )
 
     if etype == "shoutout_card":
@@ -2792,6 +2812,14 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("show_count", "checkbox"),
         ("hide_empty", "checkbox"),
         ("empty_text", "text"),
+    ],
+    "instant_replay": [
+        ("replay_label", "text"),
+        ("replay_volume", "number"),
+        ("replay_muted", "checkbox"),
+        ("playback_rate", "number"),
+        ("max_seconds", "number"),
+        ("video_fit", "text"),
     ],
     "shoutout_card": [
         ("so_title", "text"),

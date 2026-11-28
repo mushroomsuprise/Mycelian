@@ -306,6 +306,11 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("qa_show", "Show the Q&A question",
                 "Paints the question on screen from a Q&A update (or the empty state when none is showing)."),
     ],
+    "instant_replay": [
+        _target("replay_play", "Play the replay",
+                "Shows the block and plays the replay from an instant_replay event (url in the payload)."),
+        _target("replay_stop", "Stop the replay", "Stops playing and hides the block.", accepts="trigger"),
+    ],
     "shoutout_card": [
         _target("shoutout_show", "Show the shoutout",
                 "Looks the user up on Twitch (avatar, last game, a random clip) and shows the card. "
@@ -374,6 +379,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "leaderboard": "leaderboard_refresh",
     "subathon_timer": "subathon_add",
     "shoutout_card": "shoutout_show",
+    "instant_replay": "replay_play",
     "qa_card": "qa_show",
     "trivia": "trivia_show",
     "marble_race": "marble_show",
@@ -391,6 +397,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "leaderboard": ["next_alert", "instant_alert"],
     "subathon_timer": ["next_alert", "instant_alert"],
     "shoutout_card": ["next_alert", "instant_alert"],
+    "instant_replay": ["instant_replay"],
     "qa_card": ["qa_update"],
     "trivia": ["minigame_update"],
     "marble_race": ["minigame_update"],
@@ -401,7 +408,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 
 BLOCK_TYPES = (
     "audio", "bar_race", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
-    "emote_rain", "game_panel", "gradient", "image", "leaderboard", "list", "marble_race", "marquee", "now_playing",
+    "emote_rain", "game_panel", "gradient", "image", "instant_replay", "leaderboard", "list", "marble_race", "marquee", "now_playing",
     "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "stat_card", "subathon_timer",
     "text", "timer", "train_meter", "trivia", "video", "wheel",
 )
@@ -469,6 +476,12 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
     "qa_card": [
         _out("question_shown", "qa_question_shown", "question shown", "A new question appeared on screen.",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("username", "Asked by"), _p("question", "Question")]),
+    ],
+    "instant_replay": [
+        _out("started", "replay_started", "started", "A replay started playing.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("file_name", "File name")]),
+        _out("finished", "replay_finished", "finished", "The replay ended (or was stopped) and the block hid.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("file_name", "File name")]),
     ],
     "shoutout_card": [
         _out("shown", "shoutout_shown", "shown", "The shoutout card appeared.",

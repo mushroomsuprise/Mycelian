@@ -656,6 +656,10 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         "qa_update",
         lambda pools: _qa_payload(pools),
     ),
+    "instant_replay": (
+        "instant_replay",
+        lambda pools: {"url": "", "id": "preview", "file_name": "Replay 2026-03-14 19-30-00.mp4", "preview": True},
+    ),
     "prediction_state": (
         "prediction_state",
         lambda pools: _prediction_payload(False),

@@ -457,6 +457,16 @@ def test_render_widget_qa_card():
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["qa_card"]} <= tc._NON_STYLE_PROP_KEYS
 
 
+def test_render_widget_instant_replay():
+    html = _widget("instant_replay", {"replay_label": "", "playback_rate": 0.5, "video_fit": "contain"})
+    assert 'data-spore-type="instant_replay"' in html and 'class="is-hidden ' in html
+    assert 'data-spore-replay-label="{{ w_replay_label|default("") }}"' in html
+    assert 'data-spore-replay-rate="{{ w_playback_rate|default(0.5) }}"' in html
+    assert 'data-spore-replay-fit="{{ w_video_fit|default("contain") }}"' in html
+    assert '<video class="spore-replay-video" playsinline preload="auto"></video>' in html
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["instant_replay"]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_shoutout_card():
     html = _widget("shoutout_card", {"so_seconds": 30, "show_clip": False})
     assert 'data-spore-type="shoutout_card"' in html and 'class="is-hidden ' in html

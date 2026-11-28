@@ -332,7 +332,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connector Actions',
         category=HelpCategory.CONNECTORS,
         summary='Available actions and how to configure them',
-        keywords=['actions', 'responses', 'automation', 'effects', 'controls', 'variables', 'placeholders', 'date format'],
+        keywords=['actions', 'responses', 'automation', 'effects', 'controls', 'variables', 'placeholders', 'date format', 'obs filter', 'screenshot', 'virtual camera', 'replay buffer', 'studio mode'],
         related_topics=['connectors_intro', 'connector_triggers', 'game_hooks', 'obs_websocket'],
     ),
     'connector_conditions': HelpTopic(
@@ -444,7 +444,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Widget Reference',
         category=HelpCategory.SPORE_STUDIO,
         summary='Every Spore Studio block, grouped by category, with each setting explained',
-        keywords=['emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'q&a card', 'questions', 'trivia', 'marble race', 'bits race', 'mini-games', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio'],
+        keywords=['instant replay', 'replay buffer', 'emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'q&a card', 'questions', 'trivia', 'marble race', 'bits race', 'mini-games', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio'],
         related_topics=['spore_studio_design', 'spore_studio_counters', 'spore_studio_data_feed', 'spore_studio_data_sources', 'spore_studio_bindings', 'spore_studio_advanced_js'],
     ),
     'spore_studio_bindings': HelpTopic(

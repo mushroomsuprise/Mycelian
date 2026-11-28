@@ -3276,6 +3276,13 @@ class ObsControlAction(BaseAction):
             resolved = self._substitute_obs_arguments(
                 dict(self.obs_arguments), trigger_data, event_data
             )
+            if self.operation == "instant_replay":
+                from . import instant_replay
+
+                ok, msg = await asyncio.to_thread(instant_replay.trigger, str(resolved.get("mode") or "save"))
+                if not ok:
+                    report_action_problem("instant replay didn't play", msg)
+                return ok
             cfut = obs_service.enqueue_obs_request(self.operation, resolved)
             raw = await asyncio.wait_for(asyncio.wrap_future(cfut), timeout=15.0)
             if isinstance(raw, tuple) and len(raw) >= 1:

@@ -893,6 +893,21 @@ class ObsServiceImpl:
                             if fut:
                                 fut.set_result((False, str(e), None))
                     continue
+                if op == "__last_replay__":
+                    if self._req_client is None:
+                        if fut:
+                            fut.set_result((False, "Not connected", None))
+                    else:
+                        try:
+                            resp = self._req_client.send("GetLastReplayBufferReplay", {}, raw=True)
+                            path = str((resp or {}).get("savedReplayPath") or "") if isinstance(resp, dict) else ""
+                            if fut:
+                                fut.set_result((True, None, path))
+                        except Exception as e:
+                            self._note_request_error(e)
+                            if fut:
+                                fut.set_result((False, str(e), None))
+                    continue
                 if op == "__scene_browser_urls__":
                     if self._req_client is None:
                         if fut:

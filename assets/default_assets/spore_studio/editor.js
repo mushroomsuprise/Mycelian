@@ -258,6 +258,18 @@
             color: "#ffffff",
             font_family: "Arial"
         },
+        instant_replay: {
+            replay_label: "Instant replay",
+            replay_volume: 100,
+            replay_muted: false,
+            playback_rate: 1,
+            max_seconds: 0,
+            video_fit: "cover",
+            accent_color: "#ef4444",
+            font_size: 24,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         shoutout_card: {
             so_title: "{username} is here!",
             so_sub: "Last seen playing {game}",
@@ -431,6 +443,7 @@
         leaderboard: { w: 320, h: 220 },
         subathon_timer: { w: 360, h: 110 },
         shoutout_card: { w: 560, h: 420 },
+        instant_replay: { w: 960, h: 540 },
         qa_card: { w: 640, h: 160 },
         trivia: { w: 720, h: 360 },
         marble_race: { w: 960, h: 420 },
@@ -842,6 +855,18 @@
             { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no question is on screen and the card stays visible" },
             { key: "accent_color", label: "Accent color", type: "color", tooltip: "Side stripe" }
         ].concat(TEXT_STYLE_SCHEMA),
+        instant_replay: [
+            { key: "replay_label", label: "Badge text", type: "text", tooltip: "Shown in the corner while the replay plays; empty hides it" },
+            { key: "replay_volume", label: "Volume (%)", type: "number", min: 0, max: 100, tooltip: "0 is silent" },
+            { key: "replay_muted", label: "Mute", type: "checkbox", tooltip: "Plays the replay without sound" },
+            { key: "playback_rate", label: "Speed", type: "number", min: 0.25, max: 2, step: 0.25,
+              tooltip: "1 is normal speed; 0.5 is slow motion" },
+            { key: "max_seconds", label: "Stop after (seconds)", type: "number", min: 0, max: 600,
+              tooltip: "0 plays the whole replay" },
+            { key: "video_fit", label: "Fit", type: "select", options: ["cover", "contain"],
+              tooltip: "cover fills the block (may crop); contain shows the whole picture" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "Border and badge" }
+        ].concat(TEXT_STYLE_SCHEMA),
         shoutout_card: [
             { key: "so_title", label: "Title", type: "text",
               tooltip: "{username}, {login}, {viewers} (raid size), {game}" },
@@ -1127,6 +1152,7 @@
         leaderboard: "Leaderboard",
         subathon_timer: "Subathon timer",
         shoutout_card: "Shoutout card",
+        instant_replay: "Instant replay",
         qa_card: "Q&A card",
         trivia: "Trivia",
         marble_race: "Marble race",
@@ -1157,7 +1183,7 @@
     var BLOCK_PALETTE = [
         { group: "Data", types: ["clock", "data_display", "game_panel", "marquee", "now_playing", "subathon_timer", "timer"] },
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
-        { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
+        { group: "Media", types: ["audio", "embed", "image", "instant_replay", "qr", "video"] },
         { group: "Text", types: ["text"] },
         { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "stat_card", "train_meter", "wheel"] },
         { group: "Games", types: ["bar_race", "marble_race", "trivia"] }
@@ -5529,6 +5555,27 @@
             node.title = "Shows the question on screen from Chatbot > Q&A.";
             return;
         }
+        if (el.type === "instant_replay") {
+            var ir = el.props || {};
+            node.textContent = "";
+            node.style.boxSizing = "border-box";
+            node.style.borderRadius = "12px";
+            node.style.border = "4px solid " + (ir.accent_color || "#ef4444");
+            node.style.background = "repeating-linear-gradient(135deg, rgba(255,255,255,.06) 0 14px, rgba(255,255,255,.02) 14px 28px), #111";
+            var play = document.createElement("div");
+            play.textContent = "\u25B6";
+            play.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3em;opacity:.35";
+            node.appendChild(play);
+            if (ir.replay_label) {
+                var badge = document.createElement("div");
+                badge.textContent = String(ir.replay_label);
+                badge.style.cssText = "position:absolute;top:12px;left:12px;padding:4px 12px;border-radius:999px;font-weight:800;font-size:.8em;" +
+                    "background:" + (ir.accent_color || "#ef4444");
+                node.appendChild(badge);
+            }
+            node.title = "Plays the replay saved by Instant replay (hidden until then).";
+            return;
+        }
         if (el.type === "shoutout_card") {
             var so = el.props || {};
             node.textContent = "";
@@ -8151,6 +8198,7 @@
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
                     el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" || el.type === "qa_card" ||
+                    el.type === "instant_replay" ||
                     el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
@@ -11002,7 +11050,7 @@
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
                     type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
-                    type === "bar_race") {
+                    type === "bar_race" || type === "instant_replay") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

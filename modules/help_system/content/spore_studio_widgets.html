@@ -36,10 +36,11 @@
                   </div>
                 </div>
                 <div>
-                  <div class="hm-ss-group"><div class="hm-ss-group-title">Media<span class="hm-ss-count">5</span></div>
+                  <div class="hm-ss-group"><div class="hm-ss-group-title">Media<span class="hm-ss-count">6</span></div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">volume_up</span></span>Audio</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">language</span></span>Embed</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">image</span></span>Image</div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">replay</span></span>Instant replay</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">qr_code_2</span></span>QR code</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">movie</span></span>Video</div>
                   </div>
@@ -400,6 +401,27 @@
 </table></div>
 
 <p>In <strong>From counter (ranges)</strong> mode you pick a <strong>Counter</strong>, a <strong>Default src (fallback)</strong>, and <strong>Src ranges (min–max)</strong> rows (Min, Max, Image; <strong>+ Add range</strong>). A <strong>Range change transition</strong> section animates the swap. See <a href="help:spore_studio_counters">Counters</a>.</p>
+
+<h3>Instant replay</h3>
+
+<p>Plays the clip OBS saves from its replay buffer, then hides again. Start it with the <strong>Instant replay</strong> control in Source Controls (or Stream Deck), or the connector action <em>OBS — Instant replay</em>, for example on a hotkey. Default size 960 × 540; the block starts hidden.</p>
+
+<p>It needs three things: OBS connected in Mycelian and running on this computer (the file is read from disk), the replay buffer turned on and started in OBS (Settings → Output → Replay Buffer, then <em>Start Replay Buffer</em>), and a recording format the overlay can play. <strong>MP4</strong> or <strong>Fragmented MP4</strong> plays best; MKV often does not play in browser sources.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Badge text</strong></td><td>Instant replay</td><td>Shown in the corner while it plays; empty hides it</td></tr>
+<tr><td><strong>Volume (%)</strong></td><td>100</td><td>0 is silent</td></tr>
+<tr><td><strong>Mute</strong></td><td>off</td><td>Plays without sound. If OBS refuses to start the video with sound, it plays muted</td></tr>
+<tr><td><strong>Speed</strong></td><td>1</td><td>0.25–2; 0.5 is slow motion</td></tr>
+<tr><td><strong>Stop after (seconds)</strong></td><td>0</td><td>0 plays the whole replay</td></tr>
+<tr><td><strong>Fit</strong></td><td>cover</td><td>cover fills the block (may crop); contain shows the whole picture</td></tr>
+<tr><td><strong>Accent color</strong></td><td>#ef4444</td><td>Border and badge</td></tr>
+</tbody>
+</table></div>
+
+<p>A new block starts with one feed on <code>instant_replay</code> using <em>Play the replay</em>; <em>Stop the replay</em> hides it early. Outputs: <code>replay_started</code> and <code>replay_finished</code>, both with <code>file_name</code>.</p>
 
 <h3>QR code</h3>
 

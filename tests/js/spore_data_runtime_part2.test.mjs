@@ -1879,3 +1879,42 @@ test("a countdown with an OBS scene asks Mycelian to switch scenes once it hits 
     s.clock.tick(1000);
     assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "obs_switch_scene").map((e) => plain(e[1])), [{ scene: "Live" }]);
 });
+
+/* ------------------------------------------------------------------ instant replay */
+
+test("instant replay plays the served file, then hides and reports finished", async () => {
+    const s = feedSetup('<div id="e" class="is-hidden" data-spore-type="instant_replay" data-spore-replay-volume="50" ' +
+        'data-spore-replay-rate="9" data-spore-replay-max="3" data-spore-replay-label="Replay!">' +
+        '<video class="spore-replay-video"></video><div class="spore-replay-label"></div></div>',
+    { target: { id: "replay_play" } });
+    const el = s.doc.getElementById("e");
+    const v = el.querySelector(".spore-replay-video");
+    s.fire({ file_name: "x.mp4" });  // no url: ignored
+    assert.ok(el.classList.contains("is-hidden"));
+    s.fire({ url: "/replay/tok", file_name: "Replay 1.mp4" });
+    assert.ok(!el.classList.contains("is-hidden"));
+    assert.equal(v.getAttribute("src") || v.src, "/replay/tok");
+    assert.equal(v.volume, 0.5);
+    assert.equal(v.playbackRate, 2);  // clamped
+    assert.equal(el.querySelector(".spore-replay-label").textContent, "Replay!");
+    const outs = () => s.socket.emitted.map((e) => e[0]).filter((e) => e.indexOf("replay_") === 0);
+    assert.deepEqual(outs(), ["replay_started"]);
+    s.clock.tick(3000);  // Stop after 3 s
+    assert.ok(el.classList.contains("is-hidden"));
+    assert.equal(v.getAttribute("src"), null);
+    assert.deepEqual(outs(), ["replay_started", "replay_finished"]);
+    s.fire({ url: "/replay/two", file_name: "b.mp4" });
+    v.onended();
+    assert.ok(el.classList.contains("is-hidden"));
+    s.feed.target = { id: "replay_stop" };
+    s.fire({});
+    assert.equal(outs().filter((e) => e === "replay_finished").length, 2);  // stop on a hidden block reports nothing
+});
+
+test("instant replay control actions ask the server", () => {
+    const s = setup({ html: "<div></div>" });
+    s.I.sporeDispatchControlAction("instant_replay", {}, "tpl");
+    s.I.sporeDispatchControlAction("instant_replay_last", {}, "tpl");
+    const sent = s.socket.emitted.filter((e) => e[0] === "instant_replay_request").map((e) => e[1].mode);
+    assert.deepEqual(sent, ["save", "last"]);
+});

@@ -1060,6 +1060,12 @@ WIDGET_CSS = """
 .spore-qa-count:empty { display: none; }
 .spore-shoutout_card { display: flex; flex-direction: column; gap: 12px; padding: 16px; box-sizing: border-box; border-radius: 16px; background: rgba(15, 15, 25, .88); border-left: 6px solid var(--spore-accent, #9146ff); transition: opacity .35s ease, transform .35s ease; }
 .spore-shoutout_card.is-hidden { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.spore-instant_replay { overflow: hidden; box-sizing: border-box; border-radius: 12px; border: 4px solid var(--spore-accent, #ef4444); background: #000; transition: opacity .3s ease, transform .3s ease; }
+.spore-instant_replay.is-hidden { opacity: 0; transform: scale(.96); pointer-events: none; }
+.spore-replay-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.spore-instant_replay[data-spore-replay-fit="contain"] .spore-replay-video { object-fit: contain; }
+.spore-replay-label { position: absolute; top: 12px; left: 12px; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: .8em; background: var(--spore-accent, #ef4444); text-transform: uppercase; letter-spacing: .05em; }
+.spore-replay-label:empty { display: none; }
 .spore-so-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .spore-so-avatar { width: 72px; height: 72px; border-radius: 50%; flex: none; object-fit: cover; border: 3px solid var(--spore-accent, #9146ff); background: rgba(255, 255, 255, .1); }
 .spore-so-text { display: flex; flex-direction: column; min-width: 0; }
@@ -1263,7 +1269,8 @@ ACCENT_CSS = """
 
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
                            "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
-                           "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race"})
+                           "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race",
+                           "instant_replay"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

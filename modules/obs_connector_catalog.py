@@ -301,6 +301,14 @@ OBS_CONNECTOR_CATALOG: List[Dict[str, Any]] = [
         "args": [],
     },
     {
+        "id": "instant_replay",
+        "label": "OBS — Instant replay",
+        "description": "Save the replay buffer and play it on Instant replay overlay blocks. Needs OBS on this "
+                       "computer with the replay buffer running; MP4 or Fragmented MP4 recordings play best.",
+        "args": [{"name": "mode", "type": "text", "label": "Replay", "control": "select",
+                  "options": {"save": "Save a new replay", "last": "Play the last saved replay"}}],
+    },
+    {
         "id": "start_virtual_cam",
         "label": "OBS — Start virtual camera",
         "description": "Start the OBS virtual camera.",

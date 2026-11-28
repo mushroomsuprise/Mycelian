@@ -34,6 +34,6 @@ def test_catalog_by_id():
 def test_catalog_ops_are_dispatchable():
     from modules import obs_service
 
-    assert {e["id"] for e in cat.OBS_CONNECTOR_CATALOG} == set(obs_service._CONNECTOR_OPS)
+    assert {e["id"] for e in cat.OBS_CONNECTOR_CATALOG} == set(obs_service._CONNECTOR_OPS) | {"instant_replay"}
     filters = cat.obs_connector_catalog_by_id()["toggle_filter"]["args"]
     assert [a.get("dynamic") for a in filters] == ["source", "filter"] and filters[1]["source_arg"] == "source_name"

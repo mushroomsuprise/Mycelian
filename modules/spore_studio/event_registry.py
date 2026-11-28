@@ -261,6 +261,20 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "instant_replay",
+        "label": "Instant replay",
+        "alert_system": "either",
+        "description": (
+            "Fired when Instant replay saves the OBS replay buffer (or replays the last save). "
+            "url plays the file from Mycelian's overlay server."
+        ),
+        "payload": [
+            {"key": "url", "label": "Video address", "type": "string"},
+            {"key": "file_name", "label": "File name", "type": "string"},
+            {"key": "id", "label": "Replay id", "type": "string"},
+        ],
+    },
+    {
         "event": "qa_update",
         "label": "Q&A update",
         "alert_system": "either",

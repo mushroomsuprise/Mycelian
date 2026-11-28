@@ -1032,6 +1032,10 @@
             if (socket) { socket.emit('minigame_control', { op: a.slice(9) }); }
             return;
         }
+        if (a === 'instant_replay' || a === 'instant_replay_last') {
+            if (socket) { socket.emit('instant_replay_request', { mode: a === 'instant_replay_last' ? 'last' : 'save' }); }
+            return;
+        }
         if (a === 'qa_next' || a === 'qa_hide' || a === 'qa_approve_next') {
             if (socket) { socket.emit('qa_control', { op: a.slice(3) }); }
             return;
@@ -4015,6 +4019,60 @@
         });
     }
 
+    /* Instant replay: plays the replay buffer file Mycelian serves (instant_replay), then hides. */
+    function sporeReplayStop(el, finished) {
+        if (el._sporeReplayTimer) { clearTimeout(el._sporeReplayTimer); el._sporeReplayTimer = null; }
+        var v = el.querySelector('.spore-replay-video');
+        var name = el._sporeReplayName || '';
+        var was = !!el._sporeReplayName;
+        el._sporeReplayName = '';
+        if (v) {
+            v.onended = null;
+            v.onerror = null;
+            try { v.pause(); } catch (e) { /* ignore */ }
+            v.removeAttribute('src');
+            try { v.load(); } catch (e2) { /* ignore */ }
+        }
+        el.classList.add('is-hidden');
+        if (finished && was && typeof sporeEmitOutput === 'function') {
+            sporeEmitOutput('replay_finished', el.id, { file_name: name });
+        }
+    }
+
+    function sporeReplayPlay(el, raw) {
+        var d = raw || {};
+        var v = el.querySelector('.spore-replay-video');
+        var label = el.querySelector('.spore-replay-label');
+        if (!v || !d.url) { return; }
+        sporeReplayStop(el, false);
+        var name = String(d.file_name || 'replay');
+        el._sporeReplayName = name;
+        if (label) { label.textContent = sporeAttr(el, 'data-spore-replay-label', 'Instant replay'); }
+        var vol = Number(sporeAttr(el, 'data-spore-replay-volume', '100'));
+        v.volume = isFinite(vol) ? Math.max(0, Math.min(1, vol / 100)) : 1;
+        v.muted = sporeOn(el, 'data-spore-replay-muted', false);
+        var rate = Number(sporeAttr(el, 'data-spore-replay-rate', '1'));
+        rate = isFinite(rate) && rate > 0 ? Math.max(0.25, Math.min(2, rate)) : 1;
+        var done = function () { sporeReplayStop(el, true); };
+        v.onended = done;
+        v.onerror = done;
+        v.src = String(d.url);
+        v.defaultPlaybackRate = rate;
+        v.playbackRate = rate;
+        el.classList.remove('is-hidden');
+        var p = v.play();
+        if (p && typeof p.catch === 'function') {
+            p.catch(function () {
+                v.muted = true;  /* autoplay with sound refused: play muted rather than not at all */
+                var again = v.play();
+                if (again && typeof again.catch === 'function') { again.catch(done); }
+            });
+        }
+        var max = Number(sporeAttr(el, 'data-spore-replay-max', '0'));
+        if (isFinite(max) && max > 0) { el._sporeReplayTimer = setTimeout(done, max * 1000); }
+        if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('replay_started', el.id, { file_name: name }); }
+    }
+
     /* Q&A card: the question on screen from Mycelian's Q&A queue (qa_update). */
     function sporeQaPaint(el, raw) {
         var d = raw || {};
@@ -4937,6 +4995,8 @@
         },
         subathon_start: function (feed, el) { sporeSubathonStart(el); },
         qa_show: function (feed, el, item, raw) { sporeQaPaint(el, raw); },
+        replay_play: function (feed, el, item, raw) { sporeReplayPlay(el, raw); },
+        replay_stop: function (feed, el) { sporeReplayStop(el, true); },
         trivia_show: function (feed, el, item, raw) { sporeTriviaPaint(el, raw); },
         marble_show: function (feed, el, item, raw) { sporeMarblePaint(el, raw); },
         bar_race_show: function (feed, el, item, raw) { sporeBarRacePaint(el, raw); },

@@ -215,7 +215,8 @@ def test_derived_config_progress_bar_and_timer():
                                     "near_goal_effect": False}},
         {"id": "t", "type": "timer", "props": {"mode": "count_up", "limit_seconds": 30, "auto_start": False}},
         {"id": "t2", "type": "timer", "source_settings_expose": {
-            "mode": False, "start_seconds": False, "limit_seconds": False, "format": False, "auto_start": False}},
+            "mode": False, "start_seconds": False, "limit_seconds": False, "format": False, "auto_start": False,
+            "end_scene": False}},
     ]))
     ids = _cfg_by_id(cfg)
     assert ids["p_max"]["value"] == 100 and ids["p_max_kind"]["value"] == "fixed"
