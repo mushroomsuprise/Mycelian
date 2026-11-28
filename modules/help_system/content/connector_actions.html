@@ -122,6 +122,16 @@
         <div class="hm-cxe-pgrouphead"><span class="hx-mi">sports_esports</span>Games</div>
         <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Game hook</b><span>Change values in a supported game (FF7)</span></div></div>
       </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">account_tree</span>Logic &amp; variables</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>If / otherwise</b><span>Run the next actions only when a check is true</span></div>
+          <div class="hm-cxe-popt"><b>Pick at random</b><span>Run one of the next actions, chosen at random</span></div>
+          <div class="hm-cxe-popt"><b>Wait until</b><span>Pause until a check is true, then carry on</span></div>
+          <div class="hm-cxe-popt"><b>Set a variable</b><span>Save a value every connector and chat command can use</span></div>
+          <div class="hm-cxe-popt"><b>Change a counter</b><span>Count a global variable up or down</span></div>
+        </div>
+      </div>
     </div>
   </div>
   <figcaption><span>The list <strong>Add action</strong> opens. Type in <em>Search actions</em> to filter it.</span></figcaption>
@@ -138,6 +148,7 @@
     <button data-tab="input">Input &amp; audio</button>
     <button data-tab="system">Files &amp; web</button>
     <button data-tab="game">Games</button>
+    <button data-tab="logic">Logic &amp; variables</button>
   </div>
 
   <div class="hx-tab-panel" data-panel="chat">
@@ -240,6 +251,20 @@
     <p><strong>Game hook</strong> changes a running single-player game, for example adding gil when someone redeems channel points. Pick the <strong>Game</strong> (<em>Final Fantasy VII (2013)</em>) and an <strong>Operation</strong>, then fill in its fields. Their <code>{ }</code> menus add game variables such as <code>{random_character}</code> or <code>{hooks.ff7.party.0.name}</code>.</p>
     <p>It needs Game Hooks turned on and the game running on Windows; battle-only operations are skipped outside battle. If an enabled Game hook action's hook is off or not attached, the <strong>whole connector</strong> is skipped, not only that action.</p>
     <p>Supported games, operations and their extra variables are on <a href="help:game_hooks">Game Hooks</a>.</p>
+  </div>
+  <div class="hx-tab-panel" data-panel="logic">
+    <p>Logic actions change which of the <em>following</em> actions run. They count actions by position in the list, and the editor indents the actions they cover: a green edge for <em>when true</em>, amber for <em>otherwise</em>, and the accent colour for <em>Pick at random</em>. Blocks can sit inside each other; count the inner block's actions in the outer one.</p>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Action</th><th>Settings</th><th>What it does</th></tr></thead>
+    <tbody>
+    <tr><td><strong>If / otherwise</strong></td><td>Value {{icon:data_object}}, Check, Compare with {{icon:data_object}}, When true run the next … actions, Otherwise run the following … actions</td><td>Numbers compare as numbers (so <code>{amount}</code> more than <code>100</code> works), text ignores upper and lower case. Leaves <code>{actionN.result}</code> (true or false)</td></tr>
+    <tr><td><strong>Pick at random</strong></td><td>Choose one of the next … actions, Chances</td><td>Chances such as <code>3, 1, 1</code> make the first three times as likely; empty means equal. Leaves <code>{actionN.picked}</code></td></tr>
+    <tr><td><strong>Wait until</strong></td><td>Value, Check, Compare with, Give up after (1–600 s), Then</td><td>Checks every half second. When time runs out it either runs the rest anyway or stops the connector. A connector that waits runs beside the others, so nothing else is held up</td></tr>
+    <tr><td><strong>Set a variable</strong></td><td>Name, Value {{icon:data_object}}</td><td>Saves a global variable, for example <code>last_raider</code> = <code>{username}</code></td></tr>
+    <tr><td><strong>Change a counter</strong></td><td>Name, Change (Count up, Count down, Reset to 0), By {{icon:data_object}}</td><td>A counter that isn't a number yet starts at 0</td></tr>
+    </tbody>
+    </table></div>
+    <p><strong>Global variables</strong> are kept after restarts and work everywhere as <code>{global.name}</code>: in any connector, in <em>If</em> and <em>Wait until</em> checks, and in <a href="help:chatbot_variables">Chatbot responses</a> (for example <code>Deaths so far: {global.deaths}</code>). Names use letters, digits and <code>_</code>. Saved ones appear in the variable list under <em>Global variables</em>.</p>
   </div>
 </div>
 

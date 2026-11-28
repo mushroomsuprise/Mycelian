@@ -78,7 +78,7 @@ def test_build_context_without_hooks(monkeypatch):
 
     monkeypatch.setattr(gt_service, "get_service", lambda: (_ for _ in ()).throw(RuntimeError("no tracker")))
     ctx = cp.build_connector_placeholder_context(None, None)
-    assert "hooks" not in ctx and set(ctx) == {"time", "date", "datetime"}
+    assert "hooks" not in ctx and set(ctx) == {"time", "date", "datetime", "global"}
     monkeypatch.setitem(sys.modules, "modules.game_hooks_service", None)
     assert "hooks" not in cp.build_connector_placeholder_context({}, {})
 

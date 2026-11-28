@@ -173,6 +173,7 @@ ACTION_GROUPS: Tuple[Tuple[str, str], ...] = (
     ("Input & audio", "keyboard"),
     ("Files & web", "language"),
     ("Games", "sports_esports"),
+    ("Logic & variables", "account_tree"),
 )
 
 ACTION_SPECS: Dict[str, ActionSpec] = {}
@@ -357,6 +358,70 @@ _add(ActionSpec("game_goal_update", "Update game goal", "Games", "flag",
     Field("operation", "Change", "select", default="add", options=_GOAL_OPS, width="half", rerender=True),
     Field("amount", "By", variables=True, default="1", width="third", placeholder="1",
           show=lambda c: c.get("operation", "add") in ("add", "subtract", "set")),
+]))
+
+
+_LOGIC_OPS = {
+    "equal": "is", "not_equal": "is not", "greater_than": "more than (>)", "greater_than_or_equal": "at least (≥)",
+    "less_than": "less than (<)", "less_than_or_equal": "at most (≤)", "contains": "contains",
+    "not_contains": "does not contain", "begins_with": "starts with", "ends_with": "ends with",
+    "regex_match": "matches pattern",
+}
+_LOGIC_SYMBOLS = {"equal": "=", "not_equal": "≠", "greater_than": ">", "greater_than_or_equal": "≥", "less_than": "<",
+                  "less_than_or_equal": "≤", "contains": "contains", "not_contains": "doesn't contain",
+                  "begins_with": "starts with", "ends_with": "ends with", "regex_match": "matches"}
+
+
+def _compare_fields(left_help: str) -> List[Field]:
+    return [
+        Field("left", "Value", variables=True, required=True, placeholder="{amount}", width="third", help=left_help),
+        Field("operator", "Check", "select", default="equal", options=_LOGIC_OPS, width="third"),
+        Field("right", "Compare with", variables=True, placeholder="100", width="third"),
+    ]
+
+
+_add(ActionSpec("logic_if", "If / otherwise", "Logic & variables", "call_split",
+                "Run the next actions only when a check is true", [
+    *_compare_fields("Text or a variable, e.g. {amount} or {global.deaths}. Numbers compare as numbers; text "
+                     "ignores upper and lower case."),
+    Field("then_count", "When true, run the next", "number", default=1, unit="actions", min=0, max=50, step=1,
+          integer=True, width="half"),
+    Field("else_count", "Otherwise, run the following", "number", default=0, unit="actions", min=0, max=50, step=1,
+          integer=True, width="half",
+          help="Counts go by position below this action. Actions outside both blocks always run. "
+               "Later actions can use {actionN.result} (true or false)."),
+]))
+_add(ActionSpec("logic_random", "Pick at random", "Logic & variables", "casino",
+                "Run one of the next actions, chosen at random", [
+    Field("count", "Choose one of the next", "number", default=2, unit="actions", min=2, max=50, step=1, integer=True,
+          width="half"),
+    Field("weights", "Chances (optional)", width="half", placeholder="3, 1, 1",
+          help="One number per action: 3, 1, 1 makes the first three times as likely as each of the others. "
+               "Empty: all equally likely. Later actions can use {actionN.picked}."),
+]))
+_add(ActionSpec("wait_until", "Wait until", "Logic & variables", "hourglass_top",
+                "Pause until a check is true, then carry on", [
+    *_compare_fields("Checked every half second, so variables that change meanwhile (such as {global.name}) count."),
+    Field("timeout_seconds", "Give up after", "number", default=30, unit="sec", min=1, max=600, step=1,
+          integer=True, width="half"),
+    Field("on_timeout", "Then", "select", default="continue", width="half",
+          options={"continue": "Run the rest anyway", "stop": "Stop this connector"},
+          help="While it waits, other connectors keep running."),
+]))
+_add(ActionSpec("set_variable", "Set a variable", "Logic & variables", "data_object",
+                "Save a value every connector and chat command can use", [
+    Field("variable", "Name", required=True, placeholder="last_raider", width="half",
+          help="Letters, digits and _. Use it anywhere as {global.name}, also in Chatbot responses. Kept after restarts."),
+    Field("value", "Value", variables=True, preview=True, placeholder="{username}", width="half"),
+]))
+_COUNTER_OPS = {"add": "Count up", "subtract": "Count down", "reset": "Reset to 0"}
+_add(ActionSpec("change_counter", "Change a counter", "Logic & variables", "exposure_plus_1",
+                "Count a global variable up or down", [
+    Field("variable", "Name", required=True, placeholder="deaths", width="half",
+          help="Shown as {global.name} in any connector or chat command."),
+    Field("operation", "Change", "select", default="add", options=_COUNTER_OPS, width="third", rerender=True),
+    Field("amount", "By", variables=True, default="1", width="third", placeholder="1",
+          show=lambda c: c.get("operation", "add") != "reset"),
 ]))
 
 
@@ -641,6 +706,25 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
         amount = render(str(c.get("amount") or "1"))
         verb = {"add": f"+{amount}", "subtract": f"−{amount}", "set": f"= {amount}", "complete": "done", "reset": "reset"}.get(op, op)
         return f"{goal} ({game}) {verb}"
+    if action_type in ("logic_if", "wait_until"):
+        sym = _LOGIC_SYMBOLS.get(c.get("operator", "equal"), "=")
+        check = f"{render(str(c.get('left') or ''))} {sym} {render(str(c.get('right') or ''))}".strip()
+        if action_type == "wait_until":
+            return f"Until {check} · up to {c.get('timeout_seconds', 30)} s"
+        then_n, else_n = c.get("then_count", 1), c.get("else_count", 0)
+        tail = f" · otherwise next {else_n}" if else_n else ""
+        return f"If {check} → next {then_n}{tail}"
+    if action_type == "logic_random":
+        n = c.get("count", 2)
+        weights = str(c.get("weights") or "").strip()
+        return f"One of the next {n}" + (f" · chances {weights}" if weights else "")
+    if action_type == "set_variable":
+        return f"global.{c.get('variable') or '?'} = {_quote(render(str(c.get('value') or '')), 40) or '“”'}"
+    if action_type == "change_counter":
+        op = c.get("operation") or "add"
+        amount = render(str(c.get("amount") or "1"))
+        verb = {"add": f"+{amount}", "subtract": f"−{amount}", "reset": "reset to 0"}.get(op, op)
+        return f"global.{c.get('variable') or '?'} {verb}"
     if action_type in ("twitch_shoutout", "twitch_raid"):
         verb = "Shoutout to" if action_type == "twitch_shoutout" else "Raid"
         return f"{verb} {render(c.get('target') or '')}".strip()
@@ -679,6 +763,37 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
     if action_type == "execute_command":
         return _quote(render(c.get("command") or ""), 60)
     return spec.label
+
+
+def _count(value: Any, default: int) -> int:
+    try:
+        return max(0, min(50, int(float(value))))
+    except (TypeError, ValueError):
+        return default
+
+
+def logic_marks(actions: Sequence[dict]) -> List[Tuple[int, str]]:
+    """(nesting depth, branch) per action: how If / Pick at random blocks cover the actions after them.
+
+    branch is "then" / "else" (If) or "pick" (Pick at random) for the innermost block, "" when outside all."""
+    marks: List[Tuple[int, str]] = [(0, "")] * len(actions)
+    for i, action in enumerate(actions):
+        if not isinstance(action, dict) or action.get("enabled", True) is False:
+            continue
+        cfg = action.get("config") or {}
+        kind = action.get("type")
+        if kind == "logic_if":
+            ranges = [("then", _count(cfg.get("then_count"), 1)), ("else", _count(cfg.get("else_count"), 0))]
+        elif kind == "logic_random":
+            ranges = [("pick", _count(cfg.get("count"), 2))]
+        else:
+            continue
+        start = i + 1
+        for branch, n in ranges:
+            for j in range(start, min(len(actions), start + n)):
+                marks[j] = (marks[j][0] + 1, branch)
+            start += n
+    return marks
 
 
 def action_type_options() -> Dict[str, str]:

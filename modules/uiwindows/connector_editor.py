@@ -61,6 +61,11 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "game_goal_update": (("goal_name", "goal"), ("goal_current", "done so far"), ("goal_target", "target"),
                          ("goal_progress", "goal %"), ("goal_completed", "goal done (yes/no)"), ("game_title", "game"),
                          ("goals_done", "goals done"), ("goals_total", "goals set")),
+    "logic_if": (("result", "check result (true/false)"), ("left", "checked value")),
+    "logic_random": (("picked", "picked action (1, 2, …)"),),
+    "wait_until": (("timed_out", "gave up (true/false)"), ("value", "last checked value")),
+    "set_variable": (("name", "variable name"), ("value", "value")),
+    "change_counter": (("name", "counter name"), ("value", "new value")),
 }
 
 _TRIGGER_BRANDS = (("twitch_", "twitch"), ("youtube_", "youtube"), ("obs_", "obs"))
@@ -1151,6 +1156,22 @@ class ConnectorEditor:
         with ui.element("div").classes("ce-actions"):
             for idx in range(len(self.state.actions)):
                 self._action_card(idx)
+
+        def indent() -> bool:
+            """Indent actions governed by If / Pick at random (follows count changes live)."""
+            marks = schemas.logic_marks(self.state.actions)
+            for i, refs in list(self._action_refs.items()):
+                card = refs.get("card")
+                if card is None or card.is_deleted:
+                    return False
+                depth, branch = marks[i] if i < len(marks) else (0, "")
+                card.style(f"margin-left: {min(depth, 6) * 22}px")
+                card.props(f'data-branch="{branch}"')
+            return True
+
+        if any(a.get("type") in ("logic_if", "logic_random") for a in self.state.actions):
+            self._live.append(indent)
+            indent()
         if self._picking_action:
             self._build_action_picker()
         else:

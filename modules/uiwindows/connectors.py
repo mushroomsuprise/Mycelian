@@ -837,6 +837,11 @@ _ACTION_ICONS = {
     "game_hook": "sports_esports",
     "game_lookup": "emoji_events",
     "game_goal_update": "flag",
+    "logic_if": "call_split",
+    "logic_random": "casino",
+    "wait_until": "hourglass_top",
+    "set_variable": "data_object",
+    "change_counter": "exposure_plus_1",
 }
 _ACTION_BRANDS = {"send_discord_message": "discord", "obs_control": "obs"}
 _ACTION_BRANDS.update({t: "twitch" for t in (

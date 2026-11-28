@@ -332,7 +332,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connector Actions',
         category=HelpCategory.CONNECTORS,
         summary='Available actions and how to configure them',
-        keywords=['actions', 'responses', 'automation', 'effects', 'controls', 'variables', 'placeholders', 'date format', 'obs filter', 'screenshot', 'virtual camera', 'replay buffer', 'studio mode'],
+        keywords=['actions', 'responses', 'automation', 'effects', 'controls', 'variables', 'placeholders', 'date format', 'if', 'else', 'random', 'wait until', 'global variable', 'counter', 'obs filter', 'screenshot', 'virtual camera', 'replay buffer', 'studio mode'],
         related_topics=['connectors_intro', 'connector_triggers', 'game_hooks', 'obs_websocket'],
     ),
     'connector_conditions': HelpTopic(

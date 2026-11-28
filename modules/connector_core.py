@@ -295,6 +295,13 @@ class ActionType(Enum):
     GAME_LOOKUP = "game_lookup"
     GAME_GOAL_UPDATE = "game_goal_update"
 
+    # Logic (flow control and global variables)
+    LOGIC_IF = "logic_if"
+    LOGIC_RANDOM = "logic_random"
+    WAIT_UNTIL = "wait_until"
+    SET_VARIABLE = "set_variable"
+    CHANGE_COUNTER = "change_counter"
+
 
 @dataclass
 class TriggerCondition:
@@ -688,12 +695,18 @@ class Connector:
             str(event_data.get("message", "")), self.trigger.conditions
         )
         action_results: Dict[str, Dict[str, Any]] = {}
+        # Logic actions (If, Pick at random, Wait until) skip later slots or stop the run.
+        flow: Dict[str, Any] = {"skip": set(), "stop": False, "total": len(self.actions)}
         enabled_slots = [
             (idx + 1, act)
             for idx, act in enumerate(self.actions)
             if act.enabled
         ]
         for _seq_index, (action_index, action) in enumerate(enabled_slots):
+            if flow["stop"]:
+                break
+            if action_index in flow["skip"]:
+                continue
             delay = float(getattr(action, "delay_seconds", 0) or 0)
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -713,6 +726,7 @@ class Connector:
                         "message_after_conditions": msg_after,
                         "action_index": action_index,
                         "action_results": action_results,
+                        "flow": flow,
                     },
                     event_data=event_data,
                 )

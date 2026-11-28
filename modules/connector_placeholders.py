@@ -93,6 +93,7 @@ def build_connector_placeholder_context(
     td = dict(trigger_data or {})
     ar = td.pop("action_results", None)
     td.pop("action_index", None)
+    td.pop("flow", None)
     ctx: Dict[str, Any] = {**(event_data or {}), **td}
     for key, value in clock_variables().items():
         ctx.setdefault(key, value)
@@ -113,6 +114,12 @@ def build_connector_placeholder_context(
                 hooks_ctx[hook_id] = hsnap
         if hooks_ctx:
             ctx["hooks"] = hooks_ctx
+    except Exception:
+        pass
+    try:
+        from .global_variables import get_global_variables
+
+        ctx.setdefault("global", get_global_variables().all())
     except Exception:
         pass
     try:

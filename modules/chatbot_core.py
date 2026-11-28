@@ -482,6 +482,11 @@ def lookup_template_value(key: str, context: Dict[str, Any], depth: int = 0) -> 
     if key.startswith("quote."):
         value = get_quote_value(key[6:])
         return value is not None, value
+    if key.startswith("global."):
+        from .global_variables import get_global_variables
+
+        value = get_global_variables().get(key[7:])
+        return True, "" if value is None else value
     if key.startswith("custom_"):
         if depth > _MAX_TEMPLATE_DEPTH:
             return False, None

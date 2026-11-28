@@ -148,6 +148,9 @@ body:not(.body--dark) .cxe :is(p, span, div, label):not([class]) { color: inheri
 
 /* Actions */
 .ce-actions { display: flex; flex-direction: column; gap: 6px; }
+.ce-action[data-branch="then"] { border-left: 3px solid var(--color-success); }
+.ce-action[data-branch="else"] { border-left: 3px solid var(--color-warning); }
+.ce-action[data-branch="pick"] { border-left: 3px solid var(--color-primary); }
 .ce-action { border-radius: 10px; background: var(--color-bg-surface); border: 1px solid var(--color-border-subtle); min-width: 0; }
 .ce-action.is-open { border-color: var(--color-border-accent); }
 .ce-action.is-off .ce-action-text, .ce-action.is-off .ce-tile { opacity: .45; }

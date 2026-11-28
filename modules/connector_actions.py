@@ -3803,6 +3803,208 @@ class GameGoalUpdateAction(BaseAction):
             return False
 
 
+# ---------------------------------------------------------------------------
+#  Logic: If / Pick at random / Wait until, and global variables
+# ---------------------------------------------------------------------------
+# Flow actions govern the actions right after them (by position in the connector's
+# list): "If" runs the next N when true and the M after those when false; "Pick at
+# random" runs one of the next N. Skipped slots go into trigger_data["flow"]["skip"].
+
+LOGIC_OPERATORS = ("equal", "not_equal", "greater_than", "greater_than_or_equal", "less_than",
+                   "less_than_or_equal", "contains", "not_contains", "begins_with", "ends_with", "regex_match")
+MAX_BLOCK = 50
+MAX_WAIT_S = 600
+
+
+def _int_in(value: Any, low: int, high: int, default: int) -> int:
+    try:
+        return max(low, min(high, int(float(value))))
+    except (TypeError, ValueError):
+        return default
+
+
+def logic_compare(left: Any, operator: str, right: Any) -> bool:
+    """Compare two rendered texts the way trigger conditions do (numbers as numbers, text ignoring case)."""
+    from .connector_core import ComparisonOperator, TriggerCondition
+
+    try:
+        op = ComparisonOperator(operator)
+    except ValueError:
+        op = ComparisonOperator.EQUAL
+    return TriggerCondition(field="value", operator=op, value=right, case_sensitive=False).evaluate({"value": left})
+
+
+def _skip_slots(trigger_data: Dict[str, Any], first: int, count: int) -> None:
+    flow = trigger_data.get("flow")
+    if isinstance(flow, dict) and count > 0:
+        flow.setdefault("skip", set()).update(range(first, first + count))
+
+
+def _slot(trigger_data: Dict[str, Any]) -> int:
+    try:
+        return int(trigger_data.get("action_index") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+@dataclass
+class LogicIfAction(BaseAction):
+    """If a comparison holds, run the next ``then_count`` actions; otherwise the ``else_count`` after them."""
+
+    left: str = ""
+    operator: str = "equal"
+    right: str = ""
+    then_count: int = 1
+    else_count: int = 0
+
+    def __post_init__(self):
+        self.action_type = ActionType.LOGIC_IF
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        left = _render_text(self.left, trigger_data, event_data)
+        right = _render_text(self.right, trigger_data, event_data)
+        result = logic_compare(left, self.operator, right)
+        then_n = _int_in(self.then_count, 0, MAX_BLOCK, 1)
+        else_n = _int_in(self.else_count, 0, MAX_BLOCK, 0)
+        here = _slot(trigger_data)
+        if result:
+            _skip_slots(trigger_data, here + 1 + then_n, else_n)
+        else:
+            _skip_slots(trigger_data, here + 1, then_n)
+        _store_outputs(trigger_data, {"result": "true" if result else "false", "left": left, "right": right})
+        return True
+
+
+@dataclass
+class LogicRandomAction(BaseAction):
+    """Run one of the next ``count`` actions, picked at random (optionally weighted)."""
+
+    count: int = 2
+    weights: str = ""  # "3, 1, 1": the first is three times as likely
+
+    def __post_init__(self):
+        self.action_type = ActionType.LOGIC_RANDOM
+
+    def pick(self, rng: Any = None) -> int:
+        import random as _random
+
+        n = _int_in(self.count, 1, MAX_BLOCK, 2)
+        raw = [p.strip() for p in str(self.weights or "").replace(";", ",").split(",") if p.strip()]
+        weights: List[float] = []
+        for i in range(n):
+            try:
+                weights.append(max(0.0, float(raw[i])) if i < len(raw) else 1.0)
+            except ValueError:
+                weights.append(1.0)
+        if sum(weights) <= 0:
+            weights = [1.0] * n
+        return (rng or _random).choices(range(n), weights=weights, k=1)[0]
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        n = _int_in(self.count, 1, MAX_BLOCK, 2)
+        chosen = self.pick()
+        here = _slot(trigger_data)
+        flow = trigger_data.get("flow")
+        if isinstance(flow, dict):
+            flow.setdefault("skip", set()).update(here + 1 + i for i in range(n) if i != chosen)
+        _store_outputs(trigger_data, {"picked": str(chosen + 1)})
+        return True
+
+
+@dataclass
+class WaitUntilAction(BaseAction):
+    """Pause the connector until a comparison holds (checked every half second), up to a timeout."""
+
+    left: str = ""
+    operator: str = "equal"
+    right: str = ""
+    timeout_seconds: float = 30
+    on_timeout: str = "continue"  # continue | stop
+    check_every_s: float = 0.5
+
+    def __post_init__(self):
+        self.action_type = ActionType.WAIT_UNTIL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        import time as _time
+
+        timeout = max(0.0, min(float(MAX_WAIT_S), _float_or(self.timeout_seconds, 30)))
+        step = max(0.05, _float_or(self.check_every_s, 0.5))
+        deadline = _time.monotonic() + timeout
+        while True:
+            left = _render_text(self.left, trigger_data, event_data)
+            right = _render_text(self.right, trigger_data, event_data)
+            if logic_compare(left, self.operator, right):
+                _store_outputs(trigger_data, {"timed_out": "false", "value": left})
+                return True
+            if _time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(min(step, max(0.0, deadline - _time.monotonic())) or step)
+        _store_outputs(trigger_data, {"timed_out": "true", "value": left})
+        if self.on_timeout == "stop":
+            flow = trigger_data.get("flow")
+            if isinstance(flow, dict):
+                flow["stop"] = True
+            mark_action_skipped()
+            return False
+        return True
+
+
+@dataclass
+class SetVariableAction(BaseAction):
+    """Store a global variable ({global.name})."""
+
+    variable: str = ""
+    value: str = ""
+
+    def __post_init__(self):
+        self.action_type = ActionType.SET_VARIABLE
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .global_variables import clean_name, get_global_variables
+
+        name = clean_name(_render_text(self.variable, trigger_data, event_data))
+        if not name:
+            report_action_problem("the variable has no name", "Type a name such as deaths (letters, digits and _).")
+            return False
+        stored = get_global_variables().set(name, _render_text(self.value, trigger_data, event_data))
+        if stored is None:
+            report_action_problem("the variable couldn't be saved", "There are too many global variables; delete some.")
+            return False
+        _store_outputs(trigger_data, {"name": name, "value": stored})
+        return True
+
+
+COUNTER_OPERATIONS = ("add", "subtract", "reset")
+
+
+@dataclass
+class ChangeCounterAction(BaseAction):
+    """Count a global variable up or down, or reset it to 0."""
+
+    variable: str = ""
+    operation: str = "add"
+    amount: str = "1"
+
+    def __post_init__(self):
+        self.action_type = ActionType.CHANGE_COUNTER
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .global_variables import clean_name, get_global_variables
+
+        name = clean_name(_render_text(self.variable, trigger_data, event_data))
+        if not name:
+            report_action_problem("the counter has no name", "Type a name such as deaths (letters, digits and _).")
+            return False
+        op = self.operation if self.operation in COUNTER_OPERATIONS else "add"
+        value = get_global_variables().change(name, op, _render_text(self.amount, trigger_data, event_data))
+        if value is None:
+            report_action_problem("the counter couldn't be saved", "There are too many global variables; delete some.")
+            return False
+        _store_outputs(trigger_data, {"name": name, "value": value})
+        return True
+
+
 # Factory function for creating actions
 def create_action(
     action_type: ActionType, action_id: str, name: str, **kwargs
@@ -3840,6 +4042,11 @@ def create_action(
         ActionType.TWITCH_CANCEL_PREDICTION: TwitchCancelPredictionAction,
         ActionType.GAME_LOOKUP: GameLookupAction,
         ActionType.GAME_GOAL_UPDATE: GameGoalUpdateAction,
+        ActionType.LOGIC_IF: LogicIfAction,
+        ActionType.LOGIC_RANDOM: LogicRandomAction,
+        ActionType.WAIT_UNTIL: WaitUntilAction,
+        ActionType.SET_VARIABLE: SetVariableAction,
+        ActionType.CHANGE_COUNTER: ChangeCounterAction,
     }
 
     action_class = action_classes.get(action_type)

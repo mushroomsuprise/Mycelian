@@ -40,6 +40,12 @@ from .notification_engine import nav_actions_main_tab, notify, notify_critical
 
 logger = logging.getLogger(__name__)
 
+
+def _waits(connector: Connector) -> bool:
+    """True when the connector has an enabled "Wait until" action."""
+    return any(getattr(a, "enabled", False) and getattr(a, "action_type", None) == ActionType.WAIT_UNTIL
+               for a in getattr(connector, "actions", None) or [])
+
 # Class name -> event_type. None means the trigger sees every event (AnyTrigger).
 _TRIGGER_EVENT_BY_CLASS = {
     "TwitchBitsTrigger": "twitch_bits",
@@ -431,6 +437,20 @@ class ConnectorManager:
 
         logger.info("Event processing stopped")
 
+    def _run_detached(self, connector: Connector, event_data: Dict[str, Any]) -> None:
+        async def run() -> None:
+            try:
+                if await connector.process_event(event_data):
+                    self.stats["triggers_fired"] += 1
+            except Exception as e:
+                logger.error("Error processing event in connector '%s': %s", connector.name, e, exc_info=True)
+                self.stats["errors"] += 1
+
+        tasks = self.__dict__.setdefault("_detached_runs", set())
+        task = asyncio.get_running_loop().create_task(run())
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
     async def _process_single_event(self, event_data: Dict[str, Any]):
         """Process a single event through all connectors"""
         event_type = event_data.get("event_type", "unknown")
@@ -454,6 +474,11 @@ class ConnectorManager:
             if not connector.enabled:
                 continue
             if not _connector_listens_for(connector, event_type):
+                continue
+            if _waits(connector):
+                # A "Wait until" can take minutes: run it beside the queue so other
+                # connectors (and later events) don't wait for it.
+                self._run_detached(connector, event_data)
                 continue
 
             try:

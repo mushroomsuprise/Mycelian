@@ -837,9 +837,20 @@ def _type_value(trigger_type: Any) -> str:
     return str(getattr(trigger_type, "value", trigger_type) or "")
 
 
+def global_variable_entries() -> List[Dict[str, Any]]:
+    """One ``{global.name}`` entry per saved global variable (Set a variable / Change a counter)."""
+    try:
+        from .global_variables import get_global_variables
+
+        values = get_global_variables().all()
+    except Exception:
+        return []
+    return [_v(f"global.{name}", f"Global variable “{name}”", value, "Global variables") for name, value in values.items()]
+
+
 def variables_for(trigger_type: Any) -> List[Dict[str, Any]]:
-    """Event variables for *trigger_type* followed by the always-available ones."""
-    return [*EVENT_VARIABLES.get(_type_value(trigger_type), []), *ALWAYS_VARIABLES]
+    """Event variables for *trigger_type*, the always-available ones, then saved global variables."""
+    return [*EVENT_VARIABLES.get(_type_value(trigger_type), []), *ALWAYS_VARIABLES, *global_variable_entries()]
 
 
 def condition_field(trigger_type: Any, key: str) -> Optional[Dict[str, str]]:
@@ -1305,6 +1316,7 @@ def example_context(
     for key, item in clock_variables().items():
         ctx.setdefault(key, item)
     ctx.setdefault("games", _sample_games())
+    ctx.setdefault("global", {e["key"][7:]: e["example"] for e in global_variable_entries()})
     return ctx
 
 
