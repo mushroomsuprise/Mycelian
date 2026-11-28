@@ -271,6 +271,15 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "particle_size",
         "gravity",
         "colors",
+        # subathon timer
+        "subathon_label",
+        "initial_s",
+        "cap_s",
+        "time_format",
+        "ended_text",
+        "show_added",
+        "subathon_autostart",
+        "label_size",
         # leaderboard / credits
         "lb_title",
         "metric",
@@ -1007,6 +1016,21 @@ def _render_widget_element(
             + f'data-spore-confetti-gravity="{_widget_jinja(eid, "gravity", _num_or(props.get("gravity"), 1))}" '
             + f'data-spore-confetti-colors="{_widget_jinja(eid, "colors", str(props.get("colors") or ""))}">'
             + '<canvas class="spore-confetti-canvas"></canvas></div>'
+        )
+
+    if etype == "subathon_timer":
+        label = props.get("subathon_label")
+        return (
+            open_tag
+            + 'data-spore-type="subathon_timer" '
+            + f'data-spore-subathon-initial="{_widget_jinja(eid, "initial_s", _num_or(props.get("initial_s"), 3600))}" '
+            + f'data-spore-subathon-cap="{_widget_jinja(eid, "cap_s", _num_or(props.get("cap_s"), 0))}" '
+            + f'data-spore-subathon-format="{_widget_jinja(eid, "time_format", str(props.get("time_format") or "{h}:{mm}:{ss}"))}" '
+            + f'data-spore-subathon-ended="{_widget_jinja(eid, "ended_text", str(props.get("ended_text") or "Subathon over!"))}" '
+            + f'data-spore-subathon-flash="{_widget_jinja(eid, "show_added", _on_attr(props, "show_added", True))}" '
+            + f'data-spore-subathon-autostart="{_widget_jinja(eid, "subathon_autostart", _on_attr(props, "subathon_autostart", False))}">'
+            + f'<div class="spore-subathon-label">{_widget_jinja(eid, "subathon_label", str(label if label is not None else "Subathon"))}</div>'
+            + '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div></div>'
         )
 
     if etype == "leaderboard":
@@ -2651,6 +2675,15 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("icon", "text"),
         ("value_color", "color"),
         ("label_color", "color"),
+    ],
+    "subathon_timer": [
+        ("subathon_label", "text"),
+        ("initial_s", "number"),
+        ("cap_s", "number"),
+        ("time_format", "text"),
+        ("ended_text", "text"),
+        ("show_added", "checkbox"),
+        ("subathon_autostart", "checkbox"),
     ],
     "leaderboard": [
         ("lb_title", "text"),

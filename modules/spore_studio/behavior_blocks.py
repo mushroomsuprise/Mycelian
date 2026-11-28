@@ -969,6 +969,14 @@ WIDGET_CSS = """
 @keyframes sporeListSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .spore-confetti { pointer-events: none; overflow: hidden; }
 .spore-emote_rain { pointer-events: none; overflow: hidden; }
+.spore-subathon_timer { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.spore-subathon-label { font-size: .45em; font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .08em; }
+.spore-subathon-label:empty { display: none; }
+.spore-subathon-time { font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.spore-subathon_timer:not(.is-running):not(.is-ended) .spore-subathon-time { opacity: .75; }
+.spore-subathon-added { position: absolute; right: 6%; top: 8%; font-size: .45em; font-weight: 800; color: #4ade80; opacity: 0; pointer-events: none; }
+.spore-subathon-added.is-on { animation: sporeSubAdded 1.6s ease-out; }
+@keyframes sporeSubAdded { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
 .spore-leaderboard { display: flex; flex-direction: column; gap: 6px; }
 .spore-lb-title { font-weight: 800; font-size: 1.1em; }
 .spore-lb-title:empty { display: none; }
@@ -1162,7 +1170,8 @@ ACCENT_CSS = """
 
 
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
-                           "game_panel", "emote_rain", "train_meter", "leaderboard", "credits"})
+                           "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
+                           "subathon_timer"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

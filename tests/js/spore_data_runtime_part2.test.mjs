@@ -1580,3 +1580,48 @@ test("credits build sections and roll until finished", () => {
     answerGetData(s, { sections: [] });
     assert.ok(s.doc.querySelectorAll(".spore-credits-reel > div").map((d) => d.textContent).includes("Thanks to everyone who watched!"));
 });
+
+/* ------------------------------------------------------------------ subathon timer */
+
+function subathonSetup(attrs = "") {
+    const s = feedSetup(`<div id="e" data-spore-type="subathon_timer" data-spore-subathon-initial="600" ${attrs}>` +
+        '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div></div>',
+    { target: { id: "subathon_add", options: { seconds: 60, amount_field: "amt_cheered", per_amount: 0.6 } } });
+    s.win.__sporeTemplateName = "tpl";
+    s.el = s.doc.getElementById("e");
+    s.text = () => s.el.querySelector(".spore-subathon-time").textContent;
+    s.saved = () => s.socket.emitted.filter((e) => e[0] === "set_data").map((e) => e[1]);
+    return s;
+}
+
+test("subathon hydrates, adds time from rules, saves and follows Start/Stop/Reset events", () => {
+    const s = subathonSetup();
+    s.win.sporeInitWidgets();
+    answerGetData(s, null);  // nothing saved yet: starting time, not running
+    assert.equal(s.text(), "0:10:00");
+    s.fire({ amt_cheered: 100 });  // 60 + 100 * 0.6 = 120 s
+    assert.equal(s.text(), "0:12:00");
+    assert.equal(s.saved().at(-1).path, "tpl/subathon/e");
+    assert.equal(s.saved().at(-1).data.remaining_s, 720);
+    s.socket._recv("tpl_e_start");
+    s.clock.tick(2000);
+    assert.equal(s.text(), "0:11:58");
+    assert.equal(s.saved().at(-1).data.running, true);
+    s.socket._recv("tpl_e_pause");
+    s.clock.tick(5000);
+    assert.equal(s.text(), "0:11:58");
+    s.socket._recv("tpl_e_reset");
+    assert.equal(s.text(), "0:10:00");
+});
+
+test("subathon resumes a running timer from the database and ends with a cap", () => {
+    const s = subathonSetup('data-spore-subathon-cap="30" data-spore-subathon-ended="Done"');
+    s.win.sporeInitWidgets();
+    answerGetData(s, { updated_at: 1, running: true, ends_at: s.win.Date.now() + 20000, remaining_s: 0 });
+    assert.equal(s.text(), "0:00:20");
+    s.win.sporeSubathonAdd("e", 600);  // capped at 30 s
+    assert.equal(s.text(), "0:00:30");
+    s.clock.tick(31000);
+    assert.equal(s.text(), "Done");
+    assert.ok(s.el.classList.contains("is-ended"));
+});

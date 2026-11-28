@@ -962,6 +962,60 @@
      ]
     }
    ],
+   "subathon_timer": [
+    {
+     "default_enabled": true,
+     "description": "Time was added (seconds added and time left).",
+     "event": "subathon_time_added",
+     "id": "time_added",
+     "label": "time added",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "seconds",
+       "label": "Seconds added",
+       "type": "number"
+      },
+      {
+       "key": "remaining_s",
+       "label": "Seconds left",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "The subathon ran out of time.",
+     "event": "subathon_ended",
+     "id": "ended",
+     "label": "ended",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      }
+     ]
+    }
+   ],
    "timer": [
     {
      "default_enabled": true,
@@ -2307,6 +2361,58 @@
      "delay_ms": 0
     }
    },
+   "subathon_timer": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "next_alert",
+      "instant_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "subathon_add",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "text": {
     "enabled": true,
     "filters": {
@@ -2592,6 +2698,10 @@
     "prediction_state",
     "prediction_ended"
    ],
+   "subathon_timer": [
+    "next_alert",
+    "instant_alert"
+   ],
    "train_meter": [
     "hype_train_active"
    ]
@@ -2615,6 +2725,7 @@
    "progress_bar": "set_value",
    "qr": "set_qr_text",
    "stat_card": "set_value",
+   "subathon_timer": "subathon_add",
    "text": "set_text",
    "timer": "timer_start",
    "train_meter": "train_hype",
@@ -7230,6 +7341,142 @@
      "description": "Shows the mapped value using the card's Value format.",
      "id": "set_value",
      "label": "Set the card value",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "subathon_timer": [
+    {
+     "accepts": "item",
+     "description": "Adds time for each event: a fixed number of seconds, plus seconds per unit of an amount (e.g. 0.6 per bit).",
+     "id": "subathon_add",
+     "label": "Add time",
+     "options": [
+      {
+       "default": 60,
+       "key": "seconds",
+       "label": "Seconds per event",
+       "tooltip": "Added every time the feed fires (e.g. 300 for a sub).",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "amount_field",
+       "label": "Also add per amount (payload field)",
+       "tooltip": "e.g. amt_cheered for bits, gift_qty for gifted subs, donation_amount",
+       "type": "text"
+      },
+      {
+       "default": 0,
+       "key": "per_amount",
+       "label": "Seconds per unit of that amount",
+       "tooltip": "e.g. 0.6 adds 1 minute per 100 bits",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Starts (or resumes) counting down.",
+     "id": "subathon_start",
+     "label": "Start the timer",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Stops counting; added time still adds.",
+     "id": "subathon_pause",
+     "label": "Pause the timer",
      "options": []
     },
     {

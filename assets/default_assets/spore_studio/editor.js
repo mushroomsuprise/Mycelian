@@ -243,6 +243,18 @@
             border_color: "#000000",
             border_radius: 8
         },
+        subathon_timer: {
+            subathon_label: "Subathon",
+            initial_s: 3600,
+            cap_s: 0,
+            time_format: "{h}:{mm}:{ss}",
+            ended_text: "Subathon over!",
+            show_added: true,
+            subathon_autostart: false,
+            font_size: 56,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         leaderboard: {
             lb_title: "Top cheerers",
             metric: "bits",
@@ -390,6 +402,7 @@
         emote_rain: { w: 1280, h: 720 },
         train_meter: { w: 460, h: 96 },
         leaderboard: { w: 320, h: 220 },
+        subathon_timer: { w: 360, h: 110 },
         credits: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
@@ -771,6 +784,19 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        subathon_timer: [
+            { key: "subathon_label", label: "Label", type: "text", tooltip: "Small heading above the time; empty hides it" },
+            { key: "initial_s", label: "Starting time (seconds)", type: "number", min: 0, max: 31536000,
+              tooltip: "Time on the clock the first time, and after Reset (3600 = 1 hour)" },
+            { key: "cap_s", label: "Most time (seconds)", type: "number", min: 0, max: 31536000,
+              tooltip: "Time left never goes above this. 0 = no cap." },
+            { key: "time_format", label: "Time format", type: "text",
+              tooltip: "{h}:{mm}:{ss}, {d} days, {hours_in_day}, {total_minutes}, {m}, {s}" },
+            { key: "ended_text", label: "Finished text", type: "text", tooltip: "Shown when time runs out" },
+            { key: "show_added", label: "Flash added time", type: "checkbox", tooltip: "Show +5:00 when time is added" },
+            { key: "subathon_autostart", label: "Start on first load", type: "checkbox",
+              tooltip: "Off: press Start in Source Controls (or Stream Deck) when the subathon begins" }
+        ].concat(TEXT_STYLE_SCHEMA),
         leaderboard: [
             { key: "lb_title", label: "Title", type: "text", tooltip: "Heading above the list. Leave empty to hide it." },
             { key: "metric", label: "Rank by", type: "select",
@@ -1027,6 +1053,7 @@
         emote_rain: "Emote rain",
         train_meter: "Train meter",
         leaderboard: "Leaderboard",
+        subathon_timer: "Subathon timer",
         credits: "Credits roll",
         counter: "Counter",
         data_display: "Data display",
@@ -1051,7 +1078,7 @@
         wheel: "Wheel"
     };
     var BLOCK_PALETTE = [
-        { group: "Data", types: ["clock", "data_display", "game_panel", "marquee", "now_playing", "timer"] },
+        { group: "Data", types: ["clock", "data_display", "game_panel", "marquee", "now_playing", "subathon_timer", "timer"] },
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
@@ -1855,7 +1882,7 @@
     }
 
     function ensureTimerDynamicControl(el) {
-        if (!el || el.type !== "timer" || !state.model) { return; }
+        if (!el || (el.type !== "timer" && el.type !== "subathon_timer") || !state.model) { return; }
         ensureDynamicControls(state.model);
         var dc = state.model.dynamic_controls.elements;
         var exists = dc.some(function (c) {
@@ -1866,7 +1893,7 @@
         dc.push({
             type: "timer_control",
             id: timerControlIdFor(el.id),
-            label: "Timer " + el.id,
+            label: (el.type === "subathon_timer" ? "Subathon " : "Timer ") + el.id,
             action: "timer_control",
             target_timer_id: el.id
         });
@@ -5330,6 +5357,31 @@
             paintTrainPreview(node, el);
             return;
         }
+        if (el.type === "subathon_timer") {
+            var sp = el.props || {};
+            node.textContent = "";
+            node.style.display = "flex";
+            node.style.flexDirection = "column";
+            node.style.alignItems = "center";
+            node.style.justifyContent = "center";
+            if (sp.subathon_label !== "") {
+                var sl = document.createElement("div");
+                sl.textContent = sp.subathon_label != null ? sp.subathon_label : "Subathon";
+                sl.style.cssText = "font-size:.45em;font-weight:700;opacity:.85;text-transform:uppercase;letter-spacing:.08em";
+                node.appendChild(sl);
+            }
+            var secs = Math.max(0, Number(sp.initial_s) || 0);
+            var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), sx = Math.floor(secs % 60);
+            var st = document.createElement("div");
+            st.textContent = String(sp.time_format || "{h}:{mm}:{ss}").replace(/\{h\}/g, h).replace(/\{mm\}/g, (m < 10 ? "0" : "") + m)
+                .replace(/\{ss\}/g, (sx < 10 ? "0" : "") + sx).replace(/\{m\}/g, m).replace(/\{s\}/g, sx)
+                .replace(/\{d\}/g, Math.floor(secs / 86400)).replace(/\{hh\}/g, (h < 10 ? "0" : "") + h)
+                .replace(/\{hours_in_day\}/g, ((h % 24) < 10 ? "0" : "") + (h % 24)).replace(/\{total_minutes\}/g, Math.floor(secs / 60));
+            st.style.cssText = "font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05";
+            node.appendChild(st);
+            node.title = "Counts down; events add time. Start/Stop/Reset in Source Controls.";
+            return;
+        }
         if (el.type === "leaderboard" || el.type === "credits") {
             paintStatsPreview(node, el);
             return;
@@ -7837,7 +7889,7 @@
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
-                    el.type === "credits" ||
+                    el.type === "credits" || el.type === "subathon_timer" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10507,10 +10559,11 @@
                 ensureTimerDefaults(el);
                 ensureTimerDynamicControl(el);
             }
+            if (type === "subathon_timer") { ensureTimerDynamicControl(el); }
             if (type === "wheel") { ensureWheelDefaults(el); }
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
-                    type === "emote_rain" || type === "train_meter" || type === "leaderboard") {
+                    type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];
@@ -12401,7 +12454,7 @@
         }
         state.model.elements = state.model.elements || [];
         state.model.elements.push(copy);
-        if (copy.type === "timer") { ensureTimerDynamicControl(copy); }
+        if (copy.type === "timer" || copy.type === "subathon_timer") { ensureTimerDynamicControl(copy); }
         state.selectedId = copy.id;
         pushHistory();
         renderAll();

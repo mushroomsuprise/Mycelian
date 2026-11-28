@@ -3741,6 +3741,182 @@
 
     window.sporeCreditsRoll = function (id) { sporeCreditsRoll(document.getElementById(id)); };
 
+    /* Subathon timer: time left that events add to. Saved in Mycelian's database so it
+       survives OBS reloads; Start / Stop / Reset come from Source Controls or Stream Deck
+       (the same {template}_{id}_{start|pause|reset} events as the Timer block). */
+    function sporeSlugId(value) {
+        var v = String(value == null ? '' : value).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+        return v || 'el';
+    }
+
+    function sporeSubathonPath(el) {
+        return (window.__sporeTemplateName || 'template') + '/subathon/' + sporeSlugId(el.id);
+    }
+
+    function sporeSubathonState(el) {
+        return el._sporeSub || (el._sporeSub = { running: false, remainingMs: 0, endsAt: 0, ended: false, ready: false });
+    }
+
+    function sporeSubathonLeftMs(st) {
+        return st.running ? Math.max(0, st.endsAt - Date.now()) : Math.max(0, st.remainingMs);
+    }
+
+    function sporeSubathonFormat(fmt, ms) {
+        var total = Math.ceil(ms / 1000);
+        var d = Math.floor(total / 86400);
+        var h = Math.floor(total / 3600);
+        var m = Math.floor((total % 3600) / 60);
+        var sec = total % 60;
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        return sporeFormatTokens(fmt, {
+            d: d, h: h, hh: two(h), m: m, mm: two(m), s: sec, ss: two(sec),
+            hours_in_day: two(h % 24), total_minutes: Math.floor(total / 60)
+        });
+    }
+
+    function sporeSubathonPaint(el) {
+        var st = sporeSubathonState(el);
+        var node = el.querySelector('.spore-subathon-time');
+        if (!node) { return; }
+        if (st.ended) {
+            node.textContent = sporeAttr(el, 'data-spore-subathon-ended', 'Subathon over!');
+        } else {
+            node.textContent = sporeSubathonFormat(sporeAttr(el, 'data-spore-subathon-format', '{h}:{mm}:{ss}'),
+                sporeSubathonLeftMs(st));
+        }
+        el.classList.toggle('is-running', st.running);
+        el.classList.toggle('is-ended', st.ended);
+    }
+
+    function sporeSubathonSave(el) {
+        var st = sporeSubathonState(el);
+        if (!st.ready) { return; }
+        sporeDbSet(sporeSubathonPath(el), {
+            remaining_s: Math.round(sporeSubathonLeftMs(st) / 1000),
+            running: st.running,
+            ends_at: st.running ? st.endsAt : 0,
+            ended: st.ended,
+            updated_at: Date.now()
+        });
+    }
+
+    function sporeSubathonCapMs(el) {
+        var cap = Number(sporeAttr(el, 'data-spore-subathon-cap', 0));
+        return isFinite(cap) && cap > 0 ? cap * 1000 : Infinity;
+    }
+
+    function sporeSubathonTick(el) {
+        var st = sporeSubathonState(el);
+        if (el._sporeSubTimer) { return; }
+        var lastSave = Date.now();
+        el._sporeSubTimer = setInterval(function () {
+            if (st.running && Date.now() >= st.endsAt) {
+                st.running = false;
+                st.remainingMs = 0;
+                st.ended = true;
+                sporeSubathonSave(el);
+                if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('subathon_ended', el.id, {}); }
+            }
+            if (st.running && Date.now() - lastSave > 15000) {
+                lastSave = Date.now();
+                sporeSubathonSave(el);
+            }
+            sporeSubathonPaint(el);
+        }, 250);
+    }
+
+    function sporeSubathonStart(el) {
+        var st = sporeSubathonState(el);
+        if (st.running || st.ended) { return; }
+        st.running = true;
+        st.endsAt = Date.now() + st.remainingMs;
+        sporeSubathonPaint(el);
+        sporeSubathonSave(el);
+    }
+
+    function sporeSubathonPause(el) {
+        var st = sporeSubathonState(el);
+        if (!st.running) { return; }
+        st.remainingMs = sporeSubathonLeftMs(st);
+        st.running = false;
+        sporeSubathonPaint(el);
+        sporeSubathonSave(el);
+    }
+
+    function sporeSubathonReset(el) {
+        var st = sporeSubathonState(el);
+        st.running = false;
+        st.ended = false;
+        st.remainingMs = Math.max(0, Number(sporeAttr(el, 'data-spore-subathon-initial', 3600)) || 0) * 1000;
+        sporeSubathonPaint(el);
+        sporeSubathonSave(el);
+    }
+
+    function sporeSubathonAdd(el, seconds) {
+        var st = sporeSubathonState(el);
+        var add = Number(seconds);
+        if (!isFinite(add) || add === 0 || st.ended) { return; }
+        var left = Math.min(sporeSubathonCapMs(el), Math.max(0, sporeSubathonLeftMs(st) + add * 1000));
+        if (st.running) { st.endsAt = Date.now() + left; } else { st.remainingMs = left; }
+        sporeSubathonPaint(el);
+        sporeSubathonSave(el);
+        var flash = el.querySelector('.spore-subathon-added');
+        if (flash && sporeOn(el, 'data-spore-subathon-flash', true) && add > 0) {
+            flash.textContent = '+' + sporeSubathonFormat(add >= 3600 ? '{h}:{mm}:{ss}' : '{m}:{ss}', add * 1000);
+            flash.classList.remove('is-on');
+            void flash.offsetWidth;
+            flash.classList.add('is-on');
+        }
+        if (typeof sporeEmitOutput === 'function') {
+            sporeEmitOutput('subathon_time_added', el.id, { seconds: add, remaining_s: Math.round(left / 1000) });
+        }
+    }
+
+    function sporeSubathonInit(el) {
+        if (el._sporeSubInit) { return; }
+        el._sporeSubInit = true;
+        var st = sporeSubathonState(el);
+        var initialMs = Math.max(0, Number(sporeAttr(el, 'data-spore-subathon-initial', 3600)) || 0) * 1000;
+        st.remainingMs = initialMs;
+        sporeSubathonPaint(el);
+        sporeDbGet(sporeSubathonPath(el), function (doc) {
+            if (doc && typeof doc === 'object' && doc.updated_at) {
+                st.ended = !!doc.ended;
+                if (doc.running && doc.ends_at) {
+                    st.running = true;
+                    st.endsAt = Number(doc.ends_at) || Date.now();
+                } else {
+                    st.running = false;
+                    st.remainingMs = Math.max(0, Number(doc.remaining_s) || 0) * 1000;
+                }
+            } else if (sporeOn(el, 'data-spore-subathon-autostart', false)) {
+                st.running = true;
+                st.endsAt = Date.now() + initialMs;
+            }
+            st.ready = true;
+            sporeSubathonPaint(el);
+            sporeSubathonTick(el);
+        });
+        if (typeof socket !== 'undefined' && socket && socket.on) {
+            var prefix = (window.__sporeTemplateName || '') + '_' + sporeSlugId(el.id) + '_';
+            socket.on(prefix + 'start', function () { sporeSubathonStart(el); });
+            socket.on(prefix + 'pause', function () { sporeSubathonPause(el); });
+            socket.on(prefix + 'reset', function () { sporeSubathonReset(el); });
+        }
+    }
+
+    window.sporeSubathonAdd = function (id, seconds) {
+        var el = document.getElementById(id);
+        if (el) { sporeSubathonAdd(el, seconds); }
+    };
+    window.sporeSubathon = function (id, op) {
+        var el = document.getElementById(id);
+        if (!el) { return; }
+        if (op === 'start') { sporeSubathonStart(el); }
+        else if (op === 'pause') { sporeSubathonPause(el); }
+        else if (op === 'reset') { sporeSubathonReset(el); }
+    };
+
     function sporeFeedDrives(elementId, targetId) {
         return (window.__sporeFeeds || []).some(function (feed) {
             return feed && feed.enabled && feed.elementId === elementId &&
@@ -3755,6 +3931,8 @@
         for (var i = 0; i < lists.length; i++) {
             if (!window.__sporeFeedsCompiled) { sporeBindList(lists[i]); }
         }
+        var subathons = document.querySelectorAll('[data-spore-type="subathon_timer"]');
+        for (var sb = 0; sb < subathons.length; sb++) { sporeSubathonInit(subathons[sb]); }
         var boards = document.querySelectorAll('[data-spore-type="leaderboard"]');
         for (var lb = 0; lb < boards.length; lb++) { sporeLeaderboardInit(boards[lb]); }
         var rolls = document.querySelectorAll('[data-spore-type="credits"]');
@@ -4197,6 +4375,17 @@
         train_end: function (feed, el) { sporeTrainEnd(el); },
         leaderboard_refresh: function (feed, el) { sporeLeaderboardRefresh(el); },
         credits_roll: function (feed, el) { sporeCreditsRoll(el); },
+        subathon_add: function (feed, el, item, raw, opt) {
+            var seconds = Number((opt && opt.seconds) || 0) || 0;
+            if (opt && opt.amount_field) {
+                var amount = Number(sporeFeedGet(raw, opt.amount_field));
+                var per = Number(opt.per_amount);
+                if (isFinite(amount) && isFinite(per)) { seconds += amount * per; }
+            }
+            sporeSubathonAdd(el, seconds);
+        },
+        subathon_start: function (feed, el) { sporeSubathonStart(el); },
+        subathon_pause: function (feed, el) { sporeSubathonPause(el); },
         list_replace: function (feed, el, item, raw, opt) {
             var entries = sporeFeedGet(raw, (opt && opt.items_field) || 'pool_entries');
             sporeListReplace(el, Array.isArray(entries) ? entries : []);

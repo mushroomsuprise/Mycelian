@@ -202,6 +202,25 @@
 </tbody>
 </table></div>
 
+<h3>Subathon timer</h3>
+
+<p>A countdown that events add time to, for subathons. It is saved in Mycelian, so it keeps counting through OBS reloads and app restarts (a running timer keeps running while Mycelian is closed). A new block gets a <strong>Subathon</strong> card in <strong>Source Controls</strong> with Start, Stop and Reset, also available on the Stream Deck. Default size 360 × 110.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Label</strong></td><td>Subathon</td><td>Small heading above the time; empty hides it</td></tr>
+<tr><td><strong>Starting time (seconds)</strong></td><td>3600</td><td>Time on the clock the first time, and after Reset</td></tr>
+<tr><td><strong>Most time (seconds)</strong></td><td>0</td><td>Time left never goes above this (0 = no cap)</td></tr>
+<tr><td><strong>Time format</strong></td><td><code>{h}:{mm}:{ss}</code></td><td>Also <code>{d}</code> days, <code>{hours_in_day}</code>, <code>{total_minutes}</code>, <code>{m}</code>, <code>{s}</code></td></tr>
+<tr><td><strong>Finished text</strong></td><td>Subathon over!</td><td>Shown when time runs out</td></tr>
+<tr><td><strong>Flash added time</strong></td><td>on</td><td>Shows +5:00 when time is added</td></tr>
+<tr><td><strong>Start on first load</strong></td><td>off</td><td>Off: press Start when the subathon begins</td></tr>
+</tbody>
+</table></div>
+
+<p>Each <strong>Data feed</strong> is one rule for adding time with <em>Add time</em>: a fixed number of seconds per event, plus seconds per unit of an amount. For example, one feed on alerts filtered to subs adding 300 seconds, and one on bits adding 0.6 seconds per <code>amt_cheered</code> (1 minute per 100 bits). A new block starts with one feed adding 60 seconds for any alert. Outputs: <code>subathon_time_added</code>, <code>subathon_ended</code>. From Advanced JS: <code>sporeSubathonAdd('id', seconds)</code>, <code>sporeSubathon('id', 'start'|'pause'|'reset')</code>.</p>
+
 <h3>Timer</h3>
 
 <p>Counts down or up. Saving a template with a timer also adds a <strong>Timer control</strong> (start, pause, reset) to the template's <a href="help:spore_studio_dynamic_controls">Source Controls</a>.</p>

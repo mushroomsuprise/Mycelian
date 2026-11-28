@@ -411,6 +411,16 @@ def test_render_widget_list_and_confetti():
     assert '<canvas class="spore-confetti-canvas"></canvas>' in conf
 
 
+def test_render_widget_subathon_timer():
+    html = _widget("subathon_timer", {"initial_s": 7200, "cap_s": "x", "subathon_autostart": True})
+    assert 'data-spore-type="subathon_timer"' in html
+    assert 'data-spore-subathon-initial="{{ w_initial_s|default(7200) }}"' in html
+    assert 'data-spore-subathon-cap="{{ w_cap_s|default(0) }}"' in html
+    assert 'data-spore-subathon-autostart="{{ w_subathon_autostart|default("true") }}"' in html
+    assert '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div>' in html
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["subathon_timer"]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_leaderboard_and_credits():
     lb = _widget("leaderboard", {"metric": "subs", "period": "week", "first_color": "#ff0000"})
     assert 'data-spore-lb-metric="{{ w_metric|default("subs") }}"' in lb
@@ -423,7 +433,7 @@ def test_render_widget_leaderboard_and_credits():
     assert 'data-spore-credits-title="{{ w_credits_title|default("") }}"' in cr
     for html in (lb, cr):
         assert html.split(">", 1)[0].count("style=") == 1  # colours ride on data attributes, not a 2nd style
-    for etype in ("leaderboard", "credits"):
+    for etype in ("leaderboard", "credits", "subathon_timer"):
         assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS
 
 

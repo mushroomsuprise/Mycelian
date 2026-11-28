@@ -55,6 +55,8 @@ GENERATED_WIDGET_EVENTS = frozenset(
         "train_level_up",
         "train_ended",
         "credits_finished",
+        "subathon_time_added",
+        "subathon_ended",
     }
 )
 

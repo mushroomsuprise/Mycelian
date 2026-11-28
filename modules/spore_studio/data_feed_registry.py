@@ -284,6 +284,21 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "confetti": [
         _target("confetti_burst", "Burst confetti", "Fires a burst using this block's count, duration, spread and colors.", accepts="trigger"),
     ],
+    "subathon_timer": [
+        _target("subathon_add", "Add time",
+                "Adds time for each event: a fixed number of seconds, plus seconds per unit of an amount "
+                "(e.g. 0.6 per bit).",
+                options=[
+                    _opt("seconds", "Seconds per event", "number", default=60,
+                         tooltip="Added every time the feed fires (e.g. 300 for a sub)."),
+                    _opt("amount_field", "Also add per amount (payload field)", "text", default="",
+                         tooltip="e.g. amt_cheered for bits, gift_qty for gifted subs, donation_amount"),
+                    _opt("per_amount", "Seconds per unit of that amount", "number", default=0,
+                         tooltip="e.g. 0.6 adds 1 minute per 100 bits"),
+                ]),
+        _target("subathon_start", "Start the timer", "Starts (or resumes) counting down.", accepts="trigger"),
+        _target("subathon_pause", "Pause the timer", "Stops counting; added time still adds.", accepts="trigger"),
+    ],
     "leaderboard": [
         _target("leaderboard_refresh", "Refresh the leaderboard",
                 "Reads the latest totals now (it also refreshes on its own timer).", accepts="trigger"),
@@ -340,6 +355,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "emote_rain": "emote_rain_chat",
     "train_meter": "train_hype",
     "leaderboard": "leaderboard_refresh",
+    "subathon_timer": "subathon_add",
     "credits": "credits_roll",
 }
 
@@ -351,6 +367,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "emote_rain": ["new-message"],
     "train_meter": ["hype_train_active"],
     "leaderboard": ["next_alert", "instant_alert"],
+    "subathon_timer": ["next_alert", "instant_alert"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
@@ -358,7 +375,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 BLOCK_TYPES = (
     "audio", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed", "emote_rain",
     "game_panel", "gradient", "image", "leaderboard", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar",
-    "qr", "shape", "stat_card", "text", "timer", "train_meter", "video", "wheel",
+    "qr", "shape", "stat_card", "subathon_timer", "text", "timer", "train_meter", "video", "wheel",
 )
 
 
@@ -409,6 +426,12 @@ _TEMPLATE_FIELD = _p("template", "Template name")
 _ELEMENT_FIELD = _p("elementId", "Block id")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
+    "subathon_timer": [
+        _out("time_added", "subathon_time_added", "time added", "Time was added (seconds added and time left).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("seconds", "Seconds added", "number"),
+              _p("remaining_s", "Seconds left", "number")]),
+        _out("ended", "subathon_ended", "ended", "The subathon ran out of time.", [_TEMPLATE_FIELD, _ELEMENT_FIELD]),
+    ],
     "credits": [
         _out("finished", "credits_finished", "finished", "The credits finished rolling (not used when they loop).",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD]),

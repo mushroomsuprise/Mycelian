@@ -407,6 +407,18 @@ test("removing an element removes its subtree and timer controls", async () => {
     s.E.removeTimerDynamicControls({});
 });
 
+test("a subathon timer gets a Start/Stop/Reset control card like a timer", async () => {
+    const s = await blank();
+    const t = await s.add("subathon_timer");
+    s.E.ensureTimerDynamicControl(t);
+    const controls = s.E.state.model.dynamic_controls.elements.filter((c) => c.type === "timer_control");
+    assert.equal(controls.length, 1);
+    assert.equal(controls[0].target_timer_id, t.id);
+    assert.equal(controls[0].label, "Subathon " + t.id);
+    assert.equal(t.data_feed.length, 1);
+    assert.equal(t.data_feed[0].target.id, "subathon_add");
+});
+
 test("timer controls are created once per timer", async () => {
     const s = await blank();
     const t = await s.add("timer");
