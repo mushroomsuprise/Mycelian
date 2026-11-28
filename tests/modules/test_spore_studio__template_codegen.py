@@ -431,6 +431,23 @@ def test_render_widget_subathon_timer():
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["subathon_timer"]} <= tc._NON_STYLE_PROP_KEYS
 
 
+def test_render_widget_minigames():
+    trivia = _widget("trivia", {"show_board": False})
+    assert 'data-spore-type="trivia"' in trivia and 'class="is-hidden ' in trivia
+    assert 'data-spore-mg-board="{{ w_show_board|default("false") }}"' in trivia
+    assert '<div class="spore-trivia-q"></div><div class="spore-trivia-choices"></div><div class="spore-mg-foot"></div></div>' in trivia
+    marble = _widget("marble_race", {"join_text": "Say !hop"})
+    assert 'data-spore-marble-join="{{ w_join_text|default("Say !hop") }}"' in marble
+    assert '<canvas class="spore-marble-canvas"></canvas>' in marble
+    bars = _widget("bar_race", {})
+    assert 'data-spore-bar-format="{{ w_value_format|default("{value}") }}"' in bars and '<div class="spore-bars"></div>' in bars
+    for html in (trivia, marble, bars):
+        assert '<div class="spore-mg-timer"><i></i></div>' in html
+        assert html.split(">", 1)[0].count("style=") == 1
+    for etype in ("trivia", "marble_race", "bar_race"):
+        assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_qa_card():
     html = _widget("qa_card", {"hide_empty": False, "empty_text": ""})
     assert 'data-spore-type="qa_card"' in html and 'class="is-empty ' in html

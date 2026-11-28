@@ -1,0 +1,744 @@
+# Copyright (c) 2024-2026 Mycelian
+# SPDX-License-Identifier: MIT
+"""Chat mini-games: Trivia, Marble race and Bits race, one at a time.
+
+Every game follows the same shape: an optional join phase, the game itself, then results
+(announced in chat and/or on the chat banner) before going back to idle.
+
+* **Trivia**: questions from an editable set. Viewers answer in chat with the letter (A-D)
+  or the answer text. The first right answer scores more than the others.
+* **Marble race**: viewers ``!join`` during the join phase; bits and channel points boost
+  their marble. The race is decided here (each marble gets checkpoint times) and overlays
+  animate it on a track drawn from ``track_seed``.
+* **Bits race**: bars fill from bits, channel points, subs and donations for a set time,
+  per team (viewers pick with ``!team <name>``) or per viewer.
+
+Overlays get ``minigame_update`` (see :meth:`MiniGames.overlay_state`) whenever something
+changes and can ask for it with ``minigame_request_state``. Source Controls / Stream Deck
+use ``minigame_control`` (:meth:`MiniGames.control`).
+
+Settings and trivia sets are saved under ``Chatbot/MiniGames/...``.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import re
+import threading
+import time
+from dataclasses import asdict, dataclass, field, fields
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+_SETTINGS_PATH = "Chatbot/MiniGames/settings"
+_TRIVIA_PATH = "Chatbot/MiniGames/trivia"
+
+GAMES = ("trivia", "marble_race", "bar_race")
+GAME_LABELS = {"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race"}
+IDLE, JOINING, QUESTION, REVEAL, RACING, RUNNING, RESULTS = (
+    "idle", "joining", "question", "reveal", "racing", "running", "results")
+LETTERS = "ABCD"
+CHECKPOINTS = 8
+RESULTS_SECONDS = 15.0
+COLORS = ("#f43f5e", "#22c55e", "#3b82f6", "#eab308", "#a855f7", "#f97316", "#14b8a6", "#ec4899",
+          "#84cc16", "#06b6d4", "#ef4444", "#8b5cf6")
+
+DEFAULT_TRIVIA_SET = {
+    "name": "General",
+    "questions": [
+        {"q": "How many sides does a hexagon have?", "choices": ["5", "6", "7", "8"], "answer": 1},
+        {"q": "Which planet is known as the Red Planet?", "choices": ["Venus", "Jupiter", "Mars", "Saturn"], "answer": 2},
+        {"q": "What gas do plants take in from the air?", "choices": ["Oxygen", "Nitrogen", "Carbon dioxide", "Helium"], "answer": 2},
+        {"q": "How many minutes are in a day?", "choices": ["1,440", "1,200", "3,600", "960"], "answer": 0},
+        {"q": "Which ocean is the largest?", "choices": ["Atlantic", "Indian", "Arctic", "Pacific"], "answer": 3},
+        {"q": "What is the hardest natural material?", "choices": ["Gold", "Diamond", "Iron", "Quartz"], "answer": 1},
+        {"q": "Which animal is the largest mammal?", "choices": ["Elephant", "Blue whale", "Giraffe", "Orca"], "answer": 1},
+        {"q": "What is the freezing point of water in Fahrenheit?", "choices": ["0", "16", "32", "100"], "answer": 2},
+        {"q": "How many players are on a soccer team on the field?", "choices": ["9", "10", "11", "12"], "answer": 2},
+        {"q": "Which fungus kingdom part spreads underground as threads?", "choices": ["Spores", "Mycelium", "Caps", "Gills"], "answer": 1},
+    ],
+}
+
+
+@dataclass
+class TriviaSettings:
+    set_name: str = "General"
+    questions_per_game: int = 5
+    seconds_per_question: int = 20
+    reveal_seconds: int = 6
+    points_first: int = 3
+    points_correct: int = 1
+    post_in_chat: bool = True
+
+
+@dataclass
+class MarbleSettings:
+    join_command: str = "join"
+    join_seconds: int = 60
+    max_players: int = 40
+    race_seconds: int = 20
+    bits_per_boost: int = 100
+    points_per_boost: int = 1000
+    boost_percent: int = 10
+    max_boosts: int = 5
+
+
+@dataclass
+class BarRaceSettings:
+    mode: str = "teams"          # teams | viewers
+    teams: List[str] = field(default_factory=lambda: ["Red", "Blue"])
+    team_command: str = "team"
+    duration_seconds: int = 180
+    bits_weight: float = 1.0      # per bit
+    points_weight: float = 0.01   # per channel point
+    sub_weight: float = 500.0     # per sub (gifts count each)
+    donation_weight: float = 100.0  # per currency unit
+    top_n: int = 5
+
+
+@dataclass
+class GameSettings:
+    announce_chat: bool = True
+    announce_banner: bool = False
+    trivia: TriviaSettings = field(default_factory=TriviaSettings)
+    marble_race: MarbleSettings = field(default_factory=MarbleSettings)
+    bar_race: BarRaceSettings = field(default_factory=BarRaceSettings)
+
+
+def _sub(cls: Any, raw: Any) -> Any:
+    if not isinstance(raw, dict):
+        return cls()
+    known = {f.name for f in fields(cls)}
+    try:
+        return cls(**{k: v for k, v in raw.items() if k in known})
+    except TypeError:
+        return cls()
+
+
+def settings_from_dict(raw: Any) -> GameSettings:
+    s = GameSettings()
+    if not isinstance(raw, dict):
+        return s
+    s.announce_chat = bool(raw.get("announce_chat", s.announce_chat))
+    s.announce_banner = bool(raw.get("announce_banner", s.announce_banner))
+    s.trivia = _sub(TriviaSettings, raw.get("trivia"))
+    s.marble_race = _sub(MarbleSettings, raw.get("marble_race"))
+    s.bar_race = _sub(BarRaceSettings, raw.get("bar_race"))
+    if s.bar_race.mode not in ("teams", "viewers"):
+        s.bar_race.mode = "teams"
+    teams = [str(t).strip() for t in (s.bar_race.teams or []) if str(t).strip()][:6]
+    s.bar_race.teams = teams if len(teams) >= 2 else ["Red", "Blue"]
+    return s
+
+
+# ----- trivia text format ------------------------------------------------------------------
+# One question per block, blank line between:
+#   Q: What is 2 + 2?
+#   - 3
+#   * 4        <- the right answer
+#   - 5
+
+
+def parse_trivia_text(text: str) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """Questions from the editor text, plus a list of problems (with the question number)."""
+    questions: List[Dict[str, Any]] = []
+    problems: List[str] = []
+    blocks = re.split(r"\n\s*\n", str(text or "").replace("\r\n", "\n").strip())
+    for n, block in enumerate([b for b in blocks if b.strip()], start=1):
+        q, choices, answer = "", [], -1
+        for line in block.split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            if line[:2].lower() == "q:":
+                q = line[2:].strip()
+            elif line[:1] in "*-":
+                if line[:1] == "*":
+                    answer = len(choices)
+                choices.append(line[1:].strip())
+            elif not q:
+                q = line
+        if not q:
+            problems.append(f"Question {n}: no question line (start it with Q:)")
+        elif not 2 <= len(choices) <= 4:
+            problems.append(f"Question {n}: needs 2 to 4 answers (lines starting with - or *)")
+        elif answer < 0:
+            problems.append(f"Question {n}: mark the right answer with *")
+        else:
+            questions.append({"q": q, "choices": choices, "answer": answer})
+    return questions, problems
+
+
+def trivia_to_text(questions: List[Dict[str, Any]]) -> str:
+    out = []
+    for item in questions:
+        lines = [f"Q: {item.get('q', '')}"]
+        for i, choice in enumerate(item.get("choices") or []):
+            lines.append(("* " if i == item.get("answer") else "- ") + str(choice))
+        out.append("\n".join(lines))
+    return "\n\n".join(out)
+
+
+def _clean_command(value: Any, default: str) -> str:
+    parts = str(value or "").strip().lstrip("!").split()
+    return parts[0].lower() if parts else default
+
+
+def _fmt(template: str, **values: Any) -> str:
+    out = str(template or "")
+    for key, value in values.items():
+        out = out.replace("{" + key + "}", str(value))
+    return out
+
+
+class MiniGames:
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self._lock = threading.RLock()
+        self._clock = clock
+        self.settings = GameSettings()
+        self.trivia_sets: List[Dict[str, Any]] = [dict(DEFAULT_TRIVIA_SET)]
+        self._loaded = False
+        self.version = 0
+        self._dirty = False
+        self._thread: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+        self.rng = random.Random()
+        self._reset()
+
+    # -- storage ---------------------------------------------------------------
+
+    def load(self) -> None:
+        if self._loaded:
+            return
+        self._loaded = True
+        try:
+            from . import database_manager
+
+            raw, ok = database_manager.get_data_checked(_SETTINGS_PATH)
+            if ok:
+                self.settings = settings_from_dict(raw)
+            raw, ok = database_manager.get_data_checked(_TRIVIA_PATH)
+            if ok and isinstance(raw, dict) and isinstance(raw.get("sets"), list):
+                sets = [s for s in raw["sets"] if isinstance(s, dict) and s.get("name") and s.get("questions")]
+                if sets:
+                    self.trivia_sets = sets
+        except Exception:
+            logger.debug("Mini-games load failed", exc_info=True)
+
+    def save_settings(self, settings: GameSettings) -> bool:
+        with self._lock:
+            self.settings = settings_from_dict(asdict(settings))
+            self.version += 1
+        try:
+            from . import database_manager
+
+            return bool(database_manager.set_data(_SETTINGS_PATH, asdict(self.settings)))
+        except Exception:
+            logger.error("Could not save mini-game settings", exc_info=True)
+            return False
+
+    def save_trivia_set(self, name: str, questions: List[Dict[str, Any]], old_name: str = "") -> bool:
+        name = str(name or "").strip() or "Untitled"
+        with self._lock:
+            self.load()
+            sets = [s for s in self.trivia_sets if s.get("name") not in (name, old_name)]
+            sets.append({"name": name, "questions": list(questions)})
+            self.trivia_sets = sorted(sets, key=lambda s: str(s.get("name")).lower())
+            self.version += 1
+            payload = {"sets": self.trivia_sets}
+        try:
+            from . import database_manager
+
+            return bool(database_manager.set_data(_TRIVIA_PATH, payload))
+        except Exception:
+            logger.error("Could not save the trivia set", exc_info=True)
+            return False
+
+    def delete_trivia_set(self, name: str) -> bool:
+        with self._lock:
+            self.load()
+            sets = [s for s in self.trivia_sets if s.get("name") != name]
+            if not sets or len(sets) == len(self.trivia_sets):
+                return False
+            self.trivia_sets = sets
+            self.version += 1
+            payload = {"sets": sets}
+        try:
+            from . import database_manager
+
+            return bool(database_manager.set_data(_TRIVIA_PATH, payload))
+        except Exception:
+            return False
+
+    def trivia_set(self, name: str) -> Dict[str, Any]:
+        self.load()
+        return next((s for s in self.trivia_sets if s.get("name") == name), self.trivia_sets[0])
+
+    # -- state -----------------------------------------------------------------
+
+    def _reset(self) -> None:
+        self.kind = ""
+        self.phase = IDLE
+        self.started_at = 0.0
+        self.ends_at = 0.0
+        self.players: Dict[str, Dict[str, Any]] = {}   # key -> {name, color, score/boosts/value, team}
+        self.winners: List[str] = []
+        self.message = ""
+        # trivia
+        self.questions: List[Dict[str, Any]] = []
+        self.q_index = -1
+        self.answered: Dict[str, int] = {}
+        self.correct_names: List[str] = []
+        # marble race
+        self.track_seed = 0
+        self.race: List[Dict[str, Any]] = []
+        # bar race
+        self.teams: Dict[str, Dict[str, Any]] = {}
+
+    @property
+    def active(self) -> bool:
+        return self.phase != IDLE
+
+    def _changed(self, now_emit: bool = True) -> None:
+        self.version += 1
+        if now_emit:
+            self._dirty = False
+            self._emit()
+        else:
+            self._dirty = True
+
+    def _emit(self) -> None:
+        try:
+            from . import web_engine
+
+            engine = web_engine.web_engine_instance
+            if engine is not None:
+                engine.safe_emit("minigame_update", self.overlay_state())
+        except Exception:
+            logger.debug("minigame_update emit failed", exc_info=True)
+
+    def _say(self, text: str) -> None:
+        if not text:
+            return
+        if self.settings.announce_chat:
+            try:
+                from .chatbot import send_chatbot_message
+
+                send_chatbot_message(text)
+            except Exception:
+                logger.debug("mini-game chat message failed", exc_info=True)
+
+    def _banner(self, text: str) -> None:
+        if text and self.settings.announce_banner:
+            try:
+                from .chat_banner import emit_chat_banner
+
+                emit_chat_banner(text, source="minigames")
+            except Exception:
+                logger.debug("mini-game banner failed", exc_info=True)
+
+    # -- start / stop ------------------------------------------------------------
+
+    def start(self, kind: str) -> Tuple[bool, str]:
+        kind = str(kind or "")
+        if kind not in GAMES:
+            return False, "Unknown game."
+        now = self._clock()
+        with self._lock:
+            self.load()
+            if self.active and self.phase != RESULTS:
+                return False, f"{GAME_LABELS[self.kind]} is still running. Stop it first."
+            self._reset()
+            self.kind, self.started_at = kind, now
+            s = self.settings
+            if kind == "trivia":
+                pool = list(self.trivia_set(s.trivia.set_name).get("questions") or [])
+                if not pool:
+                    self._reset()
+                    return False, "That trivia set has no questions."
+                self.rng.shuffle(pool)
+                self.questions = pool[: max(1, int(s.trivia.questions_per_game or 5))]
+                self._next_question(now)
+                say = f"Trivia time! {len(self.questions)} questions. Answer in chat with the letter."
+            elif kind == "marble_race":
+                self.phase, self.ends_at = JOINING, now + max(5, int(s.marble_race.join_seconds or 60))
+                self.track_seed = self.rng.randint(1, 2**31 - 1)
+                say = (f"Marble race! Type !{_clean_command(s.marble_race.join_command, 'join')} in the next "
+                       f"{int(self.ends_at - now)} seconds to join. Cheer bits to boost your marble.")
+            else:
+                br = s.bar_race
+                self.phase, self.ends_at = RUNNING, now + max(10, int(br.duration_seconds or 180))
+                if br.mode == "teams":
+                    self.teams = {t.lower(): {"name": t, "color": COLORS[i % len(COLORS)], "value": 0.0, "members": 0}
+                                  for i, t in enumerate(br.teams)}
+                    names = " or ".join(br.teams)
+                    say = (f"Bits race! Pick a team with !{_clean_command(br.team_command, 'team')} {names}, "
+                           "then cheer, redeem and sub to push your bar.")
+                else:
+                    say = "Bits race! Every bit, channel point and sub pushes your bar. Top of the board wins."
+        self._changed()
+        self._say(say)
+        if kind == "trivia" and self.settings.trivia.post_in_chat:
+            self._say(self._question_chat_text())
+        self._ensure_thread()
+        return True, say
+
+    def stop(self) -> None:
+        with self._lock:
+            self._reset()
+        self._changed()
+
+    def skip(self) -> None:
+        """End the current phase now (join phase, question, reveal, or the bits race)."""
+        with self._lock:
+            if self.active:
+                self.ends_at = self._clock()
+        self.tick()
+
+    def control(self, op: str) -> Dict[str, Any]:
+        op = str(op or "").strip().lower()
+        if op in GAMES:
+            ok, msg = self.start(op)
+            return {"ok": ok, "message": msg}
+        if op == "stop":
+            self.stop()
+        elif op == "skip":
+            self.skip()
+        else:
+            return {"ok": False, "message": "unknown operation"}
+        return {"ok": True}
+
+    # -- ticking ---------------------------------------------------------------
+
+    def _ensure_thread(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="minigames", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.wait(0.25):
+            try:
+                self.tick()
+            except Exception:
+                logger.error("Mini-game tick failed", exc_info=True)
+            if not self.active:
+                return
+
+    def tick(self, now: Optional[float] = None) -> None:
+        now = self._clock() if now is None else now
+        messages: List[str] = []
+        banner = ""
+        changed = False
+        with self._lock:
+            if self.phase != IDLE and now >= self.ends_at:
+                changed = True
+                if self.phase == QUESTION:
+                    messages.append(self._reveal(now))
+                elif self.phase == REVEAL:
+                    if self.q_index + 1 < len(self.questions):
+                        self._next_question(now)
+                        if self.settings.trivia.post_in_chat:
+                            messages.append(self._question_chat_text())
+                    else:
+                        banner = self._finish(now, self._trivia_winners())
+                        messages.append(banner)
+                elif self.phase == JOINING:
+                    if not self.players:
+                        self._reset()
+                        messages.append("Nobody joined the marble race. Maybe next time!")
+                    else:
+                        self._start_race(now)
+                elif self.phase == RACING:
+                    banner = self._finish(now, [r["name"] for r in self.race[:3]])
+                    messages.append(banner)
+                elif self.phase == RUNNING:
+                    banner = self._finish(now, self._bar_winners())
+                    messages.append(banner)
+                elif self.phase == RESULTS:
+                    self._reset()
+            dirty = self._dirty
+        if changed or dirty:
+            self._changed()
+        for text in messages:
+            self._say(text)
+        self._banner(banner)
+
+    # -- trivia ------------------------------------------------------------------
+
+    def _next_question(self, now: float) -> None:
+        self.q_index += 1
+        self.phase = QUESTION
+        self.ends_at = now + max(5, int(self.settings.trivia.seconds_per_question or 20))
+        self.answered = {}
+        self.correct_names = []
+
+    def _question_chat_text(self) -> str:
+        q = self.questions[self.q_index]
+        options = "  ".join(f"{LETTERS[i]}) {c}" for i, c in enumerate(q.get("choices") or []))
+        return f"Q{self.q_index + 1}: {q.get('q', '')}  {options}"
+
+    def _reveal(self, now: float) -> str:
+        q = self.questions[self.q_index]
+        self.phase, self.ends_at = REVEAL, now + max(2, int(self.settings.trivia.reveal_seconds or 6))
+        right = q.get("choices", [""])[int(q.get("answer") or 0)]
+        who = ", ".join(self.correct_names[:5]) if self.correct_names else "nobody"
+        return f"The answer was {LETTERS[int(q.get('answer') or 0)]}) {right}. First right: {who}."
+
+    def _answer(self, key: str, name: str, text: str) -> None:
+        q = self.questions[self.q_index]
+        if key in self.answered:
+            return
+        choices = [str(c) for c in q.get("choices") or []]
+        t = text.strip()
+        pick = -1
+        if len(t) == 1 and t.upper() in LETTERS[: len(choices)]:
+            pick = LETTERS.index(t.upper())
+        else:
+            folded = t.casefold().rstrip("!?.")
+            pick = next((i for i, c in enumerate(choices) if c.casefold() == folded), -1)
+        if pick < 0:
+            return
+        self.answered[key] = pick
+        player = self.players.setdefault(key, {"name": name, "score": 0, "color": COLORS[len(self.players) % len(COLORS)]})
+        if pick == int(q.get("answer") or 0):
+            first = not self.correct_names
+            player["score"] += int(self.settings.trivia.points_first if first else self.settings.trivia.points_correct)
+            self.correct_names.append(name)
+        self._changed(now_emit=False)
+
+    def _trivia_winners(self) -> List[str]:
+        ranked = sorted(self.players.values(), key=lambda p: -p.get("score", 0))
+        if not ranked or ranked[0].get("score", 0) <= 0:
+            return []
+        top = ranked[0]["score"]
+        return [p["name"] for p in ranked if p.get("score") == top]
+
+    # -- marble race ---------------------------------------------------------------
+
+    def _join(self, key: str, name: str) -> bool:
+        if key in self.players or len(self.players) >= max(1, int(self.settings.marble_race.max_players or 40)):
+            return False
+        self.players[key] = {"name": name, "color": COLORS[len(self.players) % len(COLORS)], "boosts": 0}
+        self._changed(now_emit=False)
+        return True
+
+    def _start_race(self, now: float) -> None:
+        s = self.settings.marble_race
+        total = max(5.0, float(s.race_seconds or 20))
+        race = []
+        for player in self.players.values():
+            boost = 1 + min(int(player.get("boosts", 0)), int(s.max_boosts or 5)) * float(s.boost_percent or 10) / 100.0
+            # Each leg takes a random share of the race; boosts make every leg quicker.
+            legs = [self.rng.uniform(0.7, 1.3) for _ in range(CHECKPOINTS)]
+            if self.rng.random() < 0.3:  # an occasional stumble keeps it interesting
+                legs[self.rng.randrange(CHECKPOINTS)] *= 1.8
+            scale = total / (sum(legs) * boost) * self.rng.uniform(0.85, 1.0)
+            times, t = [], 0.0
+            for leg in legs:
+                t += leg * scale
+                times.append(round(t, 3))
+            race.append({"name": player["name"], "color": player["color"], "boosts": player.get("boosts", 0),
+                         "times": times, "finish": times[-1]})
+        race.sort(key=lambda r: r["finish"])
+        for place, r in enumerate(race, start=1):
+            r["place"] = place
+        self.race = race
+        self.phase = RACING
+        self.started_at = now
+        self.ends_at = now + max(r["finish"] for r in race) + 1.0
+
+    # -- bar race --------------------------------------------------------------------
+
+    def _team_pick(self, key: str, name: str, team: str) -> bool:
+        wanted = team.strip().lower()
+        if wanted not in self.teams:
+            return False
+        previous = self.players.get(key, {}).get("team")
+        if previous == wanted:
+            return False
+        if previous in self.teams:
+            self.teams[previous]["members"] -= 1
+        self.players.setdefault(key, {"name": name, "value": 0.0})["team"] = wanted
+        self.teams[wanted]["members"] += 1
+        self._changed(now_emit=False)
+        return True
+
+    def _contribute(self, key: str, name: str, value: float) -> None:
+        if value <= 0:
+            return
+        br = self.settings.bar_race
+        if br.mode == "teams":
+            player = self.players.get(key)
+            if player is None or player.get("team") not in self.teams:
+                smallest = min(self.teams, key=lambda t: (self.teams[t]["members"], self.teams[t]["value"]))
+                self._team_pick(key, name, smallest)
+                player = self.players[key]
+            player["value"] = player.get("value", 0.0) + value
+            self.teams[player["team"]]["value"] += value
+        else:
+            player = self.players.setdefault(key, {"name": name, "value": 0.0,
+                                                   "color": COLORS[len(self.players) % len(COLORS)]})
+            player["value"] += value
+        self._changed(now_emit=False)
+
+    def _bars(self) -> List[Dict[str, Any]]:
+        br = self.settings.bar_race
+        if br.mode == "teams":
+            return [{"name": t["name"], "color": t["color"], "value": round(t["value"], 2), "members": t["members"]}
+                    for t in self.teams.values()]
+        ranked = sorted(self.players.values(), key=lambda p: -p.get("value", 0))[: max(1, int(br.top_n or 5))]
+        return [{"name": p["name"], "color": p.get("color", COLORS[0]), "value": round(p.get("value", 0), 2)}
+                for p in ranked]
+
+    def _bar_winners(self) -> List[str]:
+        bars = [b for b in self._bars() if b["value"] > 0]
+        if not bars:
+            return []
+        top = max(b["value"] for b in bars)
+        return [b["name"] for b in bars if b["value"] == top]
+
+    # -- results -------------------------------------------------------------------
+
+    def _finish(self, now: float, winners: List[str]) -> str:
+        label = GAME_LABELS.get(self.kind, "Game")
+        self.winners = winners
+        self.phase, self.ends_at = RESULTS, now + RESULTS_SECONDS
+        if not winners:
+            self.message = f"{label} is over. No winner this time!"
+        elif self.kind == "marble_race":
+            self.message = f"{winners[0]} wins the marble race!"
+        elif self.kind == "bar_race" and self.settings.bar_race.mode == "teams":
+            self.message = f"Team {' and '.join(winners)} wins the bits race!"
+        else:
+            self.message = f"{' and '.join(winners)} {'wins' if len(winners) == 1 else 'win'} {label.lower()}!"
+        try:
+            from .statistics_manager import get_statistics_manager
+
+            recorder = getattr(get_statistics_manager(), "record_minigame_result", None)
+            if callable(recorder):
+                recorder(self.kind, winners)
+        except Exception:
+            logger.debug("mini-game stats skipped", exc_info=True)
+        return self.message
+
+    # -- chat and events -------------------------------------------------------------
+
+    def on_chat(self, message_data: Dict[str, Any]) -> Optional[str]:
+        """A chat message: joins, team picks and trivia answers. Returns a reply or None."""
+        if not self.active:
+            return None
+        text = str(message_data.get("message") or "").strip()
+        if not text:
+            return None
+        name = str(message_data.get("username") or message_data.get("display_name") or "someone")
+        key = str(message_data.get("user_id") or message_data.get("userid") or name).lower()
+        with self._lock:
+            if self.phase == QUESTION:
+                self._answer(key, name, text)
+                return None
+            if not text.startswith("!"):
+                return None
+            parts = text[1:].split()
+            cmd = parts[0].lower() if parts else ""
+            if self.phase == JOINING and cmd == _clean_command(self.settings.marble_race.join_command, "join"):
+                self._join(key, name)
+                return None
+            if self.phase == RUNNING and self.settings.bar_race.mode == "teams" and len(parts) > 1 \
+                    and cmd == _clean_command(self.settings.bar_race.team_command, "team"):
+                self._team_pick(key, name, parts[1])
+        return None
+
+    def on_event(self, event_type: str, data: Dict[str, Any]) -> None:
+        """Bits, channel points, subs and donations: marble boosts and bits-race value."""
+        if not self.active or self.kind not in ("marble_race", "bar_race"):
+            return
+        data = data or {}
+        name = str(data.get("username") or data.get("display_name") or "").strip()
+        if not name:
+            return
+        key = str(data.get("user_id") or name).lower()
+        try:
+            amount = float(data.get("amount") or data.get("quantity") or data.get("gift_qty") or 0)
+        except (TypeError, ValueError):
+            amount = 0.0
+        with self._lock:
+            if self.kind == "marble_race" and self.phase == JOINING:
+                s = self.settings.marble_race
+                boosts = 0
+                if event_type == "bits" and s.bits_per_boost:
+                    boosts = int(amount // max(1, int(s.bits_per_boost)))
+                elif event_type == "channel_point_redemption" and s.points_per_boost:
+                    boosts = int(amount // max(1, int(s.points_per_boost)))
+                if boosts > 0:
+                    self._join(key, name)
+                    if key in self.players:
+                        self.players[key]["boosts"] = min(int(s.max_boosts or 5), self.players[key].get("boosts", 0) + boosts)
+                        self._changed(now_emit=False)
+            elif self.kind == "bar_race" and self.phase == RUNNING:
+                br = self.settings.bar_race
+                value = 0.0
+                if event_type == "bits":
+                    value = amount * br.bits_weight
+                elif event_type == "channel_point_redemption":
+                    value = amount * br.points_weight
+                elif event_type in ("subscription", "resubscription"):
+                    value = br.sub_weight
+                elif event_type == "gift_subscription":
+                    value = max(1.0, amount) * br.sub_weight
+                elif event_type in ("donation", "youtube_superchat"):
+                    value = amount * br.donation_weight
+                self._contribute(key, name, value)
+
+    # -- views -----------------------------------------------------------------------
+
+    def overlay_state(self) -> Dict[str, Any]:
+        with self._lock:
+            now = self._clock()
+            state: Dict[str, Any] = {
+                "kind": self.kind, "phase": self.phase, "title": GAME_LABELS.get(self.kind, ""),
+                "server_now": now, "ends_at": self.ends_at,
+                "remaining": max(0.0, round(self.ends_at - now, 2)) if self.active else 0,
+                "winners": list(self.winners), "message": self.message,
+                "players": len(self.players),
+            }
+            if self.kind == "trivia" and self.questions:
+                q = self.questions[self.q_index]
+                ranked = sorted(self.players.values(), key=lambda p: -p.get("score", 0))
+                state["trivia"] = {
+                    "index": self.q_index + 1, "total": len(self.questions), "question": q.get("q", ""),
+                    "choices": list(q.get("choices") or []),
+                    "answer": int(q.get("answer") or 0) if self.phase in (REVEAL, RESULTS) else -1,
+                    "answered": len(self.answered),
+                    "correct": list(self.correct_names[:5]) if self.phase in (REVEAL, RESULTS) else [],
+                    "leaderboard": [{"name": p["name"], "score": p.get("score", 0)} for p in ranked[:5] if p.get("score", 0) > 0],
+                }
+            elif self.kind == "marble_race":
+                state["marble"] = {
+                    "track_seed": self.track_seed,
+                    "players": [{"name": p["name"], "color": p["color"], "boosts": p.get("boosts", 0)}
+                                for p in self.players.values()],
+                    "race": [dict(r) for r in self.race],
+                    "race_started_at": self.started_at if self.phase in (RACING, RESULTS) else 0,
+                    "checkpoints": CHECKPOINTS,
+                }
+            elif self.kind == "bar_race":
+                bars = self._bars()
+                state["bar"] = {"mode": self.settings.bar_race.mode, "bars": bars,
+                                "max": max([b["value"] for b in bars] + [0])}
+            return state
+
+
+_instance: Optional[MiniGames] = None
+_instance_lock = threading.Lock()
+
+
+def get_minigames() -> MiniGames:
+    global _instance
+    with _instance_lock:
+        if _instance is None:
+            _instance = MiniGames()
+        return _instance

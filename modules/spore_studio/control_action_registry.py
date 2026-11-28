@@ -43,6 +43,12 @@ _CONTROL_ACTIONS: List[Dict[str, Any]] = [
          description="Takes the Q&A question off screen."),
     _act("qa_approve_next", "Q&A: approve oldest", handler="global_socket",
          description="Approves the oldest question waiting for a mod."),
+    _act("minigame_trivia", "Games: start trivia", handler="global_socket"),
+    _act("minigame_marble_race", "Games: start marble race", handler="global_socket"),
+    _act("minigame_bar_race", "Games: start bits race", handler="global_socket"),
+    _act("minigame_skip", "Games: skip ahead", handler="global_socket",
+         description="Ends the join phase, the current question or the bits race now."),
+    _act("minigame_stop", "Games: stop", handler="global_socket"),
     _act(
         "counter_adjust",
         "Adjust counter",

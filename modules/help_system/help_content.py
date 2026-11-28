@@ -291,6 +291,15 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         keywords=['q&a', 'qa', 'questions', 'ask', '!ask', 'question queue', 'approve', 'chatbot', 'overlay'],
         related_topics=['chatbot_giveaways', 'chatbot_polls', 'spore_studio_widgets', 'spore_studio_dynamic_controls'],
     ),
+    'chatbot_games': HelpTopic(
+        id='chatbot_games',
+        title='Chatbot Games',
+        summary='Trivia, Marble race and Bits race: chat mini-games with overlays and winners',
+        category=HelpCategory.CHATBOT,
+        keywords=['games', 'mini-games', 'minigames', 'trivia', 'quiz', 'marble race', 'marbles', 'bits race', 'bar race',
+                  'teams', '!join', 'chatbot', 'overlay'],
+        related_topics=['chatbot_qa', 'chatbot_giveaways', 'spore_studio_widgets', 'spore_studio_dynamic_controls'],
+    ),
     'chatbot_variables': HelpTopic(
         id='chatbot_variables',
         title='Chatbot Variables',
@@ -435,7 +444,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Widget Reference',
         category=HelpCategory.SPORE_STUDIO,
         summary='Every Spore Studio block, grouped by category, with each setting explained',
-        keywords=['emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'q&a card', 'questions', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio'],
+        keywords=['emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'q&a card', 'questions', 'trivia', 'marble race', 'bits race', 'mini-games', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio'],
         related_topics=['spore_studio_design', 'spore_studio_counters', 'spore_studio_data_feed', 'spore_studio_data_sources', 'spore_studio_bindings', 'spore_studio_advanced_js'],
     ),
     'spore_studio_bindings': HelpTopic(

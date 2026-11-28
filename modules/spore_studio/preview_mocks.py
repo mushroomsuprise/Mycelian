@@ -393,6 +393,44 @@ def _prediction_payload(ended: bool) -> Dict[str, Any]:
     }
 
 
+_MINIGAME_MOCK_TURN = [0]
+
+
+def _minigame_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    """Each press shows the next game, so every mini-game block gets a turn in the preview."""
+    kinds = ("trivia", "marble_race", "bar_race")
+    kind = kinds[_MINIGAME_MOCK_TURN[0] % 3]
+    _MINIGAME_MOCK_TURN[0] += 1
+    names = list((pools or {}).get("usernames") or []) or ["MossyMika", "SporeKid", "GlowShroom", "PixelPip"]
+    now = time.time()
+    base = {"kind": kind, "server_now": now, "winners": [], "message": "", "players": len(names[:6])}
+    colors = ["#f43f5e", "#22c55e", "#3b82f6", "#eab308", "#a855f7", "#f97316"]
+    if kind == "trivia":
+        return dict(base, phase="question", title="Trivia", ends_at=now + 15, remaining=15, trivia={
+            "index": 2, "total": 5, "question": "Which planet is known as the Red Planet?",
+            "choices": ["Venus", "Jupiter", "Mars", "Saturn"], "answer": -1, "answered": 7, "correct": [],
+            "leaderboard": [{"name": names[0], "score": 3}]})
+    if kind == "marble_race":
+        rng = random.Random()
+        race = []
+        for i, name in enumerate(names[:6]):
+            t, times = 0.0, []
+            for _ in range(8):
+                t += rng.uniform(1.6, 2.6)
+                times.append(round(t, 2))
+            race.append({"name": name, "color": colors[i % 6], "boosts": 0, "times": times, "finish": times[-1]})
+        race.sort(key=lambda r: r["finish"])
+        for place, r in enumerate(race, start=1):
+            r["place"] = place
+        return dict(base, phase="racing", title="Marble race", ends_at=now + race[-1]["finish"] + 1, remaining=20,
+                    marble={"track_seed": rng.randint(1, 2**31 - 1), "players": [], "race": race,
+                            "race_started_at": now, "checkpoints": 8})
+    bars = [{"name": "Red", "color": colors[0], "value": random.randint(200, 900), "members": 4},
+            {"name": "Blue", "color": colors[2], "value": random.randint(200, 900), "members": 5}]
+    return dict(base, phase="running", title="Bits race", ends_at=now + 90, remaining=90,
+                bar={"mode": "teams", "bars": bars, "max": max(b["value"] for b in bars)})
+
+
 def _qa_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     questions = ["What's your favourite game this year?", "How long have you been streaming?",
                  "Any tips for a new streamer?", "What keyboard do you use?"]
@@ -609,6 +647,10 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
     "twitch_goal_sync": (
         "twitch_goal_sync",
         lambda pools: _twitch_goal_payload(),
+    ),
+    "minigame_update": (
+        "minigame_update",
+        lambda pools: _minigame_payload(pools),
     ),
     "qa_update": (
         "qa_update",

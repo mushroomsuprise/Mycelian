@@ -280,6 +280,13 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "show_added",
         "subathon_autostart",
         "label_size",
+        # mini-games
+        "mg_title",
+        "show_board",
+        "show_names",
+        "track_color",
+        "join_text",
+        "value_format",
         # Q&A card
         "qa_name_format",
         "qa_count_format",
@@ -1044,6 +1051,31 @@ def _render_widget_element(
             + f'data-spore-subathon-autostart="{_widget_jinja(eid, "subathon_autostart", _on_attr(props, "subathon_autostart", False))}">'
             + f'<div class="spore-subathon-label">{_widget_jinja(eid, "subathon_label", str(label if label is not None else "Subathon"))}</div>'
             + '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div></div>'
+        )
+
+    if etype in ("trivia", "marble_race", "bar_race"):
+        head = ('<div class="spore-mg-head"><span class="spore-mg-title"></span><span class="spore-mg-sub"></span>'
+                '<span class="spore-mg-left"></span></div><div class="spore-mg-timer"><i></i></div>')
+        attrs = f'data-spore-mg-title="{_widget_jinja(eid, "mg_title", str(props.get("mg_title") or ""))}" '
+        if etype == "trivia":
+            attrs += f'data-spore-mg-board="{_widget_jinja(eid, "show_board", _on_attr(props, "show_board", True))}"'
+            body = '<div class="spore-trivia-q"></div><div class="spore-trivia-choices"></div>'
+        elif etype == "marble_race":
+            attrs += (f'data-spore-marble-names="{_widget_jinja(eid, "show_names", _on_attr(props, "show_names", True))}" '
+                      f'data-spore-marble-track="{_widget_jinja(eid, "track_color", str(props.get("track_color") or "rgba(255,255,255,0.14)"))}" '
+                      f'data-spore-marble-join="{_widget_jinja(eid, "join_text", str(props.get("join_text") or "Type !join to enter"))}"')
+            body = '<canvas class="spore-marble-canvas"></canvas>'
+        else:
+            attrs += f'data-spore-bar-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") or "{value}"))}"'
+            body = '<div class="spore-bars"></div>'
+        return (
+            open_tag.replace('class="', 'class="is-hidden ', 1)
+            + f'data-spore-type="{etype}" '
+            + attrs
+            + ">"
+            + head
+            + body
+            + '<div class="spore-mg-foot"></div></div>'
         )
 
     if etype == "qa_card":
@@ -2724,6 +2756,20 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("ended_text", "text"),
         ("show_added", "checkbox"),
         ("subathon_autostart", "checkbox"),
+    ],
+    "trivia": [
+        ("mg_title", "text"),
+        ("show_board", "checkbox"),
+    ],
+    "marble_race": [
+        ("mg_title", "text"),
+        ("show_names", "checkbox"),
+        ("join_text", "text"),
+        ("track_color", "color"),
+    ],
+    "bar_race": [
+        ("mg_title", "text"),
+        ("value_format", "text"),
     ],
     "qa_card": [
         ("qa_name_format", "text"),

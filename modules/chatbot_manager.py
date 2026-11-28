@@ -1141,6 +1141,13 @@ class ChatbotManager:
         try:
             message = str(message_data.get("message") or "").strip()
             username = message_data.get("username", "Unknown")
+            # Mini-games read every message (trivia answers, !join, !team) before commands.
+            try:
+                from .minigames import get_minigames
+
+                get_minigames().on_chat(message_data)
+            except Exception:
+                logger.debug("mini-game chat hook failed", exc_info=True)
             if not message.startswith("!"):
                 return None
 
@@ -1401,6 +1408,12 @@ class ChatbotManager:
         caller (often the EventSub loop) never waits for Twitch. Timer events
         (INTERVAL / SPECIFIC_TIME) only fire from their schedulers.
         """
+        try:
+            from .minigames import get_minigames
+
+            get_minigames().on_event(event_type.value, event_data)
+        except Exception:
+            logger.debug("mini-game event hook failed", exc_info=True)
         try:
             matches = []
             deferred = []

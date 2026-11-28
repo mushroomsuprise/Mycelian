@@ -243,6 +243,10 @@
             border_color: "#000000",
             border_radius: 8
         },
+        trivia: { mg_title: "", show_board: true, accent_color: "#a855f7", font_size: 24, color: "#ffffff", font_family: "Arial" },
+        marble_race: { mg_title: "", show_names: true, join_text: "Type !join to enter", track_color: "rgba(255,255,255,0.14)",
+            accent_color: "#a855f7", font_size: 20, color: "#ffffff", font_family: "Arial" },
+        bar_race: { mg_title: "", value_format: "{value}", accent_color: "#a855f7", font_size: 22, color: "#ffffff", font_family: "Arial" },
         qa_card: {
             qa_name_format: "{username} asks",
             qa_count_format: "{queued} more waiting",
@@ -428,6 +432,9 @@
         subathon_timer: { w: 360, h: 110 },
         shoutout_card: { w: 560, h: 420 },
         qa_card: { w: 640, h: 160 },
+        trivia: { w: 720, h: 360 },
+        marble_race: { w: 960, h: 420 },
+        bar_race: { w: 640, h: 300 },
         credits: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
@@ -809,6 +816,23 @@
             { key: "border_radius", label: "Corner radius (px)", type: "number",
               tooltip: "Rounds the card corners" }
         ],
+        trivia: [
+            { key: "mg_title", label: "Title", type: "text", tooltip: "Empty: Trivia" },
+            { key: "show_board", label: "Show the top scores at the end", type: "checkbox", tooltip: "The five best scores when the game ends" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "Answer letters and the timer bar" }
+        ].concat(TEXT_STYLE_SCHEMA),
+        marble_race: [
+            { key: "mg_title", label: "Title", type: "text", tooltip: "Empty: Marble race" },
+            { key: "join_text", label: "Join hint", type: "text", tooltip: "Shown while viewers can join" },
+            { key: "show_names", label: "Show names", type: "checkbox", tooltip: "Names next to the marbles (top 3 when more than 12 race)" },
+            { key: "track_color", label: "Track color", type: "color", tooltip: "The track the marbles roll along" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "The timer bar" }
+        ].concat(TEXT_STYLE_SCHEMA),
+        bar_race: [
+            { key: "mg_title", label: "Title", type: "text", tooltip: "Empty: Bits race" },
+            { key: "value_format", label: "Value", type: "text", tooltip: "{value}, and {members} for teams. Example: {value} pts" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "The timer bar" }
+        ].concat(TEXT_STYLE_SCHEMA),
         qa_card: [
             { key: "qa_name_format", label: "Asked-by line", type: "text", tooltip: "{username}. Empty hides the line." },
             { key: "show_count", label: "Show how many are waiting", type: "checkbox", tooltip: "A small line under the question" },
@@ -1104,6 +1128,9 @@
         subathon_timer: "Subathon timer",
         shoutout_card: "Shoutout card",
         qa_card: "Q&A card",
+        trivia: "Trivia",
+        marble_race: "Marble race",
+        bar_race: "Bits race",
         credits: "Credits roll",
         counter: "Counter",
         data_display: "Data display",
@@ -1132,7 +1159,8 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "stat_card", "train_meter", "wheel"] }
+        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "stat_card", "train_meter", "wheel"] },
+        { group: "Games", types: ["bar_race", "marble_race", "trivia"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5455,6 +5483,10 @@
             paintStatsPreview(node, el);
             return;
         }
+        if (el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race") {
+            paintMiniGamePreview(node, el);
+            return;
+        }
         if (el.type === "qa_card") {
             var qp = el.props || {};
             node.textContent = "";
@@ -5536,6 +5568,83 @@
     }
 
     /* Sample names; the real lists come from statistics in Preview and OBS. */
+    /* Mini-game blocks: a still of the game mid-play (the overlay hides them between games). */
+    function paintMiniGamePreview(node, el) {
+        var p = el.props || {};
+        var accent = p.accent_color || "#a855f7";
+        node.textContent = "";
+        node.style.display = "flex";
+        node.style.flexDirection = "column";
+        node.style.gap = "10px";
+        node.style.padding = "16px 18px";
+        node.style.boxSizing = "border-box";
+        node.style.borderRadius = "16px";
+        node.style.background = "rgba(15,15,25,.86)";
+        node.style.overflow = "hidden";
+        var titles = { trivia: "Trivia", marble_race: "Marble race", bar_race: "Bits race" };
+        var subs = { trivia: "Question 2 of 5", marble_race: "Racing!", bar_race: "Pick a team with !team" };
+        var head = document.createElement("div");
+        head.style.cssText = "display:flex;align-items:baseline;gap:10px";
+        head.innerHTML = '<b style="font-size:1.05em"></b><span style="opacity:.75;font-size:.75em;flex:1"></span><span style="font-weight:700;font-size:.8em">15s</span>';
+        head.children[0].textContent = p.mg_title || titles[el.type];
+        head.children[1].textContent = subs[el.type];
+        node.appendChild(head);
+        var timer = document.createElement("div");
+        timer.style.cssText = "height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden";
+        timer.innerHTML = '<i style="display:block;height:100%;width:60%;background:' + accent + '"></i>';
+        node.appendChild(timer);
+        if (el.type === "trivia") {
+            var q = document.createElement("div");
+            q.textContent = "Which planet is known as the Red Planet?";
+            q.style.cssText = "font-weight:700;font-size:1.1em";
+            node.appendChild(q);
+            var grid = document.createElement("div");
+            grid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px";
+            ["Venus", "Jupiter", "Mars", "Saturn"].forEach(function (c, i) {
+                var row = document.createElement("div");
+                row.style.cssText = "display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08)";
+                row.innerHTML = '<b style="display:inline-flex;align-items:center;justify-content:center;width:1.6em;height:1.6em;border-radius:50%;font-size:.8em;background:' +
+                    accent + '">' + "ABCD".charAt(i) + "</b><span></span>";
+                row.children[1].textContent = c;
+                grid.appendChild(row);
+            });
+            node.appendChild(grid);
+        } else if (el.type === "marble_race") {
+            var svgNS = "http://www.w3.org/2000/svg";
+            var svg = document.createElementNS(svgNS, "svg");
+            svg.setAttribute("viewBox", "0 0 100 40");
+            svg.setAttribute("preserveAspectRatio", "none");
+            svg.style.cssText = "flex:1;width:100%;min-height:0";
+            var path = document.createElementNS(svgNS, "path");
+            path.setAttribute("d", "M5 25 C 20 5, 35 35, 50 18 S 80 30, 95 15");
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", p.track_color || "rgba(255,255,255,0.14)");
+            path.setAttribute("stroke-width", "7");
+            path.setAttribute("stroke-linecap", "round");
+            svg.appendChild(path);
+            [[30, 22, "#f43f5e"], [44, 21, "#22c55e"], [58, 20, "#3b82f6"], [20, 18, "#eab308"]].forEach(function (m) {
+                var c = document.createElementNS(svgNS, "circle");
+                c.setAttribute("cx", m[0]);
+                c.setAttribute("cy", m[1]);
+                c.setAttribute("r", "2.2");
+                c.setAttribute("fill", m[2]);
+                svg.appendChild(c);
+            });
+            node.appendChild(svg);
+        } else {
+            [["Red", 80, "#f43f5e"], ["Blue", 55, "#3b82f6"]].forEach(function (b) {
+                var row = document.createElement("div");
+                row.style.cssText = "display:grid;grid-template-columns:minmax(60px,22%) 1fr auto;align-items:center;gap:10px";
+                row.innerHTML = '<b></b><span style="height:1.1em;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden">' +
+                    '<i style="display:block;height:100%;width:' + b[1] + '%;background:' + b[2] + '"></i></span><span style="font-weight:700;font-size:.85em"></span>';
+                row.children[0].textContent = b[0];
+                row.children[2].textContent = String(p.value_format || "{value}").replace(/\{value\}/g, String(b[1] * 10)).replace(/\{members\}/g, "4");
+                node.appendChild(row);
+            });
+        }
+        node.title = "Shows while its game runs (Chatbot > Games), hidden otherwise.";
+    }
+
     function paintStatsPreview(node, el) {
         var p = el.props || {};
         var names = ["MushroomFan", "SporeLord", "NightOwl", "PixelPal", "Ann"];
@@ -8031,6 +8140,7 @@
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
                     el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" || el.type === "qa_card" ||
+                    el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -10880,7 +10990,8 @@
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
-                    type === "shoutout_card" || type === "qa_card") {
+                    type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
+                    type === "bar_race") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

@@ -1024,6 +1024,30 @@ WIDGET_CSS = """
 .spore-subathon-added { position: absolute; right: 6%; top: 8%; font-size: .45em; font-weight: 800; color: #4ade80; opacity: 0; pointer-events: none; }
 .spore-subathon-added.is-on { animation: sporeSubAdded 1.6s ease-out; }
 @keyframes sporeSubAdded { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+.spore-trivia, .spore-marble_race, .spore-bar_race { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; box-sizing: border-box; border-radius: 16px; background: rgba(15, 15, 25, .86); transition: opacity .35s ease, transform .35s ease; }
+.spore-trivia.is-hidden, .spore-marble_race.is-hidden, .spore-bar_race.is-hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.spore-mg-head { display: flex; align-items: baseline; gap: 10px; }
+.spore-mg-title { font-weight: 800; font-size: 1.05em; }
+.spore-mg-sub { opacity: .75; font-size: .75em; flex: 1; }
+.spore-mg-left { font-weight: 700; font-size: .8em; font-variant-numeric: tabular-nums; }
+.spore-mg-timer { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
+.spore-mg-timer i { display: block; height: 100%; width: 100%; background: var(--spore-accent, #a855f7); transition: width .25s linear; }
+.spore-mg-foot { font-size: .75em; opacity: .85; min-height: 1em; }
+.spore-trivia-q { font-weight: 700; font-size: 1.1em; line-height: 1.3; }
+.spore-trivia-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spore-trivia-choice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .08); transition: background .3s, opacity .3s; }
+.spore-trivia-choice b { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--spore-accent, #a855f7); font-size: .8em; flex: none; }
+.spore-trivia-choice.is-right { background: rgba(34, 197, 94, .35); }
+.spore-trivia-choice.is-wrong { opacity: .45; }
+.spore-marble-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+.spore-bars { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
+.spore-bar-row { display: grid; grid-template-columns: minmax(60px, 22%) 1fr auto; align-items: center; gap: 10px; }
+.spore-bar-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spore-bar-track { height: 1.1em; border-radius: 6px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.spore-bar-track i { display: block; height: 100%; width: 0; background: var(--spore-accent, #a855f7); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.spore-bar-value { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .85em; }
+.spore-bar-row.is-winner .spore-bar-name { color: #facc15; }
+.spore-bar-row.is-winner .spore-bar-name::before { content: '\\1F3C6  '; }
 .spore-qa_card { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 16px 20px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); border-left: 6px solid var(--spore-accent, #22c55e); transition: opacity .35s ease, transform .35s ease; }
 .spore-qa_card.is-empty[data-spore-qa-hide-empty="true"] { opacity: 0; transform: translateY(10px); }
 .spore-qa_card.is-new { animation: sporeQaIn .45s ease-out both; }
@@ -1239,7 +1263,7 @@ ACCENT_CSS = """
 
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
                            "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
-                           "subathon_timer", "shoutout_card", "qa_card"})
+                           "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

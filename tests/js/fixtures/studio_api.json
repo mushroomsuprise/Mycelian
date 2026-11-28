@@ -66,6 +66,41 @@
     "params": []
    },
    {
+    "action": "minigame_trivia",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Games: start trivia",
+    "params": []
+   },
+   {
+    "action": "minigame_marble_race",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Games: start marble race",
+    "params": []
+   },
+   {
+    "action": "minigame_bar_race",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Games: start bits race",
+    "params": []
+   },
+   {
+    "action": "minigame_skip",
+    "description": "Ends the join phase, the current question or the bits race now.",
+    "handler": "global_socket",
+    "label": "Games: skip ahead",
+    "params": []
+   },
+   {
+    "action": "minigame_stop",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Games: stop",
+    "params": []
+   },
+   {
     "action": "counter_adjust",
     "description": "Increment, decrement, set, or reset a template counter.",
     "handler": "counter_adjust",
@@ -715,6 +750,44 @@
    }
   ],
   "block_outputs": {
+   "bar_race": [
+    {
+     "default_enabled": true,
+     "description": "The race ended (winners and the result message).",
+     "event": "minigame_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "game",
+       "label": "Game",
+       "type": "string"
+      },
+      {
+       "key": "winners",
+       "label": "Winners",
+       "type": "string"
+      },
+      {
+       "key": "message",
+       "label": "Result message",
+       "type": "string"
+      }
+     ]
+    }
+   ],
    "counter": [
     {
      "default_enabled": true,
@@ -871,6 +944,44 @@
       {
        "key": "elementId",
        "label": "Block id",
+       "type": "string"
+      }
+     ]
+    }
+   ],
+   "marble_race": [
+    {
+     "default_enabled": true,
+     "description": "The race ended (winners and the result message).",
+     "event": "minigame_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "game",
+       "label": "Game",
+       "type": "string"
+      },
+      {
+       "key": "winners",
+       "label": "Winners",
+       "type": "string"
+      },
+      {
+       "key": "message",
+       "label": "Result message",
        "type": "string"
       }
      ]
@@ -1228,6 +1339,44 @@
      ]
     }
    ],
+   "trivia": [
+    {
+     "default_enabled": true,
+     "description": "The game ended (winners and the result message).",
+     "event": "minigame_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "game",
+       "label": "Game",
+       "type": "string"
+      },
+      {
+       "key": "winners",
+       "label": "Winners",
+       "type": "string"
+      },
+      {
+       "key": "message",
+       "label": "Result message",
+       "type": "string"
+      }
+     ]
+    }
+   ],
    "wheel": [
     {
      "default_enabled": true,
@@ -1309,6 +1458,57 @@
     },
     "target": {
      "id": "play_media",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
+   "bar_race": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "minigame_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "bar_race_show",
      "options": {}
     },
     "timing": {
@@ -2040,6 +2240,57 @@
      "delay_ms": 0
     }
    },
+   "marble_race": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "minigame_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "marble_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "marquee": {
     "enabled": true,
     "filters": {
@@ -2765,6 +3016,57 @@
      "delay_ms": 0
     }
    },
+   "trivia": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "minigame_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "trivia_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "video": {
     "enabled": true,
     "filters": {
@@ -2871,6 +3173,9 @@
    }
   },
   "default_source_events": {
+   "bar_race": [
+    "minigame_update"
+   ],
    "confetti": [
     "giveaway_winner"
    ],
@@ -2883,6 +3188,9 @@
    "leaderboard": [
     "next_alert",
     "instant_alert"
+   ],
+   "marble_race": [
+    "minigame_update"
    ],
    "now_playing": [
     "spotify_data_update"
@@ -2908,10 +3216,14 @@
    ],
    "train_meter": [
     "hype_train_active"
+   ],
+   "trivia": [
+    "minigame_update"
    ]
   },
   "default_targets": {
    "audio": "play_media",
+   "bar_race": "bar_race_show",
    "confetti": "confetti_burst",
    "counter": "counter_increment",
    "credits": "credits_roll",
@@ -2922,6 +3234,7 @@
    "image": "set_src",
    "leaderboard": "leaderboard_refresh",
    "list": "list_add",
+   "marble_race": "marble_show",
    "marquee": "set_text",
    "now_playing": "repaint",
    "poll": "repaint",
@@ -2935,6 +3248,7 @@
    "text": "set_text",
    "timer": "timer_start",
    "train_meter": "train_hype",
+   "trivia": "trivia_show",
    "video": "set_src",
    "wheel": "wheel_spin"
   },
@@ -3522,6 +3836,63 @@
       "key": "winners",
       "label": "Winners",
       "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired whenever a chat mini-game (trivia, marble_race, bar_race) changes: joins, answers, the next stage, results. kind is empty and phase is idle when no game runs.",
+    "event": "minigame_update",
+    "label": "Mini-game update",
+    "payload": [
+     {
+      "examples": [
+       "trivia",
+       "marble_race",
+       "bar_race"
+      ],
+      "key": "kind",
+      "label": "Game",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "idle",
+       "joining",
+       "question",
+       "reveal",
+       "racing",
+       "running",
+       "results"
+      ],
+      "key": "phase",
+      "label": "Stage",
+      "type": "string"
+     },
+     {
+      "key": "title",
+      "label": "Game name",
+      "type": "string"
+     },
+     {
+      "key": "remaining",
+      "label": "Seconds left in this stage",
+      "type": "number"
+     },
+     {
+      "key": "players",
+      "label": "Players",
+      "type": "number"
+     },
+     {
+      "key": "winners",
+      "label": "Winners",
+      "type": "array"
+     },
+     {
+      "key": "message",
+      "label": "Result message",
+      "type": "string"
      }
     ]
    },
@@ -5457,6 +5828,106 @@
      ]
     }
    ],
+   "bar_race": [
+    {
+     "accepts": "item",
+     "description": "Paints the bits race from a mini-game update.",
+     "id": "bar_race_show",
+     "label": "Show the bits race",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "clock": [
     {
      "accepts": "trigger",
@@ -6786,6 +7257,106 @@
        "type": "text"
       }
      ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "marble_race": [
+    {
+     "accepts": "item",
+     "description": "Paints the marble race from a mini-game update.",
+     "id": "marble_show",
+     "label": "Show the marble race",
+     "options": []
     },
     {
      "accepts": "trigger",
@@ -8283,6 +8854,106 @@
      "description": "Ends the train now (celebration, then hides).",
      "id": "train_end",
      "label": "End the train",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "trivia": [
+    {
+     "accepts": "item",
+     "description": "Paints the trivia game from a mini-game update.",
+     "id": "trivia_show",
+     "label": "Show the trivia game",
      "options": []
     },
     {
@@ -10280,6 +10951,63 @@
       "key": "winners",
       "label": "Winners",
       "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired whenever a chat mini-game (trivia, marble_race, bar_race) changes: joins, answers, the next stage, results. kind is empty and phase is idle when no game runs.",
+    "event": "minigame_update",
+    "label": "Mini-game update",
+    "payload": [
+     {
+      "examples": [
+       "trivia",
+       "marble_race",
+       "bar_race"
+      ],
+      "key": "kind",
+      "label": "Game",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "idle",
+       "joining",
+       "question",
+       "reveal",
+       "racing",
+       "running",
+       "results"
+      ],
+      "key": "phase",
+      "label": "Stage",
+      "type": "string"
+     },
+     {
+      "key": "title",
+      "label": "Game name",
+      "type": "string"
+     },
+     {
+      "key": "remaining",
+      "label": "Seconds left in this stage",
+      "type": "number"
+     },
+     {
+      "key": "players",
+      "label": "Players",
+      "type": "number"
+     },
+     {
+      "key": "winners",
+      "label": "Winners",
+      "type": "array"
+     },
+     {
+      "key": "message",
+      "label": "Result message",
+      "type": "string"
      }
     ]
    },

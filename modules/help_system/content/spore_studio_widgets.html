@@ -202,6 +202,18 @@
 </tbody>
 </table></div>
 
+<h3>Trivia, Marble race and Bits race</h3>
+
+<p>The <strong>Games</strong> group shows the chat mini-games run from <a href="help:chatbot_games">Chatbot → Games</a>. Each block shows only while its own game runs and hides between games, with a title, the stage and a bar counting down the time left. A new block starts with one feed on <code>minigame_update</code>.</p>
+
+<ul>
+<li><strong>Trivia</strong> (720 × 360): the question and its A–D answers; after time runs out the right answer lights up and the first right answers show. At the end, the result and (with <strong>Show the top scores at the end</strong>) the five best scores.</li>
+<li><strong>Marble race</strong> (960 × 420): a winding track that is different every race, the marbles with their names (<strong>Show names</strong>; only the top 3 when more than 12 race), the <strong>Join hint</strong> while viewers can join, and the top 3 at the end. <strong>Track color</strong> sets the track.</li>
+<li><strong>Bits race</strong> (640 × 300): one bar per team (or per viewer, leader first) with its total. <strong>Value</strong> formats the number: <code>{value}</code>, and <code>{members}</code> for teams.</li>
+</ul>
+
+<p>Every one has <strong>Title</strong> (empty uses the game's name) and <strong>Accent color</strong> (timer bar and answer letters). Output: <code>minigame_finished</code> with <code>game</code>, <code>winners</code> and <code>message</code>, for example to start a connector that plays a sound for the winner.</p>
+
 <h3>Q&amp;A card</h3>
 
 <p>Shows the question on screen from <a href="help:chatbot_qa">Chatbot → Q&amp;A</a> (viewers ask with <code>!ask</code>), with who asked and, optionally, how many are waiting. It picks up the current question when the overlay loads. Default size 640 × 160.</p>

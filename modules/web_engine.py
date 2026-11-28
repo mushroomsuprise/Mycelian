@@ -9406,6 +9406,34 @@ class WebEngine:
                 logger.error("Error handling qa_control: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
+        @self.socketio.on("minigame_request_state")
+        def handle_minigame_request_state(data=None):
+            """Replay the mini-game overlay state (minigame_update) to an overlay that just loaded."""
+            client_sid = request.sid
+            try:
+                from .minigames import get_minigames
+
+                state = get_minigames().overlay_state()
+                self.safe_emit("minigame_update", state, to=client_sid)
+                return state
+            except Exception as e:
+                logger.debug("minigame_request_state failed: %s", e)
+                return {}
+
+        @self.socketio.on("minigame_control")
+        def handle_minigame_control(data=None):
+            """Mini-games from Source Controls / Stream Deck: {op: trivia | marble_race | bar_race | stop | skip}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            op = (data or {}).get("op") if isinstance(data, dict) else data
+            try:
+                from .minigames import get_minigames
+
+                return get_minigames().control(str(op or ""))
+            except Exception as e:
+                logger.error("Error handling minigame_control: %s", e, exc_info=True)
+                return {"ok": False, "reason": "error"}
+
         @self.socketio.on("activity_feed_skip_alert")
         def handle_activity_feed_skip_alert(data=None):
             """Dock Skip: {alert_id} skips that alert (playing or queued); no id / type

@@ -59,6 +59,7 @@ GENERATED_WIDGET_EVENTS = frozenset(
         "subathon_ended",
         "shoutout_shown",
         "qa_question_shown",
+        "minigame_finished",
     }
 )
 
@@ -76,6 +77,8 @@ _DENY_EXACT = frozenset(
         "refresh-alerts",
         "qa_control",
         "qa_request_state",
+        "minigame_control",
+        "minigame_request_state",
         "twitch-api-request",
         "template_log",
         "overlay_hello",

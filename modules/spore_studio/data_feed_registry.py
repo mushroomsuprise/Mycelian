@@ -299,6 +299,9 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("subathon_start", "Start the timer", "Starts (or resumes) counting down.", accepts="trigger"),
         _target("subathon_pause", "Pause the timer", "Stops counting; added time still adds.", accepts="trigger"),
     ],
+    "trivia": [_target("trivia_show", "Show the trivia game", "Paints the trivia game from a mini-game update.")],
+    "marble_race": [_target("marble_show", "Show the marble race", "Paints the marble race from a mini-game update.")],
+    "bar_race": [_target("bar_race_show", "Show the bits race", "Paints the bits race from a mini-game update.")],
     "qa_card": [
         _target("qa_show", "Show the Q&A question",
                 "Paints the question on screen from a Q&A update (or the empty state when none is showing)."),
@@ -372,6 +375,9 @@ DEFAULT_TARGET: Dict[str, str] = {
     "subathon_timer": "subathon_add",
     "shoutout_card": "shoutout_show",
     "qa_card": "qa_show",
+    "trivia": "trivia_show",
+    "marble_race": "marble_show",
+    "bar_race": "bar_race_show",
     "credits": "credits_roll",
 }
 
@@ -386,14 +392,18 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "subathon_timer": ["next_alert", "instant_alert"],
     "shoutout_card": ["next_alert", "instant_alert"],
     "qa_card": ["qa_update"],
+    "trivia": ["minigame_update"],
+    "marble_race": ["minigame_update"],
+    "bar_race": ["minigame_update"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
 
 BLOCK_TYPES = (
-    "audio", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed", "emote_rain",
-    "game_panel", "gradient", "image", "leaderboard", "list", "marquee", "now_playing", "poll", "prediction", "progress_bar", "qa_card",
-    "qr", "shape", "shoutout_card", "stat_card", "subathon_timer", "text", "timer", "train_meter", "video", "wheel",
+    "audio", "bar_race", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
+    "emote_rain", "game_panel", "gradient", "image", "leaderboard", "list", "marble_race", "marquee", "now_playing",
+    "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "stat_card", "subathon_timer",
+    "text", "timer", "train_meter", "trivia", "video", "wheel",
 )
 
 
@@ -444,6 +454,18 @@ _TEMPLATE_FIELD = _p("template", "Template name")
 _ELEMENT_FIELD = _p("elementId", "Block id")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
+    "trivia": [
+        _out("finished", "minigame_finished", "finished", "The game ended (winners and the result message).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("game", "Game"), _p("winners", "Winners"), _p("message", "Result message")]),
+    ],
+    "marble_race": [
+        _out("finished", "minigame_finished", "finished", "The race ended (winners and the result message).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("game", "Game"), _p("winners", "Winners"), _p("message", "Result message")]),
+    ],
+    "bar_race": [
+        _out("finished", "minigame_finished", "finished", "The race ended (winners and the result message).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("game", "Game"), _p("winners", "Winners"), _p("message", "Result message")]),
+    ],
     "qa_card": [
         _out("question_shown", "qa_question_shown", "question shown", "A new question appeared on screen.",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("username", "Asked by"), _p("question", "Question")]),

@@ -242,6 +242,25 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "minigame_update",
+        "label": "Mini-game update",
+        "alert_system": "either",
+        "description": (
+            "Fired whenever a chat mini-game (trivia, marble_race, bar_race) changes: joins, answers, "
+            "the next stage, results. kind is empty and phase is idle when no game runs."
+        ),
+        "payload": [
+            {"key": "kind", "label": "Game", "type": "string", "examples": ["trivia", "marble_race", "bar_race"]},
+            {"key": "phase", "label": "Stage", "type": "string",
+             "examples": ["idle", "joining", "question", "reveal", "racing", "running", "results"]},
+            {"key": "title", "label": "Game name", "type": "string"},
+            {"key": "remaining", "label": "Seconds left in this stage", "type": "number"},
+            {"key": "players", "label": "Players", "type": "number"},
+            {"key": "winners", "label": "Winners", "type": "array"},
+            {"key": "message", "label": "Result message", "type": "string"},
+        ],
+    },
+    {
         "event": "qa_update",
         "label": "Q&A update",
         "alert_system": "either",

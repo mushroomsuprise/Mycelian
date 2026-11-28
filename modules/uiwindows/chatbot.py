@@ -47,6 +47,7 @@ from ..database_manager import get_data, get_data_checked, set_data  # noqa: F40
 from .chatbot_cards import CHATBOT_CARDS_CSS, CardActions, ItemsPanel
 from .chatbot_quotes_greetings import GreetingsPanel, QuotesPanel, open_greeting_editor, open_quote_editor
 from .chatbot_giveaways import GiveawaysPanel
+from .chatbot_games import GamesPanel
 from .chatbot_qa import QaPanel
 from .chatbot_polls import PollsPanel
 from .chatbot_predictions import PredictionsPanel
@@ -107,6 +108,7 @@ giveaways_container = None
 polls_container = None
 predictions_container = None
 qa_container = None
+games_container = None
 
 # Global search term (shared across tabs)
 search_terms = {
@@ -135,7 +137,7 @@ greetings_button = None
 def create_chatbot_tab():
     """Create the Chatbot tab UI"""
     global commands_container, events_container, quotes_container, greetings_container
-    global giveaways_container, polls_container, predictions_container, qa_container
+    global giveaways_container, polls_container, predictions_container, qa_container, games_container
 
     from ..help_system.help_render import inject_page_stylesheet, promote_color_importance, scope_selectors
     from .connectors_styles import CONNECTORS_CSS
@@ -155,7 +157,7 @@ def create_chatbot_tab():
             commands_tab, events_tab = sub["Commands"], sub["Events"]
             quotes_tab, greetings_tab = sub["Quotes"], sub["Greetings"]
             giveaways_tab, polls_tab, predictions_tab = sub["Giveaways"], sub["Polls"], sub["Predictions"]
-            qa_tab = sub["Q&A"]
+            qa_tab, games_tab = sub["Q&A"], sub["Games"]
 
             set_chatbot_ui_references(chatbot_tabs)
             chatbot_tabs.on_value_change(_on_chatbot_subtab_change)
@@ -230,6 +232,10 @@ def create_chatbot_tab():
                 with ui.tab_panel(qa_tab).classes("w-full h-full flex flex-col min-h-0"):
                     qa_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
 
+                # Games Tab
+                with ui.tab_panel(games_tab).classes("w-full h-full flex flex-col min-h-0"):
+                    games_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
+
             # Load and display chatbot items for all tabs
             load_chatbot_items()
 
@@ -272,7 +278,7 @@ def refresh_tab_content(tab_type: str):
 def get_container_for_tab(tab_type: str):
     """Get the container element for a specific tab"""
     global commands_container, events_container, quotes_container, greetings_container
-    global giveaways_container, polls_container, predictions_container, qa_container
+    global giveaways_container, polls_container, predictions_container, qa_container, games_container
 
     if tab_type == "commands":
         return commands_container
@@ -290,6 +296,8 @@ def get_container_for_tab(tab_type: str):
         return predictions_container
     elif tab_type == "qa":
         return qa_container
+    elif tab_type == "games":
+        return games_container
     else:
         return None
 
@@ -318,7 +326,8 @@ def _build_chatbot_kind(kind: str) -> None:
         panel = _qg_panels.setdefault(kind, QuotesPanel() if kind == "quotes" else GreetingsPanel())
         panel.build(container)
         return
-    panel_classes = {"giveaways": GiveawaysPanel, "polls": PollsPanel, "predictions": PredictionsPanel, "qa": QaPanel}
+    panel_classes = {"giveaways": GiveawaysPanel, "polls": PollsPanel, "predictions": PredictionsPanel, "qa": QaPanel,
+                     "games": GamesPanel}
     panel_class = panel_classes.get(kind)
     if panel_class is None:
         return
@@ -344,7 +353,7 @@ def _on_chatbot_subtab_change(e) -> None:
 def load_chatbot_items():
     """Build the Commands panel now; other sub-tabs build when first opened."""
     _built_chatbot_kinds.clear()
-    for kind in ("quotes", "greetings", "giveaways", "polls", "predictions", "qa"):
+    for kind in ("quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games"):
         container = get_container_for_tab(kind)
         if container is not None:
             container.clear()

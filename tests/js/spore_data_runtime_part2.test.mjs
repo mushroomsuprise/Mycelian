@@ -1782,3 +1782,86 @@ test("Q&A control actions go to the server", () => {
     for (const a of ["qa_next", "qa_hide", "qa_approve_next"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
     assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "qa_control").map((e) => plain(e[1]).op), ["next", "hide", "approve_next"]);
 });
+
+/* ------------------------------------------------------------------ mini-games */
+
+function mgSetup(type, inner, target, attrs = "") {
+    const s = feedSetup(`<div id="e" class="is-hidden" data-spore-type="${type}" ${attrs}><div class="spore-mg-head"><span class="spore-mg-title"></span>` +
+        '<span class="spore-mg-sub"></span><span class="spore-mg-left"></span></div><div class="spore-mg-timer"><i></i></div>' +
+        inner + '<div class="spore-mg-foot"></div></div>',
+    { source: { kind: "event", events: ["minigame_update"] }, target: { id: target } });
+    s.el = s.doc.getElementById("e");
+    s.txt = (sel) => s.el.querySelector(sel).textContent;
+    s.now = () => s.win.Date.now() / 1000;
+    return s;
+}
+
+test("trivia block: shows only its game, choices, reveal, results and the finished output", () => {
+    const s = mgSetup("trivia", '<div class="spore-trivia-q"></div><div class="spore-trivia-choices"></div>', "trivia_show");
+    s.win.sporeInitWidgets();
+    assert.equal(s.socket.emitted.filter((e) => e[0] === "minigame_request_state").length, 1);
+    s.fire({ kind: "bar_race", phase: "running", server_now: s.now(), ends_at: s.now() + 60 });
+    assert.ok(s.el.classList.contains("is-hidden"));
+    const q = { index: 1, total: 3, question: "2+2?", choices: ["3", "4"], answer: -1, answered: 4, correct: [], leaderboard: [] };
+    s.fire({ kind: "trivia", phase: "question", title: "Trivia", server_now: s.now(), ends_at: s.now() + 20, trivia: q });
+    assert.ok(!s.el.classList.contains("is-hidden"));
+    assert.equal(s.txt(".spore-mg-title"), "Trivia");
+    assert.equal(s.txt(".spore-mg-sub"), "Question 1 of 3");
+    assert.equal(s.txt(".spore-mg-left"), "20s");
+    assert.deepEqual(s.el.querySelectorAll(".spore-trivia-choice").map((c) => c.textContent), ["A3", "B4"]);
+    assert.equal(s.txt(".spore-mg-foot"), "4 answered");
+    s.clock.tick(5000);
+    assert.equal(s.txt(".spore-mg-left"), "15s");
+    s.fire({ kind: "trivia", phase: "reveal", server_now: s.now(), ends_at: s.now() + 6,
+        trivia: Object.assign({}, q, { answer: 1, correct: ["Ann"] }) });
+    const rows = s.el.querySelectorAll(".spore-trivia-choice");
+    assert.ok(rows[1].classList.contains("is-right") && rows[0].classList.contains("is-wrong"));
+    assert.equal(s.txt(".spore-mg-foot"), "First right: Ann");
+    s.fire({ kind: "trivia", phase: "results", message: "Ann wins trivia!", winners: ["Ann"], server_now: s.now(), ends_at: s.now() + 15,
+        trivia: Object.assign({}, q, { leaderboard: [{ name: "Ann", score: 3 }] }) });
+    assert.equal(s.txt(".spore-trivia-q"), "Ann wins trivia!");
+    assert.equal(s.txt(".spore-trivia-choices"), "1Ann · 3");
+    s.fire({ kind: "", phase: "idle" });
+    assert.ok(s.el.classList.contains("is-hidden"));
+});
+
+test("marble race: progress from checkpoint times, deterministic track, join and results text", () => {
+    const s = mgSetup("marble_race", '<canvas class="spore-marble-canvas"></canvas>', "marble_show");
+    assert.equal(s.win.sporeMarbleProgress([1, 2, 4, 8], 0.5), 0.125);
+    assert.equal(s.win.sporeMarbleProgress([1, 2, 4, 8], 3), 0.625);
+    assert.equal(s.win.sporeMarbleProgress([1, 2, 4, 8], 9), 1);
+    assert.equal(s.win.sporeMarbleProgress([], 9), 0);
+    const a = s.win.sporeMarbleTrack(42, 600, 300), b = s.win.sporeMarbleTrack(42, 600, 300);
+    assert.equal(JSON.stringify(a.pts), JSON.stringify(b.pts));
+    assert.notEqual(JSON.stringify(s.win.sporeMarbleTrack(43, 600, 300).pts), JSON.stringify(a.pts));
+    assert.ok(a.total > 500 && a.pts[0].x < a.pts.at(-1).x);
+    const players = [{ name: "Ann", color: "#f00", boosts: 0 }, { name: "Bo", color: "#0f0", boosts: 1 }];
+    s.fire({ kind: "marble_race", phase: "joining", server_now: s.now(), ends_at: s.now() + 30, marble: { track_seed: 42, players, race: [] } });
+    assert.equal(s.txt(".spore-mg-sub"), "2 marbles");
+    assert.equal(s.txt(".spore-mg-foot"), "Type !join to enter");
+    const race = [{ name: "Bo", place: 1, times: [1, 2], finish: 2 }, { name: "Ann", place: 2, times: [1, 3], finish: 3 }];
+    s.fire({ kind: "marble_race", phase: "racing", server_now: s.now(), ends_at: s.now() + 4, marble: { track_seed: 42, players, race, race_started_at: s.now() } });
+    s.clock.tick(500);
+    s.fire({ kind: "marble_race", phase: "results", server_now: s.now(), ends_at: s.now() + 15, winners: ["Bo"], marble: { track_seed: 42, players, race } });
+    assert.equal(s.txt(".spore-mg-foot"), "1. Bo   2. Ann");
+});
+
+test("bits race bars scale to the leader and mark the winner", () => {
+    const s = mgSetup("bar_race", '<div class="spore-bars"></div>', "bar_race_show", 'data-spore-bar-format="{value} pts"');
+    s.fire({ kind: "bar_race", phase: "running", server_now: s.now(), ends_at: s.now() + 60,
+        bar: { mode: "viewers", max: 200, bars: [{ name: "Ann", value: 50, color: "#f00" }, { name: "Bo", value: 200, color: "#0f0" }] } });
+    const rows = () => s.el.querySelectorAll(".spore-bar-row");
+    assert.deepEqual(rows().map((r) => r.querySelector(".spore-bar-name").textContent), ["Bo", "Ann"]);
+    assert.equal(rows()[1].querySelector("i").style.width, "25%");
+    assert.equal(rows()[0].querySelector(".spore-bar-value").textContent, "200 pts");
+    s.fire({ kind: "bar_race", phase: "results", winners: ["Bo"], message: "Bo wins bits race!", server_now: s.now(), ends_at: s.now() + 15,
+        bar: { mode: "viewers", max: 200, bars: [{ name: "Bo", value: 200 }] } });
+    assert.ok(rows()[0].classList.contains("is-winner"));
+    assert.equal(s.txt(".spore-mg-foot"), "Bo wins bits race!");
+});
+
+test("mini-game control actions go to the server", () => {
+    const s = setup();
+    for (const a of ["minigame_trivia", "minigame_skip", "minigame_stop"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
+    assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "minigame_control").map((e) => plain(e[1]).op), ["trivia", "skip", "stop"]);
+});

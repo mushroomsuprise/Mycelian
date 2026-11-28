@@ -256,6 +256,7 @@ def get_help_target_for_tab(main_tab: str, sub_tab: Optional[str] = None) -> Opt
             "Polls": "chatbot_polls",
             "Predictions": "chatbot_predictions",
             "Q&A": "chatbot_qa",
+            "Games": "chatbot_games",
         }
         return chatbot_sub_tab_mapping.get(sub_tab, "chatbot_commands")
 

@@ -929,3 +929,21 @@ def test_qa_request_state_and_controls(engine, sio, monkeypatch):
     monkeypatch.setattr(qa_queue, "get_qa_queue", _boom)
     assert call(sio, "qa_request_state") == {}
     assert call(sio, "qa_control", {"op": "next"}) == {"ok": False, "reason": "error"}
+
+
+def test_minigame_request_state_and_controls(engine, sio, monkeypatch):
+    from modules import minigames
+
+    ops = []
+    fake = SimpleNamespace(overlay_state=lambda: {"kind": "", "phase": "idle"},
+                           control=lambda op: ops.append(op) or {"ok": True})
+    monkeypatch.setattr(minigames, "get_minigames", lambda: fake)
+    assert call(sio, "minigame_request_state") == {"kind": "", "phase": "idle"}
+    flush(engine)
+    assert [e["name"] for e in sio.get_received()] == ["minigame_update"]
+    assert call(sio, "minigame_control", {"op": "trivia"}) == {"ok": True}
+    assert call(sio, "minigame_control", "stop") == {"ok": True}
+    assert ops == ["trivia", "stop"]
+    monkeypatch.setattr(minigames, "get_minigames", _boom)
+    assert call(sio, "minigame_request_state") == {}
+    assert call(sio, "minigame_control", {"op": "skip"}) == {"ok": False, "reason": "error"}
