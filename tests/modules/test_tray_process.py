@@ -218,7 +218,9 @@ def test_pystray_menu_callbacks(fake_pystray):
     items["Update available"].action(icon, None)
     items["Quit Mycelian"].action(icon)
     assert conn.sent == [{"action": "restore"}, {"action": "restore"}, {"action": "quit"}]
-    assert icon.stopped == 2
+    # Quit is only reported; the icon stays until the app really quits (and sends "stop"),
+    # so "Keep editing" on the unsaved-changes prompt leaves the tray working.
+    assert icon.stopped == 1  # once: when run() ended after the fake pipe closed
 
 
 def test_pystray_reader_commands(fake_pystray, monkeypatch):
@@ -485,7 +487,8 @@ def test_qt_menu_and_activation_callbacks(fake_qt):
     hidden, quits = tray.hidden, app.quits
     quit_.triggered.emit(False)
     assert conn.sent[-1] == {"action": "quit"}
-    assert tray.hidden == hidden + 1 and app.quits == quits + 1
+    # Only reported: the icon stays until the app sends "stop".
+    assert tray.hidden == hidden and app.quits == quits
 
 
 def test_qt_reader_and_command_handler(fake_qt):

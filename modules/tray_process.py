@@ -150,9 +150,9 @@ def _run_qt_tray(conn: Any, icon_path: str, _minimized: bool) -> None:
         _send(conn, {"action": "restore"})
 
     def on_quit(*_args: object) -> None:
+        # Only report it: the app may still ask about unsaved changes and stay open.
+        # A real quit stops this process through the "stop" command.
         _send(conn, {"action": "quit"})
-        tray.hide()
-        app.quit()
 
     restore_action.triggered.connect(on_restore)
     update_action.triggered.connect(on_restore)
@@ -233,9 +233,10 @@ def _run_pystray(conn: Any, icon_path: str, minimized: bool) -> None:
     def on_restore(_icon=None, _item=None) -> None:
         _send(conn, {"action": "restore"})
 
-    def on_quit(icon, _item=None) -> None:
+    def on_quit(_icon=None, _item=None) -> None:
+        # Only report it: the app may still ask about unsaved changes and stay open.
+        # A real quit stops this process through the "stop" command.
         _send(conn, {"action": "quit"})
-        icon.stop()
 
     # Restore stays enabled. Gating it on the minimized flag builds the item
     # disabled, and AppIndicator never applies the later sensitivity change, which
