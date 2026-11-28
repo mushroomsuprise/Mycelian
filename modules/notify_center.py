@@ -35,7 +35,8 @@ NC_CSS = """
 .ncx-link:hover { text-decoration: underline; }
 .ncx-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 16px; }
 .ncx-svcs { margin: 0 12px 10px 16px; border: 1px solid var(--color-border-subtle); border-radius: 10px; overflow: hidden; }
-.ncx-svc-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--color-bg-surface); }
+.ncx-svc-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--color-bg-surface); cursor: pointer; }
+.ncx-svc-chev { font-size: 18px; color: var(--color-text-muted); margin-left: -4px; }
 .ncx-svc-title { font-weight: 700; font-size: .8125rem; }
 .ncx-svc-sum { font-size: .75rem; color: var(--color-notify-success, var(--color-success)); }
 .ncx-svc-sum.is-warn { color: var(--color-notify-warning, var(--color-warning)); }
@@ -123,6 +124,7 @@ class _CenterState:
     undo_timer: Any = None
     toggle: Any = None
     services: Optional[ui.element] = None
+    services_expanded: bool = False
 
 
 S = _CenterState()
@@ -203,12 +205,23 @@ _TIER_ICON = {"success": "check_circle", "warning": "warning", "error": "error",
               "muted": "radio_button_unchecked"}
 
 
+# Problems older than this run of the app are history, not the current state.
+_SESSION_START = time.time()
+
+
 def _last_problem(service_key: str, history: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The newest error/warning notification from ``service_key`` (history is newest first)."""
+    """The newest error/warning ``service_key`` raised since the app started (newest first)."""
     for entry in history:
+        if float(entry.get("ts") or 0) < _SESSION_START:
+            break
         if str(entry.get("source") or "") == service_key and _entry_level(entry) in ("error", "warning"):
             return entry
     return None
+
+
+def _toggle_services() -> None:
+    S.services_expanded = not S.services_expanded
+    render_services()
 
 
 def _open_service_settings(service_key: str) -> None:
@@ -242,16 +255,24 @@ def render_services(history: Optional[List[Dict[str, Any]]] = None) -> None:
         logger.debug("status center: service list failed", exc_info=True)
         entries = []
     problems = [e for e in entries if e.tier in ("error", "warning")]
+    # Collapsed (the default) lists only what needs attention; expanded lists everything.
+    shown = entries if S.services_expanded else problems
     box.clear()
     with box:
-        with ui.element("div").classes("ncx-svc-head"):
+        head = clickable(ui.element("div").classes("ncx-svc-head"),
+                         "Hide services" if S.services_expanded else "Show all services")
+        head.on("click", _toggle_services)
+        with head:
+            chevron = "expand_less" if S.services_expanded else "expand_more"
+            ui.html(f'<span class="ncx-i ncx-svc-chev">{chevron}</span>', sanitize=False).classes("contents")
             ui.label("Services").classes("ncx-svc-title")
             summary = (f"{len(problems)} need attention" if len(problems) != 1 else "1 needs attention") \
-                if problems else "All good"
+                if problems else f"All good · {len(entries)} connected"
             ui.label(summary).classes("ncx-svc-sum" + (" is-warn" if problems else ""))
             ui.element("div").classes("ncx-spacer")
-            clickable(ui.label("Check again").classes("ncx-link")).on("click", _check_again)
-        for entry in entries:
+            check = clickable(ui.label("Check again").classes("ncx-link"))
+            check.on("click", _check_again, js_handler="(e) => { e.stopPropagation(); emit(); }")
+        for entry in shown:
             problem = _last_problem(entry.key, history) if entry.tier != "success" else None
             row = ui.element("div").classes(f"ncx-svc is-{entry.tier}")
             if entry.key in ne._SERVICE_SUBTABS:

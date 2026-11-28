@@ -29,13 +29,15 @@ def test_score_needs_every_word_and_prefers_title_starts():
     a = item("Settings › Twitch", rank=1)
     b = item("Twitch Integration", group="Help", rank=6)
     c = item("!discord", group="Command", rank=4, keywords="chatbot invite")
-    assert cp.score(a, "") == 1.0
+    assert cp.score(a, "") is None  # nothing typed: sub-tabs are left out
+    assert cp.score(item("Alerts", rank=0), "") == 0.0 and cp.score(item("Pause", rank=2), "") == 2.0
     assert cp.score(a, "twitch zzz") is None
     assert cp.score(b, "twitch") < cp.score(b, "integ") + 1  # title start beats a later word
     assert cp.score(c, "disc") == 1.0  # "!" prefix is ignored for commands
     assert cp.score(c, "invite") == 4.0  # keyword-only match keeps the rank
     assert [i.title for i in cp.search([b, a, c], "twitch")] == ["Settings › Twitch", "Twitch Integration"]
-    assert len(cp.search([item(str(n)) for n in range(100)], "", limit=7)) == 7
+    assert len(cp.search([item(str(n)) for n in range(100)], "x", limit=7)) == 0
+    assert len(cp.search([item(f"x{n}") for n in range(100)], "x", limit=7)) == 7
 
 
 def test_build_index_skips_broken_sources(monkeypatch):
@@ -73,14 +75,15 @@ def test_dialog_filters_moves_and_runs(monkeypatch):
             cp.open_palette()
         pal = cp._palette_by_client[user.client.id]
         state["pal"] = pal
-        assert [i.title for i in pal.results] == ["Alerts", "Settings › OBS", "Broken"]
+        # Nothing typed: main tabs and actions only (the OBS sub-tab needs a search).
+        assert [i.title for i in pal.results] == ["Alerts", "Broken"]
         with user.client:
             cp.open_palette()  # already open: same palette
         assert cp._palette_by_client[user.client.id] is pal
         pal._move(1)
         assert pal.selected == 1
-        pal._move(-2)
-        assert pal.selected == 2  # wraps
+        pal._move(1)
+        assert pal.selected == 0  # wraps
         with user.client:
             pal._render("obs")
         assert [i.title for i in pal.results] == ["Settings › OBS"] and pal.selected == 0
@@ -117,3 +120,8 @@ def test_shortcut_routes_to_the_palette(monkeypatch):
     monkeypatch.setattr(cp, "open_palette", lambda e=None: opened.append(e))
     ui_shortcuts._on_palette(SimpleNamespace())
     assert len(opened) == 1
+
+
+def test_brand_icons_render_as_images():
+    assert cp._icon_html("img:data:image/svg+xml;base64,AAA").startswith('<img class="mcp-ic mcp-ic-img"')
+    assert 'class="material-icons mcp-ic"' in cp._icon_html("tune")

@@ -426,8 +426,10 @@ def test_status_center_lists_services_with_last_problem(eng, monkeypatch):
     monkeypatch.setattr(ne, "iter_service_footer_entries", lambda: list(entries))
     probes = []
     monkeypatch.setattr(ne, "schedule_service_status_probe", lambda force=True: probes.append(force))
-    eng.history = [entry(1, type="negative", level="error", source="obs", title="OBS refused the connection", ago=120),
+    eng.history = [entry(0, type="negative", level="error", source="obs", title="Old OBS error", ago=86400 * 30),
+                   entry(1, type="negative", level="error", source="obs", title="OBS refused the connection", ago=120),
                    entry(2, source="twitch", title="Connected to Twitch")]
+    monkeypatch.setattr(nc, "_SESSION_START", NOW_TS - 3600)  # problems from before this run are left out
 
     def build():
         nc.create_notification_tray_button()
@@ -436,20 +438,30 @@ def test_status_center_lists_services_with_last_problem(eng, monkeypatch):
         bell = next(b for b in user.find(kind=ui.button).elements if b.props.get("icon") == "notifications")
         click(user, bell)  # opening the panel fills the Services section
         box = nc.S.services
-        html = " ".join(str(getattr(e, "content", "")) for e in box.descendants())
-        assert "Twitch" in html and "OBS" in html and "Internet" in html
-        assert "OBS refused the connection" in html  # last problem shown under OBS
-        labels = [getattr(e, "text", "") for e in box.descendants()]
-        assert "1 needs attention" in labels
-        rows = [e for e in box.descendants() if "ncx-svc" in e.classes]
-        assert [("is-error" in r.classes) for r in rows] == [False, True, False]
-        assert rows[1].props.get("role") == "button" and "role" not in rows[2].props  # Internet has no settings
-        click(user, rows[1])
+
+        def html():
+            return " ".join(str(getattr(e, "content", "")) for e in nc.S.services.descendants())
+
+        def rows():
+            return [e for e in nc.S.services.descendants() if "ncx-svc" in e.classes]
+
+        # Collapsed by default: only the service that needs attention.
+        assert "OBS" in html() and "Twitch" not in html()
+        assert "OBS refused the connection" in html() and "Old OBS error" not in html()
+        assert "1 needs attention" in [getattr(e, "text", "") for e in box.descendants()]
+        head = next(e for e in box.descendants() if "ncx-svc-head" in e.classes)
+        click(user, head)  # expand: every service
+        assert nc.S.services_expanded and "Twitch" in html() and "Internet" in html()
+        assert [("is-error" in r.classes) for r in rows()] == [False, True, False]
+        assert rows()[1].props.get("role") == "button" and "role" not in rows()[2].props  # Internet has no settings
+        click(user, rows()[1])
         assert ("nav", "OBS", "Settings") in eng.calls
         click(user, next(e for e in box.descendants() if getattr(e, "text", "") == "Check again"))
         assert probes == [True]
         entries[1] = ServiceFooterEntry("obs", "OBS", "Connected", "connected", "success", True)
+        nc.S.services_expanded = False
         nc.render_services()
-        assert "All good" in [getattr(e, "text", "") for e in nc.S.services.descendants()]
+        assert "All good · 3 connected" in [getattr(e, "text", "") for e in nc.S.services.descendants()]
+        assert rows() == []  # nothing needs attention: collapsed list is empty
 
     run_ui(build, check)

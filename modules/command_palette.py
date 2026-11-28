@@ -63,7 +63,7 @@ def _tab_items() -> List[PaletteItem]:
         for spec in MAIN_TABS
     ]
     items += [
-        PaletteItem(f"Settings › {spec.label}", "Go to", "settings",
+        PaletteItem(f"Settings › {spec.label}", "Go to", spec.tab_icon() or "settings",
                     lambda s=spec: _nav().navigate_to_settings_subtab(s.label), keywords="settings tab", rank=1)
         for spec in SETTINGS_TABS
     ]
@@ -226,7 +226,9 @@ def score(item: PaletteItem, query: str) -> Optional[float]:
     """Lower is better; None when ``item`` does not match. Every word must appear."""
     words = query.lower().split()
     if not words:
-        return float(item.rank)
+        # Nothing typed: just the main tabs and quick actions, not every sub-tab,
+        # command and help page.
+        return float(item.rank) if item.rank in (0, 2) else None
     hay = item.haystack()
     title = item.title.lower()
     total = float(item.rank)
@@ -251,6 +253,13 @@ def search(items: List[PaletteItem], query: str, limit: int = _MAX_RESULTS) -> L
 # ----- dialog --------------------------------------------------------------------
 
 
+def _icon_html(icon: str) -> str:
+    """A Material icon, or a brand mark when ``icon`` is an ``img:`` data URI."""
+    if icon.startswith("img:"):
+        return f'<img class="mcp-ic mcp-ic-img" src="{esc(icon[4:])}" alt="" aria-hidden="true">'
+    return f'<span class="material-icons mcp-ic" aria-hidden="true">{esc(icon)}</span>'
+
+
 class CommandPalette:
     def __init__(self) -> None:
         self.items: List[PaletteItem] = []
@@ -267,11 +276,11 @@ class CommandPalette:
         self.selected = 0
         with self.client.layout:
             self.dialog = ui.dialog().props("position=top")
-            with self.dialog, ui.card().classes("mcp w-[640px] max-w-[94vw] p-0 gap-0"):
+            with self.dialog, ui.card().classes("mcp w-[640px] max-w-[94vw] p-0 gap-0 items-stretch"):
                 with ui.element("div").classes("mcp-head"):
                     ui.icon("search").classes("mcp-glass")
                     self.input = ui.input(placeholder="Search tabs, actions, commands, connectors, templates, help…").props(
-                        "borderless dense autofocus debounce=80").classes("mcp-input")
+                        "borderless dense autofocus debounce=80").classes("mcp-input grow")
                     self.input.on_value_change(lambda e: self._render(str(e.value or "")))
                     self.input.on("keydown.down.prevent", lambda: self._move(1))
                     self.input.on("keydown.up.prevent", lambda: self._move(-1))
@@ -314,8 +323,8 @@ class CommandPalette:
                 row.on("click", lambda _e, idx=i: self._run(idx))
                 with row:
                     hint = f'<span class="mcp-hint">{esc(item.hint)}</span>' if item.hint else ""
-                    ui.html(f'<span class="material-icons mcp-ic" aria-hidden="true">{esc(item.icon)}</span>'
-                            f'<span class="mcp-title">{esc(item.title)}</span>{hint}', sanitize=False).classes("contents")
+                    ui.html(_icon_html(item.icon) + f'<span class="mcp-title">{esc(item.title)}</span>{hint}',
+                            sanitize=False).classes("contents")
         try:
             self.client.run_javascript("document.querySelector('.mcp-row.is-sel')?.scrollIntoView({block:'nearest'})")
         except Exception:
@@ -362,9 +371,18 @@ def open_palette(_event: Any = None) -> None:
 
 PALETTE_CSS = """
 .mcp { overflow: hidden; border: 1px solid var(--color-border-default); }
-.mcp-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--color-border-subtle); }
+/* NiceGUI cards don't stretch children; every row spans the card. */
+.mcp.q-card { align-items: stretch !important; }
+.mcp > * { width: 100%; align-self: stretch; }
+.mcp-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--color-border-subtle); }
 .mcp-glass { font-size: 20px; color: var(--color-text-muted); }
-.mcp-input { flex: 1 1 auto; font-size: 1rem; }
+.mcp-input { flex: 1 1 auto; min-width: 0; font-size: 1rem; }
+/* One clean search line: no field outline or focus ring inside the head. */
+.mcp-input .q-field__control, .mcp-input .q-field__native { background: transparent !important; border: none !important; box-shadow: none !important; }
+.mcp-input.q-field--focused .q-field__control { border: none !important; box-shadow: none !important; }
+.mcp-input .q-field__control::before, .mcp-input .q-field__control::after { border: none !important; box-shadow: none !important; }
+.mcp-input input, .mcp-input input:focus, .mcp-input input:focus-visible { outline: none !important; box-shadow: none !important; }
+.mcp-ic-img { width: 18px; height: 18px; object-fit: contain; }
 .mcp-kbd { font-size: .72rem; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--color-border-default); color: var(--color-text-muted); }
 .mcp-list { max-height: min(60vh, 520px); overflow-y: auto; padding: 6px; }
 .mcp-group { padding: 8px 10px 4px; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
