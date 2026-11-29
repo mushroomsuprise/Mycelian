@@ -1,0 +1,811 @@
+/* Spore Studio data feed core: the formula language and the pure feed helpers.
+ *
+ * Shared by the Spore Studio editor (loaded with a <script> tag) and every overlay
+ * (spore_data_codegen.load_data_runtime_js puts it in front of the data runtime), so the
+ * editor's test panel and the live overlay compute exactly the same thing.
+ * No DOM, no eval / Function: formulas are parsed into a small tree and walked.
+ *
+ * Formula language (see help: Spore Studio > Data feeds):
+ *   {gift_qty} * 60 * pick({tier}, 1:1, 2:2, 3:5)
+ *   numbers, "text", {field} or {nested.field}, + - * / % ( ), x × ÷,
+ *   = == != <> > >= < <=, and / or / not, true / false,
+ *   round(x[,d]) floor ceil abs min max clamp(x,lo,hi) random(a,b) randomf(a,b)
+ *   pick(x, key:value, ..., else:value) if(cond, a, b) number(x[,default]) len(x)
+ * A missing field is 0 in math and "" in text. Dividing by zero gives 0.
+ */
+(function (root) {
+    'use strict';
+
+    /* ------------------------------------------------------------ payload helpers */
+
+    function get(obj, path) {
+        if (obj == null || path == null || path === '') { return undefined; }
+        if (typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, path)) {
+            return obj[path];
+        }
+        var parts = String(path).split('.');
+        var cur = obj;
+        for (var i = 0; i < parts.length; i++) {
+            if (cur == null) { return undefined; }
+            cur = cur[parts[i]];
+        }
+        return cur;
+    }
+
+    function text(raw) {
+        if (raw == null) { return ''; }
+        if (Array.isArray(raw) && raw.every(function (v) { return v == null || typeof v !== 'object'; })) {
+            return raw.join(', ');
+        }
+        if (typeof raw === 'object') {
+            try { return JSON.stringify(raw); } catch (e) { return String(raw); }
+        }
+        return String(raw);
+    }
+
+    function list(value) {
+        return String(value == null ? '' : value).split(/[\n,]+/).map(function (s) {
+            return s.trim().toLowerCase();
+        }).filter(function (s) { return s !== ''; });
+    }
+
+    function alertType(payload) {
+        if (!payload || typeof payload !== 'object') { return ''; }
+        return String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+    }
+
+    function normalizeSubTier(tier) {
+        if (tier == null || tier === '') { return null; }
+        var n = Number(tier);
+        if (!isNaN(n)) {
+            if (n >= 1000) { return Math.floor(n / 1000); }
+            if (n >= 1 && n <= 3) { return n; }
+        }
+        var s = String(tier).toLowerCase();
+        if (s === '1000' || s === 'prime') { return 1; }
+        if (s === '2000') { return 2; }
+        if (s === '3000') { return 3; }
+        return isNaN(n) ? null : n;
+    }
+
+    function tierMatches(filterTier, payloadTier) {
+        var f = filterTier == null || filterTier === '' ? 'any' : String(filterTier);
+        if (f === 'any') { return true; }
+        var want = normalizeSubTier(f);
+        var got = normalizeSubTier(payloadTier);
+        if (want == null) { return true; }
+        if (got == null) { return false; }
+        return want === got;
+    }
+
+    /* ------------------------------------------------------------ filters */
+
+    function rule(r, payload) {
+        var raw = get(payload, r.field);
+        var op = r.op || 'eq';
+        var want = r.value == null ? '' : String(r.value);
+        var got = text(raw);
+        var gl = got.toLowerCase();
+        var wl = want.toLowerCase();
+        var gn = Number(raw);
+        var wn = Number(want);
+        var numeric = got !== '' && want !== '' && !isNaN(gn) && !isNaN(wn);
+        var isEmpty = raw == null || got === '' || (Array.isArray(raw) && raw.length === 0);
+        var parts;
+        switch (op) {
+            case 'eq': return numeric ? gn === wn : gl === wl;
+            case 'ne': return numeric ? gn !== wn : gl !== wl;
+            case 'contains':
+                if (Array.isArray(raw)) {
+                    return raw.some(function (x) { return text(x).toLowerCase() === wl; });
+                }
+                return gl.indexOf(wl) >= 0;
+            case 'not_contains':
+                if (Array.isArray(raw)) {
+                    return !raw.some(function (x) { return text(x).toLowerCase() === wl; });
+                }
+                return gl.indexOf(wl) < 0;
+            case 'starts_with': return gl.indexOf(wl) === 0;
+            case 'ends_with': return wl === '' || gl.slice(-wl.length) === wl;
+            case 'regex':
+                try { return new RegExp(want, 'i').test(got); } catch (e) { return false; }
+            case 'gt': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn > wn;
+            case 'gte': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn >= wn;
+            case 'lt': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn < wn;
+            case 'lte': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn <= wn;
+            case 'between':
+                parts = want.split(',');
+                if (parts.length < 2 || got === '' || isNaN(gn)) { return false; }
+                return gn >= Number(parts[0]) && gn <= Number(parts[1]);
+            case 'in_list': return list(want).indexOf(gl) >= 0;
+            case 'not_in_list': return list(want).indexOf(gl) < 0;
+            case 'empty': return isEmpty;
+            case 'not_empty': return !isEmpty;
+        }
+        return true;
+    }
+
+    /* Why a payload passes or not, one line per check (for the editor's test panel). */
+    function filterReport(filters, payload) {
+        filters = filters || {};
+        payload = payload || {};
+        var out = [];
+        var at = filters.alert_type;
+        if (at && String(at).toLowerCase() !== 'any') {
+            out.push({ ok: alertType(payload) === String(at).toLowerCase(), check: 'alert type is ' + at });
+        }
+        var tier = filters.tier;
+        if (tier && String(tier) !== 'any') {
+            out.push({ ok: tierMatches(tier, payload.tier), check: 'tier is ' + tier });
+        }
+        (filters.rules || []).forEach(function (r) {
+            out.push({ ok: rule(r, payload), check: r.field + ' ' + (r.op || 'eq') + ' ' + (r.value == null ? '' : r.value),
+                       got: text(get(payload, r.field)), rule: true });
+        });
+        var who = String(payload.username != null ? payload.username : '').toLowerCase();
+        var allow = list(filters.users_allow);
+        if (allow.length) { out.push({ ok: allow.indexOf(who) >= 0, check: 'user is allowed' }); }
+        var block = list(filters.users_block);
+        if (block.length) { out.push({ ok: block.indexOf(who) < 0, check: 'user is not blocked' }); }
+        return out;
+    }
+
+    /* Shared filter check. ``state`` carries rate-limit memory for one feed. */
+    function filterPasses(filters, payload, state) {
+        filters = filters || {};
+        payload = payload || {};
+        var at = filters.alert_type;
+        if (at && String(at).toLowerCase() !== 'any' && alertType(payload) !== String(at).toLowerCase()) {
+            return false;
+        }
+        var tier = filters.tier;
+        if (tier && String(tier) !== 'any' && !tierMatches(tier, payload.tier)) { return false; }
+
+        var rules = filters.rules || [];
+        if (rules.length) {
+            var anyMode = filters.match === 'any';
+            var ok = !anyMode;
+            for (var i = 0; i < rules.length; i++) {
+                var hit = rule(rules[i], payload);
+                if (anyMode && hit) { ok = true; break; }
+                if (!anyMode && !hit) { ok = false; break; }
+            }
+            if (!ok) { return false; }
+        }
+
+        var who = String(payload.username != null ? payload.username : '').toLowerCase();
+        var allow = list(filters.users_allow);
+        if (allow.length && allow.indexOf(who) < 0) { return false; }
+        var block = list(filters.users_block);
+        if (block.length && block.indexOf(who) >= 0) { return false; }
+
+        if (!state) { return true; }
+        var now = Date.now();
+        if (filters.skip_first > 0 && (state.seen || 0) < filters.skip_first) {
+            state.seen = (state.seen || 0) + 1;
+            return false;
+        }
+        if (filters.cooldown_ms > 0 && state.last && now - state.last < filters.cooldown_ms) { return false; }
+        if (filters.max_per_minute > 0) {
+            state.stamps = (state.stamps || []).filter(function (t) { return now - t < 60000; });
+            if (state.stamps.length >= filters.max_per_minute) { return false; }
+        }
+        if (filters.dedupe_ms > 0) {
+            var key = text(payload);
+            state.recent = state.recent || {};
+            if (state.recent[key] && now - state.recent[key] < filters.dedupe_ms) { return false; }
+            state.recent[key] = now;
+        }
+        state.last = now;
+        if (filters.max_per_minute > 0) { state.stamps.push(now); }
+        return true;
+    }
+
+    /* ------------------------------------------------------------ text templates */
+
+    function mod(value, m) {
+        var cut = m.indexOf(':');
+        var name = (cut >= 0 ? m.slice(0, cut) : m).trim().toLowerCase();
+        var arg = cut >= 0 ? m.slice(cut + 1) : '';
+        if (Array.isArray(value)) {
+            if (name === 'join') { return value.join(arg === '' ? ', ' : arg); }
+            if (name === 'count') { return String(value.length); }
+            value = text(value);
+        }
+        var n = Number(value);
+        var isNum = value !== '' && value != null && !isNaN(n);
+        var s = value == null ? '' : String(value);
+        switch (name) {
+            case 'number': return isNum ? n.toLocaleString('en-US') : s;
+            case 'int': return isNum ? String(Math.round(n)) : s;
+            case 'decimals': return isNum ? n.toFixed(Math.max(0, parseInt(arg, 10) || 0)) : s;
+            case 'percent': return isNum ? (Math.round(n * 1000) / 10) + '%' : s;
+            case 'compact':
+                if (!isNum) { return s; }
+                var abs = Math.abs(n);
+                if (abs >= 1e9) { return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B'; }
+                if (abs >= 1e6) { return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'; }
+                if (abs >= 1e3) { return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; }
+                return String(n);
+            case 'duration':
+                if (!isNum) { return s; }
+                var total = Math.max(0, Math.floor(n));
+                var m = Math.floor(total / 60);
+                var sec = total % 60;
+                return m + ':' + (sec < 10 ? '0' : '') + sec;
+            case 'ordinal':
+                if (!isNum) { return s; }
+                var k = Math.abs(Math.round(n)) % 100;
+                var d = k % 10;
+                var suf = (k >= 11 && k <= 13) ? 'th' : (d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th');
+                return Math.round(n) + suf;
+            case 'upper': return s.toUpperCase();
+            case 'lower': return s.toLowerCase();
+            case 'title':
+                return s.toLowerCase().replace(/(^|\s)(\S)/g, function (all, a, b) { return a + b.toUpperCase(); });
+            case 'trim': return s.trim();
+            case 'truncate':
+                var len = parseInt(arg, 10);
+                return (len > 0 && s.length > len) ? s.slice(0, Math.max(0, len - 1)) + '…' : s;
+            case 'default': return s === '' ? arg : s;
+            case 'join': return s;
+            case 'count': return s === '' ? '0' : String(s.split(',').length);
+            case 'plural':
+                var forms = arg.split(',');
+                var one = (forms[0] || '').trim();
+                var many = (forms.length > 1 ? forms[1] : one + 's').trim();
+                return isNum ? (n.toLocaleString('en-US') + ' ' + (Math.abs(n) === 1 ? one : many)) : s;
+        }
+        return s;
+    }
+
+    function render(template, data) {
+        return String(template == null ? '' : template).replace(
+            /\{([^{}|]+)((?:\|[^{}|]*)*)\}/g,
+            function (all, field, mods) {
+                var raw = get(data, field.trim());
+                var value = raw == null ? '' : (typeof raw === 'object' && !Array.isArray(raw) ? text(raw) : raw);
+                if (mods) {
+                    mods.split('|').slice(1).forEach(function (m) {
+                        if (m !== '') { value = mod(value, m); }
+                    });
+                }
+                if (Array.isArray(value)) { value = text(value); }
+                return value == null ? '' : String(value);
+            }
+        );
+    }
+
+    /* ------------------------------------------------------------ formula language */
+
+    var FUNCTIONS = {
+        round: [1, 2], floor: [1, 1], ceil: [1, 1], abs: [1, 1], min: [1, 99], max: [1, 99],
+        clamp: [3, 3], random: [2, 2], randomf: [2, 2], pick: [1, 99], 'if': [3, 3],
+        number: [1, 2], len: [1, 1]
+    };
+    var WORDS = { and: 1, or: 1, not: 1, 'true': 1, 'false': 1, 'else': 1 };
+
+    function FormulaError(message, pos) {
+        this.message = message;
+        this.pos = pos;
+    }
+
+    function tokenize(src) {
+        var s = String(src == null ? '' : src);
+        var toks = [];
+        var i = 0;
+        while (i < s.length) {
+            var c = s.charAt(i);
+            if (/\s/.test(c)) { i++; continue; }
+            var start = i;
+            if (/[0-9.]/.test(c)) {
+                var m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+                if (!m) { throw new FormulaError('This number isn\'t valid.', i); }
+                toks.push({ t: 'num', v: Number(m[1]), p: start, e: i + m[1].length });
+                i += m[1].length;
+                continue;
+            }
+            if (c === '{') {
+                var close = s.indexOf('}', i);
+                if (close < 0) { throw new FormulaError('A field is missing its closing }.', i); }
+                var name = s.slice(i + 1, close).trim();
+                if (!/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/.test(name)) {
+                    throw new FormulaError('Field names use letters, numbers, _ and dots, like {gift_qty}.', i);
+                }
+                toks.push({ t: 'field', v: name, p: start, e: close + 1 });
+                i = close + 1;
+                continue;
+            }
+            if (c === '"' || c === '\'') {
+                var end = s.indexOf(c, i + 1);
+                if (end < 0) { throw new FormulaError('Text is missing its closing quote.', i); }
+                toks.push({ t: 'str', v: s.slice(i + 1, end), p: start, e: end + 1 });
+                i = end + 1;
+                continue;
+            }
+            if (/[A-Za-z_]/.test(c)) {
+                var w = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i))[0];
+                var low = w.toLowerCase();
+                toks.push({ t: WORDS[low] ? low : 'name', v: low, p: start, e: i + w.length });
+                i += w.length;
+                continue;
+            }
+            var two = s.slice(i, i + 2);
+            if (two === '==' || two === '!=' || two === '<>' || two === '>=' || two === '<=') {
+                toks.push({ t: 'op', v: two === '==' ? '=' : (two === '<>' ? '!=' : two), p: start, e: i + 2 });
+                i += 2;
+                continue;
+            }
+            if ('+-*/%()<>=,:'.indexOf(c) >= 0 || c === '×' || c === '÷') {
+                var v = c === '×' ? '*' : (c === '÷' ? '/' : c);
+                toks.push({ t: '(),:'.indexOf(v) >= 0 ? v : 'op', v: v, p: start, e: i + 1 });
+                i += 1;
+                continue;
+            }
+            throw new FormulaError('"' + c + '" can\'t be used in a formula.', i);
+        }
+        toks.push({ t: 'end', v: '', p: s.length, e: s.length });
+        return toks;
+    }
+
+    function parse(src) {
+        var toks = tokenize(src);
+        var k = 0;
+        function peek() { return toks[k]; }
+        function next() { return toks[k++]; }
+        function expect(t, msg) {
+            var tok = next();
+            if (tok.t !== t) { throw new FormulaError(msg, tok.p); }
+            return tok;
+        }
+        function isOp(v) { var tok = peek(); return tok.t === 'op' && tok.v === v; }
+
+        function orExpr() {
+            var left = andExpr();
+            while (peek().t === 'or') { next(); left = { k: 'or', a: left, b: andExpr() }; }
+            return left;
+        }
+        function andExpr() {
+            var left = notExpr();
+            while (peek().t === 'and') { next(); left = { k: 'and', a: left, b: notExpr() }; }
+            return left;
+        }
+        function notExpr() {
+            if (peek().t === 'not') { next(); return { k: 'not', a: notExpr() }; }
+            return cmpExpr();
+        }
+        function cmpExpr() {
+            var left = addExpr();
+            var tok = peek();
+            if (tok.t === 'op' && ['=', '!=', '>', '>=', '<', '<='].indexOf(tok.v) >= 0) {
+                next();
+                left = { k: 'cmp', op: tok.v, a: left, b: addExpr() };
+            }
+            return left;
+        }
+        function addExpr() {
+            var left = mulExpr();
+            while (isOp('+') || isOp('-')) { var op = next().v; left = { k: 'bin', op: op, a: left, b: mulExpr() }; }
+            return left;
+        }
+        function mulExpr() {
+            var left = unary();
+            while (isOp('*') || isOp('/') || isOp('%')) {
+                var op = next().v;
+                left = { k: 'bin', op: op, a: left, b: unary() };
+            }
+            return left;
+        }
+        function unary() {
+            if (isOp('-')) { next(); return { k: 'neg', a: unary() }; }
+            if (isOp('+')) { next(); return unary(); }
+            return primary();
+        }
+        function primary() {
+            var tok = next();
+            if (tok.t === 'num') { return { k: 'num', v: tok.v }; }
+            if (tok.t === 'str') { return { k: 'str', v: tok.v }; }
+            if (tok.t === 'field') { return { k: 'field', v: tok.v }; }
+            if (tok.t === 'true' || tok.t === 'false') { return { k: 'bool', v: tok.t === 'true' }; }
+            if (tok.t === '(') {
+                var inner = orExpr();
+                expect(')', 'A ( is missing its closing ).');
+                return inner;
+            }
+            if (tok.t === 'name') {
+                if (!FUNCTIONS[tok.v]) {
+                    throw new FormulaError('"' + tok.v + '" isn\'t a function. Put field names in { }, like {' + tok.v + '}.', tok.p);
+                }
+                expect('(', tok.v + ' needs ( after it.');
+                var args = [];
+                var pairs = [];
+                var orElse = null;
+                if (peek().t !== ')') {
+                    for (;;) {
+                        if (tok.v === 'pick' && args.length >= 1) {
+                            if (peek().t === 'else') {
+                                next();
+                                expect(':', 'Write else:value in pick.');
+                                orElse = orExpr();
+                            } else {
+                                var key = orExpr();
+                                expect(':', 'pick needs key:value pairs, like 1:60.');
+                                pairs.push([key, orExpr()]);
+                            }
+                        } else {
+                            args.push(orExpr());
+                        }
+                        if (peek().t === ',') { next(); continue; }
+                        break;
+                    }
+                }
+                expect(')', tok.v + '( is missing its closing ).');
+                var lim = FUNCTIONS[tok.v];
+                if (args.length < lim[0] || args.length > lim[1]) {
+                    throw new FormulaError(tok.v + ' takes ' + (lim[0] === lim[1] ? lim[0] : lim[0] + ' to ' + lim[1]) +
+                        ' value' + (lim[1] === 1 ? '' : 's') + '.', tok.p);
+                }
+                return { k: 'call', f: tok.v, args: args, pairs: pairs, orElse: orElse };
+            }
+            if (tok.t === 'end') { throw new FormulaError('The formula ends too early.', tok.p); }
+            throw new FormulaError('Unexpected "' + (tok.v || tok.t) + '".', tok.p);
+        }
+
+        if (peek().t === 'end') { return null; }
+        var tree = orExpr();
+        if (peek().t !== 'end') { throw new FormulaError('Unexpected "' + (peek().v || peek().t) + '".', peek().p); }
+        return tree;
+    }
+
+    function num(v) {
+        if (typeof v === 'number') { return isFinite(v) ? v : 0; }
+        if (typeof v === 'boolean') { return v ? 1 : 0; }
+        if (v == null || v === '') { return 0; }
+        var n = Number(v);
+        return isNaN(n) ? 0 : n;
+    }
+
+    function isNumeric(v) {
+        if (typeof v === 'number') { return true; }
+        if (typeof v === 'boolean' || v == null || v === '' || typeof v === 'object') { return false; }
+        return !isNaN(Number(v));
+    }
+
+    function truthy(v) {
+        if (typeof v === 'boolean') { return v; }
+        if (typeof v === 'number') { return v !== 0; }
+        if (v == null) { return false; }
+        var s = String(v).trim().toLowerCase();
+        return !(s === '' || s === '0' || s === 'false' || s === 'no');
+    }
+
+    function same(a, b) {
+        if (isNumeric(a) && isNumeric(b)) { return num(a) === num(b); }
+        if (typeof a === 'boolean' || typeof b === 'boolean') { return truthy(a) === truthy(b); }
+        return String(a == null ? '' : a).toLowerCase() === String(b == null ? '' : b).toLowerCase();
+    }
+
+    function fmt(v) {
+        if (typeof v === 'number') { return String(Math.round(v * 1e6) / 1e6); }
+        if (typeof v === 'boolean') { return v ? 'yes' : 'no'; }
+        return '"' + String(v == null ? '' : v) + '"';
+    }
+
+    var OP_SHOW = { '*': '×', '/': '÷', '+': '+', '-': '−', '%': '%' };
+
+    function evaluate(tree, ctx, opts) {
+        opts = opts || {};
+        var steps = opts.steps;
+        var rand = opts.random || Math.random;
+        function step(line) { if (steps) { steps.push(line); } }
+        function ev(n) {
+            switch (n.k) {
+                case 'num': return n.v;
+                case 'str': return n.v;
+                case 'bool': return n.v;
+                case 'field':
+                    var raw = get(ctx, n.v);
+                    var val = raw == null ? '' : raw;
+                    if (Array.isArray(val)) { val = val.length; }
+                    step(n.v + ' = ' + fmt(val));
+                    return val;
+                case 'neg': return -num(ev(n.a));
+                case 'not': return !truthy(ev(n.a));
+                case 'and': return truthy(ev(n.a)) && truthy(ev(n.b));
+                case 'or': return truthy(ev(n.a)) || truthy(ev(n.b));
+                case 'cmp':
+                    var ca = ev(n.a);
+                    var cb = ev(n.b);
+                    var r;
+                    if (n.op === '=') { r = same(ca, cb); }
+                    else if (n.op === '!=') { r = !same(ca, cb); }
+                    else {
+                        var na = num(ca), nb = num(cb);
+                        r = n.op === '>' ? na > nb : n.op === '>=' ? na >= nb : n.op === '<' ? na < nb : na <= nb;
+                    }
+                    step(fmt(ca) + ' ' + n.op + ' ' + fmt(cb) + ' → ' + (r ? 'yes' : 'no'));
+                    return r;
+                case 'bin':
+                    var a = ev(n.a);
+                    var b = ev(n.b);
+                    var out;
+                    if (n.op === '+' && !(isNumeric(a) && isNumeric(b)) && (typeof a === 'string' || typeof b === 'string') &&
+                        (a !== '' || b !== '')) {
+                        out = String(a) + String(b);
+                    } else {
+                        var x = num(a), y = num(b);
+                        if (n.op === '+') { out = x + y; }
+                        else if (n.op === '-') { out = x - y; }
+                        else if (n.op === '*') { out = x * y; }
+                        else if (n.op === '/') { out = y === 0 ? 0 : x / y; }
+                        else { out = y === 0 ? 0 : x % y; }
+                        out = Math.round(out * 1e9) / 1e9;
+                    }
+                    step(fmt(isNumeric(a) ? num(a) : a) + ' ' + OP_SHOW[n.op] + ' ' + fmt(isNumeric(b) ? num(b) : b) + ' = ' + fmt(out));
+                    return out;
+                case 'call': return call(n);
+            }
+            return '';
+        }
+        function call(n) {
+            var f = n.f;
+            var res;
+            if (f === 'if') {
+                res = truthy(ev(n.args[0])) ? ev(n.args[1]) : ev(n.args[2]);
+                step('if → ' + fmt(res));
+                return res;
+            }
+            if (f === 'pick') {
+                var key = ev(n.args[0]);
+                for (var i = 0; i < n.pairs.length; i++) {
+                    if (same(key, ev(n.pairs[i][0]))) {
+                        res = ev(n.pairs[i][1]);
+                        step('pick ' + fmt(key) + ' → ' + fmt(res));
+                        return res;
+                    }
+                }
+                res = n.orElse ? ev(n.orElse) : 0;
+                step('pick ' + fmt(key) + ' → ' + fmt(res) + ' (no match)');
+                return res;
+            }
+            var vals = n.args.map(ev);
+            if (f === 'number') {
+                res = isNumeric(vals[0]) ? num(vals[0]) : (vals.length > 1 ? num(vals[1]) : 0);
+            } else if (f === 'len') {
+                var raw0 = n.args[0].k === 'field' ? get(ctx, n.args[0].v) : vals[0];
+                res = Array.isArray(raw0) ? raw0.length : String(raw0 == null ? '' : raw0).length;
+            } else {
+                var ns = vals.map(num);
+                if (f === 'round') {
+                    var d = ns.length > 1 ? Math.max(0, Math.min(6, Math.round(ns[1]))) : 0;
+                    var p = Math.pow(10, d);
+                    res = Math.round(ns[0] * p) / p;
+                } else if (f === 'floor') { res = Math.floor(ns[0]); }
+                else if (f === 'ceil') { res = Math.ceil(ns[0]); }
+                else if (f === 'abs') { res = Math.abs(ns[0]); }
+                else if (f === 'min') { res = Math.min.apply(null, ns); }
+                else if (f === 'max') { res = Math.max.apply(null, ns); }
+                else if (f === 'clamp') { res = Math.min(Math.max(ns[0], Math.min(ns[1], ns[2])), Math.max(ns[1], ns[2])); }
+                else if (f === 'random') {
+                    var lo = Math.ceil(Math.min(ns[0], ns[1])), hi = Math.floor(Math.max(ns[0], ns[1]));
+                    res = hi < lo ? lo : lo + Math.floor(rand() * (hi - lo + 1));
+                } else if (f === 'randomf') {
+                    var a2 = Math.min(ns[0], ns[1]), b2 = Math.max(ns[0], ns[1]);
+                    res = Math.round((a2 + rand() * (b2 - a2)) * 100) / 100;
+                }
+            }
+            step(f + '(' + vals.map(fmt).join(', ') + ') = ' + fmt(res));
+            return res;
+        }
+        return tree ? ev(tree) : '';
+    }
+
+    var cache = {};
+
+    /* {ok, tree, error, pos}; parsed trees are cached by source text. */
+    function compile(src) {
+        var key = String(src == null ? '' : src);
+        if (Object.prototype.hasOwnProperty.call(cache, key)) { return cache[key]; }
+        var out;
+        try {
+            out = { ok: true, tree: parse(key), error: '', pos: -1 };
+        } catch (err) {
+            if (!(err instanceof FormulaError)) { throw err; }
+            out = { ok: false, tree: null, error: err.message, pos: err.pos };
+        }
+        cache[key] = out;
+        return out;
+    }
+
+    function fields(src) {
+        var c = compile(src);
+        var found = [];
+        function walk(n) {
+            if (!n) { return; }
+            if (n.k === 'field' && found.indexOf(n.v) < 0) { found.push(n.v); }
+            ['a', 'b', 'orElse'].forEach(function (key) { if (n[key]) { walk(n[key]); } });
+            (n.args || []).forEach(walk);
+            (n.pairs || []).forEach(function (pair) { walk(pair[0]); walk(pair[1]); });
+        }
+        walk(c.tree);
+        return found;
+    }
+
+    /* Evaluate; returns {ok, value, error, steps}. An empty formula gives value "". */
+    function run(src, ctx, opts) {
+        var c = compile(src);
+        if (!c.ok) { return { ok: false, value: '', error: c.error, pos: c.pos, steps: [] }; }
+        var steps = [];
+        var value = evaluate(c.tree, ctx || {}, { steps: steps, random: opts && opts.random });
+        return { ok: true, value: value, error: '', pos: -1, steps: steps };
+    }
+
+    function runNumber(src, ctx, opts) {
+        var r = run(src, ctx, opts);
+        return r.ok ? num(r.value) : 0;
+    }
+
+    function runBool(src, ctx, opts) {
+        if (src == null || String(src).trim() === '') { return true; }
+        var r = run(src, ctx, opts);
+        return r.ok ? truthy(r.value) : false;
+    }
+
+    /* ------------------------------------------------------------ feed items (v2) */
+
+    var TEXT_KEYS = ['username', 'message', 'label', 'result', 'text'];
+    var VALUE_KEYS = ['value', 'amount', 'amt_cheered', 'gift_qty', 'quantity', 'total', 'count'];
+
+    function first(obj, keys) {
+        for (var i = 0; i < keys.length; i++) {
+            if (obj[keys[i]] != null && obj[keys[i]] !== '') { return obj[keys[i]]; }
+        }
+        return '';
+    }
+
+    function shape(value, v) {
+        if (value === '' || value == null) { return value; }
+        var n = num(value);
+        if (v.min !== '' && v.min != null && !isNaN(Number(v.min))) { n = Math.max(n, Number(v.min)); }
+        if (v.max !== '' && v.max != null && !isNaN(Number(v.max))) { n = Math.min(n, Number(v.max)); }
+        if (v.round !== '' && v.round != null && !isNaN(Number(v.round))) {
+            var p = Math.pow(10, Math.max(0, Math.min(6, Number(v.round))));
+            n = Math.round(n * p) / p;
+        }
+        return n;
+    }
+
+    /* One payload -> the item every action receives: value (number result), text, username. */
+    function buildItem(feed, payload, valueKind, opts) {
+        payload = (payload && typeof payload === 'object') ? payload : { value: payload };
+        var v = (feed && feed.value) || {};
+        var item = {};
+        Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });
+        var who = first(payload, TEXT_KEYS);
+        if (Array.isArray(who)) { who = who.join(', '); }
+        item.username = who == null ? '' : who;
+        var base = first(payload, VALUE_KEYS);
+        var formula = String(v.number == null ? '' : v.number).trim();
+        var value;
+        if (formula) {
+            /* A formula whose fields are all missing or empty has no value (e.g. no reading yet). */
+            var used = fields(formula);
+            var allEmpty = used.length > 0 && used.every(function (f) {
+                var raw = get(payload, f);
+                return raw == null || raw === '' || (Array.isArray(raw) && !raw.length);
+            });
+            value = allEmpty ? '' : runNumber(formula, payload, opts);
+        } else {
+            value = (base == null || base === '') ? '' : (isNumeric(base) ? num(base) : base);
+        }
+        item.value = isNumeric(value) ? shape(value, v) : value;
+        /* Shown value keeps the chosen decimals ("2.00"); item.value stays a number for actions. */
+        var shown = item.value;
+        if (isNumeric(shown) && v.round !== '' && v.round != null && !isNaN(Number(v.round))) {
+            shown = Number(shown).toFixed(Math.max(0, Math.min(6, Number(v.round))));
+        }
+        var txt;
+        if (v.text) {
+            txt = render(v.text, Object.assign({}, item, { value: shown }));
+        } else if (valueKind) {
+            txt = shown === '' ? '' : String(shown);
+        } else {
+            txt = item.username !== '' ? String(item.username) : (shown === '' ? '' : String(shown));
+        }
+        if (txt === '' && v.fallback) { txt = String(v.fallback); }
+        item.text = txt;
+        item.custom_text = !!v.text;
+        return item;
+    }
+
+    var UNIT = { s: 1, min: 60, h: 3600 };
+
+    /* The amount one action works with: the formula result or a fixed number, times its unit. */
+    function actionAmount(action, item) {
+        action = action || {};
+        var base = action.amount === 'fixed' ? num(action.fixed) : item.value;
+        if (base === '' || base == null) { return base; }
+        var unit = UNIT[action.unit] || 1;
+        return unit === 1 ? base : num(base) * unit;
+    }
+
+    /* Rows to fire: one per entry of value.split_field (or just the payload). */
+    function splitRows(feed, payload, valueKind) {
+        var split = feed && feed.value && feed.value.split_field;
+        if (!split || valueKind) { return [payload]; }
+        var entries = get(payload, split);
+        if (!Array.isArray(entries)) { return [payload]; }
+        return entries.map(function (entry) {
+            var row = {};
+            Object.keys(payload || {}).forEach(function (k) { row[k] = payload[k]; });
+            if (entry && typeof entry === 'object') { Object.keys(entry).forEach(function (k) { row[k] = entry[k]; }); }
+            else { row.username = String(entry); row.item = entry; }
+            return row;
+        });
+    }
+
+    /* ------------------------------------------------------------ old feeds */
+
+    function numText(n) {
+        var x = Number(n);
+        if (!isFinite(x)) { return '0'; }
+        return String(Math.round(x * 1e6) / 1e6);
+    }
+
+    /* An old feed (mapping + one target) as a v2 feed. Spore Studio converts feeds when a
+       template is saved; this keeps overlays that still carry old feeds working. */
+    function upgradeFeed(feed) {
+        if (!feed || typeof feed !== 'object' || feed.v === 2 || Array.isArray(feed.actions)) { return feed; }
+        var m = feed.mapping || {};
+        var target = feed.target || {};
+        var options = {};
+        Object.keys(target.options || {}).forEach(function (k) { options[k] = target.options[k]; });
+        var template = m.template || '';
+        var tf = m.text_field || '';
+        var vf = m.value_field || '';
+        if (tf && tf !== 'username' && template) { template = template.split('{username').join('{' + tf); }
+        if (!template && tf && tf !== 'username') { template = '{' + tf + '}'; }
+        if ((m.prefix || m.suffix) && !template) { template = vf ? '{value}' : '{username}'; }
+        if (template && (m.prefix || m.suffix)) { template = (m.prefix || '') + template + (m.suffix || ''); }
+        var number = vf && vf !== 'value' ? '{' + vf + '}' : '';
+        var action = { target: target.id || '', options: options, amount: 'result', fixed: 1, unit: '', when: '' };
+        if (target.id === 'subathon_add') {
+            var parts = [];
+            var secs = Number(options.seconds == null ? 60 : options.seconds) || 0;
+            if (secs) { parts.push(numText(secs)); }
+            if (options.amount_field && Number(options.per_amount)) {
+                parts.push('{' + options.amount_field + '} * ' + numText(options.per_amount));
+            }
+            number = parts.join(' + ') || '0';
+            delete options.seconds; delete options.amount_field; delete options.per_amount;
+        } else if (target.id === 'train_add') {
+            if (options.amount_field) { number = '{' + options.amount_field + '}'; }
+            else { action.amount = 'fixed'; action.fixed = 1; }
+            delete options.amount_field;
+        }
+        var out = {};
+        Object.keys(feed).forEach(function (k) {
+            if (k !== 'mapping' && k !== 'target') { out[k] = feed[k]; }
+        });
+        out.v = 2;
+        out.value = {
+            number: number, text: template, split_field: m.split_field || '',
+            round: (m.decimals == null || m.decimals === '') ? '' : Math.max(0, parseInt(m.decimals, 10) || 0), min: '', max: '', fallback: m.fallback || ''
+        };
+        out.actions = target.id ? [action] : [];
+        return out;
+    }
+
+    var api = {
+        get: get, text: text, list: list, alertType: alertType, normalizeSubTier: normalizeSubTier,
+        tierMatches: tierMatches, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
+        mod: mod, render: render,
+        tokenize: tokenize, parse: parse, compile: compile, fields: fields, run: run,
+        runNumber: runNumber, runBool: runBool, truthy: truthy, num: num,
+        FUNCTIONS: Object.keys(FUNCTIONS),
+        buildItem: buildItem, actionAmount: actionAmount, splitRows: splitRows, UNITS: UNIT,
+        upgradeFeed: upgradeFeed
+    };
+    root.SporeFeedCore = api;
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

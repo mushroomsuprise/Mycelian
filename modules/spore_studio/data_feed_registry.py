@@ -6,7 +6,12 @@ Unified Spore Studio "Data feed" registry.
 
 Every block in Spore Studio can receive data through the same feed model:
 
-    source  ->  filters  ->  mapping / formatting  ->  timing  ->  target
+    source  ->  filters  ->  value (formula + text)  ->  actions (one or more)
+
+Feeds are stored in the "v2" shape (``"v": 2``). Older feeds (``mapping`` + one
+``target``) are converted by :func:`normalize_feed`, so every load, save and compile
+upgrades them. The formula language is shared with the editor and overlays
+(``spore_feed_core.js``; Python mirror in :mod:`.feed_formula`).
 
 This module is the single place that describes the pieces of that pipeline so
 the editor, codegen, and tests share one definition:
@@ -51,6 +56,21 @@ FILTER_OPERATORS: List[Dict[str, Any]] = [
 ]
 
 FILTER_OPERATOR_IDS = frozenset(row["id"] for row in FILTER_OPERATORS)
+
+# Functions the formula palette offers (see spore_feed_core.js / feed_formula.py).
+FORMULA_FUNCTIONS: List[Dict[str, str]] = [
+    {"id": "round", "label": "round", "insert": "round(x, 0)", "help": "Round to a number of decimals"},
+    {"id": "floor", "label": "floor", "insert": "floor(x)", "help": "Round down"},
+    {"id": "ceil", "label": "ceil", "insert": "ceil(x)", "help": "Round up"},
+    {"id": "min", "label": "min / max", "insert": "min(x, y)", "help": "The smaller (min) or larger (max) value"},
+    {"id": "clamp", "label": "limit between", "insert": "clamp(x, 0, 100)", "help": "Keep x between a low and high value"},
+    {"id": "pick", "label": "pick by value", "insert": "pick(x, 1:10, 2:20, else:0)", "help": "Choose by a field, e.g. tier"},
+    {"id": "if", "label": "if … then … else", "insert": "if(x > 100, 1, 0)", "help": "One value or another"},
+    {"id": "random", "label": "random between", "insert": "random(1, 10)", "help": "A whole number between two values"},
+    {"id": "abs", "label": "abs", "insert": "abs(x)", "help": "Without the minus sign"},
+    {"id": "number", "label": "number", "insert": "number(x, 0)", "help": "Read a number, or use a fallback"},
+    {"id": "len", "label": "len", "insert": "len(x)", "help": "How many items or letters"},
+]
 
 # ``{field|modifier|modifier:arg}`` modifiers understood by the runtime.
 FORMATTERS: List[Dict[str, Any]] = [
@@ -118,14 +138,25 @@ def _target(
     *,
     options: Optional[List[Dict[str, Any]]] = None,
     accepts: str = "item",
+    amount: Optional[str] = None,
+    units: Optional[List[str]] = None,
+    describe: str = "",
 ) -> Dict[str, Any]:
-    """``accepts`` is ``item`` (uses mapped data) or ``trigger`` (just fires)."""
+    """``accepts`` is ``item`` (uses the feed's value) or ``trigger`` (just fires).
+
+    ``amount`` says what the action uses: ``number`` (the formula result or a fixed amount),
+    ``text`` (the text output) or ``None``. ``units`` lists time units the amount can be in.
+    ``describe`` is the test-panel line: ``{amount}``, ``{text}`` and ``{label}`` are filled in.
+    """
     return {
         "id": tid,
         "label": label,
         "description": description,
         "accepts": accepts,
         "options": options or [],
+        "amount": amount,
+        "units": list(units or []),
+        "describe": describe,
     }
 
 
@@ -177,8 +208,7 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target(
             "list_add",
             "Add a row",
-            "Adds one row for every matching item. Placement, row limit, lifetime and animations are set in the List section.",
-        ),
+            "Adds one row for every matching item. Placement, row limit, lifetime and animations are set in the List section.", amount="text", describe="Add the row \u201c{text}\u201d"),
         _target("list_clear", "Clear the list", accepts="trigger"),
         _target(
             "list_replace",
@@ -213,30 +243,29 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
             "wheel_add_segment",
             "Add a slice",
             "Adds a slice labeled with the mapped text.",
-            options=[_opt("color", "Slice color", "color", default="")],
-        ),
+            options=[_opt("color", "Slice color", "color", default="")], amount="text", describe="Add a slice \u201c{text}\u201d"),
     ],
     "stat_card": [
-        _target("set_value", "Set the card value", "Shows the mapped value using the card's Value format."),
+        _target("set_value", "Set the card value", "Shows the mapped value using the card's Value format.", amount="number", describe="Show {amount} on the card"),
     ],
     "progress_bar": [
-        _target("set_value", "Set the current value", "Overrides the bar's current value with the mapped number."),
-        _target("set_max", "Set the goal (max)", "Overrides the bar's goal with the mapped number."),
+        _target("set_value", "Set the current value", "Overrides the bar's current value with the mapped number.", amount="number", describe="Set the bar to {amount}"),
+        _target("set_max", "Set the goal (max)", "Overrides the bar's goal with the mapped number.", amount="number", describe="Set the goal to {amount}"),
     ],
     "text": [
-        _target("set_text", "Replace this text", "Writes the mapped text into this block."),
+        _target("set_text", "Replace this text", "Writes the mapped text into this block.", amount="text", describe="Show \u201c{text}\u201d"),
     ],
     "marquee": [
-        _target("set_text", "Replace this scrolling text", "Writes the mapped text into this block."),
+        _target("set_text", "Replace this scrolling text", "Writes the mapped text into this block.", amount="text", describe="Scroll \u201c{text}\u201d"),
     ],
     "counter": [
-        _target("counter_increment", "Add to this counter", "Adds the mapped number. Uses 1 when no number is mapped."),
-        _target("counter_decrement", "Subtract from this counter", "Subtracts the mapped number. Uses 1 when no number is mapped."),
-        _target("counter_set", "Set this counter", "Sets the counter to the mapped number."),
+        _target("counter_increment", "Add to this counter", "Adds the amount (1 when there is none).", amount="number", describe="Add {amount} to the counter"),
+        _target("counter_decrement", "Subtract from this counter", "Subtracts the amount (1 when there is none).", amount="number", describe="Subtract {amount} from the counter"),
+        _target("counter_set", "Set this counter", "Sets the counter to the amount.", amount="number", describe="Set the counter to {amount}"),
         _target("counter_reset", "Reset this counter", "Returns the counter to its initial value.", accepts="trigger"),
     ],
     "data_display": [
-        _target("set_text", "Show this value", "Writes the mapped text into this display."),
+        _target("set_text", "Show this value", "Writes the mapped text into this display.", amount="text", describe="Show \u201c{text}\u201d"),
     ],
     "timer": [
         _target("timer_start", "Start the timer", accepts="trigger"),
@@ -245,14 +274,13 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target(
             "timer_set",
             "Set the timer",
-            "Sets the shown time from the mapped number (seconds).",
-        ),
+            "Sets the shown time from the mapped number (seconds).", amount="number", units=["s", "min", "h"], describe="Set the timer to {amount|duration}"),
     ],
     "image": [
-        _target("set_src", "Set the image", "Uses the mapped text as the image URL or asset file."),
+        _target("set_src", "Set the image", "Uses the mapped text as the image URL or asset file.", amount="text", describe="Show the image {text}"),
     ],
     "video": [
-        _target("set_src", "Set the video / GIF", "Uses the mapped text as the media URL or asset file."),
+        _target("set_src", "Set the video / GIF", "Uses the mapped text as the media URL or asset file.", amount="text", describe="Play {text}"),
         _target(
             "play_media",
             "Play the audio",
@@ -261,7 +289,7 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         ),
     ],
     "audio": [
-        _target("set_src", "Set the audio file", "Uses the mapped text as the audio URL or asset file."),
+        _target("set_src", "Set the audio file", "Uses the mapped text as the audio URL or asset file.", amount="text", describe="Load {text}"),
         _target(
             "play_media",
             "Play the audio",
@@ -270,10 +298,10 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         ),
     ],
     "qr": [
-        _target("set_qr_text", "Set the QR text", "Encodes the mapped text."),
+        _target("set_qr_text", "Set the QR text", "Encodes the mapped text.", amount="text", describe="Encode \u201c{text}\u201d"),
     ],
     "embed": [
-        _target("set_embed_url", "Set the page URL", "Loads the mapped text as the page URL."),
+        _target("set_embed_url", "Set the page URL", "Loads the mapped text as the page URL.", amount="text", describe="Load {text}"),
     ],
     "poll": [
         _target("repaint", "Paint from the data", "Repaints the poll from a poll-shaped payload."),
@@ -286,16 +314,8 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     ],
     "subathon_timer": [
         _target("subathon_add", "Add time",
-                "Adds time for each event: a fixed number of seconds, plus seconds per unit of an amount "
-                "(e.g. 0.6 per bit).",
-                options=[
-                    _opt("seconds", "Seconds per event", "number", default=60,
-                         tooltip="Added every time the feed fires (e.g. 300 for a sub)."),
-                    _opt("amount_field", "Also add per amount (payload field)", "text", default="",
-                         tooltip="e.g. amt_cheered for bits, gift_qty for gifted subs, donation_amount"),
-                    _opt("per_amount", "Seconds per unit of that amount", "number", default=0,
-                         tooltip="e.g. 0.6 adds 1 minute per 100 bits"),
-                ]),
+                "Adds the amount to the countdown. Build it in Value, e.g. {gift_qty} * 60 for a minute per gifted sub.",
+                amount="number", units=["s", "min", "h"], describe="Add {amount|duration} to the timer"),
         _target("subathon_start", "Start the timer", "Starts (or resumes) counting down.", accepts="trigger"),
         _target("subathon_pause", "Pause the timer", "Stops counting; added time still adds.", accepts="trigger"),
     ],
@@ -306,7 +326,7 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "ad_countdown": [_target("ad_countdown_show", "Show the ad countdown",
                              "Counts down to the next ad, then through the break, from an ad schedule update.")],
     "live_chart": [
-        _target("chart_add", "Add a point", "Plots the mapped number at the current time."),
+        _target("chart_add", "Add a point", "Plots the mapped number at the current time.", amount="number", describe="Plot {amount}"),
         _target("chart_clear", "Clear the chart", "Removes every point.", accepts="trigger"),
     ],
     "cam_frame": [
@@ -322,8 +342,8 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("frame_glow_on", "Start glowing", "Keeps the frame glowing until Stop glowing, e.g. while a hype train runs.",
                 accepts="trigger"),
         _target("frame_glow_off", "Stop glowing", "Ends the glow.", accepts="trigger"),
-        _target("frame_heartbeat", "Beat with a heart rate", "Beats at the mapped BPM. 0 or no number stops the beat."),
-        _target("frame_color", "Change the frame color", "Sets the frame color to the mapped text, such as #22c55e."),
+        _target("frame_heartbeat", "Beat with a heart rate", "Beats at the mapped BPM. 0 or no number stops the beat.", amount="number", describe="Beat at {amount} BPM"),
+        _target("frame_color", "Change the frame color", "Sets the frame color to the mapped text, such as #22c55e.", amount="text", describe="Color the frame {text}"),
     ],
     "plinko": [_target("plinko_show", "Show the Plinko board", "Paints the Plinko board and drops balls from a mini-game update.")],
     "song_queue": [
@@ -361,9 +381,9 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("train_hype", "Follow the Twitch hype train",
                 "Shows the level, progress and time left from Hype train update events, and celebrates when it ends."),
         _target("train_add", "Add to the train",
-                "Each event adds to a combo train (a follow train, sub train…) and restarts its countdown.",
-                options=[_opt("amount_field", "Add this much (payload field)", "text", default="",
-                              tooltip="Empty adds 1 per event. A field such as amount or gift_qty adds that many.")]),
+                "Each event adds the amount to a combo train (a follow train, sub train…) and restarts its countdown. "
+                "Use a fixed 1, or a field such as {gift_qty}.",
+                amount="number", describe="Add {amount} to the train"),
         _target("train_end", "End the train", "Ends the train now (celebration, then hides).", accepts="trigger"),
     ],
     "emote_rain": [
@@ -538,7 +558,7 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
     ],
     "credits": [
         _out("finished", "credits_finished", "finished", "The credits finished rolling (not used when they loop).",
-             [_TEMPLATE_FIELD, _ELEMENT_FIELD]),
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD], only_when="no_loop"),
     ],
     "train_meter": [
         _out("started", "train_started", "started", "A train starts (hype train or the first event of a combo).",
@@ -646,6 +666,10 @@ def _output_applies(spec: Dict[str, Any], element: Dict[str, Any]) -> bool:
     if only == "counter":
         etype = str(element.get("type") or "").lower()
         return etype == "counter" or (element.get("text_mode") or "static") == "counter"
+    if only == "no_loop":
+        # Looping credits never finish, so the output would never fire.
+        props = element.get("props") if isinstance(element.get("props"), dict) else {}
+        return not props.get("loop")
     return True
 
 
@@ -735,7 +759,64 @@ def runtime_output_table(elements: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 _ALERT_DEFAULT_EVENTS = ["instant_alert", "next_alert"]
 
 
+FEED_VERSION = 2
+ACTION_AMOUNTS = ("result", "fixed")
+ACTION_UNITS = ("", "s", "min", "h")
+
+
+def _default_filters() -> Dict[str, Any]:
+    return {
+        "alert_type": "any",
+        "alert_types": [],
+        "tier": "any",
+        "rules": [],
+        "match": "all",
+        "users_allow": "",
+        "users_block": "",
+        "cooldown_ms": 0,
+        "max_per_minute": 0,
+        "dedupe_ms": 0,
+        "skip_first": 0,
+    }
+
+
+def default_action(block_type: str = "", target: str = "") -> Dict[str, Any]:
+    return {
+        "target": target or DEFAULT_TARGET.get(block_type, "show"),
+        "options": {},
+        "amount": "result",
+        "fixed": 1,
+        "unit": "",
+        "when": "",
+    }
+
+
 def default_feed(block_type: str = "", feed_id: str = "feed1") -> Dict[str, Any]:
+    """A new feed in the current (v2) shape."""
+    events = DEFAULT_SOURCE_EVENTS.get(block_type) or list(_ALERT_DEFAULT_EVENTS)
+    return {
+        "id": feed_id,
+        "v": FEED_VERSION,
+        "enabled": True,
+        "label": "",
+        "source": {
+            "kind": "event",
+            "events": list(events),
+            "template_output": {"template": "", "event": "", "match": {}},
+            "value": {"kind": "data_source", "source": ""},
+            "refresh_ms": 0,
+            "refresh_on": [],
+        },
+        "filters": _default_filters(),
+        "value": {"number": "", "text": "", "split_field": "", "round": "", "min": "", "max": "", "fallback": ""},
+        "actions": [default_action(block_type)],
+        "timing": {"delay_ms": 0},
+    }
+
+
+def _legacy_feed(block_type: str = "", feed_id: str = "feed1") -> Dict[str, Any]:
+    """The pre-v2 shape (``mapping`` + one ``target``); legacy migrations build these and
+    :func:`normalize_feed` converts them."""
     events = DEFAULT_SOURCE_EVENTS.get(block_type) or list(_ALERT_DEFAULT_EVENTS)
     return {
         "id": feed_id,
@@ -812,11 +893,17 @@ def normalize_filter_rules(rules: Any) -> List[Dict[str, Any]]:
 
 
 def normalize_filters(raw: Any) -> Dict[str, Any]:
-    base = default_feed()["filters"]
+    base = _default_filters()
     src = raw if isinstance(raw, dict) else {}
     match = _str(src.get("match")).lower()
+    alert_type = _str(src.get("alert_type") or base["alert_type"]).strip().lower() or "any"
+    types = src.get("alert_types")
+    types = [t for t in (_str(x).strip().lower() for x in (types if isinstance(types, list) else [])) if t and t != "any"]
+    if alert_type != "any" and alert_type not in types:
+        types.insert(0, alert_type)
     return {
-        "alert_type": _str(src.get("alert_type") or base["alert_type"]).strip().lower() or "any",
+        "alert_type": types[0] if len(types) == 1 else "any",
+        "alert_types": types,
         "tier": _str(src.get("tier") or base["tier"]).strip() or "any",
         "rules": normalize_filter_rules(src.get("rules")),
         "match": match if match in ("all", "any") else "all",
@@ -829,10 +916,170 @@ def normalize_filters(raw: Any) -> Dict[str, Any]:
     }
 
 
+def is_v2_feed(raw: Any) -> bool:
+    return isinstance(raw, dict) and str(raw.get("v")) == str(FEED_VERSION)
+
+
+def feed_target_ids(raw: Any) -> List[str]:
+    """Target ids a feed sends to, for either shape."""
+    if not isinstance(raw, dict):
+        return []
+    if isinstance(raw.get("actions"), list):
+        return [str((a or {}).get("target") or "") for a in raw["actions"] if isinstance(a, dict)]
+    target = raw.get("target") if isinstance(raw.get("target"), dict) else {}
+    return [str(target.get("id") or "")] if target.get("id") else []
+
+
+def _fmt_num(n: Any) -> str:
+    try:
+        f = float(n)
+    except (TypeError, ValueError):
+        return "0"
+    return str(int(f)) if f == int(f) else repr(round(f, 6))
+
+
+_ALERT_SOURCE_FIELDS = {"amount": "amount", "amt_cheered": "amt_cheered", "gift_qty": "gift_qty",
+                        "quantity": "quantity", "raider_count": "raider_count", "cumulative_months": "cumulative_months",
+                        "streak_count": "streak_count", "level": "level", "total": "total", "tier": "tier"}
+_SUB_SOURCES = {"sub.gift_sub": ("giftsub", "{gift_qty}"), "sub.new_sub": ("sub", "1"), "sub.resub": ("resub", "1")}
+
+
+def _delta_formula(delta: Dict[str, Any], filters: Dict[str, Any]) -> Optional[str]:
+    """An old counter ``delta`` as a formula, or None when it can only be kept as is."""
+    kind = _str(delta.get("kind") or "fixed").strip().lower()
+    if kind == "fixed":
+        return _fmt_num(delta.get("value", 1))
+    if kind == "random_int":
+        return f"random({_fmt_num(delta.get('min', 0))}, {_fmt_num(delta.get('max', 1))})"
+    if kind == "random_float":
+        dec = _int(delta.get("decimals"), 2)
+        return f"round(randomf({_fmt_num(delta.get('min', 0))}, {_fmt_num(delta.get('max', 1))}), {dec})"
+    if kind == "data_source":
+        source = _str(delta.get("source") or delta.get("source_id")).strip()
+        fallback = delta.get("fallback")
+        if source in _SUB_SOURCES:
+            alert, formula = _SUB_SOURCES[source]
+            if filters.get("alert_type") in ("", "any") and not filters.get("alert_types"):
+                filters["alert_type"] = alert
+                filters["alert_types"] = [alert]
+            return formula
+        if source.startswith("alert."):
+            field = source[len("alert."):]
+            if not field:
+                return None
+            if fallback not in (None, "", 0, "0"):
+                return f"number({{{field}}}, {_fmt_num(fallback)})"
+            return f"{{{field}}}"
+    return None
+
+
+def _feed_v1_to_v2(src: Dict[str, Any], block_type: str) -> Dict[str, Any]:
+    """Convert an old feed (``mapping`` + ``target``) to the v2 shape, keeping behaviour."""
+    out = copy.deepcopy(src)
+    mapping = src.get("mapping") if isinstance(src.get("mapping"), dict) else {}
+    target = src.get("target") if isinstance(src.get("target"), dict) else {}
+    tid = _str(target.get("id")).strip()
+    options = copy.deepcopy(target.get("options")) if isinstance(target.get("options"), dict) else {}
+    filters = normalize_filters(src.get("filters"))
+
+    text_field = _str(mapping.get("text_field")).strip()
+    value_field = _str(mapping.get("value_field")).strip()
+    template = _str(mapping.get("template"))
+    if text_field and text_field != "username" and template:
+        template = template.replace("{username", "{" + text_field)
+    if not template and text_field and text_field != "username":
+        template = "{" + text_field + "}"
+    prefix, suffix = _str(mapping.get("prefix")), _str(mapping.get("suffix"))
+    if (prefix or suffix) and not template:
+        template = "{username}" if not value_field else "{value}"
+    if template and (prefix or suffix):
+        template = prefix + template + suffix
+    number = "{" + value_field + "}" if value_field and value_field != "value" else ""
+    decimals = mapping.get("decimals")
+    action: Dict[str, Any] = default_action(block_type, tid)
+
+    if tid in ("counter_increment", "counter_decrement", "counter_set"):
+        delta = options.pop("delta", None)
+        if isinstance(delta, dict):
+            formula = _delta_formula(delta, filters)
+            if formula is None:
+                options["delta"] = delta  # kept for the runtime; the editor shows it as a fixed setup
+            elif formula and not number:
+                number = formula
+            elif formula:
+                action["amount"] = "fixed" if _num(formula, None) is not None else "result"
+                if action["amount"] == "fixed":
+                    action["fixed"] = _num(formula, 1)
+        elif not number:
+            action["amount"] = "result"
+    elif tid == "subathon_add":
+        seconds = _num(options.pop("seconds", 60), 60)
+        field = _str(options.pop("amount_field", "")).strip()
+        per = _num(options.pop("per_amount", 0), 0)
+        parts = []
+        if seconds:
+            parts.append(_fmt_num(seconds))
+        if field and per:
+            parts.append(f"{{{field}}} * {_fmt_num(per)}")
+        number = " + ".join(parts) or "0"
+        action["unit"] = "s"
+    elif tid == "train_add":
+        field = _str(options.pop("amount_field", "")).strip()
+        if field:
+            number = "{" + field + "}"
+        else:
+            action["amount"], action["fixed"] = "fixed", 1
+    action["options"] = options
+
+    out["v"] = FEED_VERSION
+    out["filters"] = filters
+    out["value"] = {
+        "number": number,
+        "text": template,
+        "split_field": _str(mapping.get("split_field")).strip(),
+        "round": "" if decimals in (None, "") else _int(decimals, 0),
+        "min": "",
+        "max": "",
+        "fallback": _str(mapping.get("fallback")),
+    }
+    out["actions"] = [action]
+    out.pop("mapping", None)
+    out.pop("target", None)
+    return out
+
+
+def _normalize_action(raw: Any, block_type: str) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    valid = target_ids_for(block_type) if block_type else []
+    tid = _str(raw.get("target")).strip()
+    if not tid or (valid and tid not in valid):
+        tid = DEFAULT_TARGET.get(block_type, "show")
+    amount = _str(raw.get("amount")).strip().lower()
+    unit = _str(raw.get("unit")).strip().lower()
+    return {
+        "target": tid,
+        "options": copy.deepcopy(raw.get("options")) if isinstance(raw.get("options"), dict) else {},
+        "amount": amount if amount in ACTION_AMOUNTS else "result",
+        "fixed": _num(raw.get("fixed"), 1),
+        "unit": unit if unit in ACTION_UNITS else "",
+        "when": _str(raw.get("when")).strip(),
+    }
+
+
+def _opt_num(value: Any) -> Any:
+    if value in (None, ""):
+        return ""
+    n = _num(value, None)
+    return "" if n is None else (int(n) if n == int(n) else n)
+
+
 def normalize_feed(raw: Any, block_type: str = "", index: int = 0) -> Dict[str, Any]:
-    """Return a complete, validated feed dict (unknown keys dropped)."""
+    """Return a complete, validated v2 feed (unknown keys dropped; old feeds converted)."""
     base = default_feed(block_type, f"feed{index + 1}")
     src = raw if isinstance(raw, dict) else {}
+    if src and not is_v2_feed(src) and ("target" in src or "mapping" in src):
+        src = _feed_v1_to_v2(src, block_type)
 
     feed_id = _str(src.get("id")).strip() or base["id"]
     source_in = src.get("source") if isinstance(src.get("source"), dict) else {}
@@ -859,23 +1106,17 @@ def normalize_feed(raw: Any, block_type: str = "", index: int = 0) -> Dict[str, 
         refresh_on = []
     refresh_on = [e for e in (_str(e).strip() for e in refresh_on) if e]
 
-    mapping_in = src.get("mapping") if isinstance(src.get("mapping"), dict) else {}
-    decimals = mapping_in.get("decimals")
-    if decimals in (None, ""):
-        decimals_out: Any = ""
-    else:
-        decimals_out = _int(decimals, 0, minimum=0)
-
+    val_in = src.get("value") if isinstance(src.get("value"), dict) else {}
+    rnd = val_in.get("round")
+    actions_in = src.get("actions") if isinstance(src.get("actions"), list) else []
+    actions = [a for a in (_normalize_action(x, block_type) for x in actions_in) if a]
+    if not actions and "actions" not in src:
+        actions = [default_action(block_type)]
     timing_in = src.get("timing") if isinstance(src.get("timing"), dict) else {}
-    target_in = src.get("target") if isinstance(src.get("target"), dict) else {}
-    valid_targets = target_ids_for(block_type) if block_type else []
-    target_id = _str(target_in.get("id")).strip()
-    if not target_id or (valid_targets and target_id not in valid_targets):
-        target_id = DEFAULT_TARGET.get(block_type, "show")
-    options = target_in.get("options") if isinstance(target_in.get("options"), dict) else {}
 
     return {
         "id": feed_id,
+        "v": FEED_VERSION,
         "enabled": bool(src.get("enabled", True)),
         "label": _str(src.get("label")).strip(),
         "source": {
@@ -891,18 +1132,17 @@ def normalize_feed(raw: Any, block_type: str = "", index: int = 0) -> Dict[str, 
             "refresh_on": refresh_on,
         },
         "filters": normalize_filters(src.get("filters")),
-        "mapping": {
-            "text_field": _str(mapping_in.get("text_field")).strip(),
-            "value_field": _str(mapping_in.get("value_field")).strip(),
-            "template": _str(mapping_in.get("template")),
-            "split_field": _str(mapping_in.get("split_field")).strip(),
-            "prefix": _str(mapping_in.get("prefix")),
-            "suffix": _str(mapping_in.get("suffix")),
-            "decimals": decimals_out,
-            "fallback": _str(mapping_in.get("fallback")),
+        "value": {
+            "number": _str(val_in.get("number")).strip(),
+            "text": _str(val_in.get("text")),
+            "split_field": _str(val_in.get("split_field")).strip(),
+            "round": "" if rnd in (None, "") else max(0, min(6, _int(rnd, 0))),
+            "min": _opt_num(val_in.get("min")),
+            "max": _opt_num(val_in.get("max")),
+            "fallback": _str(val_in.get("fallback")),
         },
+        "actions": actions,
         "timing": {"delay_ms": _int(timing_in.get("delay_ms"))},
-        "target": {"id": target_id, "options": copy.deepcopy(options)},
     }
 
 
@@ -921,7 +1161,7 @@ def migrate_legacy_feeds(element: Dict[str, Any]) -> List[Dict[str, Any]]:
         source = _str(props.get("source") or "alerts")
         if source == "manual":
             return []
-        feed = default_feed("list")
+        feed = _legacy_feed("list")
         mapping = feed["mapping"]
         mapping["text_field"] = _str(props.get("text_field"))
         mapping["value_field"] = _str(props.get("value_field"))
@@ -944,7 +1184,7 @@ def migrate_legacy_feeds(element: Dict[str, Any]) -> List[Dict[str, Any]]:
     if etype == "wheel":
         if _str(props.get("source") or "static") != "giveaway":
             return []
-        feed = default_feed("wheel")
+        feed = _legacy_feed("wheel")
         feed["source"]["events"] = ["giveaway_winner"]
         feed["target"] = {
             "id": "wheel_spin",
@@ -956,7 +1196,7 @@ def migrate_legacy_feeds(element: Dict[str, Any]) -> List[Dict[str, Any]]:
         spec = element.get("stat_source") if isinstance(element.get("stat_source"), dict) else None
         if not spec:
             return []
-        feed = default_feed("stat_card")
+        feed = _legacy_feed("stat_card")
         feed["source"] = {
             "kind": "value",
             "events": [],
@@ -972,7 +1212,7 @@ def migrate_legacy_feeds(element: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not cfg:
             return []
         spec = cfg.get("source") if isinstance(cfg.get("source"), dict) else {}
-        feed = default_feed(etype)
+        feed = _legacy_feed(etype)
         feed["source"] = {
             "kind": "value",
             "events": [],
@@ -984,7 +1224,7 @@ def migrate_legacy_feeds(element: Dict[str, Any]) -> List[Dict[str, Any]]:
         return [normalize_feed(feed, etype)]
 
     if etype in ("poll", "prediction", "now_playing"):
-        return [normalize_feed(default_feed(etype), etype)]
+        return [normalize_feed(_legacy_feed(etype), etype)]
 
     return []
 
@@ -1033,7 +1273,7 @@ def _rule_to_feed(rule: Dict[str, Any], index: int) -> Optional[Dict[str, Any]]:
             return None
         events = [event]
 
-    feed = default_feed("counter", f"rule{index + 1}")
+    feed = _legacy_feed("counter", f"rule{index + 1}")
     feed["enabled"] = True
     feed["source"]["kind"] = "event"
     feed["source"]["events"] = events
@@ -1110,10 +1350,10 @@ def _migrate_display_sources(model: Dict[str, Any]) -> bool:
         if not spec or not str(spec.get("source") or "").strip():
             continue
         feeds = [f for f in (el.get("data_feed") or []) if isinstance(f, dict)]
-        if any((f.get("target") or {}).get("id") == "set_text" for f in feeds):
+        if any("set_text" in feed_target_ids(f) for f in feeds):
             continue
         block = "data_display" if etype == "data_display" else etype
-        feed = default_feed(block, "display1")
+        feed = _legacy_feed(block, "display1")
         feed["source"] = {
             "kind": "value",
             "events": [],
@@ -1226,11 +1466,267 @@ def migrate_model_feeds(model: Dict[str, Any]) -> bool:
         return False
     changed = False
     for el in model.get("elements") or []:
-        if not isinstance(el, dict) or "data_feed" in el:
+        if not isinstance(el, dict):
             continue
-        el["data_feed"] = migrate_legacy_feeds(el)
-        changed = True
+        if "data_feed" not in el:
+            el["data_feed"] = migrate_legacy_feeds(el)
+            changed = True
+            continue
+        feeds = el.get("data_feed")
+        if isinstance(feeds, list) and any(isinstance(f, dict) and not is_v2_feed(f) for f in feeds):
+            etype = str(el.get("type") or "").lower()
+            mode = str(el.get("text_mode") or "")
+            # Old text elements in counter / data display mode become those blocks later in the
+            # same load; check targets against the block they are about to become.
+            if etype == "text" and mode == "counter":
+                etype = "counter"
+            elif etype in ("text", "marquee") and mode == "data_display":
+                etype = "data_display"
+            el["data_feed"] = [normalize_feed(f, etype, i) for i, f in enumerate(feeds) if isinstance(f, dict)]
+            changed = True
     return changed
+
+# ---------------------------------------------------------------------------
+# Source picker: categories, alert kinds and recipes (editor dialog)
+# ---------------------------------------------------------------------------
+
+# Alert kinds offered as cards under "Alerts" (they filter next_alert / instant_alert).
+ALERT_KINDS: List[Dict[str, str]] = [
+    {"id": "follow", "label": "Follow", "hint": "Someone follows"},
+    {"id": "sub", "label": "Sub", "hint": "New subscriber"},
+    {"id": "resub", "label": "Resub", "hint": "Resubscription"},
+    {"id": "giftsub", "label": "Gift sub", "hint": "Someone gifts subs"},
+    {"id": "bit", "label": "Bits", "hint": "Someone cheers"},
+    {"id": "raid", "label": "Raid", "hint": "Another channel raids"},
+    {"id": "donation", "label": "Donation", "hint": "A tip (Streamlabs, StreamElements)"},
+    {"id": "point", "label": "Channel points", "hint": "A reward is redeemed"},
+    {"id": "hype_train", "label": "Hype train", "hint": "A hype train starts or levels up"},
+    {"id": "streak", "label": "Watch streak", "hint": "A viewer shares a watch streak"},
+]
+
+# (id, label, colour, event names). Events not listed land in "Other events"; template
+# outputs and live values have their own categories in the editor.
+SOURCE_CATEGORIES: List[Dict[str, Any]] = [
+    {"id": "alerts", "label": "Alerts", "color": "#38bdf8", "events": ["next_alert", "instant_alert"]},
+    {"id": "twitch", "label": "Twitch", "color": "#a855f7",
+     "events": ["hype_train_active", "twitch_goal_begin", "twitch_goal_progress", "twitch_goal_end", "twitch_goal_sync",
+                "poll_state", "poll_ended", "prediction_state", "prediction_ended", "ad_schedule_update"]},
+    {"id": "chat", "label": "Chat", "color": "#22c55e",
+     "events": ["new-message", "chat_add_message", "message_moderation", "chat_display_banner"]},
+    {"id": "music", "label": "Spotify & songs", "color": "#1db954", "events": ["spotify_data_update", "song_requests_update"]},
+    {"id": "heart", "label": "Heart rate", "color": "#f43f5e", "events": ["heart_rate_update"]},
+    {"id": "community", "label": "Chatbot games & Q&A", "color": "#eab308",
+     "events": ["minigame_update", "qa_update", "viewer_queue_update", "giveaway_start", "giveaway_entry",
+                "giveaway_stop", "giveaway_clear", "giveaway_sync", "giveaway_winner"]},
+    {"id": "games", "label": "Games tracker & Steam", "color": "#f97316",
+     "events": ["game_tracker_event", "game_tracker_game", "game_tracker_games", "game_tracker_update",
+                "steam_data_update", "steam_achievement_unlocked"]},
+    {"id": "stream", "label": "Stream & alerts system", "color": "#94a3b8",
+     "events": ["instant_replay", "alerts_paused", "alerts_resumed", "pause_status_update", "refresh-alerts"]},
+]
+# Plumbing events that are never a useful feed source.
+HIDDEN_SOURCE_EVENTS = frozenset({"twitch-api-response", "dock_notify"})
+
+
+def _recipe(rid: str, label: str, events: List[str], *, alert_types: Optional[List[str]] = None,
+            number: str = "", text: str = "", target: str = "", amount: str = "result", fixed: float = 1,
+            unit: str = "", rules: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    return {
+        "id": rid,
+        "label": label,
+        "feed": {
+            "label": label,
+            "source": {"kind": "event", "events": list(events)},
+            "filters": {"alert_types": list(alert_types or []), "rules": list(rules or [])},
+            "value": {"number": number, "text": text},
+            "actions": [{"target": target, "amount": amount, "fixed": fixed, "unit": unit}],
+        },
+    }
+
+
+_ALERTS = list(_ALERT_DEFAULT_EVENTS)
+
+FEED_RECIPES: Dict[str, List[Dict[str, Any]]] = {
+    "subathon_timer": [
+        _recipe("gift_time", "Gift subs add time", _ALERTS, alert_types=["giftsub"], number="{gift_qty} * 60",
+                target="subathon_add", unit="s"),
+        _recipe("bits_time", "Bits add time", _ALERTS, alert_types=["bit"], number="floor({amount} / 100) * 30",
+                target="subathon_add", unit="s"),
+        _recipe("sub_time", "New subs add time", _ALERTS, alert_types=["sub", "resub"],
+                number="pick({tier}, 1:300, 2:600, 3:1500, else:300)", target="subathon_add", unit="s"),
+        _recipe("tip_time", "Tips add time", _ALERTS, alert_types=["donation"], number="{amount} * 60",
+                target="subathon_add", unit="s"),
+    ],
+    "counter": [
+        _recipe("count_follows", "Count follows", _ALERTS, alert_types=["follow"], target="counter_increment",
+                amount="fixed", fixed=1),
+        _recipe("count_subs", "Count subs (gifts count each)", _ALERTS, alert_types=["sub", "resub", "giftsub"],
+                number="if({alert_type} = \"giftsub\", {gift_qty}, 1)", target="counter_increment"),
+        _recipe("count_bits", "Add up bits", _ALERTS, alert_types=["bit"], number="{amount}", target="counter_increment"),
+    ],
+    "progress_bar": [
+        _recipe("goal_twitch", "Follow a Twitch goal", ["twitch_goal_progress", "twitch_goal_sync"],
+                number="{current_amount}", target="set_value"),
+    ],
+    "list": [
+        _recipe("recent_followers", "Recent followers", _ALERTS, alert_types=["follow"], text="{username}",
+                target="list_add"),
+        _recipe("recent_cheers", "Recent cheers", _ALERTS, alert_types=["bit"], text="{username} • {amount|number}",
+                target="list_add"),
+        _recipe("recent_chat", "Recent chat", ["new-message"], text="{username}: {message|truncate:60}", target="list_add"),
+    ],
+    "text": [
+        _recipe("last_follower", "Latest follower", _ALERTS, alert_types=["follow"], text="{username}", target="set_text"),
+        _recipe("last_cheer", "Latest cheer", _ALERTS, alert_types=["bit"], text="{username} cheered {amount|number}",
+                target="set_text"),
+    ],
+    "train_meter": [
+        _recipe("sub_train", "Sub train", _ALERTS, alert_types=["sub", "resub", "giftsub"],
+                number="if({alert_type} = \"giftsub\", {gift_qty}, 1)", target="train_add"),
+        _recipe("follow_train", "Follow train", _ALERTS, alert_types=["follow"], target="train_add", amount="fixed",
+                fixed=1),
+    ],
+    "confetti": [
+        _recipe("raid_confetti", "Confetti on raids", _ALERTS, alert_types=["raid"], target="confetti_burst"),
+        _recipe("winner_confetti", "Confetti for giveaway winners", ["giveaway_winner"], target="confetti_burst"),
+    ],
+    "live_chart": [
+        _recipe("heart_chart", "Plot my heart rate", ["heart_rate_update"], number="{bpm}", target="chart_add"),
+    ],
+}
+
+
+def recipes_for(block_type: str) -> List[Dict[str, Any]]:
+    """Ready-made feeds for this block (full v2 feeds, ids left for the editor to assign)."""
+    out = []
+    for recipe in FEED_RECIPES.get(block_type, []):
+        feed = default_feed(block_type, recipe["id"])
+        part = recipe["feed"]
+        feed["label"] = part["label"]
+        feed["source"].update(part["source"])
+        feed["filters"].update(part["filters"])
+        feed["value"].update(part["value"])
+        feed["actions"] = [dict(default_action(block_type), **{k: v for k, v in a.items() if v != ""})
+                           for a in part["actions"]]
+        out.append({"id": recipe["id"], "label": recipe["label"], "feed": normalize_feed(feed, block_type)})
+    return out
+
+
+def categorize_event(name: str) -> str:
+    for cat in SOURCE_CATEGORIES:
+        if name in cat["events"]:
+            return cat["id"]
+    return "other"
+
+
+# ---------------------------------------------------------------------------
+# Problems: what is wrong with a model's feeds (save warnings, upgrade report, tests)
+# ---------------------------------------------------------------------------
+
+# Events templates may listen to that are not in the event registry (control plumbing).
+_KNOWN_EXTRA_EVENTS = frozenset({"streamdeck_template_action", "template_output"})
+
+
+def feed_problems(model: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Problems in a template's feeds: ``[{element, feed, severity, message}]``.
+
+    ``severity`` is ``error`` (the feed can't work as set up) or ``warning`` (it works, but
+    probably not as intended).
+    """
+    from . import data_source_registry, event_registry, feed_formula, template_outputs
+
+    problems: List[Dict[str, str]] = []
+    if not isinstance(model, dict) or model.get("legacy"):
+        return problems
+    registry = {e["event"]: e for e in event_registry.get_event_registry().get("events", [])}
+    try:
+        outputs = template_outputs.list_template_outputs()
+    except Exception:
+        outputs = []
+    known_sources = {s.get("id") for s in data_source_registry.get_data_source_registry().get("sources", [])}
+
+    def add(el_id: str, feed_id: str, severity: str, message: str) -> None:
+        problems.append({"element": el_id, "feed": feed_id, "severity": severity, "message": message})
+
+    for el in model.get("elements") or []:
+        if not isinstance(el, dict) or not isinstance(el.get("data_feed"), list):
+            continue
+        etype = str(el.get("type") or "").lower()
+        eid = str(el.get("id") or "")
+        targets = {t["id"]: t for t in targets_for(etype)}
+        for index, raw in enumerate(el["data_feed"]):
+            if not isinstance(raw, dict):
+                continue
+            feed = normalize_feed(raw, etype, index)
+            fid = feed["id"]
+            if not feed["enabled"]:
+                continue
+            for tid in feed_target_ids(raw):
+                if tid and tid not in targets:
+                    add(eid, fid, "error", f"\u201c{tid}\u201d isn't something this {etype} block can do.")
+            src = feed["source"]
+            fields: Optional[set] = None
+            if src["kind"] == "event":
+                if not src["events"]:
+                    add(eid, fid, "error", "No event is chosen, so this feed never runs.")
+                fields = set()
+                for ev in src["events"]:
+                    entry = registry.get(ev)
+                    if entry is None and ev not in _KNOWN_EXTRA_EVENTS:
+                        add(eid, fid, "warning", f"Unknown event “{ev}”.")
+                        fields = None
+                    elif entry is not None and fields is not None:
+                        fields |= {str(f.get("key")) for f in entry.get("payload") or []}
+            elif src["kind"] == "value":
+                sid = str(src["value"].get("source") or "")
+                vkind = str(src["value"].get("kind") or "data_source")
+                if vkind == "data_source" and (not sid or (sid not in known_sources and "." not in sid)):
+                    add(eid, fid, "error", "No live value is chosen." if not sid else f"Unknown live value “{sid}”.")
+                fields = {"value"}
+            elif src["kind"] == "template_output":
+                spec = src["template_output"]
+                if not spec["event"]:
+                    add(eid, fid, "error", "No template output is chosen.")
+                elif outputs and not any(o.get("event") == spec["event"] and (not spec["template"] or o.get("template") == spec["template"])
+                                         for o in outputs):
+                    add(eid, fid, "warning", f"Template output “{spec['template']}: {spec['event']}” wasn't found.")
+
+            def check_fields(where: str, names: List[str]) -> None:
+                if fields is None or not fields:
+                    return
+                for name in names:
+                    root = name.split(".")[0]
+                    if root not in fields and root not in ("value", "username", "text", "item"):
+                        add(eid, fid, "warning", f"{where} uses {{{name}}}, which these events don't send.")
+
+            for rule in feed["filters"]["rules"]:
+                check_fields("A filter", [rule["field"]])
+            formula = feed["value"]["number"]
+            ok, msg, pos = feed_formula.check(formula)
+            if not ok:
+                add(eid, fid, "error", f"The formula has a problem at character {pos + 1}: {msg}")
+            else:
+                check_fields("The formula", feed_formula.fields(formula))
+            if not feed["actions"]:
+                add(eid, fid, "error", "This feed has no action, so nothing happens.")
+            for action in feed["actions"]:
+                target = targets.get(action["target"])
+                if target is None:
+                    add(eid, fid, "error", f"“{action['target']}” isn't something this {etype} block can do.")
+                    continue
+                if action["when"]:
+                    ok, msg, pos = feed_formula.check(action["when"])
+                    if not ok:
+                        add(eid, fid, "error", f"The “only if” check has a problem: {msg}")
+                for opt in target.get("options") or []:
+                    value = action["options"].get(opt["key"])
+                    if opt.get("type") == "select" and value not in (None, "") and value not in (opt.get("options") or []):
+                        add(eid, fid, "warning", f"{opt['label']} “{value}” isn't one of the choices.")
+                if target.get("amount") == "number" and action["amount"] == "result" and not formula \
+                        and src["kind"] == "event" and "delta" not in action["options"]:
+                    if fields is not None and not (fields & {"value", "amount", "amt_cheered", "gift_qty", "quantity", "total", "count"}):
+                        add(eid, fid, "warning", "The action uses the value, but these events have no number; set a formula or a fixed amount.")
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -1261,4 +1757,10 @@ def get_data_catalog() -> Dict[str, Any]:
         "default_source_events": {k: list(v) for k, v in DEFAULT_SOURCE_EVENTS.items()},
         "block_outputs": {bt: outputs_for_block(bt) for bt in BLOCK_OUTPUTS},
         "default_feed": {bt: default_feed(bt) for bt in BLOCK_TYPES},
+        "alert_kinds": [dict(k) for k in ALERT_KINDS],
+        "source_categories_v2": [dict(c, events=list(c["events"])) for c in SOURCE_CATEGORIES],
+        "hidden_source_events": sorted(HIDDEN_SOURCE_EVENTS),
+        "recipes": {bt: recipes_for(bt) for bt in FEED_RECIPES},
+        "formula_functions": list(FORMULA_FUNCTIONS),
+        "action_units": [{"id": "s", "label": "seconds"}, {"id": "min", "label": "minutes"}, {"id": "h", "label": "hours"}],
     }

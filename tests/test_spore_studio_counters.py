@@ -20,6 +20,20 @@ from modules.spore_studio.behavior_blocks import (
 )
 
 
+
+def _migrated(model):
+    """The model as compile_model sees it: old counter rules turned into data feeds."""
+    import copy
+
+    from modules.spore_studio import data_feed_registry as dfr
+
+    model = copy.deepcopy(model)
+    dfr.migrate_model_feeds(model)
+    dfr.migrate_legacy_element_types(model)
+    dfr.migrate_counter_rules(model)
+    return model
+
+
 class SporeStudioDataFeaturesTests(unittest.TestCase):
     def test_data_source_registry_has_alert_sources(self):
         reg = data_source_registry.get_data_source_registry()
@@ -527,9 +541,11 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
                 }
             ],
         }
-        js = spore_data_codegen.compile_spore_data_features(model)
-        self.assertIn('"source": "sub.gift_sub"', js)
-        self.assertIn('"tier_filter": "2"', js)
+        js = spore_data_codegen.compile_spore_data_features(_migrated(model))
+        # the gift-sub source becomes a formula and an alert filter; its tier filter stays
+        self.assertIn('"number": "\\u007bgift_qty}"', js)
+        self.assertIn('"alert_types": ["giftsub"]', js)
+        self.assertIn('"tier": "2"', js)
         self.assertIn("instant_alert", js)
 
     def test_registry_dedupes_sources_and_adds_alert_fields(self):
@@ -622,12 +638,12 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
                 }
             ],
         }
-        js = spore_data_codegen.compile_spore_data_features(model)
-        self.assertIn('"alert_type_filter": "bit"', js)
+        js = spore_data_codegen.compile_spore_data_features(_migrated(model))
+        self.assertIn('"alert_types": ["bit"]', js)
+        self.assertIn('"number": "\\u007bamt_cheered}"', js)
+        # a counter source has no formula form, so its delta is kept for the runtime
         self.assertIn('"source": "counter"', js)
         self.assertIn('"source_id": "bits"', js)
-        self.assertIn("sporeMatchesFilter", js)
-        self.assertIn("alert.amt_cheered", js)
         html, _cfg = template_codegen.compile_model(model)
         self.assertIn("sporeEffectiveSourceId", html)
         self.assertIn("sporeSpecPassesAlertFilters", html)

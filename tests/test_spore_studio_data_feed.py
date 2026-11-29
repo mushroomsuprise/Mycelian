@@ -74,7 +74,7 @@ class FilterAndFeedNormalizationTests(unittest.TestCase):
 
     def test_normalize_feed_falls_back_to_default_target(self):
         feed = normalize_feed({"target": {"id": "not_a_real_target"}}, "list")
-        self.assertEqual(feed["target"]["id"], "list_add")
+        self.assertEqual(feed["actions"][0]["target"], "list_add")
         self.assertEqual(feed["source"]["kind"], "event")
         self.assertIn("instant_alert", feed["source"]["events"])
 
@@ -95,9 +95,9 @@ class LegacyMigrationTests(unittest.TestCase):
             )
         )
         self.assertEqual(len(feeds), 1)
-        self.assertEqual(feeds[0]["target"]["id"], "list_add")
+        self.assertEqual(feeds[0]["actions"][0]["target"], "list_add")
         self.assertEqual(feeds[0]["filters"]["alert_type"], "bit")
-        self.assertEqual(feeds[0]["mapping"]["template"], "{username} +{value}")
+        self.assertEqual(feeds[0]["value"]["text"], "{username} +{value}")
         self.assertEqual(feeds[0]["source"]["events"], ["instant_alert", "next_alert"])
 
     def test_list_manual_has_no_feed(self):
@@ -109,8 +109,8 @@ class LegacyMigrationTests(unittest.TestCase):
     def test_wheel_giveaway_becomes_a_spin_feed(self):
         feeds = migrate_legacy_feeds(_el("spin", "wheel", props={"source": "giveaway"}))
         self.assertEqual(feeds[0]["source"]["events"], ["giveaway_winner"])
-        self.assertEqual(feeds[0]["target"]["id"], "wheel_spin")
-        self.assertEqual(feeds[0]["target"]["options"]["segments_field"], "pool_entries")
+        self.assertEqual(feeds[0]["actions"][0]["target"], "wheel_spin")
+        self.assertEqual(feeds[0]["actions"][0]["options"]["segments_field"], "pool_entries")
 
     def test_stat_card_becomes_a_value_feed(self):
         feeds = migrate_legacy_feeds(
@@ -122,7 +122,7 @@ class LegacyMigrationTests(unittest.TestCase):
         )
         self.assertEqual(feeds[0]["source"]["kind"], "value")
         self.assertEqual(feeds[0]["source"]["value"]["source"], "stats")
-        self.assertEqual(feeds[0]["target"]["id"], "set_value")
+        self.assertEqual(feeds[0]["actions"][0]["target"], "set_value")
 
     def test_poll_and_now_playing_get_default_feeds(self):
         poll = migrate_legacy_feeds(_el("votes", "poll"))
@@ -339,10 +339,10 @@ class CounterRuleMigrationTests(unittest.TestCase):
         self.assertEqual(len(feeds), 2)
         self.assertEqual(feeds[0]["source"]["events"], ["instant_alert"])
         self.assertEqual(feeds[0]["filters"]["alert_type"], "bit")
-        self.assertEqual(feeds[0]["target"]["id"], "counter_increment")
-        self.assertEqual(feeds[0]["target"]["options"]["delta"]["source"], "alert.amt_cheered")
+        self.assertEqual(feeds[0]["actions"][0]["target"], "counter_increment")
+        self.assertEqual(feeds[0]["value"]["number"], "{amt_cheered}")
         self.assertEqual(feeds[1]["source"]["events"], ["streamdeck_template_action"])
-        self.assertIn("alert.amt_cheered", html)
+        self.assertIn("\\u007bamt_cheered}", html)  # "{" is escaped so Jinja leaves it alone
         self.assertIn("counter_increment", html)
         self.assertFalse(migrate_counter_rules(model))
 

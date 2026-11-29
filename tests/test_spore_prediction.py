@@ -38,7 +38,7 @@ def test_prediction_is_a_registered_widget_block():
     assert "prediction" in behavior_blocks._WIDGET_TYPES
     assert ".spore-prediction {" in behavior_blocks.WIDGET_CSS
     (migrated,) = dfr.migrate_legacy_feeds({"id": "p", "type": "prediction"})
-    assert migrated["target"]["id"] == "repaint" and migrated["source"]["events"] == ["prediction_state", "prediction_ended"]
+    assert migrated["actions"][0]["target"] == "repaint" and migrated["source"]["events"] == ["prediction_state", "prediction_ended"]
 
 
 def test_prediction_compiles_settings_into_data_attributes_and_source_settings():
@@ -136,3 +136,15 @@ def test_editor_and_css_know_the_prediction_widget():
     start = behavior_blocks.WIDGET_CSS.index(".spore-prediction {")
     assert behavior_blocks.WIDGET_CSS[start:] in css  # canvas copy stays in sync
     assert "prediction: \"prediction\"" in (ROOT / "assets/default_assets/spore_studio/spore_ui.js").read_text(encoding="utf-8")
+
+
+def test_prediction_settings_stay_out_of_the_inline_style():
+    html, _cfg = compile_model(_model(_el("pred1", {
+        "show_points": True, "show_users": True, "show_ratio": True, "show_top": False, "locked_text": "L",
+        "won_text": "{winner} won!", "refund_text": "R", "color_1": "#387aff", "color_2": "#f5009b",
+        "extra_colors": "#111", "padding": 16})))
+    style = re.search(r'id="pred1"[^>]*style="([^"]*)"', html).group(1)
+    for leaked in ("show-points", "show-users", "show-ratio", "show-top", "locked-text", "won-text",
+                   "refund-text", "color-1", "color-2", "extra-colors"):
+        assert leaked not in style, leaked
+    assert "padding: 16px" in style

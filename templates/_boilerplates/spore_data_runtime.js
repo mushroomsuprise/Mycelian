@@ -4832,7 +4832,7 @@
     function sporeFeedDrives(elementId, targetId) {
         return (window.__sporeFeeds || []).some(function (feed) {
             return feed && feed.enabled && feed.elementId === elementId &&
-                feed.target && feed.target.id === targetId;
+                (SFC.upgradeFeed(feed).actions || []).some(function (a) { return a && a.target === targetId; });
         });
     }
 
@@ -5065,7 +5065,7 @@
      * Unified data feeds
      *
      * Every block can carry data_feed rows. Each one is:
-     *   source -> filters -> mapping/formatting -> timing -> target
+     *   source -> filters -> value (formula + text) -> timing -> actions
      * compiled into window.__sporeFeeds by Spore Studio. The engine below is
      * the single implementation for all blocks; only the targets differ.
      * ==================================================================== */
@@ -5074,252 +5074,21 @@
     var sporeFeedStates = {};
     var sporeFeedLastValue = {};
 
-    function sporeFeedGet(obj, path) {
-        if (obj == null || path == null || path === '') { return undefined; }
-        if (typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, path)) {
-            return obj[path];
-        }
-        var parts = String(path).split('.');
-        var cur = obj;
-        for (var i = 0; i < parts.length; i++) {
-            if (cur == null) { return undefined; }
-            cur = cur[parts[i]];
-        }
-        return cur;
-    }
+    /* The pure feed helpers live in spore_feed_core.js (window.SporeFeedCore), which the
+       editor also loads, so its test panel computes exactly what overlays do. */
+    var SFC = window.SporeFeedCore || null;
 
-    function sporeFeedText(raw) {
-        if (raw == null) { return ''; }
-        /* A list of names reads as "a, b, c" rather than JSON. */
-        if (Array.isArray(raw) && raw.every(function (v) { return v == null || typeof v !== 'object'; })) {
-            return raw.join(', ');
-        }
-        if (typeof raw === 'object') {
-            try { return JSON.stringify(raw); } catch (e) { return String(raw); }
-        }
-        return String(raw);
-    }
-
-    function sporeFeedList(text) {
-        return String(text == null ? '' : text).split(/[\n,]+/).map(function (s) {
-            return s.trim().toLowerCase();
-        }).filter(function (s) { return s !== ''; });
-    }
-
-    function sporeFeedRule(rule, payload) {
-        var raw = sporeFeedGet(payload, rule.field);
-        var op = rule.op || 'eq';
-        var want = rule.value == null ? '' : String(rule.value);
-        var got = sporeFeedText(raw);
-        var gl = got.toLowerCase();
-        var wl = want.toLowerCase();
-        var gn = Number(raw);
-        var wn = Number(want);
-        var numeric = got !== '' && want !== '' && !isNaN(gn) && !isNaN(wn);
-        var isEmpty = raw == null || got === '' || (Array.isArray(raw) && raw.length === 0);
-        var parts;
-        switch (op) {
-            case 'eq': return numeric ? gn === wn : gl === wl;
-            case 'ne': return numeric ? gn !== wn : gl !== wl;
-            case 'contains':
-                if (Array.isArray(raw)) {
-                    return raw.some(function (x) { return sporeFeedText(x).toLowerCase() === wl; });
-                }
-                return gl.indexOf(wl) >= 0;
-            case 'not_contains':
-                if (Array.isArray(raw)) {
-                    return !raw.some(function (x) { return sporeFeedText(x).toLowerCase() === wl; });
-                }
-                return gl.indexOf(wl) < 0;
-            case 'starts_with': return gl.indexOf(wl) === 0;
-            case 'ends_with': return wl === '' || gl.slice(-wl.length) === wl;
-            case 'regex':
-                try { return new RegExp(want, 'i').test(got); } catch (e) { return false; }
-            case 'gt': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn > wn;
-            case 'gte': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn >= wn;
-            case 'lt': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn < wn;
-            case 'lte': return !isNaN(gn) && !isNaN(wn) && got !== '' && gn <= wn;
-            case 'between':
-                parts = want.split(',');
-                if (parts.length < 2 || got === '' || isNaN(gn)) { return false; }
-                return gn >= Number(parts[0]) && gn <= Number(parts[1]);
-            case 'in_list': return sporeFeedList(want).indexOf(gl) >= 0;
-            case 'not_in_list': return sporeFeedList(want).indexOf(gl) < 0;
-            case 'empty': return isEmpty;
-            case 'not_empty': return !isEmpty;
-        }
-        return true;
-    }
-
+    function sporeFeedGet(obj, path) { return SFC.get(obj, path); }
+    function sporeFeedText(raw) { return SFC.text(raw); }
+    function sporeFeedList(text) { return SFC.list(text); }
+    function sporeFeedRule(rule, payload) { return SFC.rule(rule, payload); }
     /* Shared filter check. ``state`` carries rate-limit memory for one feed or rule. */
-    function sporeFeedFilterPasses(filters, payload, state) {
-        filters = filters || {};
-        payload = payload || {};
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any' &&
-            sporeAlertType(payload) !== String(at).toLowerCase()) { return false; }
-        var tier = filters.tier;
-        if (tier && String(tier) !== 'any' && !sporeTierMatches(tier, payload.tier)) { return false; }
+    function sporeFeedFilterPasses(filters, payload, state) { return SFC.filterPasses(filters, payload, state); }
+    function sporeFeedMod(value, mod) { return SFC.mod(value, mod); }
+    function sporeFeedRender(template, data) { return SFC.render(template, data); }
 
-        var rules = filters.rules || [];
-        if (rules.length) {
-            var anyMode = filters.match === 'any';
-            var ok = anyMode ? false : true;
-            for (var i = 0; i < rules.length; i++) {
-                var hit = sporeFeedRule(rules[i], payload);
-                if (anyMode && hit) { ok = true; break; }
-                if (!anyMode && !hit) { ok = false; break; }
-            }
-            if (!ok) { return false; }
-        }
-
-        var who = String(payload.username != null ? payload.username : '').toLowerCase();
-        var allow = sporeFeedList(filters.users_allow);
-        if (allow.length && allow.indexOf(who) < 0) { return false; }
-        var block = sporeFeedList(filters.users_block);
-        if (block.length && block.indexOf(who) >= 0) { return false; }
-
-        if (!state) { return true; }
-        var now = Date.now();
-        if (filters.skip_first > 0 && (state.seen || 0) < filters.skip_first) {
-            state.seen = (state.seen || 0) + 1;
-            return false;
-        }
-        if (filters.cooldown_ms > 0 && state.last && now - state.last < filters.cooldown_ms) {
-            return false;
-        }
-        if (filters.max_per_minute > 0) {
-            state.stamps = (state.stamps || []).filter(function (t) { return now - t < 60000; });
-            if (state.stamps.length >= filters.max_per_minute) { return false; }
-        }
-        if (filters.dedupe_ms > 0) {
-            var key = sporeFeedText(payload);
-            state.recent = state.recent || {};
-            if (state.recent[key] && now - state.recent[key] < filters.dedupe_ms) { return false; }
-            state.recent[key] = now;
-        }
-        state.last = now;
-        if (filters.max_per_minute > 0) { state.stamps.push(now); }
-        return true;
-    }
-
-    function sporeFeedMod(value, mod) {
-        var cut = mod.indexOf(':');
-        var name = (cut >= 0 ? mod.slice(0, cut) : mod).trim().toLowerCase();
-        var arg = cut >= 0 ? mod.slice(cut + 1) : '';
-        if (Array.isArray(value)) {
-            if (name === 'join') { return value.join(arg === '' ? ', ' : arg); }
-            if (name === 'count') { return String(value.length); }
-            value = sporeFeedText(value);
-        }
-        var n = Number(value);
-        var isNum = value !== '' && value != null && !isNaN(n);
-        var s = value == null ? '' : String(value);
-        switch (name) {
-            case 'number': return isNum ? n.toLocaleString('en-US') : s;
-            case 'int': return isNum ? String(Math.round(n)) : s;
-            case 'decimals':
-                return isNum ? n.toFixed(Math.max(0, parseInt(arg, 10) || 0)) : s;
-            case 'percent': return isNum ? (Math.round(n * 1000) / 10) + '%' : s;
-            case 'compact':
-                if (!isNum) { return s; }
-                var abs = Math.abs(n);
-                if (abs >= 1e9) { return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B'; }
-                if (abs >= 1e6) { return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'; }
-                if (abs >= 1e3) { return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; }
-                return String(n);
-            case 'duration':
-                if (!isNum) { return s; }
-                var total = Math.max(0, Math.floor(n));
-                var m = Math.floor(total / 60);
-                var sec = total % 60;
-                return m + ':' + (sec < 10 ? '0' : '') + sec;
-            case 'ordinal':
-                if (!isNum) { return s; }
-                var k = Math.abs(Math.round(n)) % 100;
-                var d = k % 10;
-                var suf = (k >= 11 && k <= 13) ? 'th' : (d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th');
-                return Math.round(n) + suf;
-            case 'upper': return s.toUpperCase();
-            case 'lower': return s.toLowerCase();
-            case 'title':
-                return s.toLowerCase().replace(/(^|\s)(\S)/g, function (all, a, b) {
-                    return a + b.toUpperCase();
-                });
-            case 'trim': return s.trim();
-            case 'truncate':
-                var len = parseInt(arg, 10);
-                return (len > 0 && s.length > len) ? s.slice(0, Math.max(0, len - 1)) + '\u2026' : s;
-            case 'default': return s === '' ? arg : s;
-            case 'join': return s;
-            case 'count': return s === '' ? '0' : String(s.split(',').length);
-            case 'plural':
-                /* {count|plural:entry,entries} -> "1 entry" / "5 entries" */
-                var forms = arg.split(',');
-                var one = (forms[0] || '').trim();
-                var many = (forms.length > 1 ? forms[1] : one + 's').trim();
-                return isNum ? (n.toLocaleString('en-US') + ' ' + (Math.abs(n) === 1 ? one : many)) : s;
-        }
-        return s;
-    }
-
-    function sporeFeedRender(template, data) {
-        return String(template == null ? '' : template).replace(
-            /\{([^{}|]+)((?:\|[^{}|]*)*)\}/g,
-            function (all, field, mods) {
-                var raw = sporeFeedGet(data, field.trim());
-                var value = raw == null ? '' : (typeof raw === 'object' && !Array.isArray(raw) ? sporeFeedText(raw) : raw);
-                if (mods) {
-                    mods.split('|').slice(1).forEach(function (mod) {
-                        if (mod !== '') { value = sporeFeedMod(value, mod); }
-                    });
-                }
-                if (Array.isArray(value)) { value = sporeFeedText(value); }
-                return value == null ? '' : String(value);
-            }
-        );
-    }
-
-    function sporeFeedFirst(obj, keys) {
-        for (var i = 0; i < keys.length; i++) {
-            if (obj[keys[i]] != null && obj[keys[i]] !== '') { return obj[keys[i]]; }
-        }
-        return '';
-    }
-
-    /* Turn one payload into the mapped item every target receives. */
-    function sporeFeedItem(feed, payload, valueKind) {
-        payload = payload || {};
-        var m = feed.mapping || {};
-        var item = {};
-        Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });
-
-        var who = m.text_field ? sporeFeedGet(payload, m.text_field)
-            : sporeFeedFirst(payload, ['username', 'message', 'label', 'result', 'text']);
-        var val = m.value_field ? sporeFeedGet(payload, m.value_field)
-            : sporeFeedFirst(payload, ['value', 'amount', 'amt_cheered', 'gift_qty', 'quantity', 'total', 'count']);
-        if (Array.isArray(who)) { who = who.join(', '); }
-        item.username = who == null ? '' : who;
-        item.value = val == null ? '' : val;
-
-        var dec = m.decimals;
-        if (dec !== '' && dec != null && item.value !== '' && !isNaN(Number(item.value))) {
-            item.value = Number(item.value).toFixed(Math.max(0, parseInt(dec, 10) || 0));
-        }
-
-        var text;
-        if (m.template) {
-            text = sporeFeedRender(m.template, item);
-        } else if (valueKind) {
-            text = item.value === '' ? '' : String(item.value);
-        } else {
-            text = item.username !== '' ? String(item.username) : (item.value === '' ? '' : String(item.value));
-        }
-        if (text === '' && m.fallback) { text = String(m.fallback); }
-        if (text !== '') { text = (m.prefix || '') + text + (m.suffix || ''); }
-        item.text = text;
-        return item;
-    }
+    /* Turn one payload into the item every action receives (value = formula result). */
+    function sporeFeedItem(feed, payload, valueKind) { return SFC.buildItem(SFC.upgradeFeed(feed), payload, valueKind); }
 
     function sporeFeedElement(feed) {
         return document.getElementById(feed.elementId);
@@ -5386,6 +5155,7 @@
 
     function sporeFeedCounterOp(el, op, item, raw, opt) {
         if (typeof sporeCounterAdjust !== 'function' || !el) { return; }
+        /* An action keeps an old "delta" only when it couldn't become a formula. */
         var delta = opt && opt.delta && typeof opt.delta === 'object' ? opt.delta : null;
         if (!delta) {
             var amount = item && item.value !== '' && item.value != null
@@ -5405,21 +5175,14 @@
         emote_rain_chat: function (feed, el, item, raw) { sporeEmoteRainChat(el, raw); },
         emote_rain_burst: function (feed, el) { sporeEmoteRainBurst(el); },
         train_hype: function (feed, el, item, raw) { sporeTrainHype(el, raw); },
-        train_add: function (feed, el, item, raw, opt) {
-            var amount = opt && opt.amount_field ? sporeFeedGet(raw, opt.amount_field) : 1;
-            sporeTrainAdd(el, amount);
+        train_add: function (feed, el, item) {
+            sporeTrainAdd(el, item.value === '' || item.value == null ? 1 : sporeCoerceNumber(item.value, 1));
         },
         train_end: function (feed, el) { sporeTrainEnd(el); },
         leaderboard_refresh: function (feed, el) { sporeLeaderboardRefresh(el); },
         credits_roll: function (feed, el) { sporeCreditsRoll(el); },
-        subathon_add: function (feed, el, item, raw, opt) {
-            var seconds = Number((opt && opt.seconds) || 0) || 0;
-            if (opt && opt.amount_field) {
-                var amount = Number(sporeFeedGet(raw, opt.amount_field));
-                var per = Number(opt.per_amount);
-                if (isFinite(amount) && isFinite(per)) { seconds += amount * per; }
-            }
-            sporeSubathonAdd(el, seconds);
+        subathon_add: function (feed, el, item) {
+            sporeSubathonAdd(el, sporeCoerceNumber(item.value, 0));
         },
         subathon_start: function (feed, el) { sporeSubathonStart(el); },
         qa_show: function (feed, el, item, raw) { sporeQaPaint(el, raw); },
@@ -5476,7 +5239,7 @@
         set_value: function (feed, el, item, raw) {
             var type = el.getAttribute('data-spore-type');
             if (type === 'stat_card') {
-                sporeApplyStatCard(el, item.value, feed.mapping && feed.mapping.template ? item.text : '');
+                sporeApplyStatCard(el, item.value, item.custom_text ? item.text : '');
             } else {
                 sporeFeedProgressOverride(feed, 'override_value', sporeCoerceNumber(item.value, 0));
             }
@@ -5493,7 +5256,7 @@
             for (var i = 0; i < displays.length; i++) {
                 if (displays[i].elementId === el.id && displays[i].feed) {
                     sporeApplyDataDisplay(i, item.value === '' ? null : item.value,
-                        feed.mapping && feed.mapping.template ? item.text : '');
+                        item.custom_text ? item.text : '');
                     return;
                 }
             }
@@ -5582,18 +5345,24 @@
         return sporeFeedStates[key];
     }
 
+    /* Run every action of the feed, in order, with its own amount and optional "only if". */
     function sporeFeedApply(feed, payload, valueKind) {
         var el = sporeFeedElement(feed);
         if (!el) { return; }
-        var target = feed.target || {};
-        var handler = sporeFeedTargets[target.id];
-        if (!handler) { return; }
+        feed = SFC.upgradeFeed(feed);
         var item = sporeFeedItem(feed, payload, valueKind);
-        try {
-            handler(feed, el, item, payload, target.options || {});
-        } catch (err) {
-            if (typeof console !== 'undefined') { console.error('[spore-studio] feed target error', err); }
-        }
+        var ctx = Object.assign({}, payload || {}, { value: item.value, text: item.text, username: item.username });
+        (feed.actions || []).forEach(function (action) {
+            var handler = sporeFeedTargets[action && action.target];
+            if (!handler) { return; }
+            if (action.when && !SFC.runBool(action.when, ctx)) { return; }
+            var actItem = Object.assign({}, item, { value: SFC.actionAmount(action, item) });
+            try {
+                handler(feed, el, actItem, payload, action.options || {});
+            } catch (err) {
+                if (typeof console !== 'undefined') { console.error('[spore-studio] feed target error', err); }
+            }
+        });
     }
 
     /* Run one incoming payload through filters, fan-out, timing, and the target. */
@@ -5609,19 +5378,7 @@
         }
         if (!passes) { return; }
 
-        var rows = [payload];
-        var split = feed.mapping && feed.mapping.split_field;
-        if (split && !valueKind) {
-            var list = sporeFeedGet(payload, split);
-            if (Array.isArray(list)) {
-                rows = list.map(function (entry) {
-                    var base = Object.assign({}, payload);
-                    if (entry && typeof entry === 'object') { Object.assign(base, entry); }
-                    else { base.username = String(entry); base.item = entry; }
-                    return base;
-                });
-            }
-        }
+        var rows = SFC.splitRows(SFC.upgradeFeed(feed), payload, valueKind);
         var delay = sporeCoerceNumber(feed.timing && feed.timing.delay_ms, 0);
         rows.forEach(function (row) {
             var run = function () {
@@ -5638,8 +5395,8 @@
         var value = sporeResolveSource(spec, last.event || {}, last.ctx || {});
         var key = feed.elementId + '::' + feed.id;
         var enc = sporeFeedText(value);
-        var target = feed.target && feed.target.id;
-        if (sporeFeedLastValue[key] === enc && target !== 'timer_start') { return; }
+        var always = (SFC.upgradeFeed(feed).actions || []).some(function (a) { return a && a.target === 'timer_start'; });
+        if (sporeFeedLastValue[key] === enc && !always) { return; }
         sporeFeedLastValue[key] = enc;
         var payload = Object.assign({}, last.event || {}, { value: value });
         sporeFeedFire(feed, payload, true);

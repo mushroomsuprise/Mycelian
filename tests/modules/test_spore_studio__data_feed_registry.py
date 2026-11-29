@@ -28,7 +28,9 @@ def test_opt_and_target_builders():
     row = dfr._opt("k", "K", "select", default=1, options=("a", "b"), tooltip="t", min_=0, max_=9)
     assert row["options"] == ["a", "b"] and row["min"] == 0 and row["max"] == 9
     assert dfr._target("t", "T") == {"id": "t", "label": "T", "description": "", "accepts": "item",
-                                     "options": []}
+                                     "options": [], "amount": None, "units": [], "describe": ""}
+    row = dfr._target("t", "T", amount="number", units=["s", "min"], describe="Add {amount}")
+    assert row["amount"] == "number" and row["units"] == ["s", "min"] and row["describe"] == "Add {amount}"
 
 
 def test_targets_for_merges_generic_without_duplicates():
@@ -125,11 +127,12 @@ def test_runtime_output_table(monkeypatch):
 
 def test_default_feed_shapes():
     f = dfr.default_feed()
-    assert f["id"] == "feed1" and f["source"]["events"] == ["instant_alert", "next_alert"]
-    assert f["target"]["id"] == "show"
+    assert f["id"] == "feed1" and f["v"] == 2 and f["source"]["events"] == ["instant_alert", "next_alert"]
+    assert [a["target"] for a in f["actions"]] == ["show"]
+    assert f["value"]["number"] == "" and "target" not in f and "mapping" not in f
     p = dfr.default_feed("poll", "x")
     assert p["id"] == "x" and p["source"]["events"] == ["poll_state", "poll_ended"]
-    assert p["target"]["id"] == "repaint"
+    assert p["actions"][0]["target"] == "repaint"
     p["source"]["events"].append("mutated")
     assert dfr.DEFAULT_SOURCE_EVENTS["poll"] == ["poll_state", "poll_ended"]
 
@@ -167,12 +170,17 @@ def test_normalize_filters():
                                  "users_allow": " a ", "users_block": " b ", "cooldown_ms": "10",
                                  "max_per_minute": -1, "dedupe_ms": 5.5, "skip_first": "x",
                                  "rules": [{"field": "f", "op": "gt", "value": 1}]})
-    assert out == {"alert_type": "sub", "tier": "2000", "rules": [{"field": "f", "op": "gt", "value": "1"}],
+    assert out == {"alert_type": "sub", "alert_types": ["sub"], "tier": "2000",
+                   "rules": [{"field": "f", "op": "gt", "value": "1"}],
                    "match": "any", "users_allow": "a", "users_block": "b", "cooldown_ms": 10,
                    "max_per_minute": 0, "dedupe_ms": 5, "skip_first": 0}
     assert dfr.normalize_filters({"match": "some", "alert_type": "  "})["match"] == "all"
     assert dfr.normalize_filters({"alert_type": "  "})["alert_type"] == "any"
     assert dfr.normalize_filters({"tier": "  "})["tier"] == "any"
+    # several alert types: the single alert_type becomes "any" and the list holds them
+    many = dfr.normalize_filters({"alert_type": "bit", "alert_types": ["SUB", " ", "any", "bit"]})
+    assert many["alert_types"] == ["sub", "bit"] and many["alert_type"] == "any"
+    assert dfr.normalize_filters({"alert_types": "bad"})["alert_types"] == []
 
 
 # ---------------------------------------------------------------- normalize_feed
@@ -181,8 +189,8 @@ def test_normalize_feed_defaults_from_garbage():
     f = dfr.normalize_feed("garbage", "list", 2)
     assert f["id"] == "feed3" and f["enabled"] is True
     assert f["source"]["kind"] == "event" and f["source"]["events"] == ["instant_alert", "next_alert"]
-    assert f["target"]["id"] == "list_add"
-    assert f["mapping"]["decimals"] == ""
+    assert f["actions"][0]["target"] == "list_add"
+    assert f["value"]["round"] == "" and f["value"]["number"] == ""
 
 
 def test_normalize_feed_full():
@@ -207,13 +215,15 @@ def test_normalize_feed_full():
     assert src["value"] == {"source": "alert.amount", "kind": "data_source"}
     assert src["refresh_ms"] == 250 and src["refresh_on"] == ["a", "b"]
     assert f["filters"]["alert_type"] == "raid"
-    assert f["mapping"] == {"text_field": "t", "value_field": "v", "template": " {x} ", "split_field": "s",
-                            "prefix": "$", "suffix": "!", "decimals": 2, "fallback": "-"}
+    # the old mapping folds into value: value_field -> formula, prefix/template/suffix -> text
+    assert f["value"] == {"number": "{v}", "text": "$ {x} !", "split_field": "s", "round": 2,
+                          "min": "", "max": "", "fallback": "-"}
     assert f["timing"] == {"delay_ms": 100}
-    assert f["target"] == {"id": "wheel_spin", "options": {"a": [1]}}
-    assert "unknown" not in f
+    assert f["actions"] == [{"target": "wheel_spin", "options": {"a": [1]}, "amount": "result",
+                             "fixed": 1, "unit": "", "when": ""}]
+    assert "unknown" not in f and "mapping" not in f and "target" not in f
     raw["target"]["options"]["a"].append(2)
-    assert f["target"]["options"] == {"a": [1]}  # deep copied
+    assert f["actions"][0]["options"] == {"a": [1]}  # deep copied
 
 
 def test_normalize_feed_events_and_targets():
@@ -225,10 +235,10 @@ def test_normalize_feed_events_and_targets():
     assert f["source"]["events"] == []
     # unknown kind -> event; invalid target for block -> default
     f = dfr.normalize_feed({"source": {"kind": "weird"}, "target": {"id": "nope"}}, "text")
-    assert f["source"]["kind"] == "event" and f["target"]["id"] == "set_text"
+    assert f["source"]["kind"] == "event" and f["actions"][0]["target"] == "set_text"
     # no block type: any target id accepted
     f = dfr.normalize_feed({"target": {"id": "anything", "options": "bad"}})
-    assert f["target"] == {"id": "anything", "options": {}}
+    assert f["actions"][0]["target"] == "anything" and f["actions"][0]["options"] == {}
     # refresh_on non-list
     f = dfr.normalize_feed({"source": {"refresh_on": "x"}})
     assert f["source"]["refresh_on"] == []
@@ -245,13 +255,12 @@ def test_migrate_legacy_list_variants():
     assert dfr.migrate_legacy_feeds({"type": "list", "props": {"source": "manual"}}) == []
     (f,) = dfr.migrate_legacy_feeds({"type": "list", "props": {"source": "giveaway"}})
     assert f["source"]["events"] == ["giveaway_entry", "giveaway_winner"]
-    assert f["mapping"]["split_field"] == "winners" and f["mapping"]["template"] == "{username}"
-    assert f["target"]["id"] == "list_add"
+    assert f["value"]["split_field"] == "winners" and f["value"]["text"] == "{username}"
+    assert f["actions"][0]["target"] == "list_add"
     assert dfr.migrate_legacy_feeds({"type": "list", "props": {"source": "payload"}}) == []
     (f,) = dfr.migrate_legacy_feeds({"type": "list", "props": {"source": "payload", "source_event": " ev ",
                                                                "row_template": "{a}", "text_field": "t"}})
-    assert f["source"]["events"] == ["ev"] and f["mapping"]["template"] == "{a}"
-    assert f["mapping"]["text_field"] == "t"
+    assert f["source"]["events"] == ["ev"] and f["value"]["text"] == "{a}"
     (f,) = dfr.migrate_legacy_feeds({"type": "list", "props": {"alert_type": " RAID "}})
     assert f["filters"]["alert_type"] == "raid" and f["source"]["events"] == ["instant_alert", "next_alert"]
     (f,) = dfr.migrate_legacy_feeds({"type": "list", "props": "bad"})
@@ -261,16 +270,16 @@ def test_migrate_legacy_list_variants():
 def test_migrate_legacy_wheel_stat_card_poll():
     assert dfr.migrate_legacy_feeds({"type": "wheel", "props": {"source": "static"}}) == []
     (f,) = dfr.migrate_legacy_feeds({"type": "wheel", "props": {"source": "giveaway"}})
-    assert f["target"] == {"id": "wheel_spin",
-                           "options": {"segments_field": "pool_entries", "land_field": "winners"}}
+    assert f["actions"][0]["target"] == "wheel_spin"
+    assert f["actions"][0]["options"] == {"segments_field": "pool_entries", "land_field": "winners"}
     assert dfr.migrate_legacy_feeds({"type": "stat_card"}) == []
     (f,) = dfr.migrate_legacy_feeds({"type": "stat_card", "stat_source": {"kind": "session_stat", "key": "follows"}})
     assert f["source"]["kind"] == "value" and f["source"]["refresh_ms"] == 1000
     assert f["source"]["value"] == {"kind": "session_stat", "key": "follows", "source": ""}
-    assert f["target"]["id"] == "set_value"
+    assert f["actions"][0]["target"] == "set_value"
     for t in ("poll", "now_playing"):
         (f,) = dfr.migrate_legacy_feeds({"type": t})
-        assert f["target"]["id"] == "repaint"
+        assert f["actions"][0]["target"] == "repaint"
 
 
 def test_migrate_legacy_data_display_text():
@@ -280,7 +289,7 @@ def test_migrate_legacy_data_display_text():
         "refresh_on": ["a", "", None]}})
     assert f["source"]["value"] == {"kind": "data_source", "source": "x"}
     assert f["source"]["refresh_ms"] == 500 and f["source"]["refresh_on"] == ["a"]
-    assert f["target"]["id"] == "set_text"
+    assert f["actions"][0]["target"] == "set_text"
     (f,) = dfr.migrate_legacy_feeds({"type": "text", "text_mode": "data_display", "data_display": {"source": "bad"}})
     assert f["source"]["value"] == {"kind": "data_source", "source": ""}
 
@@ -298,16 +307,17 @@ def test_rule_to_feed_event_with_filters():
     assert f["filters"]["alert_type"] == "bit" and f["filters"]["tier"] == "3000"
     assert {"field": "username", "op": "eq", "value": "bob"} in f["filters"]["rules"]
     assert {"field": "x", "op": "eq", "value": "1"} in f["filters"]["rules"]
-    assert f["target"]["id"] == "counter_decrement"
-    assert f["target"]["options"]["delta"]["field"] == "amount"
+    assert f["actions"][0]["target"] == "counter_decrement"
+    # a delta kind with no formula form is kept for the runtime
+    assert f["actions"][0]["options"]["delta"]["field"] == "amount" and f["value"]["number"] == ""
 
 
 def test_rule_to_feed_streamdeck_and_failures():
     f = dfr._rule_to_feed({"trigger": "streamdeck", "streamdeck_action": "add", "operation": "bogus"}, 1)
     assert f["source"]["events"] == ["streamdeck_template_action"]
     assert f["filters"]["rules"] == [{"field": "actionName", "op": "eq", "value": "add"}]
-    assert f["target"]["id"] == "counter_increment"
-    assert f["target"]["options"]["delta"] == {"kind": "fixed", "value": 1}
+    assert f["actions"][0]["target"] == "counter_increment"
+    assert f["value"]["number"] == "1" and "delta" not in f["actions"][0]["options"]
     assert dfr._rule_to_feed({"trigger": "streamdeck"}, 0) is None
     assert dfr._rule_to_feed({"event": "  "}, 0) is None
     f = dfr._rule_to_feed({"event": "e", "filter": {"alert_type": "  "}, "delta": {"alert_type_filter": "any"}}, 0)
@@ -329,7 +339,7 @@ def test_migrate_counter_rules():
     assert dfr.migrate_counter_rules(model) is True
     c = model["elements"][4]
     assert [f["id"] for f in c["data_feed"]] == ["rule1", "rule2", "rule3"]
-    assert c["data_feed"][2]["target"]["id"] == "counter_reset"
+    assert c["data_feed"][2]["actions"][0]["target"] == "counter_reset"
     assert c["counter"]["rules"] == []
     assert model["elements"][3]["counter"]["rules"] == [{"event": "e"}]
     assert model["elements"][5]["data_feed"][0]["source"]["events"] == ["x"]
@@ -360,7 +370,7 @@ def test_migrate_display_sources():
     dd = model["elements"][5]["data_feed"][0]
     assert dd["id"] == "display1" and dd["source"]["refresh_ms"] == 250
     assert dd["source"]["refresh_on"] == ["instant_alert", "next_alert"]
-    assert dd["target"]["id"] == "set_text"
+    assert dd["actions"][0]["target"] == "set_text"
     mq = model["elements"][6]["data_feed"][0]
     assert mq["source"]["refresh_on"] == ["evt"]
     assert len(model["elements"][4]["data_feed"]) == 1
@@ -379,7 +389,7 @@ def test_effective_feeds():
     el = {"type": "text", "data_feed": [{"target": {"id": "set_text"}}, "junk"]}
     feeds = dfr.effective_feeds(el)
     assert [f["id"] for f in feeds] == ["feed1", "feed2"]
-    assert dfr.effective_feeds({"type": "poll"})[0]["target"]["id"] == "repaint"
+    assert dfr.effective_feeds({"type": "poll"})[0]["actions"][0]["target"] == "repaint"
     assert dfr.effective_feeds({"type": "poll", "data_feed": []}) == []
 
 
@@ -407,7 +417,7 @@ def test_migrate_model_feeds():
     assert dfr.migrate_model_feeds({"legacy": True, "elements": [{}]}) is False
     model = {"elements": ["junk", {"type": "poll"}, {"type": "text", "data_feed": ["keep"]}]}
     assert dfr.migrate_model_feeds(model) is True
-    assert model["elements"][1]["data_feed"][0]["target"]["id"] == "repaint"
+    assert model["elements"][1]["data_feed"][0]["actions"][0]["target"] == "repaint"
     assert model["elements"][2]["data_feed"] == ["keep"]
     assert dfr.migrate_model_feeds(model) is False
 
@@ -459,3 +469,204 @@ def test_get_data_catalog(monkeypatch):
     assert cat["operators"][0]["id"] == "eq" and cat["formatters"][0]["id"] == "number"
     assert cat["alert_field_types"]["tier"] == ["sub", "resub", "giftsub"]
     assert cat["events"] and cat["actions"] and cat["sources"]
+
+
+# ---------------------------------------------------------------- v1 -> v2 conversion
+
+def _v1(target, options=None, mapping=None, filters=None):
+    return {"id": "f", "source": {"kind": "event", "events": ["next_alert"]}, "filters": filters or {},
+            "mapping": mapping or {}, "target": {"id": target, "options": options or {}}}
+
+
+def test_v1_counter_deltas_become_formulas():
+    def conv(delta, filters=None):
+        return dfr.normalize_feed(_v1("counter_increment", {"delta": delta}, filters=filters), "counter")
+
+    assert conv({"kind": "fixed", "value": 5})["value"]["number"] == "5"
+    assert conv({"kind": "random_int", "min": 1, "max": 6})["value"]["number"] == "random(1, 6)"
+    assert conv({"kind": "random_float", "min": 0.5, "max": 2, "decimals": 1})["value"]["number"] \
+        == "round(randomf(0.5, 2), 1)"
+    assert conv({"kind": "data_source", "source": "alert.amt_cheered"})["value"]["number"] == "{amt_cheered}"
+    assert conv({"kind": "data_source", "source": "alert.amount", "fallback": 3})["value"]["number"] \
+        == "number({amount}, 3)"
+    gift = conv({"kind": "data_source", "source": "sub.gift_sub"})
+    assert gift["value"]["number"] == "{gift_qty}" and gift["filters"]["alert_types"] == ["giftsub"]
+    # an existing alert filter wins over the one implied by the source
+    kept = conv({"kind": "data_source", "source": "sub.new_sub"}, {"alert_type": "resub"})
+    assert kept["value"]["number"] == "1" and kept["filters"]["alert_types"] == ["resub"]
+    for f in (gift, kept):
+        assert "delta" not in f["actions"][0]["options"]
+    # a value field plus a fixed delta: the field is the formula, the delta a fixed amount
+    both = dfr.normalize_feed(_v1("counter_increment", {"delta": {"kind": "fixed", "value": 2}},
+                                  mapping={"value_field": "pts"}), "counter")
+    assert both["value"]["number"] == "{pts}"
+    assert both["actions"][0]["amount"] == "fixed" and both["actions"][0]["fixed"] == 2
+
+
+def test_v1_subathon_and_train_math_becomes_a_formula():
+    f = dfr.normalize_feed(_v1("subathon_add", {"seconds": 30, "amount_field": "gift_qty", "per_amount": 60}),
+                           "subathon_timer")
+    assert f["value"]["number"] == "30 + {gift_qty} * 60"
+    assert f["actions"][0]["unit"] == "s" and f["actions"][0]["options"] == {}
+    assert dfr.normalize_feed(_v1("subathon_add", {"seconds": 0}), "subathon_timer")["value"]["number"] == "0"
+    assert dfr.normalize_feed(_v1("subathon_add"), "subathon_timer")["value"]["number"] == "60"
+    t = dfr.normalize_feed(_v1("train_add", {"amount_field": "gift_qty"}), "train_meter")
+    assert t["value"]["number"] == "{gift_qty}" and t["actions"][0]["options"] == {}
+    one = dfr.normalize_feed(_v1("train_add"), "train_meter")["actions"][0]
+    assert one["amount"] == "fixed" and one["fixed"] == 1
+
+
+def test_v1_text_field_renames_username_in_the_template():
+    f = dfr.normalize_feed(_v1("set_text", mapping={"text_field": "user.name", "template": "Hi {username|upper}"}),
+                           "text")
+    assert f["value"]["text"] == "Hi {user.name|upper}"
+    f = dfr.normalize_feed(_v1("set_text", mapping={"text_field": "who"}), "text")
+    assert f["value"]["text"] == "{who}"
+    f = dfr.normalize_feed(_v1("set_text", mapping={"prefix": "$", "value_field": "amount"}), "text")
+    assert f["value"]["text"] == "${value}" and f["value"]["number"] == "{amount}"
+
+
+def test_v2_feed_is_kept_and_cleaned():
+    raw = {"id": "a", "v": 2, "source": {"kind": "event", "events": ["next_alert"]},
+           "value": {"number": " {amount} * 2 ", "round": 9, "min": "1", "max": "x"},
+           "actions": [{"target": "subathon_add", "amount": "FIXED", "fixed": "5", "unit": "MIN", "when": " {x} > 1 "},
+                       {"target": "nope"}, "junk"]}
+    f = dfr.normalize_feed(raw, "subathon_timer")
+    assert f["value"]["number"] == "{amount} * 2" and f["value"]["round"] == 6
+    assert f["value"]["min"] == 1 and f["value"]["max"] == ""
+    assert f["actions"][0] == {"target": "subathon_add", "options": {}, "amount": "fixed", "fixed": 5,
+                               "unit": "min", "when": "{x} > 1"}
+    assert f["actions"][1]["target"] == dfr.DEFAULT_TARGET["subathon_timer"] and len(f["actions"]) == 2
+    # an explicit empty action list stays empty (the problem checker reports it)
+    assert dfr.normalize_feed({"v": 2, "actions": []}, "text")["actions"] == []
+    assert dfr.normalize_feed(f, "subathon_timer") == f
+
+
+def test_feed_target_ids_and_is_v2():
+    assert dfr.feed_target_ids("x") == [] and dfr.feed_target_ids({}) == []
+    assert dfr.feed_target_ids({"target": {"id": "show"}}) == ["show"]
+    assert dfr.feed_target_ids({"actions": [{"target": "a"}, "junk", {}]}) == ["a", ""]
+    assert dfr.is_v2_feed({"v": 2}) and dfr.is_v2_feed({"v": "2"}) and not dfr.is_v2_feed({"v": 1})
+
+
+def test_migrate_model_feeds_converts_v1_rows():
+    model = {"elements": [{"id": "c", "type": "counter",
+                           "data_feed": [_v1("counter_increment", {"delta": {"kind": "fixed", "value": 3}}), "junk"]}]}
+    assert dfr.migrate_model_feeds(model) is True
+    (f,) = model["elements"][0]["data_feed"]
+    assert f["v"] == 2 and f["value"]["number"] == "3" and f["actions"][0]["target"] == "counter_increment"
+    assert dfr.migrate_model_feeds(model) is False
+
+
+# ---------------------------------------------------------------- recipes / catalog / problems
+
+def test_recipes_are_valid_v2_feeds_without_problems():
+    for block, recipes in dfr.FEED_RECIPES.items():
+        built = dfr.recipes_for(block)
+        assert [r["id"] for r in built] == [r["id"] for r in recipes]
+        for r in built:
+            feed = r["feed"]
+            assert feed["v"] == 2 and feed["actions"][0]["target"] in dfr.target_ids_for(block), (block, r["id"])
+            model = {"elements": [{"id": "e", "type": block, "data_feed": [feed]}]}
+            assert dfr.feed_problems(model) == [], (block, r["id"], dfr.feed_problems(model))
+    assert dfr.recipes_for("nope") == []
+
+
+def test_categorize_event():
+    assert dfr.categorize_event("next_alert") == "alerts"
+    assert dfr.categorize_event("heart_rate_update") == "heart"
+    assert dfr.categorize_event("whatever") == "other"
+
+
+def test_catalog_has_v2_keys():
+    cat = dfr.get_data_catalog()
+    for key in ("alert_kinds", "source_categories_v2", "hidden_source_events", "recipes", "formula_functions",
+                "action_units"):
+        assert key in cat, key
+    assert "subathon_timer" in cat["recipes"]
+
+
+def _problems(feed, etype="counter"):
+    return dfr.feed_problems({"elements": [{"id": "e", "type": etype, "data_feed": [feed]}]})
+
+
+def _msgs(feed, etype="counter"):
+    return [(p["severity"], p["message"]) for p in _problems(feed, etype)]
+
+
+def test_feed_problems():
+    assert dfr.feed_problems(None) == [] and dfr.feed_problems({"legacy": True, "elements": []}) == []
+    good = dfr.default_feed("counter", "ok")
+    good["value"]["number"] = "{amount}"
+    assert _problems(good) == []
+    off = dict(good, enabled=False, actions=[])
+    assert _problems(off) == []
+
+    bad = copy.deepcopy(good)
+    bad["source"]["events"] = []
+    assert ("error", "No event is chosen, so this feed never runs.") in _msgs(bad)
+
+    bad = copy.deepcopy(good)
+    bad["source"]["events"] = ["no_such_event"]
+    assert any(s == "warning" and "Unknown event" in m for s, m in _msgs(bad))
+
+    bad = copy.deepcopy(good)
+    bad["value"]["number"] = "{amount} *"
+    assert any(s == "error" and "formula has a problem" in m for s, m in _msgs(bad))
+
+    bad = copy.deepcopy(good)
+    bad["value"]["number"] = "{not_a_field} + 1"
+    assert any("{not_a_field}" in m for _, m in _msgs(bad))
+
+    bad = copy.deepcopy(good)
+    bad["actions"] = []
+    assert ("error", "This feed has no action, so nothing happens.") in _msgs(bad)
+
+    bad = copy.deepcopy(good)
+    bad["actions"][0]["when"] = "(("
+    assert any("only if" in m for _, m in _msgs(bad))
+
+    v1 = _v1("bogus_target")
+    assert any("bogus_target" in m for _, m in _msgs(v1))
+
+    value = dfr.default_feed("text", "v")
+    value["source"] = {"kind": "value", "value": {"kind": "data_source", "source": ""}}
+    assert any("No live value" in m for _, m in _msgs(value, "text"))
+
+    tout = dfr.default_feed("text", "t")
+    tout["source"] = {"kind": "template_output", "template_output": {"template": "", "event": ""}}
+    assert any("No template output" in m for _, m in _msgs(tout, "text"))
+
+
+def test_shipped_templates_have_no_feed_errors():
+    """Every shipped Spore sidecar's feeds can run (warnings are allowed until Phase B tidies them)."""
+    folder = ROOT / "templates" / "_spore"
+    for path in sorted(folder.glob("*.spore.json")):
+        if " 2." in path.name:
+            continue
+        model = json.loads(path.read_text(encoding="utf-8"))
+        model = copy.deepcopy(model)
+        dfr.migrate_legacy_element_types(model)
+        dfr.migrate_counter_rules(model)
+        dfr.migrate_model_feeds(model)
+        errors = [p for p in dfr.feed_problems(model) if p["severity"] == "error"]
+        assert errors == [], (path.name, errors)
+
+
+def test_migrate_model_feeds_checks_targets_against_the_coming_block_type():
+    model = {"elements": [
+        {"id": "c", "type": "text", "text_mode": "counter", "data_feed": [_v1("counter_increment")]},
+        {"id": "d", "type": "marquee", "text_mode": "data_display", "data_feed": [_v1("set_text")]},
+    ]}
+    dfr.migrate_model_feeds(model)
+    assert model["elements"][0]["data_feed"][0]["actions"][0]["target"] == "counter_increment"
+    assert model["elements"][1]["data_feed"][0]["actions"][0]["target"] == "set_text"
+
+
+def test_credits_finished_output_only_when_not_looping():
+    (spec,) = dfr.BLOCK_OUTPUTS["credits"]
+    assert dfr._output_applies(spec, {"type": "credits", "props": {"loop": False}})
+    assert dfr._output_applies(spec, {"type": "credits"})
+    assert not dfr._output_applies(spec, {"type": "credits", "props": {"loop": True}})
+    rows = dfr.runtime_output_table([{"id": "c", "type": "credits", "props": {"loop": True}}])
+    assert rows == []

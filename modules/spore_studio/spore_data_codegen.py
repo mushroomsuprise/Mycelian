@@ -16,7 +16,6 @@ from .data_source_registry import ALERT_PAYLOAD_KEYS, CHAT_PAYLOAD_KEYS
 from .behavior_blocks import _js_string, _js_value
 from .data_feed_registry import (
     effective_feeds,
-    normalize_filters,
     runtime_output_table,
 )
 
@@ -25,16 +24,30 @@ _DATA_RUNTIME_BEGIN = "// SPORE_STUDIO:data-runtime-begin"
 _DATA_RUNTIME_END = "// SPORE_STUDIO:data-runtime-end"
 
 
-def load_data_runtime_js() -> str:
-    """Read shared runtime helpers from the boilerplate folder."""
-    from ..path_utils import get_template_path
+def load_feed_core_js() -> str:
+    """The shared feed core (formulas, filters, text) the editor also loads."""
+    from ..path_utils import get_assets_path
 
-    path = os.path.join(get_template_path("_boilerplates"), "spore_data_runtime.js")
+    path = os.path.join(get_assets_path(), "default_assets", "spore_studio", "spore_feed_core.js")
     try:
         with open(path, "r", encoding="utf-8") as fh:
             return fh.read().strip()
     except OSError:
         return ""
+
+
+def load_data_runtime_js() -> str:
+    """The overlay runtime: the shared feed core followed by the boilerplate data runtime."""
+    from ..path_utils import get_template_path
+
+    path = os.path.join(get_template_path("_boilerplates"), "spore_data_runtime.js")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            runtime = fh.read().strip()
+    except OSError:
+        return ""
+    core = load_feed_core_js()
+    return (core + "\n" + runtime) if core else runtime
 
 
 def inject_data_runtime_block(html: str) -> str:
@@ -641,62 +654,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
         lines.append("    __next();")
         lines.append("})();")
 
-    # Counter rules
-    for el, cfg in _collect_counters(elements):
-        cid = _slugify_id(str(cfg.get("counter_id") or el.get("id") or "counter"))
-        for rule in cfg.get("rules") or []:
-            if not isinstance(rule, dict):
-                continue
-            trigger = str(rule.get("trigger") or "event")
-            op = str(rule.get("operation") or "increment")
-            delta = rule.get("delta") if isinstance(rule.get("delta"), dict) else {"kind": "fixed", "value": 1}
-            delta_js = _js_value(delta)
-            if trigger == "event":
-                ev = str(rule.get("event") or "")
-                if not ev:
-                    continue
-                filt = rule.get("filter") if isinstance(rule.get("filter"), dict) else {}
-                # Blank filter rows mean "any value" and must not be compiled.
-                filt = {k: v for k, v in filt.items() if v not in ("", None)}
-                shared = (
-                    normalize_filters(rule.get("filters"))
-                    if isinstance(rule.get("filters"), dict)
-                    else None
-                )
-                shared_js = _js_value(shared) if shared else "null"
-                lines.append(
-                    f"(function () {{\n"
-                    f"    var __ev = {_js_string(ev)};\n"
-                    f"    var __cid = {_js_string(cid)};\n"
-                    f"    var __op = {_js_string(op)};\n"
-                    f"    var __delta = {delta_js};\n"
-                    f"    var __filter = {_js_value(filt)};\n"
-                    f"    var __shared = {shared_js};\n"
-                    f"    var __fstate = {{}};\n"
-                    f"    if (typeof socket !== 'undefined' && socket && socket.on) {{\n"
-                    f"        socket.on(__ev, function (data) {{\n"
-                    f"            if (!sporeMatchesFilter(data || {{}}, __filter)) {{ return; }}\n"
-                    f"            if (__shared && typeof sporeFeedFilterPasses === 'function' && "
-                    f"!sporeFeedFilterPasses(__shared, data || {{}}, __fstate)) {{ return; }}\n"
-                    f"            window.__sporeLastPayload.event = data || {{}};\n"
-                    f"            sporeCounterAdjust(__cid, __op, __delta, data);\n"
-                    f"        }});\n"
-                    f"    }}\n"
-                    f"}})();"
-                )
-            elif trigger == "streamdeck":
-                sd = str(rule.get("streamdeck_action") or "")
-                if not sd:
-                    continue
-                lines.append(
-                    f"(function () {{\n"
-                    f"    if (typeof socket === 'undefined' || !socket || !socket.on) {{ return; }}\n"
-                    f"    socket.on('streamdeck_template_action', function (data) {{\n"
-                    f"        if (!data || data.actionName !== {_js_string(sd)}) {{ return; }}\n"
-                    f"        sporeCounterAdjust({_js_string(cid)}, {_js_string(op)}, {delta_js}, data.data || data);\n"
-                    f"    }});\n"
-                    f"}})();"
-                )
+    # Old counter rules are turned into data feeds before compiling (migrate_counter_rules).
 
     # Unified data feeds (every block). Computed first so data displays know
     # whether a feed now drives them.
@@ -707,7 +665,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
 
     def _display_has_feed(element_id: str) -> bool:
         return any(
-            f.get("enabled") and (f.get("target") or {}).get("id") == "set_text"
+            f.get("enabled") and any(a.get("target") == "set_text" for a in f.get("actions") or [])
             for f in feeds_by_element.get(element_id, [])
         )
 
@@ -924,27 +882,28 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                 "elementId": eid,
                 "elementType": etype,
                 "id": feed["id"],
+                "v": feed.get("v", 2),
                 "enabled": True,
                 "source": feed["source"],
                 "filters": feed["filters"],
-                "mapping": dict(feed["mapping"]),
+                "value": dict(feed["value"]),
+                "actions": feed["actions"],
                 "timing": feed["timing"],
-                "target": feed["target"],
             }
             # A list's row template stays editable from Source Settings.
             if (
                 etype == "list"
                 and fidx == 0
-                and (feed["target"] or {}).get("id") == "list_add"
-                and row["mapping"].get("template")
+                and any(a.get("target") == "list_add" for a in feed["actions"])
+                and row["value"].get("text")
             ):
-                row["mapping"]["template"] = "__SPORE_ROW_TEMPLATE__"
+                row["value"]["text"] = "__SPORE_ROW_TEMPLATE__"
             feed_rows.append(row)
     feeds_js = _js_value(feed_rows)
     for row in feed_rows:
-        if row["mapping"].get("template") == "__SPORE_ROW_TEMPLATE__":
+        if row["value"].get("text") == "__SPORE_ROW_TEMPLATE__":
             original = next(
-                f["mapping"]["template"]
+                f["value"]["text"]
                 for f in feeds_by_element[row["elementId"]]
                 if f["id"] == row["id"]
             )

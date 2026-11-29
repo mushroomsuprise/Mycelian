@@ -46,7 +46,17 @@ def test_load_data_runtime_js_reads_boilerplate(tmp_path, monkeypatch):
     bp.mkdir()
     (bp / "spore_data_runtime.js").write_text("  var x = 1;  \n", encoding="utf-8")
     monkeypatch.setattr(path_utils, "get_template_path", lambda rel="": os.path.join(str(tmp_path), rel))
+    monkeypatch.setattr(sdc, "load_feed_core_js", lambda: "")
     assert sdc.load_data_runtime_js() == "var x = 1;"
+    # the shared feed core goes first
+    monkeypatch.setattr(sdc, "load_feed_core_js", lambda: "CORE();")
+    assert sdc.load_data_runtime_js() == "CORE();\nvar x = 1;"
+
+
+def test_load_feed_core_js(tmp_path, monkeypatch):
+    assert "SporeFeedCore" in sdc.load_feed_core_js()
+    monkeypatch.setattr(path_utils, "get_assets_path", lambda: str(tmp_path))
+    assert sdc.load_feed_core_js() == ""
 
 
 def test_load_data_runtime_js_missing(tmp_path, monkeypatch):
@@ -356,31 +366,11 @@ def test_compile_counter_meta_non_progressive_and_format():
     assert '"format": "{value}/{max}"' in rendered.replace("\\u007b", "{")
 
 
-def test_compile_counter_rules():
-    model = {"template_name": "t", "elements": [
-        {"type": "counter", "id": "c", "counter": {"rules": [
-            "junk",
-            {"event": "next_alert", "operation": "decrement", "filter": {"alert_type": "sub", "tier": ""},
-             "filters": {"alert_type": "raid"}, "delta": {"kind": "fixed", "value": 2}},
-            {"event": ""},
-            {"trigger": "streamdeck", "streamdeck_action": "bump"},
-            {"trigger": "streamdeck"},
-            {"trigger": "other", "event": "x"},
-        ]}}]}
-    js = sdc.compile_spore_data_features(model)
-    assert 'var __ev = "next_alert";' in js and 'var __op = "decrement";' in js
-    assert 'var __filter = {"alert_type": "sub"};' in js
-    assert '"alert_type": "raid"' in js.split("var __shared = ")[1].split(";")[0]
-    assert "data.actionName !== \"bump\"" in js
-    assert js.count("socket.on('streamdeck_template_action'") == 1
-    assert 'sporeCounterAdjust("c", "increment", {"kind": "fixed", "value": 1}, data.data || data);' in js
-
-
-def test_compile_counter_rule_without_shared_filters():
+def test_counter_rules_are_not_compiled_directly():
+    """compile_model turns counter rules into data feeds first; the compiler ignores leftovers."""
     model = {"elements": [{"type": "counter", "id": "c", "counter": {"rules": [{"event": "e", "delta": 5}]}}]}
     js = sdc.compile_spore_data_features(model)
-    assert "var __shared = null;" in js
-    assert 'var __delta = {"kind": "fixed", "value": 1};' in js
+    assert "var __ev" not in js and "sporeMatchesFilter" not in js
 
 
 def test_compile_displays_events_and_polling():
@@ -472,11 +462,14 @@ def test_compile_feeds_and_list_row_template():
     feeds = json.loads(_render(feeds_line)[len("window.__sporeFeeds = "):-1])
     by_id = {(f["elementId"], f["id"]): f for f in feeds}
     assert ("L", "f2") not in by_id
-    assert by_id[("L", "f1")]["mapping"]["template"] == "{username} joined"
-    assert by_id[("L", "f3")]["mapping"]["template"] == "{x}"
-    assert by_id[("L2", "g")]["mapping"]["template"] == ""
+    # old feeds are emitted in the v2 shape: text template in value.text, target in actions
+    assert by_id[("L", "f1")]["v"] == 2 and by_id[("L", "f1")]["actions"][0]["target"] == "list_add"
+    assert "mapping" not in by_id[("L", "f1")] and "target" not in by_id[("L", "f1")]
+    assert by_id[("L", "f1")]["value"]["text"] == "{username} joined"
+    assert by_id[("L", "f3")]["value"]["text"] == "{x}"
+    assert by_id[("L2", "g")]["value"]["text"] == ""
     custom = json.loads(_render(feeds_line, L_row_template="{a}!")[len("window.__sporeFeeds = "):-1])
-    assert custom[0]["mapping"]["template"] == "{a}!"
+    assert custom[0]["value"]["text"] == "{a}!"
     outputs = _json_after(_line(js, "window.__sporeOutputs = ")[0], "window.__sporeOutputs = ")
     assert {"element_id": "W", "event": "wheel_result", "enabled": True} in outputs
     assert {"element_id": "L", "event": "list_row_added", "enabled": False} in outputs

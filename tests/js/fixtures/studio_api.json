@@ -412,6 +412,20 @@
   ]
  },
  "data_catalog": {
+  "action_units": [
+   {
+    "id": "s",
+    "label": "seconds"
+   },
+   {
+    "id": "min",
+    "label": "minutes"
+   },
+   {
+    "id": "h",
+    "label": "hours"
+   }
+  ],
   "actions": [
    {
     "action": "show",
@@ -826,6 +840,58 @@
     "hype_train"
    ]
   },
+  "alert_kinds": [
+   {
+    "hint": "Someone follows",
+    "id": "follow",
+    "label": "Follow"
+   },
+   {
+    "hint": "New subscriber",
+    "id": "sub",
+    "label": "Sub"
+   },
+   {
+    "hint": "Resubscription",
+    "id": "resub",
+    "label": "Resub"
+   },
+   {
+    "hint": "Someone gifts subs",
+    "id": "giftsub",
+    "label": "Gift sub"
+   },
+   {
+    "hint": "Someone cheers",
+    "id": "bit",
+    "label": "Bits"
+   },
+   {
+    "hint": "Another channel raids",
+    "id": "raid",
+    "label": "Raid"
+   },
+   {
+    "hint": "A tip (Streamlabs, StreamElements)",
+    "id": "donation",
+    "label": "Donation"
+   },
+   {
+    "hint": "A reward is redeemed",
+    "id": "point",
+    "label": "Channel points"
+   },
+   {
+    "hint": "A hype train starts or levels up",
+    "id": "hype_train",
+    "label": "Hype train"
+   },
+   {
+    "hint": "A viewer shares a watch streak",
+    "id": "streak",
+    "label": "Watch streak"
+   }
+  ],
   "alert_types": [
    {
     "id": "follow",
@@ -1004,7 +1070,7 @@
      "id": "finished",
      "label": "finished",
      "match_key": "elementId",
-     "only_when": "",
+     "only_when": "no_loop",
      "payload": [
       {
        "key": "template",
@@ -1624,9 +1690,20 @@
   },
   "default_feed": {
    "ad_countdown": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "ad_countdown_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1639,16 +1716,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "ad_schedule_update"
@@ -1666,18 +1733,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "ad_countdown_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "audio": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "play_media",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1690,16 +1774,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -1718,18 +1792,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "play_media",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "bar_race": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "bar_race_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1742,16 +1833,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "minigame_update"
@@ -1769,18 +1850,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "bar_race_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "cam_frame": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "frame_pulse",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1793,16 +1891,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -1821,18 +1909,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "frame_pulse",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "clock": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1845,16 +1950,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -1873,18 +1968,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "confetti": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "confetti_burst",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1897,16 +2009,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "giveaway_winner"
@@ -1924,18 +2026,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "confetti_burst",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "container": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -1948,16 +2067,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -1976,18 +2085,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "counter": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "counter_increment",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2000,16 +2126,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2028,18 +2144,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "counter_increment",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "credits": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "credits_roll",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2052,16 +2185,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2080,18 +2203,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "credits_roll",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "data_display": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_text",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2104,16 +2244,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2132,18 +2262,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_text",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "divider": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2156,16 +2303,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2184,18 +2321,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "embed": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_embed_url",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2208,16 +2362,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2236,18 +2380,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_embed_url",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "emote_rain": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "emote_rain_chat",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2260,16 +2421,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "new-message"
@@ -2287,18 +2438,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "emote_rain_chat",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "game_panel": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "repaint",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2311,16 +2479,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "game_tracker_game"
@@ -2338,18 +2496,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "repaint",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "gradient": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2362,16 +2537,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2390,18 +2555,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "image": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_src",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2414,16 +2596,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2442,18 +2614,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_src",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "instant_replay": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "replay_play",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2466,16 +2655,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_replay"
@@ -2493,18 +2672,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "replay_play",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "leaderboard": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "leaderboard_refresh",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2517,16 +2713,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "next_alert",
@@ -2545,18 +2731,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "leaderboard_refresh",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "list": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "list_add",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2569,16 +2772,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2597,18 +2790,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "list_add",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "live_chart": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "chart_add",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2621,16 +2831,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "heart_rate_update"
@@ -2648,18 +2848,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "chart_add",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "marble_race": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "marble_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2672,16 +2889,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "minigame_update"
@@ -2699,18 +2906,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "marble_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "marquee": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_text",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2723,16 +2947,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -2751,18 +2965,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_text",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "now_playing": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "repaint",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2775,16 +3006,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "spotify_data_update"
@@ -2802,18 +3023,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "repaint",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "plinko": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "plinko_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2826,16 +3064,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "minigame_update"
@@ -2853,18 +3081,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "plinko_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "poll": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "repaint",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2877,16 +3122,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "poll_state",
@@ -2905,18 +3140,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "repaint",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "prediction": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "repaint",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2929,16 +3181,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "prediction_state",
@@ -2957,18 +3199,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "repaint",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "progress_bar": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_value",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -2981,16 +3240,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3009,18 +3258,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_value",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "qa_card": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "qa_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3033,16 +3299,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "qa_update"
@@ -3060,18 +3316,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "qa_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "qr": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_qr_text",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3084,16 +3357,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3112,18 +3375,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_qr_text",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "shape": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3136,16 +3416,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3164,18 +3434,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "shoutout_card": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "shoutout_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3188,16 +3475,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "next_alert",
@@ -3216,18 +3493,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "shoutout_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "song_queue": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "song_queue_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3240,16 +3534,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "song_requests_update"
@@ -3267,18 +3551,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "song_queue_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "stat_card": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_value",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3291,16 +3592,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3319,18 +3610,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_value",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "subathon_timer": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "subathon_add",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3343,16 +3651,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "next_alert",
@@ -3371,18 +3669,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "subathon_add",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "text": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_text",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3395,16 +3710,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3423,18 +3728,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_text",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "timer": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "timer_start",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3447,16 +3769,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3475,18 +3787,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "timer_start",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "train_meter": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "train_hype",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3499,16 +3828,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "hype_train_active"
@@ -3526,18 +3845,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "train_hype",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "trivia": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "trivia_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3550,16 +3886,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "minigame_update"
@@ -3577,18 +3903,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "trivia_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "video": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "set_src",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3601,16 +3944,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3629,18 +3962,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "set_src",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "viewer_queue": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "viewer_queue_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3653,16 +4003,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "viewer_queue_update"
@@ -3680,18 +4020,35 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "viewer_queue_show",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    },
    "wheel": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "wheel_spin",
+      "unit": "",
+      "when": ""
+     }
+    ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
+     "alert_types": [],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3704,16 +4061,6 @@
     },
     "id": "feed1",
     "label": "",
-    "mapping": {
-     "decimals": "",
-     "fallback": "",
-     "prefix": "",
-     "split_field": "",
-     "suffix": "",
-     "template": "",
-     "text_field": "",
-     "value_field": ""
-    },
     "source": {
      "events": [
       "instant_alert",
@@ -3732,12 +4079,18 @@
       "source": ""
      }
     },
-    "target": {
-     "id": "wheel_spin",
-     "options": {}
-    },
     "timing": {
      "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
     }
    }
   },
@@ -6045,6 +6398,78 @@
     "label": "How many in a list"
    }
   ],
+  "formula_functions": [
+   {
+    "help": "Round to a number of decimals",
+    "id": "round",
+    "insert": "round(x, 0)",
+    "label": "round"
+   },
+   {
+    "help": "Round down",
+    "id": "floor",
+    "insert": "floor(x)",
+    "label": "floor"
+   },
+   {
+    "help": "Round up",
+    "id": "ceil",
+    "insert": "ceil(x)",
+    "label": "ceil"
+   },
+   {
+    "help": "The smaller (min) or larger (max) value",
+    "id": "min",
+    "insert": "min(x, y)",
+    "label": "min / max"
+   },
+   {
+    "help": "Keep x between a low and high value",
+    "id": "clamp",
+    "insert": "clamp(x, 0, 100)",
+    "label": "limit between"
+   },
+   {
+    "help": "Choose by a field, e.g. tier",
+    "id": "pick",
+    "insert": "pick(x, 1:10, 2:20, else:0)",
+    "label": "pick by value"
+   },
+   {
+    "help": "One value or another",
+    "id": "if",
+    "insert": "if(x > 100, 1, 0)",
+    "label": "if \u2026 then \u2026 else"
+   },
+   {
+    "help": "A whole number between two values",
+    "id": "random",
+    "insert": "random(1, 10)",
+    "label": "random between"
+   },
+   {
+    "help": "Without the minus sign",
+    "id": "abs",
+    "insert": "abs(x)",
+    "label": "abs"
+   },
+   {
+    "help": "Read a number, or use a fallback",
+    "id": "number",
+    "insert": "number(x, 0)",
+    "label": "number"
+   },
+   {
+    "help": "How many items or letters",
+    "id": "len",
+    "insert": "len(x)",
+    "label": "len"
+   }
+  ],
+  "hidden_source_events": [
+   "dock_notify",
+   "twitch-api-response"
+  ],
   "operators": [
    {
     "id": "eq",
@@ -6127,6 +6552,1188 @@
     "needs_value": false
    }
   ],
+  "recipes": {
+   "confetti": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "confetti_burst",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "raid",
+       "alert_types": [
+        "raid"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "raid_confetti",
+      "label": "Confetti on raids",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "raid_confetti",
+     "label": "Confetti on raids"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "confetti_burst",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "winner_confetti",
+      "label": "Confetti for giveaway winners",
+      "source": {
+       "events": [
+        "giveaway_winner"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "winner_confetti",
+     "label": "Confetti for giveaway winners"
+    }
+   ],
+   "counter": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "fixed",
+        "fixed": 1.0,
+        "options": {},
+        "target": "counter_increment",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "follow",
+       "alert_types": [
+        "follow"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "count_follows",
+      "label": "Count follows",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "count_follows",
+     "label": "Count follows"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "counter_increment",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [
+        "sub",
+        "resub",
+        "giftsub"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "count_subs",
+      "label": "Count subs (gifts count each)",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "if({alert_type} = \"giftsub\", {gift_qty}, 1)",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "count_subs",
+     "label": "Count subs (gifts count each)"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "counter_increment",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "bit",
+       "alert_types": [
+        "bit"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "count_bits",
+      "label": "Add up bits",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "{amount}",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "count_bits",
+     "label": "Add up bits"
+    }
+   ],
+   "list": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "list_add",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "follow",
+       "alert_types": [
+        "follow"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "recent_followers",
+      "label": "Recent followers",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username}"
+      }
+     },
+     "id": "recent_followers",
+     "label": "Recent followers"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "list_add",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "bit",
+       "alert_types": [
+        "bit"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "recent_cheers",
+      "label": "Recent cheers",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username} \u2022 {amount|number}"
+      }
+     },
+     "id": "recent_cheers",
+     "label": "Recent cheers"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "list_add",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "recent_chat",
+      "label": "Recent chat",
+      "source": {
+       "events": [
+        "new-message"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username}: {message|truncate:60}"
+      }
+     },
+     "id": "recent_chat",
+     "label": "Recent chat"
+    }
+   ],
+   "live_chart": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "chart_add",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "heart_chart",
+      "label": "Plot my heart rate",
+      "source": {
+       "events": [
+        "heart_rate_update"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "{bpm}",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "heart_chart",
+     "label": "Plot my heart rate"
+    }
+   ],
+   "progress_bar": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "set_value",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "goal_twitch",
+      "label": "Follow a Twitch goal",
+      "source": {
+       "events": [
+        "twitch_goal_progress",
+        "twitch_goal_sync"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "{current_amount}",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "goal_twitch",
+     "label": "Follow a Twitch goal"
+    }
+   ],
+   "subathon_timer": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "subathon_add",
+        "unit": "s",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "giftsub",
+       "alert_types": [
+        "giftsub"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "gift_time",
+      "label": "Gift subs add time",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "{gift_qty} * 60",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "gift_time",
+     "label": "Gift subs add time"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "subathon_add",
+        "unit": "s",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "bit",
+       "alert_types": [
+        "bit"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "bits_time",
+      "label": "Bits add time",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "floor({amount} / 100) * 30",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "bits_time",
+     "label": "Bits add time"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "subathon_add",
+        "unit": "s",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [
+        "sub",
+        "resub"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "sub_time",
+      "label": "New subs add time",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "pick({tier}, 1:300, 2:600, 3:1500, else:300)",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "sub_time",
+     "label": "New subs add time"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "subathon_add",
+        "unit": "s",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "donation",
+       "alert_types": [
+        "donation"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "tip_time",
+      "label": "Tips add time",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "{amount} * 60",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "tip_time",
+     "label": "Tips add time"
+    }
+   ],
+   "text": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "set_text",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "follow",
+       "alert_types": [
+        "follow"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "last_follower",
+      "label": "Latest follower",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username}"
+      }
+     },
+     "id": "last_follower",
+     "label": "Latest follower"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "set_text",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "bit",
+       "alert_types": [
+        "bit"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "last_cheer",
+      "label": "Latest cheer",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username} cheered {amount|number}"
+      }
+     },
+     "id": "last_cheer",
+     "label": "Latest cheer"
+    }
+   ],
+   "train_meter": [
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "train_add",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [
+        "sub",
+        "resub",
+        "giftsub"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "sub_train",
+      "label": "Sub train",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "if({alert_type} = \"giftsub\", {gift_qty}, 1)",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "sub_train",
+     "label": "Sub train"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "fixed",
+        "fixed": 1.0,
+        "options": {},
+        "target": "train_add",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "follow",
+       "alert_types": [
+        "follow"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "follow_train",
+      "label": "Follow train",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "follow_train",
+     "label": "Follow train"
+    }
+   ]
+  },
   "session_stat_keys": [
    {
     "id": "total_gift_subs",
@@ -6163,6 +7770,103 @@
    "Template",
    "Runtime database",
    "Twitch API"
+  ],
+  "source_categories_v2": [
+   {
+    "color": "#38bdf8",
+    "events": [
+     "next_alert",
+     "instant_alert"
+    ],
+    "id": "alerts",
+    "label": "Alerts"
+   },
+   {
+    "color": "#a855f7",
+    "events": [
+     "hype_train_active",
+     "twitch_goal_begin",
+     "twitch_goal_progress",
+     "twitch_goal_end",
+     "twitch_goal_sync",
+     "poll_state",
+     "poll_ended",
+     "prediction_state",
+     "prediction_ended",
+     "ad_schedule_update"
+    ],
+    "id": "twitch",
+    "label": "Twitch"
+   },
+   {
+    "color": "#22c55e",
+    "events": [
+     "new-message",
+     "chat_add_message",
+     "message_moderation",
+     "chat_display_banner"
+    ],
+    "id": "chat",
+    "label": "Chat"
+   },
+   {
+    "color": "#1db954",
+    "events": [
+     "spotify_data_update",
+     "song_requests_update"
+    ],
+    "id": "music",
+    "label": "Spotify & songs"
+   },
+   {
+    "color": "#f43f5e",
+    "events": [
+     "heart_rate_update"
+    ],
+    "id": "heart",
+    "label": "Heart rate"
+   },
+   {
+    "color": "#eab308",
+    "events": [
+     "minigame_update",
+     "qa_update",
+     "viewer_queue_update",
+     "giveaway_start",
+     "giveaway_entry",
+     "giveaway_stop",
+     "giveaway_clear",
+     "giveaway_sync",
+     "giveaway_winner"
+    ],
+    "id": "community",
+    "label": "Chatbot games & Q&A"
+   },
+   {
+    "color": "#f97316",
+    "events": [
+     "game_tracker_event",
+     "game_tracker_game",
+     "game_tracker_games",
+     "game_tracker_update",
+     "steam_data_update",
+     "steam_achievement_unlocked"
+    ],
+    "id": "games",
+    "label": "Games tracker & Steam"
+   },
+   {
+    "color": "#94a3b8",
+    "events": [
+     "instant_replay",
+     "alerts_paused",
+     "alerts_resumed",
+     "pause_status_update",
+     "refresh-alerts"
+    ],
+    "id": "stream",
+    "label": "Stream & alerts system"
+   }
   ],
   "sources": [
    {
@@ -6535,34 +8239,48 @@
    "ad_countdown": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Counts down to the next ad, then through the break, from an ad schedule update.",
      "id": "ad_countdown_show",
      "label": "Show the ad countdown",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -6576,10 +8294,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -6600,10 +8321,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -6629,19 +8353,25 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "audio": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Load {text}",
      "description": "Uses the mapped text as the audio URL or asset file.",
      "id": "set_src",
      "label": "Set the audio file",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "play_media",
      "label": "Play the audio",
@@ -6655,31 +8385,43 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -6693,10 +8435,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -6717,10 +8462,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -6746,40 +8494,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "bar_race": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the bits race from a mini-game update.",
      "id": "bar_race_show",
      "label": "Show the bits race",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -6793,10 +8556,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -6817,10 +8583,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -6846,12 +8615,15 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "cam_frame": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Flashes the frame once, for example when an alert plays.",
      "id": "frame_pulse",
      "label": "Pulse the frame",
@@ -6872,59 +8644,83 @@
        "tooltip": "Empty uses the block's Pulse length",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Keeps the frame glowing until Stop glowing, e.g. while a hype train runs.",
      "id": "frame_glow_on",
      "label": "Start glowing",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Ends the glow.",
      "id": "frame_glow_off",
      "label": "Stop glowing",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": "number",
+     "describe": "Beat at {amount} BPM",
      "description": "Beats at the mapped BPM. 0 or no number stops the beat.",
      "id": "frame_heartbeat",
      "label": "Beat with a heart rate",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Color the frame {text}",
      "description": "Sets the frame color to the mapped text, such as #22c55e.",
      "id": "frame_color",
      "label": "Change the frame color",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -6938,10 +8734,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -6962,10 +8761,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -6991,33 +8793,45 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "clock": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7031,10 +8845,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7055,10 +8872,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7084,40 +8904,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "confetti": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Fires a burst using this block's count, duration, spread and colors.",
      "id": "confetti_burst",
      "label": "Burst confetti",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7131,10 +8966,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7155,10 +8993,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7184,33 +9025,45 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "container": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7224,10 +9077,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7248,10 +9104,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7277,61 +9136,85 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "counter": [
     {
      "accepts": "item",
-     "description": "Adds the mapped number. Uses 1 when no number is mapped.",
+     "amount": "number",
+     "describe": "Add {amount} to the counter",
+     "description": "Adds the amount (1 when there is none).",
      "id": "counter_increment",
      "label": "Add to this counter",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
-     "description": "Subtracts the mapped number. Uses 1 when no number is mapped.",
+     "amount": "number",
+     "describe": "Subtract {amount} from the counter",
+     "description": "Subtracts the amount (1 when there is none).",
      "id": "counter_decrement",
      "label": "Subtract from this counter",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
-     "description": "Sets the counter to the mapped number.",
+     "amount": "number",
+     "describe": "Set the counter to {amount}",
+     "description": "Sets the counter to the amount.",
      "id": "counter_set",
      "label": "Set this counter",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Returns the counter to its initial value.",
      "id": "counter_reset",
      "label": "Reset this counter",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7345,10 +9228,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7369,10 +9255,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7398,40 +9287,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "credits": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Builds the credits from the session's statistics and rolls them.",
      "id": "credits_roll",
      "label": "Roll the credits",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7445,10 +9349,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7469,10 +9376,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7498,40 +9408,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "data_display": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Show \u201c{text}\u201d",
      "description": "Writes the mapped text into this display.",
      "id": "set_text",
      "label": "Show this value",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7545,10 +9470,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7569,10 +9497,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7598,33 +9529,45 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "divider": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7638,10 +9581,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7662,10 +9608,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7691,40 +9640,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "embed": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Load {text}",
      "description": "Loads the mapped text as the page URL.",
      "id": "set_embed_url",
      "label": "Set the page URL",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7738,10 +9702,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7762,10 +9729,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7791,47 +9761,65 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "emote_rain": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Drops each emote (and GIF) in a chat message, up to Emotes per message. Use with Chat message.",
      "id": "emote_rain_chat",
      "label": "Rain the message's emotes",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Drops Burst size emotes from this block's emote list, e.g. when a cheer or raid arrives.",
      "id": "emote_rain_burst",
      "label": "Burst of emotes",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7845,10 +9833,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7869,10 +9860,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7898,40 +9892,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "game_panel": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Updates the panel from a Games Tracker game (game_tracker_game) or a list of games (game_tracker_games).",
      "id": "repaint",
      "label": "Paint from the data",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -7945,10 +9954,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -7969,10 +9981,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -7998,33 +10013,45 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "gradient": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8038,10 +10065,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8062,10 +10092,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8091,40 +10124,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "image": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Show the image {text}",
      "description": "Uses the mapped text as the image URL or asset file.",
      "id": "set_src",
      "label": "Set the image",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8138,10 +10186,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8162,10 +10213,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8191,47 +10245,65 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "instant_replay": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block and plays the replay from an instant_replay event (url in the payload).",
      "id": "replay_play",
      "label": "Play the replay",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Stops playing and hides the block.",
      "id": "replay_stop",
      "label": "Stop the replay",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8245,10 +10317,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8269,10 +10344,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8298,40 +10376,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "leaderboard": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Reads the latest totals now (it also refreshes on its own timer).",
      "id": "leaderboard_refresh",
      "label": "Refresh the leaderboard",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8345,10 +10438,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8369,10 +10465,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8398,26 +10497,35 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "list": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Add the row \u201c{text}\u201d",
      "description": "Adds one row for every matching item. Placement, row limit, lifetime and animations are set in the List section.",
      "id": "list_add",
      "label": "Add a row",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "list_clear",
      "label": "Clear the list",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Rebuilds the list from a list in the data (first entry is the newest), for example the giveaway pool on giveaway_sync.",
      "id": "list_replace",
      "label": "Replace all rows",
@@ -8429,31 +10537,43 @@
        "tooltip": "Payload field holding the list of rows, newest first (for example pool_entries).",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8467,10 +10587,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8491,10 +10614,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8520,47 +10646,65 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "live_chart": [
     {
      "accepts": "item",
+     "amount": "number",
+     "describe": "Plot {amount}",
      "description": "Plots the mapped number at the current time.",
      "id": "chart_add",
      "label": "Add a point",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Removes every point.",
      "id": "chart_clear",
      "label": "Clear the chart",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8574,10 +10718,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8598,10 +10745,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8627,40 +10777,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "marble_race": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the marble race from a mini-game update.",
      "id": "marble_show",
      "label": "Show the marble race",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8674,10 +10839,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8698,10 +10866,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8727,40 +10898,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "marquee": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Scroll \u201c{text}\u201d",
      "description": "Writes the mapped text into this block.",
      "id": "set_text",
      "label": "Replace this scrolling text",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8774,10 +10960,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8798,10 +10987,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8827,40 +11019,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "now_playing": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Repaints from a now-playing-shaped payload.",
      "id": "repaint",
      "label": "Paint from the data",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8874,10 +11081,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8898,10 +11108,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -8927,40 +11140,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "plinko": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the Plinko board and drops balls from a mini-game update.",
      "id": "plinko_show",
      "label": "Show the Plinko board",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -8974,10 +11202,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -8998,10 +11229,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9027,40 +11261,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "poll": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Repaints the poll from a poll-shaped payload.",
      "id": "repaint",
      "label": "Paint from the data",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9074,10 +11323,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9098,10 +11350,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9127,40 +11382,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "prediction": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Repaints the prediction from a prediction-shaped payload.",
      "id": "repaint",
      "label": "Paint from the data",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9174,10 +11444,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9198,10 +11471,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9227,47 +11503,65 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "progress_bar": [
     {
      "accepts": "item",
+     "amount": "number",
+     "describe": "Set the bar to {amount}",
      "description": "Overrides the bar's current value with the mapped number.",
      "id": "set_value",
      "label": "Set the current value",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": "number",
+     "describe": "Set the goal to {amount}",
      "description": "Overrides the bar's goal with the mapped number.",
      "id": "set_max",
      "label": "Set the goal (max)",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9281,10 +11575,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9305,10 +11602,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9334,40 +11634,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "qa_card": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the question on screen from a Q&A update (or the empty state when none is showing).",
      "id": "qa_show",
      "label": "Show the Q&A question",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9381,10 +11696,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9405,10 +11723,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9434,40 +11755,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "qr": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Encode \u201c{text}\u201d",
      "description": "Encodes the mapped text.",
      "id": "set_qr_text",
      "label": "Set the QR text",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9481,10 +11817,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9505,10 +11844,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9534,33 +11876,45 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "shape": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9574,10 +11928,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9598,10 +11955,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9627,12 +11987,15 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "shoutout_card": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Looks the user up on Twitch (avatar, last game, a random clip) and shows the card. Uses the payload's username.",
      "id": "shoutout_show",
      "label": "Show the shoutout",
@@ -9648,38 +12011,53 @@
        "tooltip": "raids: alert feeds only show the card for raids. any: every event this feed gets.",
        "type": "select"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Hides the card and stops the clip.",
      "id": "shoutout_hide",
      "label": "Hide the shoutout",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9693,10 +12071,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9717,10 +12098,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9746,40 +12130,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "song_queue": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the requested song playing and the next requests from a song request update.",
      "id": "song_queue_show",
      "label": "Show the song requests",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9793,10 +12192,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9817,10 +12219,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9846,40 +12251,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "stat_card": [
     {
      "accepts": "item",
+     "amount": "number",
+     "describe": "Show {amount} on the card",
      "description": "Shows the mapped value using the card's Value format.",
      "id": "set_value",
      "label": "Set the card value",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -9893,10 +12313,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -9917,10 +12340,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -9946,76 +12372,79 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "subathon_timer": [
     {
      "accepts": "item",
-     "description": "Adds time for each event: a fixed number of seconds, plus seconds per unit of an amount (e.g. 0.6 per bit).",
+     "amount": "number",
+     "describe": "Add {amount|duration} to the timer",
+     "description": "Adds the amount to the countdown. Build it in Value, e.g. {gift_qty} * 60 for a minute per gifted sub.",
      "id": "subathon_add",
      "label": "Add time",
-     "options": [
-      {
-       "default": 60,
-       "key": "seconds",
-       "label": "Seconds per event",
-       "tooltip": "Added every time the feed fires (e.g. 300 for a sub).",
-       "type": "number"
-      },
-      {
-       "default": "",
-       "key": "amount_field",
-       "label": "Also add per amount (payload field)",
-       "tooltip": "e.g. amt_cheered for bits, gift_qty for gifted subs, donation_amount",
-       "type": "text"
-      },
-      {
-       "default": 0,
-       "key": "per_amount",
-       "label": "Seconds per unit of that amount",
-       "tooltip": "e.g. 0.6 adds 1 minute per 100 bits",
-       "type": "number"
-      }
+     "options": [],
+     "units": [
+      "s",
+      "min",
+      "h"
      ]
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Starts (or resumes) counting down.",
      "id": "subathon_start",
      "label": "Start the timer",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Stops counting; added time still adds.",
      "id": "subathon_pause",
      "label": "Pause the timer",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10029,10 +12458,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10053,10 +12485,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10082,40 +12517,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "text": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Show \u201c{text}\u201d",
      "description": "Writes the mapped text into this block.",
      "id": "set_text",
      "label": "Replace this text",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10129,10 +12579,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10153,10 +12606,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10182,61 +12638,89 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "timer": [
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "timer_start",
      "label": "Start the timer",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "timer_pause",
      "label": "Pause the timer",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "timer_reset",
      "label": "Reset the timer",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": "number",
+     "describe": "Set the timer to {amount|duration}",
      "description": "Sets the shown time from the mapped number (seconds).",
      "id": "timer_set",
      "label": "Set the timer",
-     "options": []
+     "options": [],
+     "units": [
+      "s",
+      "min",
+      "h"
+     ]
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10250,10 +12734,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10274,10 +12761,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10303,62 +12793,75 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "train_meter": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Shows the level, progress and time left from Hype train update events, and celebrates when it ends.",
      "id": "train_hype",
      "label": "Follow the Twitch hype train",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "item",
-     "description": "Each event adds to a combo train (a follow train, sub train\u2026) and restarts its countdown.",
+     "amount": "number",
+     "describe": "Add {amount} to the train",
+     "description": "Each event adds the amount to a combo train (a follow train, sub train\u2026) and restarts its countdown. Use a fixed 1, or a field such as {gift_qty}.",
      "id": "train_add",
      "label": "Add to the train",
-     "options": [
-      {
-       "default": "",
-       "key": "amount_field",
-       "label": "Add this much (payload field)",
-       "tooltip": "Empty adds 1 per event. A field such as amount or gift_qty adds that many.",
-       "type": "text"
-      }
-     ]
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Ends the train now (celebration, then hides).",
      "id": "train_end",
      "label": "End the train",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10372,10 +12875,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10396,10 +12902,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10425,40 +12934,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "trivia": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the trivia game from a mini-game update.",
      "id": "trivia_show",
      "label": "Show the trivia game",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10472,10 +12996,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10496,10 +13023,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10525,19 +13055,25 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "video": [
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Play {text}",
      "description": "Uses the mapped text as the media URL or asset file.",
      "id": "set_src",
      "label": "Set the video / GIF",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "play_media",
      "label": "Play the audio",
@@ -10551,31 +13087,43 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10589,10 +13137,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10613,10 +13164,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10642,40 +13196,55 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "viewer_queue": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Paints the queue from a viewer queue update.",
      "id": "viewer_queue_show",
      "label": "Show the viewer queue",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10689,10 +13258,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10713,10 +13285,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10742,12 +13317,15 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ],
    "wheel": [
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Spins when an item arrives. Optionally fill the slices from a list in the data and land on a chosen label.",
      "id": "wheel_spin",
      "label": "Spin the wheel",
@@ -10766,10 +13344,13 @@
        "tooltip": "Payload field naming the winning label (a list uses its first entry). Blank spins to a random slice.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": "text",
+     "describe": "Add a slice \u201c{text}\u201d",
      "description": "Adds a slice labeled with the mapped text.",
      "id": "wheel_add_segment",
      "label": "Add a slice",
@@ -10781,31 +13362,43 @@
        "tooltip": "",
        "type": "color"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "show",
      "label": "Show this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "hide",
      "label": "Hide this block",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "",
      "id": "toggle",
      "label": "Toggle visibility",
-     "options": []
+     "options": [],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Shows the block, then hides it again.",
      "id": "show_for",
      "label": "Show for a few seconds",
@@ -10819,10 +13412,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "trigger",
+     "amount": null,
+     "describe": "",
      "description": "Adds a class briefly. Try sporeShake or sporePop.",
      "id": "flash_class",
      "label": "Play a CSS animation class",
@@ -10843,10 +13439,13 @@
        "tooltip": "",
        "type": "number"
       }
-     ]
+     ],
+     "units": []
     },
     {
      "accepts": "item",
+     "amount": null,
+     "describe": "",
      "description": "Applies the mapped value (or a fixed value) to one style property.",
      "id": "set_style",
      "label": "Change a style property",
@@ -10872,7 +13471,8 @@
        "tooltip": "Leave blank to use the mapped value.",
        "type": "text"
       }
-     ]
+     ],
+     "units": []
     }
    ]
   },

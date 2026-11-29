@@ -59,7 +59,7 @@ def test_confetti_block_compiles_and_has_a_burst_target():
     assert "confetti" in dfr.BLOCK_TYPES
     assert dfr.target_ids_for("confetti")[0] == "confetti_burst"
     feed = dfr.default_feed("confetti")
-    assert feed["source"]["events"] == ["giveaway_winner"] and feed["target"]["id"] == "confetti_burst"
+    assert feed["source"]["events"] == ["giveaway_winner"] and feed["actions"][0]["target"] == "confetti_burst"
     assert any(e.get("id") == "boom_particle_count" for e in cfg["elements"] if isinstance(e, dict))
 
 
