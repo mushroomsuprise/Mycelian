@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 # YouTubeData fields this tab edits. Save writes only these (plus the OAuth client
 # credentials); tokens, resolved channels and status come from the live state because
 # the YouTube client may have updated them since the tab loaded its buffer.
-_TAB_FIELDS = ("api_key", "channel_urls", "playlist_filter", "live_chat_enabled", "alerts_enabled")
+_TAB_FIELDS = ("api_key", "channel_urls", "playlist_filter", "live_chat_enabled", "alerts_enabled", "bot_send_enabled")
 
 
 def _restart_live_chat() -> None:
@@ -90,6 +90,10 @@ class YouTubeTab:
         self._oauth_fold: Any = None
         self._key_fold: Any = None
         self._disconnect_button: Any = None
+        self._bot_card: Optional[AccountCard] = None
+        self._bot_disconnect: Any = None
+        self._bot_connect: Any = None
+        self._bot_busy: bool = False
 
     @staticmethod
     def _str_from_value_event(e: Any) -> str:
@@ -197,6 +201,11 @@ class YouTubeTab:
                 self._key_fold.set_saved(has_key)
             if self._disconnect_button is not None:
                 self._disconnect_button.set_visibility(oauth_connected)
+            if self._bot_card is not None:
+                bot_on, bot_name, bot_kind, bot_text = self._bot_status()
+                self._bot_card.set(bot_name, bot_kind, bot_text, initial=initial_of(bot_name) if bot_on else None)
+                self._bot_disconnect.set_visibility(bot_on)
+                self._bot_connect.set_text("Reconnect" if bot_on else "Connect bot")
             btn = self.ui_elements.get("connect_button")
             if btn is not None and not self._oauth_in_progress:
                 set_connect_style(btn, oauth_connected)
@@ -463,6 +472,50 @@ class YouTubeTab:
                 details=f"{type(e).__name__}: {e}",
             )
 
+    @staticmethod
+    def _bot_status() -> tuple:
+        """(connected, name, state kind, state text) for the bot account card."""
+        data = state_manager.get_youtube_data()
+        connected = bool((getattr(data, "bot_refresh_token", "") or "").strip()) if data else False
+        title = (getattr(data, "bot_channel_title", "") or "") if data else ""
+        if not connected:
+            return False, "Not connected", "off", "Optional · chat messages come from your channel"
+        if not bool(getattr(data, "bot_send_enabled", True)):
+            return True, title or "Bot account", "warn", "Connected · turned off in Options"
+        return True, title or "Bot account", "ok", "Sends chatbot and connector messages"
+
+    async def _connect_bot(self) -> None:
+        if self._bot_busy:
+            return
+        if not self._oauth_creds_saved(state_manager.get_youtube_data()):
+            notify("Add the OAuth client ID and secret, Save, then connect the bot.", type="warning", source="youtube",
+                   title="YouTube isn't set up yet")
+            return
+        from ... import youtube
+
+        self._bot_busy = True
+        notify("Pick the bot's Google account in the browser window that opened.", type="info", source="youtube",
+               title="Signing in the bot account")
+        try:
+            ok, message = await run.io_bound(youtube.connect_youtube_bot)
+        except Exception as e:
+            ok, message = False, f"{type(e).__name__}: {e}"
+        finally:
+            self._bot_busy = False
+        if ok:
+            notify(message, type="positive", source="youtube", title="YouTube bot account connected")
+        else:
+            notify(message, type="error", source="youtube", title="Couldn't connect the bot account",
+                   hint="Use a different Google account from the channel's, and allow Mycelian to manage YouTube.")
+        self._refresh_status()
+
+    def _disconnect_bot(self) -> None:
+        from ... import youtube
+
+        youtube.disconnect_youtube_bot()
+        notify("", type="info", source="youtube", title="YouTube bot account disconnected")
+        self._refresh_status()
+
     def _on_playlist_input_enter(self, _event=None) -> None:
         """Handle Enter (or Add) in the playlist filter input."""
         if not self._playlist_input:
@@ -678,6 +731,23 @@ class YouTubeTab:
                         )
                 self._key_fold.set_saved(key_saved)
 
+                self._bot_card = AccountCard("youtube", "Bot account (chat messages)")
+                with self._bot_card.actions:
+                    self._bot_disconnect = (
+                        ui.button(icon="logout", on_click=self._disconnect_bot)
+                        .props("flat round dense")
+                        .classes("itg-ibtn")
+                        .tooltip("Disconnect the bot account")
+                    )
+                    self._bot_disconnect.set_visibility(False)
+                    self._bot_connect = outline_button("Connect bot", self._connect_bot, icon="smart_toy").props(
+                        "dense").classes("px-3")
+                hint(
+                    "Optional. Sign in with a second Google account (for example a channel named after your bot) "
+                    "and Chatbot replies and connector messages post from it. Make it a moderator in your chat so "
+                    "slow mode doesn't hold it back. If it can't post, the message goes out from your channel."
+                )
+
             with section("tune", "Options"):
                 self.ui_elements["live_chat_enabled"] = switch_row(
                     "Read live chat",
@@ -689,6 +759,12 @@ class YouTubeTab:
                         "Chat overlay display is controlled separately in the chat template "
                         "(EnableYouTubeChat, default off)."
                     ),
+                )
+                self.ui_elements["bot_send_enabled"] = switch_row(
+                    "Send chat as the bot account",
+                    "When a bot account is connected, chat messages come from it",
+                    bool(getattr(self.buffer, "bot_send_enabled", True)),
+                    lambda v: self._set("bot_send_enabled", v),
                 )
                 self.ui_elements["alerts_enabled"] = switch_row(
                     "Process YouTube alerts",

@@ -179,13 +179,16 @@ def _clear_youtube(errors: List[str]) -> None:
         if client is not None:
             data = client.youtube_data
             for name in ("api_key", "oauth_client_id", "oauth_client_secret", "access_token", "refresh_token",
-                         "token_expiry", "oauth_channel_id", "oauth_channel_title"):
+                         "token_expiry", "oauth_channel_id", "oauth_channel_title", "bot_access_token",
+                         "bot_refresh_token", "bot_token_expiry", "bot_channel_id", "bot_channel_title"):
                 if hasattr(data, name):
                     setattr(data, name, "")
 
     _step(errors, "stop YouTube", stop_live)
     fields = {"api_key": "", "oauth_client_id": "", "oauth_client_secret": "", "access_token": "",
               "refresh_token": "", "token_expiry": "", "oauth_channel_id": "", "oauth_channel_title": "",
+              "bot_access_token": "", "bot_refresh_token": "", "bot_token_expiry": "", "bot_channel_id": "",
+              "bot_channel_title": "",
               "connection_status": "Not Configured"}
     _step(errors, "saved YouTube keys and tokens", lambda: _state().clear_fields("youtube_data", fields))
     _step(errors, "YouTube OAuth client ID and secret", lambda: _api_creds("youtube"))

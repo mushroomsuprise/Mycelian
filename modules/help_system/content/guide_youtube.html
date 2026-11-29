@@ -318,6 +318,17 @@
 
 </section>
 
+<h2>Bot account (optional)</h2>
+
+<p>Chatbot replies and connector chat messages normally post from your channel. To post them from a separate account, for example a channel named after your bot:</p>
+<ol>
+<li>Finish Part 2 first, so the OAuth client ID and secret are saved and your channel is connected.</li>
+<li>In <strong>Settings → YouTube</strong>, click <strong>Connect bot</strong> on the <em>Bot account</em> card.</li>
+<li>In the browser, pick the bot's Google account (not your channel's) and allow access. If your Google Cloud app is in testing, add that account under <em>Test users</em> first.</li>
+<li>In YouTube Studio, make the bot a moderator of your channel so slow mode and links don't block it.</li>
+</ol>
+<p><strong>Send chat as the bot account</strong> under <em>Options</em> turns it off without signing out. If the bot can't post (for example its sign-in was removed), the message goes out from your channel instead. Messages the bot posts still show on the chat overlay, but they never run chat commands or connector triggers.</p>
+
 <h2>Connection status</h2>
 
 <p>The footer item follows <strong>Channel lookups</strong> (the API key card), not live chat. That card's state line and pill show the text in the middle column; when it works the card says <strong>Working</strong> and the pill <strong>Channel lookups working</strong>. The full legend is in <a href="help:status_footer">Status Footer</a>.</p>

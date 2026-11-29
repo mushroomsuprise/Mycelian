@@ -101,7 +101,8 @@ _discord_clear_token = threading.Event()
 _SECRET_FIELDS = {
     "twitch_data": ("client_secret", "auth_token", "refresh_token"),
     "spotify_data": ("client_secret", "access_token", "refresh_token"),
-    "youtube_data": ("api_key", "oauth_client_secret", "access_token", "refresh_token"),
+    "youtube_data": ("api_key", "oauth_client_secret", "access_token", "refresh_token", "bot_access_token",
+                     "bot_refresh_token"),
     "chatbot_data": ("auth_token", "refresh_token"),
 }
 
@@ -475,6 +476,13 @@ class YouTubeData:
     live_chat_status: str = "Not authorized"  # Not authorized / Offline / Live / Error
     # When False, YouTube monetization events skip alert pipeline
     alerts_enabled: bool = True
+    # Optional second Google account that posts chat messages (a bot account)
+    bot_access_token: str = ""
+    bot_refresh_token: str = ""
+    bot_token_expiry: str = ""
+    bot_channel_id: str = ""
+    bot_channel_title: str = ""
+    bot_send_enabled: bool = True
 
     def __post_init__(self):
         """Log when a new YouTubeData instance is created"""
@@ -1098,6 +1106,8 @@ class StateManager:
                 "oauth_client_secret",
                 "access_token",
                 "refresh_token",
+                "bot_access_token",
+                "bot_refresh_token",
             ):
                 if _yt_secret in filtered_dict and filtered_dict[_yt_secret]:
                     filtered_dict[_yt_secret] = ensure_decrypted(
@@ -2453,6 +2463,8 @@ class StateManager:
                         "oauth_client_secret",
                         "access_token",
                         "refresh_token",
+                        "bot_access_token",
+                        "bot_refresh_token",
                     ):
                         if (
                             _yt_secret in encrypted_youtube_data

@@ -143,7 +143,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connect YouTube',
         category=HelpCategory.CONNECTION_GUIDES,
         summary='Set up YouTube access for channel data and live chat',
-        keywords=['youtube', 'google', 'api key', 'oauth', 'channel', 'live chat'],
+        keywords=['bot account', 'youtube bot', 'youtube', 'google', 'api key', 'oauth', 'channel', 'live chat'],
         related_topics=['connection_guides_overview', 'integrations_youtube', 'status_footer'],
     ),
     'guide_discord': HelpTopic(

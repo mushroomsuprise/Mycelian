@@ -32,7 +32,7 @@ import threading
 import time
 import webbrowser
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any, Set
+from typing import Optional, Dict, Any, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
 import requests
@@ -1314,17 +1314,19 @@ class YouTubeClient:
     def has_oauth_tokens(self) -> bool:
         return bool((self.youtube_data.refresh_token or "").strip())
 
-    def build_oauth_url(self) -> str:
+    def build_oauth_url(self, account: str = "main") -> str:
         client_id = (self.youtube_data.oauth_client_id or "").strip()
         if not client_id:
             return ""
+        # The bot signs in with another Google account: always show the account picker.
+        prompt = "consent%20select_account" if account == "bot" else "consent"
         params = (
             f"client_id={quote(client_id)}"
             f"&redirect_uri={quote(YOUTUBE_OAUTH_REDIRECT_URI)}"
             f"&response_type=code"
             f"&scope={quote(YOUTUBE_OAUTH_SCOPE)}"
             f"&access_type=offline"
-            f"&prompt=consent"
+            f"&prompt={prompt}"
         )
         return f"{YOUTUBE_OAUTH_AUTH_URL}?{params}"
 
@@ -1417,6 +1419,141 @@ class YouTubeClient:
         except Exception as e:
             logger.error("Error completing YouTube OAuth: %s", e, exc_info=True)
             return False
+
+    # ------------------------------------------------------------------
+    # Bot account: a second Google account that posts chat messages
+    # ------------------------------------------------------------------
+
+    def has_bot_tokens(self) -> bool:
+        return bool((getattr(self.youtube_data, "bot_refresh_token", "") or "").strip())
+
+    def connect_bot_account(self) -> Tuple[bool, str]:
+        """Sign the bot account in through the browser (blocking). Returns (ok, message)."""
+        if not self.has_oauth_credentials():
+            return False, "Add the OAuth client ID and secret first."
+        oauth_server = YouTubeOAuthCallbackServer()
+        if not oauth_server.start():
+            return False, f"Couldn't listen on port {YOUTUBE_OAUTH_PORT} for Google's answer."
+        try:
+            webbrowser.open(self.build_oauth_url("bot"))
+            result = oauth_server.wait_for_callback()
+        finally:
+            oauth_server.stop()
+        if not result.get("success"):
+            error = result.get("error", "Unknown error")
+            return False, "Timed out waiting for Google." if error == "timeout" else f"Google said: {error}"
+        return self.complete_bot_oauth(result["code"])
+
+    def complete_bot_oauth(self, authorization_code: str) -> Tuple[bool, str]:
+        try:
+            response = requests.post(YOUTUBE_OAUTH_TOKEN_URL, data={
+                "grant_type": "authorization_code",
+                "code": authorization_code,
+                "redirect_uri": YOUTUBE_OAUTH_REDIRECT_URI,
+                "client_id": self.youtube_data.oauth_client_id,
+                "client_secret": self.youtube_data.oauth_client_secret,
+            }, timeout=15)
+            if response.status_code != 200:
+                logger.error("YouTube bot token exchange failed: %s %s", response.status_code, response.text[:300])
+                return False, f"Google refused the sign-in (HTTP {response.status_code})."
+            token_data = response.json()
+            access_token = token_data.get("access_token", "")
+            channel_id, title = self._identity_for_token(access_token)
+            if channel_id and channel_id == (self.youtube_data.oauth_channel_id or ""):
+                return False, ("That is the channel's own account. Sign in with the bot's Google account "
+                               "(pick it in Google's account list).")
+            expires_in = int(token_data.get("expires_in", 3600))
+            expiry = (datetime.now(timezone.utc) + timedelta(seconds=max(expires_in - 60, 60))).isoformat()
+            self.update_field("bot_access_token", access_token)
+            if token_data.get("refresh_token"):
+                self.update_field("bot_refresh_token", token_data["refresh_token"])
+            self.update_field("bot_token_expiry", expiry)
+            self.update_field("bot_channel_id", channel_id)
+            self.update_field("bot_channel_title", title)
+            state_manager.save_changes()
+            if not self.has_bot_tokens():
+                return False, "Google sent no refresh token. Remove Mycelian's access for that account and try again."
+            logger.info("YouTube bot account connected: %s", title or channel_id or "unknown channel")
+            return True, title or "Bot account connected"
+        except Exception as e:
+            logger.error("Error completing YouTube bot sign-in: %s", e, exc_info=True)
+            return False, "The sign-in failed. See the log for details."
+
+    def _identity_for_token(self, access_token: str) -> Tuple[str, str]:
+        """(channel id, title) of the account behind *access_token*."""
+        try:
+            response = requests.get(f"{YOUTUBE_API_BASE}/channels", params={"part": "snippet", "mine": "true"},
+                                    headers={"Authorization": f"Bearer {access_token}"}, timeout=15)
+            items = (response.json() or {}).get("items") if response.status_code == 200 else None
+        except Exception:
+            items = None
+        if not items:
+            return "", ""
+        return str(items[0].get("id") or ""), str((items[0].get("snippet") or {}).get("title") or "")
+
+    def ensure_valid_bot_token(self) -> bool:
+        with self._refresh_lock:
+            if not self.has_bot_tokens():
+                return False
+            raw = (getattr(self.youtube_data, "bot_token_expiry", "") or "").strip()
+            try:
+                expiry = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+                if expiry is not None and expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+            except ValueError:
+                expiry = None
+            if (self.youtube_data.bot_access_token or "").strip() and expiry and expiry > datetime.now(timezone.utc):
+                return True
+            return self._refresh_bot_token()
+
+    def _refresh_bot_token(self) -> bool:
+        try:
+            response = requests.post(YOUTUBE_OAUTH_TOKEN_URL, data={
+                "grant_type": "refresh_token",
+                "refresh_token": self.youtube_data.bot_refresh_token,
+                "client_id": self.youtube_data.oauth_client_id,
+                "client_secret": self.youtube_data.oauth_client_secret,
+            }, timeout=15)
+            if response.status_code != 200:
+                logger.warning("YouTube bot token refresh failed: %s %s", response.status_code, response.text[:200])
+                return False
+            token_data = response.json()
+            expires_in = int(token_data.get("expires_in", 3600))
+            self.update_field("bot_access_token", token_data.get("access_token", ""))
+            self.update_field("bot_token_expiry",
+                              (datetime.now(timezone.utc) + timedelta(seconds=max(expires_in - 60, 60))).isoformat())
+            if token_data.get("refresh_token"):
+                self.update_field("bot_refresh_token", token_data["refresh_token"])
+            state_manager.save_changes()
+            return True
+        except Exception as e:
+            logger.error("Error refreshing YouTube bot token: %s", e, exc_info=True)
+            return False
+
+    def disconnect_bot(self) -> None:
+        fields = {"bot_access_token": "", "bot_refresh_token": "", "bot_token_expiry": "", "bot_channel_id": "",
+                  "bot_channel_title": ""}
+        for name, value in fields.items():
+            setattr(self.youtube_data, name, value)
+        state_manager.clear_fields("youtube_data", fields)
+        logger.info("Disconnected the YouTube bot account")
+
+    def _uses_bot(self) -> bool:
+        return bool(getattr(self.youtube_data, "bot_send_enabled", True)) and self.has_bot_tokens()
+
+    def _insert_chat_message(self, message: str, token: str) -> Tuple[bool, int]:
+        response = requests.post(
+            f"{YOUTUBE_API_BASE}/liveChat/messages",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            params={"part": "snippet"},
+            json={"snippet": {"liveChatId": self._live_chat_id, "type": "textMessageEvent",
+                              "textMessageDetails": {"messageText": message}}},
+            timeout=15,
+        )
+        if response.status_code in (200, 201):
+            return True, response.status_code
+        logger.error("YouTube live chat insert failed: %s %s", response.status_code, response.text[:300])
+        return False, response.status_code
 
     def disconnect_oauth(self) -> None:
         """Clear OAuth tokens (keeps client id/secret). Live loop keeps idling."""
@@ -1875,6 +2012,16 @@ class YouTubeClient:
         if not self._live_chat_id:
             logger.warning("Cannot send YouTube chat: no active liveChatId")
             return False
+        if self._uses_bot():
+            try:
+                if self.ensure_valid_bot_token():
+                    ok, _status = self._insert_chat_message(message, self.youtube_data.bot_access_token)
+                    if ok:
+                        logger.info("Sent YouTube live chat message as the bot account")
+                        return True
+                logger.warning("YouTube bot account couldn't post; sending as the channel instead")
+            except Exception as e:
+                logger.error("Error sending YouTube chat as the bot: %s", e, exc_info=True)
         if not self.ensure_valid_access_token():
             logger.warning("Cannot send YouTube chat: OAuth token unavailable")
             return False
@@ -1926,6 +2073,11 @@ class YouTubeClient:
         from .connector_core import EventData
         from .chatbot_core import EventType
 
+        bot_id = (getattr(self.youtube_data, "bot_channel_id", "") or "").strip()
+        if bot_id and user_id == bot_id:
+            self._show_on_chat_overlay(item, username, user_id, message)  # the bot's own reply: no commands
+            return
+
         self._schedule_connector_event(
             EventData.from_youtube_chat(
                 username=username, message=message, user_id=user_id
@@ -1960,6 +2112,9 @@ class YouTubeClient:
         except Exception as poll_error:
             logger.error("YouTube poll vote failed: %s", poll_error, exc_info=True)
 
+        self._show_on_chat_overlay(item, username, user_id, message)
+
+    def _show_on_chat_overlay(self, item: Dict[str, Any], username: str, user_id: str, message: str) -> None:
         if not _is_youtube_chat_overlay_enabled():
             return
 
@@ -2518,6 +2673,20 @@ def restart_youtube_live_chat_if_needed() -> None:
     if not youtube_client:
         return
     youtube_client.load_youtube_data()
+
+
+def connect_youtube_bot() -> Tuple[bool, str]:
+    """Sign in the bot account (blocking; run off the UI thread)."""
+    if not youtube_client:
+        initialize_youtube()
+    if not youtube_client:
+        return False, "YouTube isn't set up yet."
+    return youtube_client.connect_bot_account()
+
+
+def disconnect_youtube_bot() -> None:
+    if youtube_client:
+        youtube_client.disconnect_bot()
 
 
 def send_youtube_chat_message(message: str) -> bool:
