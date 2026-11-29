@@ -1,0 +1,26 @@
+<p>The phone remote is a small control page for a phone or tablet on the same network as your streaming computer. It is <strong>off</strong> until you turn it on in <span class="hx-path"><span>Settings</span><span>App Settings</span><span>Phone remote</span></span>.</p>
+
+<h2>Set it up</h2>
+<ol>
+<li>Turn on <strong>Phone remote</strong>. The section shows an address such as <code>http://192.168.1.20:5000/remote</code>, a QR code and a 6-digit PIN.</li>
+<li>On your phone (on the same Wi-Fi), scan the QR code or type the address.</li>
+<li>Enter the PIN. The phone stays signed in while you keep using it (it signs out after 7 days unused). Turning the remote off and on signs every phone out.</li>
+</ol>
+<p>If the page doesn't open, your computer's firewall may block the overlay server's port for other devices. Allow Mycelian on private networks (Windows asks the first time; on macOS see System Settings → Network → Firewall; on Linux allow the port in ufw or firewalld).</p>
+
+<h2>What it can do</h2>
+<ul>
+<li>Live status: viewers, uptime, queued alerts, bitrate, dropped frames and the OBS scene.</li>
+<li>Alerts: pause or resume, skip the current alert, clear the queue, mute alert sounds, refresh overlays.</li>
+<li>OBS: instant replay. Spotify: play/pause, next song, skip a song request. Chat: next Q&amp;A question.</li>
+<li>Your <strong>Stream Deck</strong> connectors (connectors whose trigger is Stream Deck), as buttons.</li>
+</ul>
+<p>It can't change settings, open other pages of Mycelian or run anything else.</p>
+
+<h2>Keeping it safe</h2>
+<ul>
+<li>Only devices on your local network can reach it; addresses from the internet are refused.</li>
+<li>Wrong PINs are limited: 5 from one device lock it out for 10 minutes, 30 overall pause sign-in for everyone for 10 minutes, and 100 in a day stop sign-in until you click <strong>New PIN</strong>. Mycelian tells you each time.</li><li>Open it with the computer's IP address (as shown) or its name; other addresses are refused, which stops websites from posing as Mycelian.</li>
+<li><strong>New PIN</strong> makes a new PIN and signs out every phone.</li>
+<li>The page uses plain HTTP on your network, like the overlays. Use it on a network you trust (not public Wi-Fi), and turn it off when you don't need it.</li>
+</ul>

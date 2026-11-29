@@ -1748,6 +1748,8 @@ class WebEngine:
                     _bottleneck_print(
                         f"slow_route path={request.path} elapsed={elapsed_ms:.0f}ms"
                     )
+            if (request.path or "").startswith("/remote"):
+                return response  # the phone remote is same-origin only: no CORS
             response.headers["Access-Control-Allow-Origin"] = "*"
             response.headers["Access-Control-Allow-Methods"] = (
                 "GET, POST, PUT, DELETE, OPTIONS"
@@ -1772,6 +1774,117 @@ class WebEngine:
                     "Access-Control-Allow-Headers": "Content-Type, Authorization",
                 },
             )
+
+        # ---- Phone remote (opt-in, PIN; see modules/phone_remote.py) ----
+        def _remote_json(body: Dict[str, Any], status: int = 200):
+            response = make_response(json.dumps(body), status)
+            response.headers["Content-Type"] = "application/json"
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            return response
+
+        def _remote_guard(*, need_session: bool = True):
+            """None when the request may continue, else the error response."""
+            from .phone_remote import COOKIE, HEADER, get_phone_remote, host_ok
+
+            remote = get_phone_remote()
+            if not remote.is_enabled():
+                return _remote_json({"ok": False, "reason": "off"}, 404)
+            if not host_ok(request.host) or request.headers.get(HEADER) != "1" or _is_cross_site_request(
+                request.headers.get("Origin"), request.headers.get("Sec-Fetch-Site"), request.host
+            ):
+                return _remote_json({"ok": False, "reason": "forbidden"}, 403)
+            if need_session and not remote.token_ok(request.cookies.get(COOKIE)):
+                return _remote_json({"ok": False, "reason": "signin"}, 401)
+            return None
+
+        @self.app.route("/remote")
+        def phone_remote_page():
+            from .phone_remote import get_phone_remote, host_ok
+
+            if not get_phone_remote().is_enabled():
+                return "Not found", 404
+            if not host_ok(request.host):
+                return "Open the phone remote with this computer's IP address.", 403
+            page = get_assets_path("default_assets/phone_remote.html")
+            try:
+                with open(page, "r", encoding="utf-8") as fh:
+                    html_text = fh.read()
+            except OSError:
+                return "Phone remote page missing", 500
+            response = make_response(html_text)
+            response.headers["Content-Type"] = "text/html; charset=utf-8"
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            )
+            return response
+
+        @self.app.route("/remote/api/login", methods=["POST"])
+        def phone_remote_login():
+            from .phone_remote import COOKIE, TOKEN_MAX_AGE_S, get_phone_remote
+
+            blocked = _remote_guard(need_session=False)
+            if blocked is not None:
+                return blocked
+            remote = get_phone_remote()
+            ip = request.remote_addr or "unknown"
+            body = request.get_json(silent=True)
+            pin = body.get("pin") if isinstance(body, dict) else None
+            ok, value = remote.try_pin(ip, pin)
+            if not ok:
+                wait = int(remote.locked_for(ip))
+                return _remote_json({"ok": False, "reason": value, "retry_after": wait}, 429 if wait else 401)
+            response = _remote_json({"ok": True})
+            response.set_cookie(COOKIE, value, max_age=TOKEN_MAX_AGE_S, httponly=True, samesite="Strict",
+                                path="/remote")
+            return response
+
+        @self.app.route("/remote/api/logout", methods=["POST"])
+        def phone_remote_logout():
+            from .phone_remote import COOKIE
+
+            blocked = _remote_guard(need_session=False)
+            if blocked is not None:
+                return blocked
+            response = _remote_json({"ok": True})
+            response.delete_cookie(COOKIE, path="/remote")
+            return response
+
+        @self.app.route("/remote/api/state", methods=["GET"])
+        def phone_remote_state():
+            from .phone_remote import COOKIE, TOKEN_MAX_AGE_S, TOKEN_RENEW_AFTER_S, get_phone_remote
+
+            blocked = _remote_guard()
+            if blocked is not None:
+                return blocked
+            remote = get_phone_remote()
+            response = _remote_json({"ok": True, **remote.state()})
+            age = remote.token_age(request.cookies.get(COOKIE))
+            if age is not None and age > TOKEN_RENEW_AFTER_S:  # keep a phone in use signed in
+                response.set_cookie(COOKIE, remote.issue_token(), max_age=TOKEN_MAX_AGE_S, httponly=True,
+                                    samesite="Strict", path="/remote")
+            return response
+
+        @self.app.route("/remote/api/action", methods=["POST"])
+        def phone_remote_action():
+            from .phone_remote import get_phone_remote
+
+            blocked = _remote_guard()
+            if blocked is not None:
+                return blocked
+            data = request.get_json(silent=True)
+            data = data if isinstance(data, dict) else {}
+            remote = get_phone_remote()
+            if data.get("connector"):
+                ok, message = remote.run_connector(str(data.get("connector")))
+            else:
+                ok, message = remote.run_action(str(data.get("action") or ""))
+            return _remote_json({"ok": ok, "message": message})
 
         @self.app.route("/replay/<token>")
         def serve_instant_replay(token):

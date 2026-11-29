@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Mycelian Remote</title>
+<style>
+  :root { --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #f2f4f8; --muted: #9aa3b2; --accent: #22c55e;
+          --warn: #f5a524; --bad: #e5484d; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f5f7; --card: #ffffff; --line: #dfe3ea; --text: #15181e; --muted: #5d6675; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+  body { padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 18px; margin: 4px 2px 12px; display: flex; align-items: center; gap: 8px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 4px 8px; }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--muted); }
+  .pill.live { background: var(--bad); color: #fff; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat .k { font-size: 11px; color: var(--muted); }
+  .stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 10px; min-height: 56px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:active { transform: scale(.98); }
+  button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button:disabled { opacity: .5; }
+  button.primary { background: var(--accent); color: #06130a; border-color: transparent; font-weight: 700; text-align: center; }
+  input { font: inherit; font-size: 28px; letter-spacing: .4em; text-align: center; width: 100%; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); margin: 10px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .toast { position: fixed; left: 14px; right: 14px; bottom: max(16px, env(safe-area-inset-bottom)); background: var(--text); color: var(--bg);
+    padding: 12px 14px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .95; }
+  .err { color: var(--bad); min-height: 1.4em; font-size: 14px; }
+  [hidden] { display: none !important; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .link { background: none; border: 0; color: var(--muted); min-height: 0; padding: 4px; font-size: 13px; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <h1>Mycelian <span class="pill" id="live">Offline</span></h1>
+
+  <section id="signin" hidden>
+    <div class="card">
+      <div>Enter the PIN from <b>Settings → App Settings → Phone remote</b> on your streaming computer.</div>
+      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-label="PIN">
+      <div class="err" id="pinErr"></div>
+      <button class="primary" id="signinBtn" style="width:100%">Sign in</button>
+    </div>
+  </section>
+
+  <section id="main" hidden>
+    <div class="card stats">
+      <div class="stat"><div class="k">Viewers</div><div class="v" id="viewers">–</div></div>
+      <div class="stat"><div class="k">Uptime</div><div class="v" id="uptime">–</div></div>
+      <div class="stat"><div class="k">Queued alerts</div><div class="v" id="queued">0</div></div>
+      <div class="stat"><div class="k">Bitrate</div><div class="v" id="kbps">–</div></div>
+      <div class="stat"><div class="k">Dropped</div><div class="v" id="dropped">–</div></div>
+      <div class="stat"><div class="k">Scene</div><div class="v" id="scene">–</div></div>
+    </div>
+    <div id="groups"></div>
+    <div id="connectorsWrap" hidden>
+      <h2>Connectors</h2>
+      <div class="grid" id="connectors"></div>
+    </div>
+    <div class="row" style="margin-top:18px"><span class="muted" id="status"></span><button class="link" id="signout">Sign out</button></div>
+  </section>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  var H = { "X-Mycelian-Remote": "1", "Content-Type": "application/json" };
+  var timer = null, toastTimer = null, built = "";
+  function $(id) { return document.getElementById(id); }
+  function toast(text) {
+    var t = $("toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+  }
+  function api(method, path, body) {
+    return fetch(path, { method: method, headers: H, credentials: "same-origin", cache: "no-store",
+      body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { d._status = r.status; return d; });
+    });
+  }
+  function show(signedIn) {
+    $("signin").hidden = signedIn; $("main").hidden = !signedIn;
+    if (!signedIn) { clearInterval(timer); timer = null; setTimeout(function () { $("pin").focus(); }, 50); }
+  }
+  function dur(s) {
+    if (s == null) { return "–"; }
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return h ? h + "h " + (m < 10 ? "0" : "") + m + "m" : m + "m";
+  }
+  function button(label, onTap) {
+    var b = document.createElement("button");
+    b.textContent = label;
+    b.addEventListener("click", function () { b.disabled = true; onTap(b); });
+    return b;
+  }
+  function run(body, b) {
+    api("POST", "/remote/api/action", body).then(function (d) {
+      if (b) { b.disabled = false; }
+      if (d._status === 401) { show(false); return; }
+      toast(d.message || (d.ok ? "Done" : "Didn't work"));
+      refresh();
+    }).catch(function () { if (b) { b.disabled = false; } toast("Can't reach Mycelian"); });
+  }
+  function build(d) {
+    var key = JSON.stringify([d.groups, d.connectors]);
+    if (key === built) { return; }
+    built = key;
+    var host = $("groups"); host.textContent = "";
+    (d.groups || []).forEach(function (g) {
+      var h = document.createElement("h2"); h.textContent = g.name; host.appendChild(h);
+      var grid = document.createElement("div"); grid.className = "grid";
+      g.actions.forEach(function (a) {
+        if (a.id === "pause_alerts" || a.id === "resume_alerts") { return; }
+        var b = button(a.label, function (el) { run({ action: a.id }, el); });
+        b.dataset.action = a.id;
+        grid.appendChild(b);
+      });
+      host.appendChild(grid);
+    });
+    var cs = $("connectors"); cs.textContent = "";
+    (d.connectors || []).forEach(function (c) { cs.appendChild(button(c.name, function (el) { run({ connector: c.id }, el); })); });
+    $("connectorsWrap").hidden = !(d.connectors || []).length;
+  }
+  function paint(d) {
+    build(d);
+    var h = d.health || {};
+    $("live").textContent = h.live ? "Live" : "Offline";
+    $("live").className = "pill" + (h.live ? " live" : "");
+    $("viewers").textContent = h.viewers == null ? "–" : h.viewers;
+    $("uptime").textContent = h.live ? dur(h.uptime_s) : "–";
+    $("queued").textContent = d.queued || 0;
+    $("kbps").textContent = h.kbps == null ? "–" : h.kbps + " kb/s";
+    $("dropped").textContent = h.dropped_pct == null ? "–" : Number(h.dropped_pct).toFixed(1) + "%";
+    $("scene").textContent = h.scene || "–";
+    var p = document.querySelector('[data-action="toggle_pause"]');
+    if (p) { p.classList.toggle("on", !!d.paused); p.textContent = d.paused ? "Resume alerts" : "Pause alerts"; }
+    var m = document.querySelector('[data-action="toggle_mute"]');
+    if (m) { m.classList.toggle("on", !!d.muted); m.textContent = d.muted ? "Unmute alert sounds" : "Mute alert sounds"; }
+    $("status").textContent = "Updated " + new Date().toLocaleTimeString();
+  }
+  function refresh() {
+    return api("GET", "/remote/api/state").then(function (d) {
+      if (d._status === 401) { show(false); return; }
+      if (d._status === 404) { document.body.textContent = "The phone remote was turned off in Mycelian."; return; }
+      if (!d.ok) { return; }
+      show(true); paint(d);
+      if (!timer) { timer = setInterval(refresh, 3000); }
+    }).catch(function () { $("status").textContent = "Can't reach Mycelian. Retrying…"; });
+  }
+  function signin() {
+    var pin = $("pin").value.replace(/\D/g, "");
+    $("pinErr").textContent = "";
+    api("POST", "/remote/api/login", { pin: pin }).then(function (d) {
+      if (d.ok) { $("pin").value = ""; refresh(); return; }
+      if (d.reason === "locked") {
+        $("pinErr").textContent = "Too many wrong PINs. Try again in " + Math.ceil((d.retry_after || 600) / 60) + " min.";
+      } else { $("pinErr").textContent = "That PIN isn't right."; }
+    }).catch(function () { $("pinErr").textContent = "Can't reach Mycelian."; });
+  }
+  $("signinBtn").addEventListener("click", signin);
+  $("pin").addEventListener("keydown", function (e) { if (e.key === "Enter") { signin(); } });
+  $("signout").addEventListener("click", function () { api("POST", "/remote/api/logout").then(function () { show(false); }); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { refresh(); } });
+  refresh();
+})();
+</script>
+</body>
+</html>

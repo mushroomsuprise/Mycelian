@@ -1019,3 +1019,48 @@ def test_spotify_control_and_song_state(engine, sio, monkeypatch):
     assert call(sio, "spotify_control", {"op": "sr_clear"}) == {"ok": True}
     assert ran == ["next", "skip", "clear_queue"]
     assert call(sio, "song_requests_request_state") == {"playing": False, "upcoming": []}
+
+
+def test_phone_remote_routes(engine, dirs, monkeypatch):
+    from modules import phone_remote as pr
+
+    (dirs.assets / "default_assets").mkdir(exist_ok=True)
+    (dirs.assets / "default_assets" / "phone_remote.html").write_text("<html>remote</html>", encoding="utf-8")
+    remote = pr.PhoneRemote()
+    remote._loaded, remote.enabled, remote.pin, remote.secret = True, False, "123456", "s" * 64
+    monkeypatch.setattr(remote, "_save", lambda: True)
+    monkeypatch.setattr(remote, "state", lambda: {"paused": False, "groups": []})
+    monkeypatch.setattr(remote, "run_action", lambda a: (a == "skip_alert", "done"))
+    monkeypatch.setattr(pr, "get_phone_remote", lambda: remote)
+    client = engine.app.test_client()
+    H = {pr.HEADER: "1"}
+    assert client.get("/remote").status_code == 404  # off
+    assert client.post("/remote/api/login", json={"pin": "123456"}, headers=H).status_code == 404
+    remote.enabled = True
+    page = client.get("/remote")
+    assert page.status_code == 200 and b"remote" in page.data
+    assert page.headers["X-Frame-Options"] == "DENY" and "Access-Control-Allow-Origin" not in page.headers
+    assert page.headers["X-Content-Type-Options"] == "nosniff"
+    assert "default-src 'none'" in page.headers["Content-Security-Policy"]
+    assert client.get("/remote/api/state", headers=H).status_code == 401  # not signed in
+    assert client.post("/remote/api/login", json={"pin": "123456"}).status_code == 403  # header missing
+    assert client.post("/remote/api/login", json={"pin": "123456"},
+                       headers={**H, "Origin": "http://evil.example"}).status_code == 403
+    rebind = {**H, "Host": "evil.example:5995", "Origin": "http://evil.example:5995"}
+    assert client.post("/remote/api/login", json={"pin": "123456"}, headers=rebind).status_code == 403
+    assert client.get("/remote", headers={"Host": "evil.example"}).status_code == 403
+    assert client.post("/remote/api/login", json=[1, 2], headers=H).status_code == 401  # not a dict: no crash
+    bad = client.post("/remote/api/login", json={"pin": "000000"}, headers=H)
+    assert bad.status_code == 401 and bad.get_json()["reason"] == "wrong"
+    good = client.post("/remote/api/login", json={"pin": "123456"}, headers=H)
+    cookie = good.headers["Set-Cookie"]
+    assert good.status_code == 200 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    assert client.get("/remote/api/state", headers=H).get_json() == {"ok": True, "paused": False, "groups": []}
+    assert client.post("/remote/api/action", json={"action": "skip_alert"}, headers=H).get_json() == {
+        "ok": True, "message": "done"}
+    client.post("/remote/api/logout", headers=H)
+    assert client.get("/remote/api/state", headers=H).status_code == 401
+    for _ in range(pr.IP_MAX_FAILS):
+        client.post("/remote/api/login", json={"pin": "000000"}, headers=H)
+    locked = client.post("/remote/api/login", json={"pin": "123456"}, headers=H)
+    assert locked.status_code == 429 and locked.get_json()["retry_after"] > 0

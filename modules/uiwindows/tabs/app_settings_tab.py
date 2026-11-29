@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 from contextlib import contextmanager
 from typing import Dict, Any, Optional
@@ -191,6 +192,7 @@ class AppSettingsTab:
                             self._build_updates()
                         with ui.element("div").classes("aps-col"):
                             self._build_storage()
+                            self._build_phone_remote()
                     self._feed_panel = ui.element("div").classes("aps-npanel aps-feed").props('id="aps-activity-feed"')
                     self._notify_panel = ui.element("div").classes("aps-npanel")
         self._render_feed_panel()
@@ -478,6 +480,80 @@ class AppSettingsTab:
             with self._row("Start minimized to tray", "Launch straight into the tray without showing the window."):
                 self._switch("start_minimized", self._set_tray_option)
             self._tray_note = ui.html("", sanitize=False).classes("aps-foot")
+
+    # -- phone remote (saved at once, outside Save / Discard) -------------------------
+
+    @staticmethod
+    def remote_address() -> str:
+        from ... import web_engine
+        from ...phone_remote import lan_address
+
+        engine = web_engine.web_engine_instance
+        port = int(getattr(engine, "port", 5000) or 5000) if engine is not None else 5000
+        return f"http://{lan_address()}:{port}/remote"
+
+    def _build_phone_remote(self) -> None:
+        from ...phone_remote import get_phone_remote
+
+        remote = get_phone_remote()
+        with self._section("phone_iphone", "Phone remote"):
+            with self._row("Phone remote", "A control page for your phone on the same Wi-Fi: pause, skip and mute "
+                           "alerts, instant replay, Spotify and Stream Deck connectors. It needs the PIN below.",
+                           help_topic="phone_remote"):
+                sw = ui.switch(value=remote.is_enabled()).props("dense")
+                sw.on_value_change(lambda e: self._set_remote(bool(e.value)))
+            self._remote_box = ui.element("div").classes("w-full")
+            self._render_remote()
+
+    def _render_remote(self) -> None:
+        from ...phone_remote import get_phone_remote
+
+        remote = get_phone_remote()
+        box = self._remote_box
+        box.clear()
+        if not remote.is_enabled():
+            with box:
+                ui.label("Off. Turn it on to show the address, the PIN and a QR code.").classes("aps-foot")
+            return
+        url = self.remote_address()
+        with box:
+            with ui.element("div").style("display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px"):
+                ui.html('<div id="aps-remote-qr" style="width:132px;height:132px;background:#fff;padding:6px;'
+                        'border-radius:8px"></div>', sanitize=False)
+                with ui.element("div").style("display:flex;flex-direction:column;gap:6px;min-width:0"):
+                    ui.label("Open on your phone").classes("aps-foot")
+                    ui.label(url).style("font-family:monospace;font-size:.85rem;word-break:break-all")
+                    ui.label("PIN").classes("aps-foot")
+                    with ui.element("div").style("display:flex;gap:8px;align-items:center"):
+                        ui.label(" ".join(remote.current_pin())).style(
+                            "font-family:monospace;font-size:1.3rem;font-weight:700;letter-spacing:.08em")
+                        ui.button("New PIN", icon="autorenew", on_click=self._new_remote_pin).props(
+                            "flat dense no-caps color=primary").tooltip("Also signs out every phone")
+            ui.label("Only devices on your local network can open it. The connection isn't encrypted, so use it on "
+                     "a network you trust and make a new PIN if someone else learns it.").classes("aps-foot")
+        engine_port = url.rsplit(":", 1)[-1].split("/", 1)[0]
+        ui.run_javascript(
+            "(function(){var url=%s,src='http://127.0.0.1:%s/assets/default_assets/spore_studio/qrcode.js';"
+            "function draw(){var el=document.getElementById('aps-remote-qr');if(!el||typeof qrcode!=='function')return;"
+            "var q=qrcode(0,'M');q.addData(url);q.make();el.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});}"
+            "if(typeof qrcode==='function'){draw();return;}var s=document.createElement('script');s.src=src;"
+            "s.onload=draw;document.head.appendChild(s);})();" % (json.dumps(url), engine_port)
+        )
+
+    def _set_remote(self, value: bool) -> None:
+        from ...phone_remote import get_phone_remote
+
+        if not get_phone_remote().set_enabled(value):
+            notify("Try again.", type="error", source="app", title="Couldn't save the phone remote setting")
+        self._render_remote()
+
+    def _new_remote_pin(self) -> None:
+        from ...phone_remote import get_phone_remote
+
+        get_phone_remote().regenerate()
+        notify("Phones that were signed in have to enter the new PIN.", type="info", source="app",
+               title="New phone remote PIN")
+        self._render_remote()
 
     # -- quick-action hotkeys (saved at once, outside Save / Discard) ------------------
 

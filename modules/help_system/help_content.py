@@ -596,6 +596,14 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         keywords=['ff7', 'factorio', 'memory', 'overlay', 'battle', 'gil', 'crowd control', 'connectors', 'game hooks', 'install mod', 'mod'],
         related_topics=['settings_overview', 'connector_actions', 'templates_intro', 'database'],
     ),
+    'phone_remote': HelpTopic(
+        id='phone_remote',
+        title='Phone remote',
+        category=HelpCategory.SETTINGS,
+        summary='Control alerts, instant replay, Spotify and Stream Deck connectors from your phone (PIN protected).',
+        keywords=['phone', 'remote', 'mobile', 'tablet', 'pin', 'qr code', 'wifi', 'lan'],
+        related_topics=['settings_overview', 'guide_streamdeck', 'source_controls'],
+    ),
     'heart_rate': HelpTopic(
         id='heart_rate',
         title='Heart rate (Pulsoid, HypeRate)',
