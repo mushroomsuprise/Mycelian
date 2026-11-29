@@ -344,6 +344,14 @@ Montserrat-Regular.ttf</span>
 
 <p>For new overlays, use <a href="help:spore_studio_overview">Spore Studio</a>. Settings whose {{icon:tune}} <strong>Show in Source Settings</strong> chip is lit in Spore Studio appear here automatically; see <a href="help:spore_studio_design">Designing Templates in Spore Studio</a>. Live buttons for the stream are authored in <a href="help:spore_studio_dynamic_controls">Dynamic Controls</a>.</p>
 
+<h2>Share and import templates</h2>
+
+<p>{{icon:ios_share}} <strong>Share</strong> (in the toolbar) saves the selected Spore Studio template as one <code>.mycelian</code> file in your Downloads folder: its layout, its Source Settings values and its asset files (images, sounds, videos, fonts). Send it to another streamer, or use it to move a template to another computer. Templates not made in Spore Studio can't be shared this way.</p>
+
+<p>{{icon:unarchive}} <strong>Import</strong> opens a <code>.mycelian</code> file and shows what is in it before anything is installed: the name, the number of blocks and asset files, and a warning if the template runs its own JavaScript. If a template with that name already exists, the imported one gets a new name (for example <em>neon 2</em>); nothing is overwritten. Only import files from people you trust.</p>
+
+<p>Mycelian checks every bundle before it installs it. A bundle is refused if it is larger than 300 MB (500 MB unpacked), holds more than 2,000 files, or contains file paths that point outside its own folder. Files of types overlays don't use are left out.</p>
+
 <h2>Common questions</h2>
 
 <details class="hx-details">

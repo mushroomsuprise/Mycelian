@@ -383,7 +383,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Configuring Template Settings',
         category=HelpCategory.TEMPLATES,
         summary='Edit template settings in the Source Settings tab',
-        keywords=['configuration', 'settings', 'customization', 'json', 'css', 'spore studio', 'source settings', 'preview', 'search settings', 'changed only', 'sample events', 'revert', 'discard'],
+        keywords=['share', 'import', 'export', 'bundle', '.mycelian', 'configuration', 'settings', 'customization', 'json', 'css', 'spore studio', 'source settings', 'preview', 'search settings', 'changed only', 'sample events', 'revert', 'discard'],
         related_topics=['templates_intro', 'source_controls', 'color_picker', 'template_custom_css', 'spore_studio_design', 'spore_studio_dynamic_controls'],
     ),
     'color_picker': HelpTopic(

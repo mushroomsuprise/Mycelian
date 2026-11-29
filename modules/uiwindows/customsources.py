@@ -2637,6 +2637,16 @@ def create_custom_sources_tab():
                         lambda: rename_config(config_parser, config_select, config_container),
                     )
                     _icon_button(
+                        "ios_share",
+                        "Share this template as a .mycelian file (Spore Studio templates)",
+                        lambda: _share_bundle(config_select),
+                    )
+                    _icon_button(
+                        "unarchive",
+                        "Import a template from a .mycelian file",
+                        lambda: _import_bundle(config_parser, config_select, config_container),
+                    )
+                    _icon_button(
                         "delete_outline",
                         "Delete this template",
                         lambda: delete_config(config_parser, config_select, config_container),
@@ -4138,6 +4148,32 @@ def _show_duplicated_config(
         return
     _suppress_and_select(config_select, name)
     _apply_config_selection(name, config_parser, config_container)
+
+
+def _share_bundle(config_select) -> None:
+    from .template_bundle_ui import share_template
+
+    name = config_select.value
+    if not name:
+        _notify_no_template()
+        return
+    if _config_is_dirty(name):
+        _notify_save_first("sharing")
+        return
+    ui.timer(0.01, lambda: share_template(name), once=True)
+
+
+def _import_bundle(config_parser, config_select, config_container) -> None:
+    from .template_bundle_ui import import_template
+
+    def installed(name: str) -> None:
+        load_config_files(config_parser, config_select, config_container)
+        try:
+            config_select.value = name
+        except Exception:
+            logger.debug("Couldn't select the imported template", exc_info=True)
+
+    import_template(installed)
 
 
 def duplicate_config(config_parser, config_select, config_container):
