@@ -95,3 +95,6 @@ Future Ideas - Chatbot:
 Future Ideas - UI:
     [] - Regroup Settings: replace the 16-tab strip with a side list grouped as Connections / Features / Data / App; remove the duplicate Games Tracker settings; move appearance options into Theme
     [] - Clarify the overlay tabs: group Source Settings, Source Controls and Spore Studio into one Overlays area, or rename them (Overlay Config / Live Controls / Designer)
+
+Security:
+    [] - Stream Deck HTTP routes (/api/streamdeck/*): keep them open to the local network only (as now; internet addresses are already refused, and a Stream Deck on a second PC must keep working), but add protection against websites opened in a browser on the network calling them (e.g. a pairing token the Stream Deck plugin sends, and no wildcard CORS on these routes)
