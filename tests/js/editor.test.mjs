@@ -416,14 +416,14 @@ test("a subathon timer gets a Start/Stop/Reset control card like a timer", async
     assert.equal(controls[0].target_timer_id, t.id);
     assert.equal(controls[0].label, "Subathon " + t.id);
     assert.equal(t.data_feed.length, 1);
-    assert.equal(t.data_feed[0].target.id, "subathon_add");
+    assert.equal(t.data_feed[0].actions[0].target, "subathon_add");
 });
 
 test("a shoutout card starts with a raid feed on alerts", async () => {
     const s = await blank();
     const c = await s.add("shoutout_card");
     assert.equal(c.data_feed.length, 1);
-    assert.equal(c.data_feed[0].target.id, "shoutout_show");
+    assert.equal(c.data_feed[0].actions[0].target, "shoutout_show");
     assert.deepEqual([...c.data_feed[0].source.events], ["next_alert", "instant_alert"]);
     assert.equal(c.props.show_clip, true);
 });

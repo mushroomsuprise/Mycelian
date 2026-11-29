@@ -145,9 +145,27 @@
      */
     function wireModal(overlay, onCancel) {
         var entry = { overlay: overlay, cancel: onCancel };
+        var opener = document.activeElement;
         openModals.push(entry);
         overlay.addEventListener("mousedown", function (ev) {
             if (ev.target === overlay) { onCancel(); }
+        });
+        /* Keep Tab inside the dialog. */
+        overlay.addEventListener("keydown", function (ev) {
+            if (ev.key !== "Tab") { return; }
+            var nodes = Array.prototype.filter.call(overlay.querySelectorAll(
+                "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
+            ), function (n) { return !n.disabled && n.offsetParent !== null; });
+            if (!nodes.length) { return; }
+            var firstNode = nodes[0];
+            var lastNode = nodes[nodes.length - 1];
+            if (ev.shiftKey && document.activeElement === firstNode) {
+                ev.preventDefault();
+                lastNode.focus();
+            } else if (!ev.shiftKey && document.activeElement === lastNode) {
+                ev.preventDefault();
+                firstNode.focus();
+            }
         });
         Array.prototype.forEach.call(overlay.querySelectorAll("[data-modal-close]"), function (btn) {
             btn.addEventListener("click", onCancel);
@@ -159,6 +177,10 @@
         return function release() {
             var i = openModals.indexOf(entry);
             if (i >= 0) { openModals.splice(i, 1); }
+            /* Give focus back to whatever opened the dialog. */
+            if (opener && opener.focus && document.body && document.body.contains(opener)) {
+                try { opener.focus(); } catch (err) {}
+            }
         };
     }
 

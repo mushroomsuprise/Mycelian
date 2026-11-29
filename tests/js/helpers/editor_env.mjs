@@ -58,7 +58,7 @@ export async function bootEditor(opts = {}) {
     const fetch = makeFetch(routes);
     const localStorage = Object.assign({ "mycelian-spore-last-template": opts.template || "" }, opts.localStorage || {});
     const { win, internals } = makeStudioWindow({
-        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "editor.js"],
+        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "spore_feed_core.js", "editor.js"],
         fetch, localStorage, url: opts.url || "http://127.0.0.1:5000/spore-studio" + (opts.template ? "?template=" + encodeURIComponent(opts.template) : ""),
         confirm: opts.confirm, prompt: opts.prompt, extra: opts.extra, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight,
     });

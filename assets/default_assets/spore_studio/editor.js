@@ -5425,7 +5425,7 @@
         var feeds = readFeeds(el);
         for (var i = 0; i < feeds.length; i += 1) {
             var f = feeds[i];
-            if (f.enabled && f.source.kind === "value" && f.target.id === "set_value") {
+            if (f.enabled && f.source.kind === "value" && feedHasAction(f, "set_value")) {
                 return f.source.value;
             }
         }
@@ -6620,7 +6620,6 @@
      * text and a number (mapping), and WHERE to send the result (the block's
      * target). Everything except the target list is identical for every block.
      * ------------------------------------------------------------------ */
-    var feedOpenParts = {};
     var feedListSeq = 0;
 
     var FEED_SOURCE_KINDS = [
@@ -6644,6 +6643,9 @@
     function feedClone(v) { return JSON.parse(JSON.stringify(v)); }
 
     function feedCatalog() { return state.catalog || {}; }
+
+    /* Shared with the overlay runtime: formulas, filters, text (spore_feed_core.js). */
+    var SFC = window.SporeFeedCore || null;
 
     var FEED_GENERIC_TARGETS = [
         { id: "show", label: "Show this block", accepts: "trigger", options: [] },
@@ -6672,9 +6674,20 @@
 
     function feedDefaultFilters() {
         return {
-            alert_type: "any", tier: "any", rules: [], match: "all",
+            alert_type: "any", alert_types: [], tier: "any", rules: [], match: "all",
             users_allow: "", users_block: "",
             cooldown_ms: 0, max_per_minute: 0, dedupe_ms: 0, skip_first: 0
+        };
+    }
+
+    function feedDefaultValue() {
+        return { number: "", text: "", split_field: "", round: "", min: "", max: "", fallback: "" };
+    }
+
+    function feedDefaultAction(type, target) {
+        return {
+            target: target || (feedCatalog().default_targets || {})[type] || "show",
+            options: {}, amount: "result", fixed: 1, unit: "", when: ""
         };
     }
 
@@ -6687,7 +6700,39 @@
         return obj;
     }
 
+    function normalizeFeedAction(a) {
+        if (!a.options || typeof a.options !== "object" || Array.isArray(a.options)) { a.options = {}; }
+        a.target = a.target == null ? "" : String(a.target);
+        if (a.amount !== "fixed") { a.amount = "result"; }
+        a.fixed = (a.fixed === "" || a.fixed == null || isNaN(Number(a.fixed))) ? 1 : Number(a.fixed);
+        if (["", "s", "min", "h"].indexOf(a.unit) < 0) { a.unit = ""; }
+        a.when = a.when == null ? "" : String(a.when);
+        return a;
+    }
+
+    /* An old feed (mapping + one target) becomes the current shape, in place. Spore Studio
+       also converts feeds when it loads and saves a template; this covers anything else. */
+    function upgradeFeedInPlace(feed) {
+        if (feed.v === 2 || Array.isArray(feed.actions)) { return feed; }
+        if (!("mapping" in feed) && !("target" in feed)) { return feed; }
+        if (feed.target && typeof feed.target !== "object") { feed.target = {}; }
+        if (feed.mapping && typeof feed.mapping !== "object") { feed.mapping = {}; }
+        var up = SFC ? SFC.upgradeFeed(feed) : null;
+        if (!up || up === feed) {
+            var t = feed.target || {};
+            up = Object.assign({}, feed, {
+                actions: t.id ? [{ target: t.id, options: t.options || {} }] : [],
+                value: { text: (feed.mapping && feed.mapping.template) || "" }
+            });
+        }
+        Object.keys(feed).forEach(function (k) { delete feed[k]; });
+        Object.keys(up).forEach(function (k) { feed[k] = up[k]; });
+        return feed;
+    }
+
     function normalizeFeed(feed) {
+        upgradeFeedInPlace(feed);
+        feed.v = 2;
         feed.enabled = feed.enabled !== false;
         if (feed.label == null) { feed.label = ""; }
         var s = (feed.source && typeof feed.source === "object") ? feed.source : {};
@@ -6705,13 +6750,16 @@
         if (!Array.isArray(s.refresh_on)) { s.refresh_on = []; }
         feed.filters = feedFillDefaults(feed.filters, feedDefaultFilters());
         if (!Array.isArray(feed.filters.rules)) { feed.filters.rules = []; }
-        feed.mapping = feedFillDefaults(feed.mapping, {
-            text_field: "", value_field: "", template: "", split_field: "",
-            prefix: "", suffix: "", decimals: "", fallback: ""
-        });
+        if (!Array.isArray(feed.filters.alert_types)) { feed.filters.alert_types = []; }
+        feed.value = feedFillDefaults(feed.value, feedDefaultValue());
         feed.timing = feedFillDefaults(feed.timing, { delay_ms: 0 });
-        if (!feed.target || typeof feed.target !== "object") { feed.target = {}; }
-        if (!feed.target.options || typeof feed.target.options !== "object") { feed.target.options = {}; }
+        if (!Array.isArray(feed.actions)) { feed.actions = []; }
+        for (var i = feed.actions.length - 1; i >= 0; i -= 1) {
+            if (!feed.actions[i] || typeof feed.actions[i] !== "object") { feed.actions.splice(i, 1); }
+        }
+        feed.actions.forEach(normalizeFeedAction);
+        delete feed.mapping;
+        delete feed.target;
         return feed;
     }
 
@@ -6735,8 +6783,12 @@
         return null;
     }
 
+    function feedHasAction(feed, targetId) {
+        return (feed.actions || []).some(function (a) { return a && a.target === targetId; });
+    }
+
     function feedHasTarget(el, targetId) {
-        return readFeeds(el).some(function (f) { return f.target && f.target.id === targetId; });
+        return readFeeds(el).some(function (f) { return feedHasAction(f, targetId); });
     }
 
     function nextFeedId(el) {
@@ -6752,9 +6804,7 @@
         var base = (cat.default_feed || {})[el.type];
         var feed = normalizeFeed(base ? feedClone(base) : {});
         feed.id = nextFeedId(el);
-        if (!feed.target.id) {
-            feed.target.id = (cat.default_targets || {})[el.type] || "show";
-        }
+        if (!feed.actions.length) { feed.actions.push(feedDefaultAction(el.type)); }
         Object.keys(overrides || {}).forEach(function (k) { feed[k] = overrides[k]; });
         return normalizeFeed(feed);
     }
@@ -6769,7 +6819,7 @@
             refresh_ms: refreshMs != null ? refreshMs : 1000,
             refresh_on: ["instant_alert", "next_alert"]
         };
-        feed.target = { id: targetId, options: {} };
+        feed.actions = [feedDefaultAction(el.type, targetId)];
         return normalizeFeed(feed);
     }
 
@@ -6780,30 +6830,33 @@
             var source = props.source || "alerts";
             if (source === "manual") { return []; }
             var feed = newFeedFor(el, {});
-            feed.mapping.text_field = props.text_field || "";
-            feed.mapping.value_field = props.value_field || "";
-            feed.mapping.template = props.row_template || "{username}";
+            var tf = props.text_field || "";
+            var template = props.row_template || "{username}";
+            if (tf && tf !== "username") { template = template.split("{username").join("{" + tf); }
+            feed.value.text = template;
+            feed.value.number = props.value_field ? "{" + props.value_field + "}" : "";
             if (source === "giveaway") {
                 feed.source.events = ["giveaway_entry", "giveaway_winner"];
-                feed.mapping.split_field = "winners";
+                feed.value.split_field = "winners";
             } else if (source === "payload") {
                 if (!props.source_event) { return []; }
                 feed.source.events = [props.source_event];
             } else {
                 feed.source.events = ["instant_alert", "next_alert"];
-                feed.filters.alert_type = (props.alert_type || "any").toLowerCase();
+                var at = (props.alert_type || "any").toLowerCase();
+                feed.filters.alert_type = at;
+                feed.filters.alert_types = at === "any" ? [] : [at];
             }
-            feed.target = { id: "list_add", options: {} };
+            feed.actions = [feedDefaultAction(type, "list_add")];
             return [normalizeFeed(feed)];
         }
         if (type === "wheel" && (props.source || "static") === "giveaway") {
             var wheelFeed = newFeedFor(el, {});
             wheelFeed.source.kind = "event";
             wheelFeed.source.events = ["giveaway_winner"];
-            wheelFeed.target = {
-                id: "wheel_spin",
-                options: { segments_field: "pool_entries", land_field: "winners" }
-            };
+            var spin = feedDefaultAction(type, "wheel_spin");
+            spin.options = { segments_field: "pool_entries", land_field: "winners" };
+            wheelFeed.actions = [spin];
             return [normalizeFeed(wheelFeed)];
         }
         if (type === "stat_card" && el.stat_source) {
@@ -7059,7 +7112,7 @@
         wrap.className = "ss-feed__filters";
         function changed(redraw) { if (opts.onChange) { opts.onChange(!!redraw); } }
 
-        if (feedHasKey(fields, "alert_type")) {
+        if (feedHasKey(fields, "alert_type") && !opts.skipAlertType) {
             wrap.appendChild(formRow("Alert type", buildChoiceSelect(
                 filters.alert_type || "any", alertTypeChoices(), function (v) {
                     filters.alert_type = v || "any";
@@ -7292,43 +7345,92 @@
         return out;
     }
 
-    function feedPreviewText(feed, fields) {
+    var FEED_ALERT_EVENTS = ["instant_alert", "next_alert"];
+
+    function feedIsAlertSource(feed) {
+        return feed.source.kind === "event" && (feed.source.events || []).some(function (e) {
+            return FEED_ALERT_EVENTS.indexOf(e) >= 0;
+        });
+    }
+
+    function feedAlertKinds(feed) {
+        var f = feed.filters || {};
+        if (SFC && SFC.alertKinds) { return SFC.alertKinds(f); }
+        var out = (f.alert_types || []).slice();
+        if (f.alert_type && f.alert_type !== "any" && out.indexOf(f.alert_type) < 0) { out.push(f.alert_type); }
+        return out;
+    }
+
+    function setFeedAlertKinds(feed, kinds) {
+        feed.filters.alert_types = kinds.slice();
+        feed.filters.alert_type = kinds.length === 1 ? kinds[0] : "any";
+    }
+
+    function alertKindRows() {
+        var rows = feedCatalog().alert_kinds;
+        if (rows && rows.length) { return rows; }
+        return alertTypeChoices().filter(function (r) { return r.id && r.id !== "any"; });
+    }
+
+    function alertKindLabel(id) {
+        var rows = alertKindRows();
+        for (var i = 0; i < rows.length; i += 1) {
+            if (rows[i].id === id) { return rows[i].label || id; }
+        }
+        return id;
+    }
+
+    function feedNumberText(n) {
+        if (n === "" || n == null) { return "—"; }
+        var x = Number(n);
+        return isNaN(x) ? String(n) : String(Math.round(x * 1e6) / 1e6);
+    }
+
+    function feedUnitLabel(unit) {
+        return { s: "seconds", min: "minutes", h: "hours" }[unit] || "";
+    }
+
+    /* {gift_qty} * 60 reads as "gift_qty × 60" in summaries. */
+    function feedFormulaPretty(src) {
+        return String(src == null ? "" : src)
+            .replace(/\{([^{}]+)\}/g, "$1")
+            .replace(/\s*\*\s*/g, " × ")
+            .replace(/\s*\/\s*/g, " ÷ ")
+            .trim();
+    }
+
+    /* A sample payload for the feed's source: the test event in the dialog and the flow examples. */
+    function feedSamplePayload(feed) {
+        var fields = feedPayloadFields(feed);
         var sample = feedSampleData(fields);
-        var m = feed.mapping || {};
-        var data = Object.assign({}, sample);
-        var textKey = m.text_field || "";
-        data.username = textKey && sample[textKey] != null ? sample[textKey]
-            : (sample.username != null ? sample.username
-                : (sample.label != null ? sample.label
-                    : (sample.result != null ? sample.result : (sample.message || ""))));
-        var numberField = (fields || []).filter(function (f) { return f.type === "number"; })[0];
-        var valueRaw = m.value_field ? sample[m.value_field]
-            : (numberField ? sample[numberField.key] : "");
-        data.value = valueRaw != null ? valueRaw : "";
-        if (m.decimals !== "" && m.decimals != null && data.value !== "" && !isNaN(Number(data.value))) {
-            data.value = Number(data.value).toFixed(Math.max(0, parseInt(m.decimals, 10) || 0));
+        var kinds = feedAlertKinds(feed);
+        if (feedIsAlertSource(feed) || feedHasKey(fields, "alert_type")) {
+            if (kinds.length) { sample.alert_type = kinds[0]; }
         }
-        var raw;
-        if (m.template) {
-            raw = feedPreviewRender(m.template, data);
-        } else if (textKey || data.username !== "") {
-            raw = String(data.username);
-        } else if (data.value !== "") {
-            raw = String(data.value);
-        } else {
-            raw = "Pick events above to preview";
-        }
-        if ((raw === "" || raw == null) && m.fallback) { raw = m.fallback; }
-        return (m.prefix || "") + raw + (m.suffix || "");
+        if (feed.source.kind === "value" && sample.value == null) { sample.value = 1; }
+        return sample;
+    }
+
+    function feedPreviewText(feed, fields) {
+        if (!SFC) { return ""; }
+        var sample = feedSampleData(fields);
+        if (!Object.keys(sample).length && !feed.value.text) { return "Pick events above to preview"; }
+        return SFC.buildItem(feed, sample, feed.source.kind === "value").text;
     }
 
     function feedSourceSummary(feed) {
         var s = feed.source;
         if (s.kind === "event") {
-            var names = (s.events || []).map(function (n) {
+            var names = (s.events || []).filter(function (n) {
+                return FEED_ALERT_EVENTS.indexOf(n) < 0;
+            }).map(function (n) {
                 var ev = registryEvent(n);
                 return (ev && ev.label) || n;
             });
+            if (feedIsAlertSource(feed)) {
+                var kinds = feedAlertKinds(feed).map(alertKindLabel);
+                names.unshift("Alert" + (kinds.length ? " · " + kinds.join(", ") : " (any kind)"));
+            }
             if (!names.length) { return "no event chosen"; }
             return names.length > 2 ? names.slice(0, 2).join(", ") + " +" + (names.length - 2) : names.join(", ");
         }
@@ -7340,33 +7442,176 @@
         return row ? (row.label || row.id) : "no value chosen";
     }
 
-    function feedTargetLabel(el, feed) {
-        var t = findFeedTarget(el.type, feed.target.id);
-        return t ? t.label : (feed.target.id || "no target");
+    function feedRuleText(rule) {
+        var ops = feedCatalog().operators || FEED_FALLBACK_OPERATORS;
+        var op = null;
+        ops.forEach(function (o) { if (o.id === (rule.op || "eq")) { op = o; } });
+        var label = op ? op.label : (rule.op || "is");
+        return rule.field + " " + label + (op && op.needs_value === false ? "" : " " + (rule.value == null ? "" : rule.value));
     }
 
-    function feedPart(host, key, title, tip, build) {
-        var details = document.createElement("details");
-        details.className = "ss-feed__part";
-        details.open = !!feedOpenParts[key];
-        var summary = document.createElement("summary");
-        summary.textContent = title;
-        if (tip) { bindTip(summary, tip); }
-        details.appendChild(summary);
-        var body = document.createElement("div");
-        body.className = "ss-feed__part-body";
-        build(body);
-        details.appendChild(body);
-        details.addEventListener("toggle", function () { feedOpenParts[key] = details.open; });
-        host.appendChild(details);
+    function feedFilterSummary(feed) {
+        var f = feed.filters || {};
+        var parts = [];
+        if (!feedIsAlertSource(feed)) {
+            var kinds = feedAlertKinds(feed);
+            if (kinds.length) { parts.push(kinds.map(alertKindLabel).join(" or ")); }
+        }
+        if (f.tier && f.tier !== "any") { parts.push("tier " + f.tier); }
+        var rules = f.rules || [];
+        rules.slice(0, 2).forEach(function (r) { parts.push(feedRuleText(r)); });
+        if (rules.length > 2) { parts.push("+" + (rules.length - 2) + " more"); }
+        if (f.users_allow) { parts.push("only some users"); }
+        if (f.users_block) { parts.push("ignores some users"); }
+        if (Number(f.cooldown_ms)) { parts.push("cooldown " + feedNumberText(Number(f.cooldown_ms) / 1000) + " s"); }
+        if (Number(f.max_per_minute)) { parts.push("max " + f.max_per_minute + " per minute"); }
+        if (Number(f.dedupe_ms)) { parts.push("ignores repeats"); }
+        if (Number(f.skip_first)) { parts.push("skips the first " + f.skip_first); }
+        return parts.length ? parts.join(" · ") : "Everything gets through";
+    }
+
+    /* {main, sub, code, error}: what step 3 of the flow shows. */
+    function feedValueSummary(feed) {
+        var v = feed.value || {};
+        if (v.number) {
+            var sample = feedSamplePayload(feed);
+            var r = SFC ? SFC.run(v.number, sample) : null;
+            if (r && !r.ok) {
+                return { main: feedFormulaPretty(v.number), sub: "Problem: " + r.error, code: true, error: true };
+            }
+            var item = SFC ? SFC.buildItem(feed, sample, feed.source.kind === "value") : null;
+            return {
+                main: feedFormulaPretty(v.number),
+                sub: item ? "Example: " + feedNumberText(item.value) : "",
+                code: true, error: false
+            };
+        }
+        if (v.text) { return { main: v.text, sub: "Text", code: true, error: false }; }
+        return { main: "The event's own value", sub: "No formula", code: false, error: false };
+    }
+
+    function feedActionText(el, action) {
+        var t = findFeedTarget(el.type, action.target);
+        var label = t ? t.label : (action.target || "no action");
+        var bits = [];
+        if (t && t.amount === "number" && action.amount === "fixed") { bits.push(feedNumberText(action.fixed)); }
+        if (action.unit) { bits.push(feedUnitLabel(action.unit)); }
+        if (action.when) { bits.push("only if " + feedFormulaPretty(action.when)); }
+        return label + (bits.length ? " (" + bits.join(", ") + ")" : "");
+    }
+
+    function feedTargetLabel(el, feed) {
+        if (!feed.actions.length) { return "no action"; }
+        return feed.actions.map(function (a) { return feedActionText(el, a); }).join(" + ");
+    }
+
+    /* What can't work in this feed, as short sentences (flow card and dialog). */
+    function feedLocalProblems(el, feed) {
+        var out = [];
+        var s = feed.source;
+        if (s.kind === "event" && !s.events.length) { out.push("No event is chosen."); }
+        if (s.kind === "value" && !(s.value && s.value.source)) { out.push("No live value is chosen."); }
+        if (s.kind === "template_output" && !(s.template_output && s.template_output.event)) {
+            out.push("No template output is chosen.");
+        }
+        if (SFC && feed.value.number) {
+            var c = SFC.compile(feed.value.number);
+            if (!c.ok) { out.push("Formula: " + c.error); }
+        }
+        if (!feed.actions.length) { out.push("No action, so nothing happens."); }
+        feed.actions.forEach(function (a) {
+            if (!findFeedTarget(el.type, a.target)) { out.push("“" + a.target + "” isn't an action this block has."); }
+            if (SFC && a.when) {
+                var w = SFC.compile(a.when);
+                if (!w.ok) { out.push("“Only if”: " + w.error); }
+            }
+        });
+        return out;
+    }
+
+    /* Test one payload through the feed: [{state: ok|fail|info|step|value|act, text}]. */
+    function runFeedTest(el, feed, payload) {
+        var out = [];
+        if (!SFC) { return [{ state: "fail", text: "The feed tester didn't load." }]; }
+        if (!feed.enabled) { out.push({ state: "info", text: "This feed is off. Turn it on to use it." }); }
+        var s = feed.source;
+        if (s.kind === "event" && !s.events.length) {
+            out.push({ state: "fail", text: "No event is chosen yet." });
+            return out;
+        }
+        out.push({ state: "info", text: "Source: " + feedSourceSummary(feed) });
+        var report = SFC.filterReport(feed.filters, payload);
+        report.forEach(function (r) {
+            var check = r.check.charAt(0).toUpperCase() + r.check.slice(1);
+            out.push({ state: r.ok ? "ok" : "fail", text: check + (!r.ok && r.got != null ? " (got “" + r.got + "”)" : "") });
+        });
+        if (report.some(function (r) { return !r.ok; })) {
+            out.push({ state: "fail", text: "Stops here: this event doesn't pass the filters." });
+            return out;
+        }
+        if (!report.length) { out.push({ state: "ok", text: "No filters, so every event counts" }); }
+        var f = feed.filters;
+        if (Number(f.cooldown_ms) || Number(f.max_per_minute) || Number(f.dedupe_ms) || Number(f.skip_first)) {
+            out.push({ state: "info", text: "Limits (cooldown, per minute, repeats, skip) apply live, not in this test." });
+        }
+        var valueKind = s.kind === "value";
+        var rows = SFC.splitRows(feed, payload, valueKind);
+        if (rows.length !== 1) {
+            out.push({ state: "info", text: "Splits into " + rows.length + " rows" + (rows.length ? "; the first is shown." : ".") });
+            if (!rows.length) { return out; }
+        }
+        var row = rows[0];
+        if (feed.value.number) {
+            var r = SFC.run(feed.value.number, row);
+            if (!r.ok) {
+                out.push({ state: "fail", text: "Formula problem: " + r.error });
+                return out;
+            }
+            r.steps.forEach(function (st) { out.push({ state: "step", text: st }); });
+        }
+        var item = SFC.buildItem(feed, row, valueKind);
+        out.push({ state: "value", text: "= " + (item.value === "" ? "(no number)" : feedNumberText(item.value)) +
+            (item.text !== "" && String(item.text) !== String(item.value) ? "   “" + item.text + "”" : "") });
+        if (Number(feed.timing.delay_ms)) {
+            out.push({ state: "info", text: "Waits " + feedNumberText(feed.timing.delay_ms) + " ms" });
+        }
+        if (!feed.actions.length) {
+            out.push({ state: "fail", text: "No action yet, so nothing happens." });
+            return out;
+        }
+        var ctx = Object.assign({}, row, { alert_type: item.alert_type, value: item.value, text: item.text, username: item.username });
+        feed.actions.forEach(function (a) {
+            var t = findFeedTarget(el.type, a.target);
+            var label = t ? t.label : a.target;
+            if (a.when && !SFC.runBool(a.when, ctx)) {
+                out.push({ state: "info", text: "Skips “" + label + "”: its “only if” check is false" });
+                return;
+            }
+            out.push({ state: "act", text: feedDescribeAction(t, a, SFC.actionAmount(a, item), item, label) });
+        });
+        return out;
+    }
+
+    function feedDescribeAction(target, action, amount, item, label) {
+        var tpl = (target && target.describe) || "";
+        if (tpl) {
+            return SFC.render(tpl, { amount: amount, text: item.text, label: label, value: item.value });
+        }
+        if (target && target.amount === "number") {
+            return label + ": " + (action.unit ? SFC.mod(amount, "duration") : feedNumberText(amount));
+        }
+        if (target && target.amount === "text") { return label + ": “" + item.text + "”"; }
+        return label;
     }
 
     function buildFeedSourceEditor(host, feed, ctx) {
         var s = feed.source;
-        host.appendChild(formRow("Run when", buildChoiceSelect(s.kind, FEED_SOURCE_KINDS, function (v) {
-            s.kind = v;
-            ctx.commit(true);
-        }), "Pick what starts this feed"));
+        if (!ctx.noKind) {
+            host.appendChild(formRow("Run when", buildChoiceSelect(s.kind, FEED_SOURCE_KINDS, function (v) {
+                s.kind = v;
+                ctx.commit(true);
+            }), "Pick what starts this feed"));
+        }
 
         if (s.kind === "event") {
             host.appendChild(formRow("Events", buildFeedEventChecklist(s.events, function () {
@@ -7447,40 +7692,29 @@
         }), "Read the value again whenever a checked event fires"));
     }
 
-    function buildFeedMappingEditor(host, feed, fields, ctx) {
-        var m = feed.mapping;
-        var textRows = feedFieldRows(fields);
-        var numberRows = feedFieldRows((fields || []).filter(function (f) {
-            return f.type === "number" || f.type === "string" || !f.type;
-        }));
-        host.appendChild(formRow("Main text field", buildIdSelect(m.text_field || "", textRows, function (v) {
-            m.text_field = String(v || "").trim();
-            ctx.commit(true);
-        }, "(none)"), "Name, message, or label shown for each item. Choices come from the events you turned on."));
-        host.appendChild(formRow("Number field", buildIdSelect(m.value_field || "", numberRows, function (v) {
-            m.value_field = String(v || "").trim();
-            ctx.commit(true);
-        }, "(none)"), "Amount, count, or other number. Used by {value} and by blocks that need a number."));
-
+    /* The Text half of the Value step: a {field|format} template, fallback and row splitting. */
+    function buildFeedTextEditor(host, feed, fields, onChange) {
+        var v = feed.value;
         var tmplWrap = document.createElement("div");
         tmplWrap.className = "ss-feed__template";
-        var tmplInput = inputEl("text", m.template || "", function (v) {
-            m.template = v;
-            ctx.commit(false);
+        var tmplInput = inputEl("text", v.text || "", function (val) {
+            v.text = val;
+            onChange(false);
         });
-        tmplInput.placeholder = "{username} - {value|number}";
+        tmplInput.placeholder = "{username} gave {value|number}";
+        tmplInput.setAttribute("data-fd", "text");
         tmplWrap.appendChild(tmplInput);
         function insertInto(text) {
             tmplInput.value = String(tmplInput.value || "") + text;
-            m.template = tmplInput.value;
-            ctx.commit(false);
+            v.text = tmplInput.value;
+            onChange(false);
         }
         var fieldSel = document.createElement("select");
         var fieldBlank = document.createElement("option");
         fieldBlank.value = "";
-        fieldBlank.textContent = "Insert a field...";
+        fieldBlank.textContent = "Insert a field…";
         fieldSel.appendChild(fieldBlank);
-        [{ key: "username", label: "Name" }, { key: "value", label: "Value" }]
+        [{ key: "value", label: "The formula result" }, { key: "username", label: "Name" }]
             .concat(fields.filter(function (f) { return f.key !== "username" && f.key !== "value"; }))
             .forEach(function (f) {
                 var op = document.createElement("option");
@@ -7497,7 +7731,7 @@
         var fmtSel = document.createElement("select");
         var fmtBlank = document.createElement("option");
         fmtBlank.value = "";
-        fmtBlank.textContent = "Insert a format...";
+        fmtBlank.textContent = "Insert a format…";
         fmtSel.appendChild(fmtBlank);
         (feedCatalog().formatters || []).forEach(function (f) {
             var op = document.createElement("option");
@@ -7511,36 +7745,24 @@
             fmtSel.value = "";
         });
         tmplWrap.appendChild(fmtSel);
-        host.appendChild(formRow("Template", tmplWrap,
-            "Text built from the payload. Add formats after a pipe, for example {amount|number}. Empty uses the text field."));
+        host.appendChild(formRow("Text", tmplWrap,
+            "Text built from the event. {value} is the formula result. Add a format after a pipe, like {amount|number}. Empty shows the name, or the number."));
 
         var arrayFields = (fields || []).filter(function (f) { return f.type === "array"; });
         if (arrayFields.length) {
             host.appendChild(formRow("Split into rows", buildIdSelect(
-                m.split_field || "", feedFieldRows(arrayFields), function (v) {
-                    m.split_field = String(v || "").trim();
-                    ctx.commit(true);
+                v.split_field || "", feedFieldRows(arrayFields), function (val) {
+                    v.split_field = String(val || "").trim();
+                    onChange(true);
                 }, "(keep as one item)"
-            ), "Each entry of this list becomes its own row, such as giveaway winners."));
-        } else if (m.split_field) {
-            m.split_field = "";
+            ), "Each entry of this list runs the actions on its own, such as one row per giveaway winner."));
+        } else if (v.split_field) {
+            v.split_field = "";
         }
-        host.appendChild(formRow("Prefix", inputEl("text", m.prefix || "", function (v) {
-            m.prefix = v;
-            ctx.commit(false);
-        }), "Text added before the result"));
-        host.appendChild(formRow("Suffix", inputEl("text", m.suffix || "", function (v) {
-            m.suffix = v;
-            ctx.commit(false);
-        }), "Text added after the result"));
-        host.appendChild(formRow("Decimals", numberEl(m.decimals, function (v) {
-            m.decimals = v === "" ? "" : Math.max(0, Math.min(10, parseInt(v, 10) || 0));
-            ctx.commit(false);
-        }), "Round numbers to this many decimals. Leave empty to keep the value as it is."));
-        host.appendChild(formRow("If a field is missing", inputEl("text", m.fallback || "", function (v) {
-            m.fallback = v;
-            ctx.commit(false);
-        }), "Text used when the payload has no value for the field"));
+        host.appendChild(formRow("If it comes out empty", inputEl("text", v.fallback || "", function (val) {
+            v.fallback = val;
+            onChange(false);
+        }), "Text used when the event has nothing to show"));
 
         var preview = document.createElement("div");
         preview.className = "ss-feed__preview";
@@ -7577,149 +7799,174 @@
         });
     }
 
-    function buildFeedTargetEditor(host, el, feed, ctx) {
-        var targets = feedTargetsFor(el.type);
-        var rows = targets.map(function (t) { return { id: t.id, label: t.label }; });
-        host.appendChild(formRow("Update this block", buildChoiceSelect(feed.target.id || "", rows, function (v) {
-            feed.target.id = v;
-            feed.target.options = {};
-            ctx.commit(true);
-        }), "What this block does with each matching item. Nothing is sent elsewhere."));
-        var target = findFeedTarget(el.type, feed.target.id);
-        if (!target) { return; }
-        if (target.description) {
-            var hint = document.createElement("div");
-            hint.className = "ss-binding-row__hint ss-binding-row__hint--inline";
-            hint.textContent = target.description;
-            host.appendChild(hint);
-        }
-        (target.options || []).forEach(function (opt) {
-            var control = feedOptionControl(opt, feed.target.options[opt.key], function (v) {
-                if (v === undefined) { delete feed.target.options[opt.key]; }
-                else { feed.target.options[opt.key] = v; }
-                ctx.commit(false);
-            });
-            host.appendChild(formRow(opt.label || opt.key, control, opt.tooltip || ""));
-        });
-        if (String(target.id || "").indexOf("counter_") === 0 && target.id !== "counter_reset") {
-            if (!feed.target.options.delta || typeof feed.target.options.delta !== "object") {
-                feed.target.options.delta = { kind: "fixed", value: 1 };
-            }
-            var deltaReady = false;
-            host.appendChild(buildDeltaEditor(feed.target.options.delta, function (d) {
-                feed.target.options.delta = d;
-                if (deltaReady) { ctx.commit(false); }
-            }));
-            deltaReady = true;
-        }
-    }
-
     /* Keep the list preview in step with the first row template a feed defines. */
     function syncListRowTemplate(el) {
         if (el.type !== "list") { return; }
         var feeds = readFeeds(el);
         for (var i = 0; i < feeds.length; i += 1) {
-            if (feeds[i].target.id === "list_add" && feeds[i].mapping.template) {
+            if (feedHasAction(feeds[i], "list_add") && feeds[i].value.text) {
                 el.props = el.props || {};
-                el.props.row_template = feeds[i].mapping.template;
+                el.props.row_template = feeds[i].value.text;
                 return;
             }
         }
     }
 
+    function feedCommitModel(el) {
+        syncListRowTemplate(el);
+        pushHistory();
+        renderProperties();
+        renderStage();
+        modelTouch();
+    }
+
+    function feedIconButton(iconName, title, onClick, text) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ss-btn ss-btn--sm ss-feed__icon";
+        btn.title = title;
+        btn.setAttribute("aria-label", title);
+        if (iconName) { btn.innerHTML = UI.icon(iconName); }
+        else { btn.textContent = text || ""; }
+        btn.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            onClick(ev);
+        });
+        return btn;
+    }
+
+    var FEED_STEPS = [
+        { id: "source", label: "Source" },
+        { id: "filter", label: "Filter" },
+        { id: "value", label: "Value" },
+        { id: "action", label: "Action" }
+    ];
+
+    function feedFlowStep(host, n, stepId, main, sub, opts) {
+        opts = opts || {};
+        var row = document.createElement("div");
+        row.className = "ss-flow__step" + (opts.error ? " is-error" : "");
+        row.setAttribute("data-step", stepId);
+        var num = document.createElement("span");
+        num.className = "ss-flow__num ss-flow__num--" + stepId;
+        num.textContent = String(n);
+        row.appendChild(num);
+        var text = document.createElement("div");
+        text.className = "ss-flow__text";
+        var lines = Array.isArray(main) ? main : [main];
+        lines.forEach(function (line) {
+            var m = document.createElement("div");
+            m.className = "ss-flow__main" + (opts.code ? " is-code" : "");
+            m.textContent = line;
+            text.appendChild(m);
+        });
+        if (sub) {
+            var s = document.createElement("div");
+            s.className = "ss-flow__sub";
+            s.textContent = sub;
+            text.appendChild(s);
+        }
+        row.appendChild(text);
+        host.appendChild(row);
+        return row;
+    }
+
+    /* Read-only summary of one feed in the properties panel; the dialog does the editing. */
     function renderFeedCard(host, el, feed, index) {
         var card = document.createElement("div");
-        card.className = "ss-feed" + (feed.enabled ? "" : " ss-feed--off");
-        var ctx = {
-            commit: function (redraw) {
-                syncListRowTemplate(el);
-                if (redraw) {
-                    pushHistory();
-                    renderProperties();
-                } else {
-                    pushHistoryDebounced();
-                }
-                renderStage();
-                modelTouch();
-            }
-        };
-        var keyBase = el.id + ":" + feed.id + ":";
+        card.className = "ss-feed ss-feed--flow" + (feed.enabled ? "" : " ss-feed--off");
+        card.setAttribute("data-feed-id", feed.id);
 
         var head = document.createElement("div");
         head.className = "ss-feed__head";
         var toggle = buildToggle(feed.enabled, function (checked) {
             feed.enabled = checked;
-            ctx.commit(true);
+            feedCommitModel(el);
         });
         bindTip(toggle.wrap, "Turn this feed on or off without deleting it");
         head.appendChild(toggle.wrap);
-        var title = inputEl("text", feed.label || "", function (v) {
-            feed.label = v;
-            ctx.commit(false);
-        });
+        var title = document.createElement("span");
         title.className = "ss-feed__title";
-        title.placeholder = "Feed " + (index + 1);
+        title.textContent = feed.label || ("Feed " + (index + 1));
         head.appendChild(title);
+        head.appendChild(feedIconButton("play", "Test this feed", function () {
+            openFeedDialog(el, feed.id, { step: "action" });
+        }));
+        head.appendChild(feedIconButton("", "Edit this feed", function () {
+            openFeedDialog(el, feed.id);
+        }, "✎"));
+        var menu = document.createElement("div");
+        menu.className = "ss-feed__menu";
+        menu.hidden = true;
+        head.appendChild(feedIconButton("", "More", function () { menu.hidden = !menu.hidden; }, "⋯"));
         var dup = document.createElement("button");
         dup.type = "button";
         dup.className = "ss-btn ss-btn--sm";
-        dup.textContent = "Copy";
-        dup.title = "Duplicate this feed";
+        dup.textContent = "Duplicate";
         dup.addEventListener("click", function () {
             var copy = feedClone(feed);
             copy.id = nextFeedId(el);
+            copy.label = (feed.label || ("Feed " + (index + 1))) + " (copy)";
             el.data_feed.splice(index + 1, 0, copy);
-            ctx.commit(true);
+            feedCommitModel(el);
         });
-        head.appendChild(dup);
-        var rm = document.createElement("button");
-        rm.type = "button";
-        rm.className = "ss-btn ss-btn--sm";
-        rm.textContent = "Remove";
-        rm.title = "Delete this feed";
-        rm.addEventListener("click", function () {
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "ss-btn ss-btn--sm ss-btn--danger";
+        del.textContent = "Delete";
+        del.addEventListener("click", function () {
             el.data_feed.splice(index, 1);
-            ctx.commit(true);
+            feedCommitModel(el);
         });
-        head.appendChild(rm);
+        menu.appendChild(dup);
+        menu.appendChild(del);
         card.appendChild(head);
+        card.appendChild(menu);
 
-        var summary = document.createElement("div");
-        summary.className = "ss-feed__summary";
-        summary.textContent = feedSourceSummary(feed) + "  \u2192  " + feedTargetLabel(el, feed);
-        card.appendChild(summary);
+        var flow = document.createElement("div");
+        flow.className = "ss-flow";
+        var srcSub = feed.source.kind === "event" ? (feedIsAlertSource(feed) ? "When an alert comes in" : "When the event fires")
+            : (feed.source.kind === "value" ? "Live value" : "Another template's output");
+        feedFlowStep(flow, 1, "source", feedSourceSummary(feed), srcSub);
+        feedFlowStep(flow, 2, "filter", feedFilterSummary(feed), "");
+        var vs = feedValueSummary(feed);
+        feedFlowStep(flow, 3, "value", vs.main, vs.sub, { code: vs.code, error: vs.error });
+        var acts = feed.actions.map(function (a) { return feedActionText(el, a); });
+        feedFlowStep(flow, 4, "action", acts.length ? acts : ["No action yet"],
+            Number(feed.timing.delay_ms) ? "after " + feedNumberText(feed.timing.delay_ms) + " ms" : "",
+            { error: !acts.length });
+        card.appendChild(flow);
 
-        var fields = feedPayloadFields(feed);
-        feedPart(card, keyBase + "source", "1. When it runs", "Pick the event, value, or template output that starts this feed",
-            function (body) { buildFeedSourceEditor(body, feed, ctx); });
-        feedPart(card, keyBase + "filters", "2. Which ones to keep", "Filters that decide which payloads get through",
-            function (body) {
-                body.appendChild(buildFeedFilterEditor(feed.filters, {
-                    fields: fields,
-                    onChange: function (redraw) { ctx.commit(redraw); }
-                }));
-            });
-        feedPart(card, keyBase + "mapping", "3. What it says", "Choose fields and format the text",
-            function (body) { buildFeedMappingEditor(body, feed, fields, ctx); });
-        feedPart(card, keyBase + "timing", "4. Timing", "Delay before the result is sent",
-            function (body) {
-                body.appendChild(feedNumberRow("Delay (ms)", feed.timing.delay_ms, function (n) {
-                    feed.timing.delay_ms = n;
-                    ctx.commit(false);
-                }, "Wait this long after the trigger before sending the result"));
-            });
-        feedPart(card, keyBase + "target", "5. Update this block", "What this block does with each matching item",
-            function (body) { buildFeedTargetEditor(body, el, feed, ctx); });
+        var problems = feedLocalProblems(el, feed);
+        if (problems.length) {
+            var warn = document.createElement("div");
+            warn.className = "ss-feed__problems";
+            warn.textContent = "⚠ " + problems.join(" ");
+            card.appendChild(warn);
+        }
+        card.addEventListener("dblclick", function (ev) {
+            if (ev.target && ev.target.closest && ev.target.closest("button, input, label, select")) { return; }
+            openFeedDialog(el, feed.id);
+        });
         host.appendChild(card);
+    }
+
+    function feedSectionSummary(el) {
+        var feeds = readFeeds(el);
+        if (!feeds.length) { return "No feed"; }
+        var on = feeds.filter(function (f) { return f.enabled; }).length;
+        return (feeds.length === 1 ? "1 feed" : feeds.length + " feeds") + " · " + on + " on";
+    }
+
+    function feedRecipesFor(type) {
+        return (feedCatalog().recipes || {})[type] || [];
     }
 
     function renderDataFeedSection(host, el) {
         var guide = document.createElement("div");
         guide.className = "ss-binding-row__hint";
-        guide.textContent = (
-            "A feed listens for something, keeps the payloads you want, shapes the text, " +
-            "and sends the result to this block. Every block uses the same setup."
-        );
+        guide.textContent = "Each feed reads top to bottom: where the data comes from, which events count, " +
+            "the number or text it makes, and what this block does with it. Edit opens the full editor.";
         host.appendChild(guide);
         var feeds = readFeeds(el);
         if (!feeds.length) {
@@ -7729,19 +7976,1066 @@
             host.appendChild(empty);
         }
         feeds.forEach(function (feed, idx) { renderFeedCard(host, el, feed, idx); });
+        var bar = document.createElement("div");
+        bar.className = "ss-feed__add";
         var add = document.createElement("button");
         add.type = "button";
         add.className = "ss-btn ss-btn--primary";
-        add.textContent = "+ Add feed";
-        add.addEventListener("click", function () {
-            el.data_feed = el.data_feed || [];
-            el.data_feed.push(newFeedFor(el, {}));
-            pushHistory();
-            renderProperties();
-            renderStage();
-            modelTouch();
+        add.textContent = "+ New feed";
+        add.addEventListener("click", function () { openFeedDialog(el, null); });
+        bar.appendChild(add);
+        var recipes = feedRecipesFor(el.type);
+        if (recipes.length) {
+            var pick = buildChoiceSelect("", [{ id: "", label: "Start from a recipe…" }].concat(recipes.map(function (r) {
+                return { id: r.id, label: r.label };
+            })), function (id) {
+                var recipe = recipes.filter(function (r) { return r.id === id; })[0];
+                if (recipe) { openFeedDialog(el, null, { recipe: recipe }); }
+            });
+            pick.className = "ss-feed__recipes";
+            bar.appendChild(pick);
+        }
+        host.appendChild(bar);
+    }
+
+    /* ------------------------------------------------------------------ feed dialog */
+
+    var feedDialog = null;
+
+    function feedDialogElement() {
+        return feedDialog ? elementByIdFromModel(feedDialog.elId) : null;
+    }
+
+    function applyFeedRecipe(feed, recipe) {
+        var part = feedClone(recipe.feed || {});
+        ["source", "filters", "value", "actions", "timing"].forEach(function (k) {
+            if (part[k] !== undefined) { feed[k] = part[k]; }
         });
-        host.appendChild(add);
+        if (!feed.label) { feed.label = recipe.label || part.label || ""; }
+        normalizeFeed(feed);
+    }
+
+    function openFeedDialog(el, feedId, opts) {
+        opts = opts || {};
+        if (!el) { return null; }
+        if (feedDialog) { closeFeedDialog(); }
+        var existing = null;
+        readFeeds(el).forEach(function (f) { if (feedId && f.id === feedId) { existing = f; } });
+        var work = existing ? normalizeFeed(feedClone(existing)) : newFeedFor(el, {});
+        if (!existing && opts.recipe) { applyFeedRecipe(work, opts.recipe); }
+        var frame = UI.modalFrame({
+            wide: true, icon: "feed", title: "Data feed",
+            sub: "for " + (BLOCK_LABELS[el.type] || el.type) + " “" + el.id + "”"
+        });
+        frame.card.classList.add("ss-fd");
+        feedDialog = {
+            elId: el.id, isNew: !existing, work: work,
+            step: opts.step || "source",
+            valueTab: (work.value.text && !work.value.number) ? "text" : "number",
+            category: "", search: "", sampleText: "", sampleFor: "", sampleError: "",
+            frame: frame, release: null
+        };
+        document.body.appendChild(frame.overlay);
+        feedDialog.release = UI.wireModal(frame.overlay, function () { closeFeedDialog(); });
+        renderFeedDialog();
+        return feedDialog;
+    }
+
+    function closeFeedDialog() {
+        var d = feedDialog;
+        if (!d) { return; }
+        feedDialog = null;
+        if (d.release) { d.release(); }
+        if (d.frame.overlay.parentNode) { d.frame.overlay.parentNode.removeChild(d.frame.overlay); }
+    }
+
+    function saveFeedDialog() {
+        var d = feedDialog;
+        if (!d) { return null; }
+        var el = feedDialogElement();
+        if (!el) { closeFeedDialog(); return null; }
+        var out = normalizeFeed(feedClone(d.work));
+        el.data_feed = Array.isArray(el.data_feed) ? el.data_feed : [];
+        var at = -1;
+        el.data_feed.forEach(function (f, i) { if (f && f.id === out.id) { at = i; } });
+        if (at >= 0) { el.data_feed[at] = out; }
+        else {
+            if (!out.id || el.data_feed.some(function (f) { return f && f.id === out.id; })) { out.id = nextFeedId(el); }
+            el.data_feed.push(out);
+        }
+        var problems = feedLocalProblems(el, out);
+        closeFeedDialog();
+        feedCommitModel(el);
+        if (problems.length) {
+            notify({ type: "warning", title: "Feed saved with problems", message: problems.join(" ") });
+        }
+        return out;
+    }
+
+    function deleteFeedDialog() {
+        var d = feedDialog;
+        if (!d) { return; }
+        var id = d.work.id;
+        var go = function () {
+            var el = feedDialogElement();
+            closeFeedDialog();
+            if (!el || !Array.isArray(el.data_feed)) { return; }
+            el.data_feed = el.data_feed.filter(function (f) { return !(f && f.id === id); });
+            feedCommitModel(el);
+        };
+        if (!UI.confirm) { go(); return; }
+        UI.confirm({ title: "Delete this feed?", message: "It stops driving this block. Undo brings it back.",
+            ok: "Delete", danger: true }).then(function (ok) { if (ok) { go(); } });
+    }
+
+    function duplicateFeedDialog() {
+        var d = feedDialog;
+        if (!d || d.isNew) { return; }
+        var elId = d.elId;
+        var copy = feedClone(d.work);
+        var saved = saveFeedDialog();
+        var el = elementByIdFromModel(elId);
+        if (!el || !saved) { return; }
+        copy.id = nextFeedId(el);
+        copy.label = (copy.label || "Feed") + " (copy)";
+        var at = el.data_feed.indexOf(el.data_feed.filter(function (f) { return f.id === saved.id; })[0]);
+        el.data_feed.splice(at + 1, 0, normalizeFeed(copy));
+        feedCommitModel(el);
+        openFeedDialog(el, copy.id, { step: d.step });
+    }
+
+    function feedDialogGo(step) {
+        if (!feedDialog) { return; }
+        feedDialog.step = step;
+        renderFeedDialogRail();
+        renderFeedDialogStep();
+        renderFeedDialogFoot();
+    }
+
+    function renderFeedDialog() {
+        var d = feedDialog;
+        if (!d) { return; }
+        var body = d.frame.body;
+        body.textContent = "";
+        body.className = "ss-modal__body ss-fd__body";
+        var top = document.createElement("div");
+        top.className = "ss-fd__top";
+        var name = inputEl("text", d.work.label, function (v) {
+            d.work.label = v;
+        });
+        name.className = "ss-fd__name";
+        name.placeholder = "Name this feed, like “Gift subs add time”";
+        name.setAttribute("data-fd", "name");
+        top.appendChild(name);
+        var on = buildToggle(d.work.enabled, function (checked) {
+            d.work.enabled = checked;
+            renderFeedDialogTest();
+        });
+        on.input.setAttribute("data-fd", "enabled");
+        top.appendChild(on.wrap);
+        var onLbl = document.createElement("span");
+        onLbl.textContent = "On";
+        top.appendChild(onLbl);
+        body.appendChild(top);
+        d.railNode = document.createElement("div");
+        d.railNode.className = "ss-fd__rail";
+        body.appendChild(d.railNode);
+        var grid = document.createElement("div");
+        grid.className = "ss-fd__grid";
+        d.mainNode = document.createElement("div");
+        d.mainNode.className = "ss-fd__main";
+        d.sideNode = document.createElement("div");
+        d.sideNode.className = "ss-fd__side";
+        grid.appendChild(d.mainNode);
+        grid.appendChild(d.sideNode);
+        body.appendChild(grid);
+        renderFeedDialogRail();
+        renderFeedDialogStep();
+        renderFeedDialogTest();
+        renderFeedDialogFoot();
+    }
+
+    function feedStepSummary(el, feed, step) {
+        if (step === "source") { return feedSourceSummary(feed); }
+        if (step === "filter") { return feedFilterSummary(feed); }
+        if (step === "value") { return feedValueSummary(feed).main; }
+        return feed.actions.length ? feed.actions.map(function (a) {
+            var t = findFeedTarget(el.type, a.target);
+            return t ? t.label : a.target;
+        }).join(" · ") : "Nothing yet";
+    }
+
+    function feedStepOk(el, feed, step) {
+        var s = feed.source;
+        if (step === "source") {
+            if (s.kind === "event") { return s.events.length > 0; }
+            if (s.kind === "value") { return !!(s.value && s.value.source); }
+            return !!(s.template_output && s.template_output.event);
+        }
+        if (step === "value") { return !feed.value.number || !SFC || SFC.compile(feed.value.number).ok; }
+        if (step === "action") {
+            return feed.actions.length > 0 && feed.actions.every(function (a) {
+                return !!findFeedTarget(el.type, a.target) && (!a.when || !SFC || SFC.compile(a.when).ok);
+            });
+        }
+        return true;
+    }
+
+    function renderFeedDialogRail() {
+        var d = feedDialog;
+        if (!d || !d.railNode) { return; }
+        var el = feedDialogElement();
+        if (!el) { return; }
+        d.railNode.textContent = "";
+        FEED_STEPS.forEach(function (st, i) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ss-fd__step" + (d.step === st.id ? " is-current" : "");
+            btn.setAttribute("data-step", st.id);
+            var num = document.createElement("span");
+            num.className = "ss-flow__num ss-flow__num--" + st.id;
+            num.textContent = String(i + 1);
+            btn.appendChild(num);
+            var text = document.createElement("span");
+            text.className = "ss-fd__step-text";
+            var lbl = document.createElement("span");
+            lbl.className = "ss-fd__step-label";
+            lbl.textContent = st.label;
+            text.appendChild(lbl);
+            var sum = document.createElement("span");
+            sum.className = "ss-fd__step-sum";
+            var ok = feedStepOk(el, d.work, st.id);
+            sum.textContent = feedStepSummary(el, d.work, st.id) + (ok ? " ✓" : " ⚠");
+            if (!ok) { btn.classList.add("is-problem"); }
+            text.appendChild(sum);
+            btn.appendChild(text);
+            btn.addEventListener("click", function () { feedDialogGo(st.id); });
+            d.railNode.appendChild(btn);
+        });
+    }
+
+    function feedDialogCtx() {
+        return {
+            el: feedDialogElement(),
+            feed: feedDialog.work,
+            redraw: function () {
+                renderFeedDialogStep();
+                renderFeedDialogRail();
+                renderFeedDialogTest();
+            },
+            light: function () {
+                renderFeedDialogRail();
+                renderFeedDialogTest();
+            }
+        };
+    }
+
+    function feedHeading(host, title, sub) {
+        var h = document.createElement("h3");
+        h.className = "ss-fd__h";
+        h.textContent = title;
+        host.appendChild(h);
+        if (sub) {
+            var p = document.createElement("div");
+            p.className = "ss-fd__lead";
+            p.textContent = sub;
+            host.appendChild(p);
+        }
+    }
+
+    function feedTabs(host, current, rows, onPick) {
+        var tabs = document.createElement("div");
+        tabs.className = "ss-fd__tabs";
+        rows.forEach(function (row) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "ss-fd__tab" + (row.id === current ? " is-on" : "");
+            b.setAttribute("data-tab", row.id);
+            b.textContent = row.label;
+            b.addEventListener("click", function () { onPick(row.id); });
+            tabs.appendChild(b);
+        });
+        host.appendChild(tabs);
+        return tabs;
+    }
+
+    function feedChip(label, title, onClick, extraClass) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "ss-chip-btn" + (extraClass ? " " + extraClass : "");
+        b.textContent = label;
+        if (title) { b.title = title; }
+        if (onClick) { b.addEventListener("click", onClick); }
+        return b;
+    }
+
+    function renderFeedDialogStep() {
+        var d = feedDialog;
+        if (!d || !d.mainNode) { return; }
+        var scroll = d.mainNode.scrollTop;
+        d.mainNode.textContent = "";
+        var ctx = feedDialogCtx();
+        if (!ctx.el) { return; }
+        if (d.step === "source") { buildFeedDialogSource(d.mainNode, ctx); }
+        else if (d.step === "filter") { buildFeedDialogFilter(d.mainNode, ctx); }
+        else if (d.step === "value") { buildFeedDialogValue(d.mainNode, ctx); }
+        else { buildFeedDialogAction(d.mainNode, ctx); }
+        d.mainNode.scrollTop = scroll;
+    }
+
+    /* Categories for the source picker: catalog groups, then every other event under "Other". */
+    function feedSourceCategories() {
+        var cats = (feedCatalog().source_categories_v2 || []).map(function (c) {
+            return { id: c.id, label: c.label, color: c.color, events: (c.events || []).slice() };
+        });
+        var hidden = feedCatalog().hidden_source_events || [];
+        var listed = {};
+        cats.forEach(function (c) { c.events.forEach(function (e) { listed[e] = true; }); });
+        var known = {};
+        (state.registry.events || []).forEach(function (ev) { known[ev.event] = true; });
+        cats.forEach(function (c) { c.events = c.events.filter(function (e) { return known[e] || FEED_ALERT_EVENTS.indexOf(e) >= 0; }); });
+        var other = (state.registry.events || []).map(function (ev) { return ev.event; }).filter(function (e) {
+            return !listed[e] && hidden.indexOf(e) < 0;
+        });
+        if (other.length) { cats.push({ id: "other", label: "Other events", color: "#64748b", events: other }); }
+        return cats;
+    }
+
+    function buildAlertKindPicker(feed, onChange) {
+        var wrap = document.createElement("div");
+        wrap.className = "ss-fd__cards ss-fd__kinds";
+        var kinds = feedAlertKinds(feed);
+        var rows = [{ id: "", label: "Any alert", hint: "Every kind" }].concat(alertKindRows());
+        rows.forEach(function (row) {
+            var onNow = row.id === "" ? !kinds.length : kinds.indexOf(row.id) >= 0;
+            var card = document.createElement("button");
+            card.type = "button";
+            card.className = "ss-fd__card" + (onNow ? " is-on" : "");
+            card.setAttribute("data-kind", row.id || "any");
+            var b = document.createElement("b");
+            b.textContent = row.label;
+            card.appendChild(b);
+            if (row.hint) {
+                var s = document.createElement("span");
+                s.textContent = row.hint;
+                card.appendChild(s);
+            }
+            card.addEventListener("click", function () {
+                var next = feedAlertKinds(feed);
+                if (!row.id) { next = []; }
+                else if (next.indexOf(row.id) >= 0) { next.splice(next.indexOf(row.id), 1); }
+                else { next.push(row.id); }
+                setFeedAlertKinds(feed, next);
+                onChange();
+            });
+            wrap.appendChild(card);
+        });
+        return wrap;
+    }
+
+    function feedReactMode(feed) {
+        var ev = feed.source.events;
+        var play = ev.indexOf("next_alert") >= 0;
+        var arrive = ev.indexOf("instant_alert") >= 0;
+        if (play && !arrive) { return "play"; }
+        if (arrive && !play) { return "arrive"; }
+        return "auto";
+    }
+
+    function setFeedReactMode(feed, mode) {
+        var rest = feed.source.events.filter(function (e) { return FEED_ALERT_EVENTS.indexOf(e) < 0; });
+        var add = mode === "play" ? ["next_alert"] : (mode === "arrive" ? ["instant_alert"] : FEED_ALERT_EVENTS.slice());
+        feed.source.events = add.concat(rest);
+    }
+
+    function buildFieldChips(host, feed, onPick) {
+        var fields = feedPayloadFields(feed);
+        var box = document.createElement("div");
+        box.className = "ss-fd__fields";
+        var lbl = document.createElement("span");
+        lbl.className = "ss-fd__fields-label";
+        lbl.textContent = fields.length ? "This source gives you:" : "Pick a source to see its fields.";
+        box.appendChild(lbl);
+        fields.forEach(function (f) {
+            box.appendChild(feedChip(f.key, (f.label || f.key) + (f.type ? " (" + f.type + ")" : ""),
+                onPick ? function () { onPick(f); } : null, "ss-chip-btn--field"));
+        });
+        host.appendChild(box);
+    }
+
+    function buildFeedDialogSource(host, ctx) {
+        var d = feedDialog;
+        var feed = ctx.feed;
+        feedHeading(host, "Where does the data come from?",
+            "Pick what starts this feed. A feed can listen to several events; add more feeds for different setups.");
+        var recipes = feedRecipesFor(ctx.el.type);
+        if (recipes.length) {
+            var rrow = document.createElement("div");
+            rrow.className = "ss-fd__recipes";
+            var rl = document.createElement("span");
+            rl.textContent = "Start from a recipe:";
+            rrow.appendChild(rl);
+            recipes.forEach(function (r) {
+                rrow.appendChild(feedChip(r.label, "Fill every step from this recipe", function () {
+                    applyFeedRecipe(feed, r);
+                    renderFeedDialog();
+                }, "ss-chip-btn--recipe"));
+            });
+            host.appendChild(rrow);
+        }
+        feedTabs(host, feed.source.kind, [
+            { id: "event", label: "Events" },
+            { id: "value", label: "A live value" },
+            { id: "template_output", label: "Another template" }
+        ], function (kind) {
+            feed.source.kind = kind;
+            ctx.redraw();
+        });
+
+        if (feed.source.kind !== "event") {
+            buildFeedSourceEditor(host, feed, {
+                noKind: true,
+                commit: function (redraw) { if (redraw) { ctx.redraw(); } else { ctx.light(); } }
+            });
+            buildFieldChips(host, feed);
+            return;
+        }
+
+        var cats = feedSourceCategories();
+        if (!d.category) {
+            d.category = feedIsAlertSource(feed) || !feed.source.events.length ? "alerts" : "other";
+            cats.forEach(function (c) {
+                if (!feedIsAlertSource(feed) && feed.source.events.length && c.events.indexOf(feed.source.events[0]) >= 0) {
+                    d.category = c.id;
+                }
+            });
+        }
+        var layout = document.createElement("div");
+        layout.className = "ss-fd__src";
+        var side = document.createElement("div");
+        side.className = "ss-fd__cats";
+        var search = document.createElement("input");
+        search.type = "search";
+        search.placeholder = "Search events";
+        search.value = d.search || "";
+        search.setAttribute("data-fd", "search");
+        side.appendChild(search);
+        var list = document.createElement("div");
+        list.className = "ss-fd__events";
+        cats.forEach(function (c) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "ss-fd__cat" + (d.category === c.id ? " is-on" : "");
+            b.setAttribute("data-cat", c.id);
+            b.style.setProperty("--cat", c.color || "#64748b");
+            var picked = c.events.filter(function (e) { return feed.source.events.indexOf(e) >= 0; }).length;
+            b.textContent = c.label + (picked ? " (" + (c.id === "alerts" ? "on" : picked) + ")" : "");
+            b.addEventListener("click", function () {
+                d.category = c.id;
+                d.search = "";
+                ctx.redraw();
+            });
+            side.appendChild(b);
+        });
+
+        function eventCard(name) {
+            var ev = registryEvent(name) || { event: name };
+            var on = feed.source.events.indexOf(name) >= 0;
+            var card = document.createElement("button");
+            card.type = "button";
+            card.className = "ss-fd__card" + (on ? " is-on" : "");
+            card.setAttribute("data-event", name);
+            var b = document.createElement("b");
+            b.textContent = ev.label || name;
+            card.appendChild(b);
+            if (ev.description) {
+                var s = document.createElement("span");
+                s.textContent = ev.description;
+                card.appendChild(s);
+            }
+            card.addEventListener("click", function () {
+                var at = feed.source.events.indexOf(name);
+                if (at >= 0) { feed.source.events.splice(at, 1); }
+                else { feed.source.events.push(name); }
+                ctx.redraw();
+            });
+            return card;
+        }
+
+        function paint() {
+            list.textContent = "";
+            var q = String(d.search || "").trim().toLowerCase();
+            if (q) {
+                var grid = document.createElement("div");
+                grid.className = "ss-fd__cards";
+                cats.forEach(function (c) {
+                    c.events.forEach(function (name) {
+                        if (FEED_ALERT_EVENTS.indexOf(name) >= 0) { return; }
+                        var ev = registryEvent(name) || {};
+                        var hay = (name + " " + (ev.label || "") + " " + (ev.description || "")).toLowerCase();
+                        if (hay.indexOf(q) >= 0) { grid.appendChild(eventCard(name)); }
+                    });
+                });
+                if (!grid.childNodes.length) { grid.textContent = "No events match."; }
+                list.appendChild(grid);
+                return;
+            }
+            var cat = cats.filter(function (c) { return c.id === d.category; })[0] || cats[0];
+            if (!cat) { return; }
+            if (cat.id === "alerts") {
+                list.appendChild(buildAlertKindPicker(feed, function () {
+                    if (!feedIsAlertSource(feed)) { setFeedReactMode(feed, "auto"); }
+                    ctx.redraw();
+                }));
+                if (feedIsAlertSource(feed)) {
+                    list.appendChild(formRow("React when", buildChoiceSelect(feedReactMode(feed), [
+                        { id: "auto", label: "Automatic (whichever this overlay receives)" },
+                        { id: "play", label: "The alert plays on stream (queued)" },
+                        { id: "arrive", label: "As soon as it arrives" }
+                    ], function (mode) {
+                        setFeedReactMode(feed, mode);
+                        ctx.redraw();
+                    }), "Queued overlays get alerts when they play; instant overlays as soon as they arrive."));
+                }
+                return;
+            }
+            var grid2 = document.createElement("div");
+            grid2.className = "ss-fd__cards";
+            cat.events.forEach(function (name) { grid2.appendChild(eventCard(name)); });
+            list.appendChild(grid2);
+        }
+        search.addEventListener("input", function () {
+            d.search = search.value;
+            paint();
+        });
+        paint();
+        layout.appendChild(side);
+        layout.appendChild(list);
+        host.appendChild(layout);
+
+        if (feed.source.events.length) {
+            var chosen = document.createElement("div");
+            chosen.className = "ss-fd__chosen";
+            var cl = document.createElement("span");
+            cl.textContent = "Listening to:";
+            chosen.appendChild(cl);
+            var shown = [];
+            if (feedIsAlertSource(feed)) { shown.push({ id: "__alerts", label: feedSourceSummary({ source: { kind: "event", events: ["next_alert"] }, filters: feed.filters }) }); }
+            feed.source.events.forEach(function (n) {
+                if (FEED_ALERT_EVENTS.indexOf(n) >= 0) { return; }
+                var ev = registryEvent(n);
+                shown.push({ id: n, label: (ev && ev.label) || n });
+            });
+            shown.forEach(function (row) {
+                chosen.appendChild(feedChip(row.label + " ✕", "Stop listening to this", function () {
+                    feed.source.events = feed.source.events.filter(function (e) {
+                        return row.id === "__alerts" ? FEED_ALERT_EVENTS.indexOf(e) < 0 : e !== row.id;
+                    });
+                    if (row.id === "__alerts") { setFeedAlertKinds(feed, []); }
+                    ctx.redraw();
+                }, "ss-chip-btn--on"));
+            });
+            host.appendChild(chosen);
+        }
+        buildFieldChips(host, feed);
+    }
+
+    function buildFeedDialogFilter(host, ctx) {
+        var feed = ctx.feed;
+        var fields = feedPayloadFields(feed);
+        feedHeading(host, "Which ones should count?",
+            "Only events that pass every check run the feed. Leave this alone to use every event.");
+        if (feedHasKey(fields, "alert_type") || feedIsAlertSource(feed)) {
+            host.appendChild(formRow("Alert kinds", buildAlertKindPicker(feed, ctx.redraw),
+                "Pick one or more. Any alert lets every kind through."));
+        }
+        host.appendChild(buildFeedFilterEditor(feed.filters, {
+            fields: fields,
+            skipAlertType: true,
+            onChange: function (redraw) { if (redraw) { ctx.redraw(); } else { ctx.light(); } }
+        }));
+    }
+
+    var FEED_MATH = [
+        { label: "+", insert: " + " }, { label: "−", insert: " - " }, { label: "×", insert: " * " },
+        { label: "÷", insert: " / " }, { label: "( )", insert: "()" }, { label: "%", insert: " % " },
+        { label: ">", insert: " > " }, { label: "=", insert: " = " }, { label: "and", insert: " and " }
+    ];
+
+    /* Formula tokens as coloured chips under the input, so the structure reads at a glance. */
+    function paintFormulaChips(host, src) {
+        host.textContent = "";
+        if (!SFC || !String(src || "").trim()) { return; }
+        var toks;
+        try { toks = SFC.tokenize(src); } catch (err) { return; }
+        toks.forEach(function (t) {
+            if (t.t === "eof") { return; }
+            var chip = document.createElement("span");
+            chip.className = "ss-formula__tok ss-formula__tok--" + t.t;
+            var text = String(src).slice(t.p, t.e);
+            if (t.t === "field") { text = t.v; }
+            if (!text) { return; }
+            if (text === "*") { text = "×"; }
+            if (text === "/") { text = "÷"; }
+            chip.textContent = text;
+            host.appendChild(chip);
+        });
+    }
+
+    function feedDialogSample() {
+        var d = feedDialog;
+        var key = JSON.stringify([d.work.source.kind, d.work.source.events, d.work.source.value && d.work.source.value.source,
+            d.work.source.template_output && d.work.source.template_output.event, feedAlertKinds(d.work)]);
+        if (d.sampleFor !== key || !d.sampleText) {
+            d.sampleText = JSON.stringify(feedSamplePayload(d.work), null, 2);
+            d.sampleFor = key;
+        }
+        try {
+            var p = JSON.parse(d.sampleText);
+            d.sampleError = "";
+            return (p && typeof p === "object" && !Array.isArray(p)) ? p : {};
+        } catch (err) {
+            d.sampleError = "The test event isn't valid JSON.";
+            return null;
+        }
+    }
+
+    function buildFeedDialogValue(host, ctx) {
+        var d = feedDialog;
+        var feed = ctx.feed;
+        var fields = feedPayloadFields(feed);
+        feedHeading(host, "What number (or text) should come out?",
+            "Build a formula from the event's fields. Click a chip to add it, or type. The result goes to the actions.");
+        feedTabs(host, d.valueTab, [{ id: "number", label: "Number" }, { id: "text", label: "Text" }], function (tab) {
+            d.valueTab = tab;
+            ctx.redraw();
+        });
+        if (d.valueTab === "text") {
+            buildFeedTextEditor(host, feed, fields, function (redraw) { if (redraw) { ctx.redraw(); } else { ctx.light(); } });
+            return;
+        }
+        var box = document.createElement("div");
+        box.className = "ss-formula";
+        var input = document.createElement("input");
+        input.type = "text";
+        input.className = "ss-formula__input";
+        input.spellcheck = false;
+        input.value = feed.value.number || "";
+        input.placeholder = "{gift_qty} * 60";
+        input.setAttribute("data-fd", "formula");
+        box.appendChild(input);
+        var chips = document.createElement("div");
+        chips.className = "ss-formula__chips";
+        box.appendChild(chips);
+        host.appendChild(box);
+        var result = document.createElement("div");
+        result.className = "ss-formula__result";
+        result.setAttribute("data-fd", "result");
+        host.appendChild(result);
+
+        function paint() {
+            paintFormulaChips(chips, input.value);
+            result.textContent = "";
+            result.classList.remove("is-error");
+            var src = input.value;
+            if (!String(src).trim()) {
+                result.textContent = "No formula: the action gets the event's own number (amount, quantity…).";
+                return;
+            }
+            var sample = feedDialogSample() || {};
+            var r = SFC ? SFC.run(src, sample) : { ok: false, error: "The formula engine didn't load.", pos: 0, steps: [] };
+            if (!r.ok) {
+                result.classList.add("is-error");
+                result.textContent = "Problem at character " + (r.pos + 1) + ": " + r.error;
+                return;
+            }
+            var item = SFC.buildItem(feed, sample, feed.source.kind === "value");
+            var big = document.createElement("b");
+            big.className = "ss-formula__value";
+            big.textContent = "= " + feedNumberText(item.value);
+            result.appendChild(document.createTextNode("With the test event "));
+            result.appendChild(big);
+            var steps = document.createElement("span");
+            steps.className = "ss-formula__steps";
+            steps.textContent = r.steps.join("   ");
+            result.appendChild(steps);
+        }
+        function insert(text) {
+            var s = input.value;
+            var a = typeof input.selectionStart === "number" ? input.selectionStart : s.length;
+            var b = typeof input.selectionEnd === "number" ? input.selectionEnd : s.length;
+            input.value = s.slice(0, a) + text + s.slice(b);
+            var caret = a + text.length;
+            if (text === "()") { caret = a + 1; }
+            try { input.setSelectionRange(caret, caret); input.focus(); } catch (err) {}
+            feed.value.number = input.value;
+            paint();
+            ctx.light();
+        }
+        input.addEventListener("input", function () {
+            feed.value.number = input.value;
+            paint();
+            ctx.light();
+        });
+        paint();
+
+        var pal = document.createElement("div");
+        pal.className = "ss-fd__palettes";
+        function palette(title, nodes) {
+            var p = document.createElement("div");
+            p.className = "ss-fd__palette";
+            var h = document.createElement("b");
+            h.textContent = title;
+            p.appendChild(h);
+            var row = document.createElement("div");
+            row.className = "ss-fd__palette-row";
+            nodes.forEach(function (n) { row.appendChild(n); });
+            p.appendChild(row);
+            pal.appendChild(p);
+        }
+        palette("Fields", fields.length ? fields.filter(function (f) { return f.type !== "array" && f.type !== "object"; }).map(function (f) {
+            return feedChip(f.key, f.label || f.key, function () { insert("{" + f.key + "}"); }, "ss-chip-btn--field");
+        }) : [document.createTextNode("Pick a source first.")]);
+        palette("Math", FEED_MATH.map(function (m) {
+            return feedChip(m.label, "", function () { insert(m.insert); });
+        }));
+        palette("Functions", (feedCatalog().formula_functions || []).map(function (fn) {
+            return feedChip(fn.label, fn.help + "  →  " + fn.insert, function () { insert(fn.insert); }, "ss-chip-btn--fn");
+        }));
+        host.appendChild(pal);
+
+        var keep = document.createElement("div");
+        keep.className = "ss-fd__keep";
+        var kh = document.createElement("b");
+        kh.textContent = "Keep the result sensible (optional)";
+        keep.appendChild(kh);
+        var krow = document.createElement("div");
+        krow.className = "ss-fd__keep-row";
+        var roundSel = buildChoiceSelect(feed.value.round === "" ? "" : String(feed.value.round), [
+            { id: "", label: "As it is" }, { id: "0", label: "Whole numbers" }, { id: "1", label: "1 decimal" },
+            { id: "2", label: "2 decimals" }, { id: "3", label: "3 decimals" }
+        ], function (v) {
+            feed.value.round = v === "" ? "" : Number(v);
+            paint();
+            ctx.light();
+        });
+        roundSel.setAttribute("data-fd", "round");
+        krow.appendChild(formRow("Round to", roundSel));
+        ["min", "max"].forEach(function (key) {
+            var n = numberEl(feed.value[key], function (v) {
+                feed.value[key] = (v === "" || isNaN(Number(v))) ? "" : Number(v);
+                paint();
+                ctx.light();
+            });
+            n.setAttribute("data-fd", key);
+            krow.appendChild(formRow(key === "min" ? "Never less than" : "Never more than", n));
+        });
+        keep.appendChild(krow);
+        host.appendChild(keep);
+    }
+
+    function buildFeedDialogAction(host, ctx) {
+        var feed = ctx.feed;
+        var el = ctx.el;
+        var targets = feedTargetsFor(el.type);
+        feedHeading(host, "What should the block do?",
+            "Add one or more actions. They run in order, each with the value from the formula.");
+        var grid = document.createElement("div");
+        grid.className = "ss-fd__cards ss-fd__targets";
+        targets.forEach(function (t) {
+            var card = document.createElement("button");
+            card.type = "button";
+            card.className = "ss-fd__card" + (feedHasAction(feed, t.id) ? " is-on" : "");
+            card.setAttribute("data-target", t.id);
+            var b = document.createElement("b");
+            b.textContent = t.label;
+            card.appendChild(b);
+            if (t.description) {
+                var s = document.createElement("span");
+                s.textContent = t.description;
+                card.appendChild(s);
+            }
+            card.title = "Add “" + t.label + "”";
+            card.addEventListener("click", function () {
+                feed.actions.push(feedDefaultAction(el.type, t.id));
+                ctx.redraw();
+            });
+            grid.appendChild(card);
+        });
+        host.appendChild(grid);
+
+        var sample = feedDialogSample() || {};
+        var item = SFC ? SFC.buildItem(feed, sample, feed.source.kind === "value") : { value: "" };
+        feed.actions.forEach(function (action, idx) {
+            host.appendChild(buildFeedActionCard(el, feed, action, idx, item, ctx));
+        });
+        if (!feed.actions.length) {
+            var empty = document.createElement("div");
+            empty.className = "ss-empty";
+            empty.textContent = "No action yet. Pick one above.";
+            host.appendChild(empty);
+        }
+        host.appendChild(feedNumberRow("Wait before acting (ms)", feed.timing.delay_ms, function (n) {
+            feed.timing.delay_ms = n;
+            ctx.light();
+        }, "Wait this long after the event before the actions run"));
+    }
+
+    function buildFeedActionCard(el, feed, action, idx, item, ctx) {
+        var t = findFeedTarget(el.type, action.target);
+        var card = document.createElement("div");
+        card.className = "ss-fd__action" + (t ? "" : " is-error");
+        card.setAttribute("data-action-index", String(idx));
+        var head = document.createElement("div");
+        head.className = "ss-fd__action-head";
+        var num = document.createElement("span");
+        num.className = "ss-flow__num ss-flow__num--action";
+        num.textContent = String(idx + 1);
+        head.appendChild(num);
+        var sel = buildChoiceSelect(action.target, feedTargetsFor(el.type).map(function (x) {
+            return { id: x.id, label: x.label };
+        }), function (v) {
+            action.target = v;
+            action.options = {};
+            action.unit = "";
+            ctx.redraw();
+        });
+        sel.setAttribute("data-fd", "target");
+        head.appendChild(sel);
+        function move(delta) {
+            var to = idx + delta;
+            if (to < 0 || to >= feed.actions.length) { return; }
+            feed.actions.splice(idx, 1);
+            feed.actions.splice(to, 0, action);
+            ctx.redraw();
+        }
+        head.appendChild(feedIconButton("", "Move up", function () { move(-1); }, "↑"));
+        head.appendChild(feedIconButton("", "Move down", function () { move(1); }, "↓"));
+        head.appendChild(feedIconButton("", "Remove this action", function () {
+            feed.actions.splice(idx, 1);
+            ctx.redraw();
+        }, "✕"));
+        card.appendChild(head);
+        if (!t) {
+            var bad = document.createElement("div");
+            bad.className = "ss-feed__problems";
+            bad.textContent = "“" + action.target + "” isn't an action this block has. Pick another.";
+            card.appendChild(bad);
+            return card;
+        }
+        if (t.description) {
+            var hint = document.createElement("div");
+            hint.className = "ss-binding-row__hint ss-binding-row__hint--inline";
+            hint.textContent = t.description;
+            card.appendChild(hint);
+        }
+        var body = document.createElement("div");
+        body.className = "ss-fd__action-body";
+        if (t.amount === "number") {
+            var amountSel = buildChoiceSelect(action.amount, [
+                { id: "result", label: "Value from the formula (" + feedNumberText(item.value) + ")" },
+                { id: "fixed", label: "A fixed amount" }
+            ], function (v) {
+                action.amount = v;
+                ctx.redraw();
+            });
+            amountSel.setAttribute("data-fd", "amount");
+            body.appendChild(formRow("Amount", amountSel));
+            if (action.amount === "fixed") {
+                var fixed = numberEl(action.fixed, function (v) {
+                    action.fixed = isNaN(Number(v)) || v === "" ? 1 : Number(v);
+                    ctx.light();
+                });
+                fixed.setAttribute("data-fd", "fixed");
+                body.appendChild(formRow("Fixed amount", fixed));
+            }
+        }
+        if ((t.units || []).length) {
+            var unitRows = [{ id: "", label: "As it is" }].concat(t.units.map(function (u) {
+                return { id: u, label: feedUnitLabel(u) || u };
+            }));
+            var unitSel = buildChoiceSelect(action.unit || "", unitRows, function (v) {
+                action.unit = v;
+                ctx.light();
+            });
+            unitSel.setAttribute("data-fd", "unit");
+            body.appendChild(formRow("Unit", unitSel, "What one of the amount means, such as seconds of time"));
+        }
+        (t.options || []).forEach(function (opt) {
+            var control = feedOptionControl(opt, action.options[opt.key], function (v) {
+                if (v === undefined) { delete action.options[opt.key]; }
+                else { action.options[opt.key] = v; }
+                ctx.light();
+            });
+            body.appendChild(formRow(opt.label || opt.key, control, opt.tooltip || ""));
+        });
+        if (action.options.delta && typeof action.options.delta === "object") {
+            var legacy = document.createElement("div");
+            legacy.className = "ss-binding-row__hint";
+            legacy.textContent = "This action uses an older amount setup. It still works; switch to the formula to edit it the new way.";
+            body.appendChild(legacy);
+            body.appendChild(buildDeltaEditor(action.options.delta, function (dlt) {
+                action.options.delta = dlt;
+                ctx.light();
+            }));
+            var conv = document.createElement("button");
+            conv.type = "button";
+            conv.className = "ss-btn ss-btn--sm";
+            conv.textContent = "Use the formula instead";
+            conv.addEventListener("click", function () {
+                delete action.options.delta;
+                ctx.redraw();
+            });
+            body.appendChild(conv);
+        }
+        var when = inputEl("text", action.when || "", function (v) {
+            action.when = String(v || "").trim();
+            ctx.redraw();
+        });
+        when.placeholder = "e.g. {value} >= 300";
+        when.setAttribute("data-fd", "when");
+        body.appendChild(formRow("Only if (optional)", when,
+            "A check that must be true for this action to run, like {value} >= 300. Empty always runs."));
+        if (action.when && SFC) {
+            var c = SFC.compile(action.when);
+            if (!c.ok) {
+                var err = document.createElement("div");
+                err.className = "ss-feed__problems";
+                err.textContent = "Problem at character " + (c.pos + 1) + ": " + c.error;
+                body.appendChild(err);
+            }
+        }
+        card.appendChild(body);
+        return card;
+    }
+
+    function renderFeedDialogTest() {
+        var d = feedDialog;
+        if (!d || !d.sideNode) { return; }
+        var el = feedDialogElement();
+        if (!el) { return; }
+        d.sideNode.textContent = "";
+        var card = document.createElement("div");
+        card.className = "ss-fd__panel";
+        var h = document.createElement("b");
+        h.textContent = "Test event";
+        card.appendChild(h);
+        feedDialogSample();
+        var area = document.createElement("textarea");
+        area.className = "ss-fd__sample";
+        area.rows = 8;
+        area.spellcheck = false;
+        area.value = d.sampleText;
+        area.setAttribute("data-fd", "sample");
+        card.appendChild(area);
+        var btns = document.createElement("div");
+        btns.className = "ss-fd__panel-btns";
+        var reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "ss-btn ss-btn--sm";
+        reset.textContent = "Reset sample";
+        reset.addEventListener("click", function () {
+            d.sampleText = "";
+            renderFeedDialogTest();
+            renderFeedDialogStep();
+        });
+        btns.appendChild(reset);
+        var send = document.createElement("button");
+        send.type = "button";
+        send.className = "ss-btn ss-btn--sm";
+        send.textContent = "Send to preview";
+        send.setAttribute("data-fd", "send");
+        var canSend = d.work.source.kind === "event" && d.work.source.events.length > 0 &&
+            typeof previewDialogOpen === "function" && previewDialogOpen() && !!state.previewToken;
+        send.disabled = !canSend;
+        send.title = canSend ? "Fire this test event in the open preview" : "Open the preview (Preview button) to send test events to it";
+        send.addEventListener("click", function () {
+            var payload = feedDialogSample();
+            if (!payload) { return; }
+            sendFeedTestToPreview(d.work, payload);
+        });
+        btns.appendChild(send);
+        card.appendChild(btns);
+        d.sideNode.appendChild(card);
+
+        var what = document.createElement("div");
+        what.className = "ss-fd__panel";
+        var wh = document.createElement("b");
+        wh.textContent = "What happens";
+        what.appendChild(wh);
+        var trace = document.createElement("ul");
+        trace.className = "ss-fd__trace";
+        trace.setAttribute("data-fd", "trace");
+        what.appendChild(trace);
+        d.sideNode.appendChild(what);
+
+        function paintTrace() {
+            trace.textContent = "";
+            var payload = feedDialogSample();
+            var lines = payload ? runFeedTest(el, d.work, payload) : [{ state: "fail", text: d.sampleError }];
+            lines.forEach(function (line) {
+                var li = document.createElement("li");
+                li.className = "ss-fd__trace-" + line.state;
+                li.textContent = line.text;
+                trace.appendChild(li);
+            });
+        }
+        area.addEventListener("input", function () {
+            d.sampleText = area.value;
+            paintTrace();
+        });
+        paintTrace();
+    }
+
+    function sendFeedTestToPreview(feed, payload) {
+        var event = feed.source.events[0];
+        var body = { token: state.previewToken, event: event, data: payload };
+        if (payload.alert_type) { body.alert_type = payload.alert_type; }
+        fetchJson("/api/spore-studio/preview/emit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        }).then(function (res) {
+            if (!res.ok) { notifyMockEmitFailed(res); }
+        }).catch(function (err) {
+            notifyMockEmitFailed(null, err);
+        });
+    }
+
+    function renderFeedDialogFoot() {
+        var d = feedDialog;
+        if (!d) { return; }
+        var foot = d.frame.foot;
+        foot.textContent = "";
+        foot.classList.add("ss-fd__foot");
+        function btn(text, cls, attr, onClick) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "ss-btn " + cls;
+            b.textContent = text;
+            b.setAttribute("data-fd", attr);
+            b.addEventListener("click", onClick);
+            return b;
+        }
+        var left = document.createElement("div");
+        left.className = "ss-fd__foot-left";
+        if (!d.isNew) {
+            left.appendChild(btn("Delete feed", "ss-btn--ghost ss-btn--danger", "delete", deleteFeedDialog));
+            left.appendChild(btn("Duplicate", "ss-btn--ghost", "duplicate", duplicateFeedDialog));
+        }
+        foot.appendChild(left);
+        var idx = 0;
+        FEED_STEPS.forEach(function (st, i) { if (st.id === d.step) { idx = i; } });
+        foot.appendChild(btn("Cancel", "", "cancel", closeFeedDialog));
+        if (idx > 0) {
+            foot.appendChild(btn("‹ Back", "", "back", function () { feedDialogGo(FEED_STEPS[idx - 1].id); }));
+        }
+        if (idx < FEED_STEPS.length - 1) {
+            foot.appendChild(btn("Next: " + FEED_STEPS[idx + 1].label + " ›", "", "next", function () {
+                feedDialogGo(FEED_STEPS[idx + 1].id);
+            }));
+        }
+        foot.appendChild(btn("Save feed", "ss-btn--primary", "save", saveFeedDialog));
     }
 
     /* Results this block announces so other templates can listen to them. */
@@ -7749,6 +9043,7 @@
         var specs = (feedCatalog().block_outputs || {})[el.type] || [];
         return specs.filter(function (spec) {
             if (spec.only_when === "counter") { return (el.text_mode || "static") === "counter"; }
+            if (spec.only_when === "no_loop") { return !(el.props && el.props.loop); }
             return true;
         });
     }
@@ -9779,7 +11074,7 @@
                 "Data feed",
                 "Drive this block from events, live values, or another template's output",
                 function (body) { renderDataFeedSection(body, el); },
-                readFeeds(el).length ? (readFeeds(el).length === 1 ? "1 feed" : readFeeds(el).length + " feeds") : "No feed"
+                feedSectionSummary(el)
             );
             /* Open the first time so the setup is visible; later renders keep the user's choice. */
             dataFeedSection.open = !sameElement && readFeeds(el).length > 0;
@@ -11380,7 +12675,7 @@
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "live_chart") {
                 var chartFeed = newFeedFor(el, {});
-                chartFeed.mapping.value_field = "bpm";
+                chartFeed.value.number = "{bpm}";
                 el.data_feed = [chartFeed];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

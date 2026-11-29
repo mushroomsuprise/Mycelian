@@ -397,104 +397,6 @@ function collapse(root, title) {
     return sum ? sum.parentNode.querySelector(".ss-collapse__body") : null;
 }
 const feedCard = (s, i = 0) => pane(s).querySelectorAll(".ss-feed")[i];
-const feedPartBody = (card, n) => card.querySelectorAll(".ss-feed__part")[n].querySelector(".ss-feed__part-body");
-
-test("normalizeFeed fills every part; readFeeds normalises in place", async () => {
-    const { E } = await blank();
-    const f = E.normalizeFeed({ enabled: false, source: { kind: "nope", template_output: { match: 3 }, refresh_ms: "x" }, filters: { rules: "x", cooldown_ms: 5 }, target: { options: 2 } });
-    assert.equal(f.enabled, false);
-    assert.equal(f.label, "");
-    assert.equal(f.source.kind, "event");
-    assert.deepEqual(plain(f.source.template_output), { match: {}, template: "", event: "" });
-    assert.equal(f.source.refresh_ms, 0);
-    assert.deepEqual(plain(f.filters.rules), []);
-    assert.equal(f.filters.cooldown_ms, 5);
-    assert.equal(f.mapping.template, "");
-    assert.deepEqual(plain(f.timing), { delay_ms: 0 });
-    assert.deepEqual(plain(f.target), { options: {} });
-    const g = E.normalizeFeed({ source: "x", target: "y" });
-    assert.equal(g.source.value.kind, "data_source");
-    const parts = { filters: { cooldown_ms: 1 }, mapping: { prefix: "<" }, timing: { delay_ms: 9 } };
-    const h = E.normalizeFeed(Object.assign({}, parts));
-    assert.ok(h.filters === parts.filters && h.mapping === parts.mapping && h.timing === parts.timing,
-        "existing parts are filled in place so open feed cards keep editing the saved objects");
-    assert.deepEqual([h.mapping.prefix, h.mapping.suffix, h.timing.delay_ms], ["<", "", 9]);
-    assert.deepEqual(plain(E.readFeeds({})), []);
-    const el = { data_feed: [{}] };
-    assert.equal(E.readFeeds(el)[0].enabled, true);
-});
-
-test("catalog targets, default feeds and ids", async () => {
-    const s = await blank();
-    const E = s.E;
-    assert.ok(E.feedTargetsFor("counter").some((t) => t.id === "counter_increment"));
-    s.E.state.catalog = {};
-    assert.deepEqual(plain(E.feedTargetsFor("text").map((t) => t.id)), ["show", "hide", "toggle", "show_for", "flash_class", "set_style"]);
-    assert.equal(E.findFeedTarget("text", "show_for").options[0].key, "seconds");
-    assert.equal(E.findFeedTarget("text", "nope"), null);
-    const el = { type: "text", data_feed: [{ id: "feed1" }, { id: "feed3" }] };
-    assert.equal(E.nextFeedId(el), "feed4");
-    assert.equal(E.nextFeedId({}), "feed1");
-    assert.equal(E.newFeedFor(el, { label: "L" }).target.id, "show");
-    assert.equal(E.feedHasTarget({ data_feed: [{ target: { id: "x" } }] }, "x"), true);
-    const v = E.newValueFeedFor({ type: "stat_card" }, "set_value", { source: "stats" }, null);
-    assert.deepEqual([v.source.kind, v.source.refresh_ms, v.target.id], ["value", 1000, "set_value"]);
-    assert.equal(E.newValueFeedFor({ type: "x" }, "t").source.value.kind, "data_source");
-});
-
-test("legacy blocks are migrated to feeds", async () => {
-    const { E } = await blank();
-    const M = (el) => plain(E.migrateLegacyFeeds(el));
-    assert.deepEqual(M({ type: "list", props: { source: "manual" } }), []);
-    const alerts = M({ type: "list", props: { alert_type: "Follow", text_field: "u", value_field: "v", row_template: "{u}" } })[0];
-    assert.deepEqual([alerts.source.events, alerts.filters.alert_type, alerts.mapping.text_field, alerts.mapping.template, alerts.target.id], [["instant_alert", "next_alert"], "follow", "u", "{u}", "list_add"]);
-    const give = M({ type: "list", props: { source: "giveaway" } })[0];
-    assert.deepEqual([give.source.events, give.mapping.split_field, give.mapping.template], [["giveaway_entry", "giveaway_winner"], "winners", "{username}"]);
-    assert.deepEqual(M({ type: "list", props: { source: "payload" } }), []);
-    assert.deepEqual(M({ type: "list", props: { source: "payload", source_event: "custom" } })[0].source.events, ["custom"]);
-    const wheel = M({ type: "wheel", props: { source: "giveaway" } })[0];
-    assert.deepEqual(wheel.target, { id: "wheel_spin", options: { segments_field: "pool_entries", land_field: "winners" } });
-    assert.deepEqual(M({ type: "wheel", props: {} }), []);
-    assert.equal(M({ type: "stat_card", stat_source: { source: "stats" } })[0].target.id, "set_value");
-    const disp = M({ type: "text", text_mode: "data_display", data_display: { source: { source: "alert.amount" }, poll_interval_ms: "250", refresh_on: ["next_alert"] } })[0];
-    assert.deepEqual([disp.source.value.source, disp.source.refresh_ms, disp.source.refresh_on], ["alert.amount", 250, ["next_alert"]]);
-    const disp2 = M({ type: "marquee", text_mode: "data_display", data_display: {} })[0];
-    assert.deepEqual(disp2.source.refresh_on, []);
-    assert.equal(M({ type: "poll" }).length, 1);
-    assert.equal(M({ type: "now_playing" }).length, 1);
-    assert.deepEqual(M({ type: "shape" }), []);
-    const el = { type: "poll" };
-    E.ensureDataFeedDefaults(el);
-    assert.equal(el.data_feed.length, 1);
-    E.ensureDataFeedDefaults(el);
-    assert.equal(el.data_feed.length, 1);
-    E.ensureDataFeedDefaults({ legacy: true });
-    E.ensureDataFeedDefaults(null);
-});
-
-test("payload fields, template outputs and summaries", async () => {
-    const { E } = await blank();
-    assert.ok(E.feedEventFields(["next_alert", "instant_alert", "nope"]).length > 3);
-    assert.equal(new Set(E.feedEventFields(["next_alert", "instant_alert"]).map((f) => f.key)).size, E.feedEventFields(["next_alert", "instant_alert"]).length);
-    const outs = E.state.catalog.template_outputs;
-    const o = outs.find((r) => Object.keys(r.match || {}).length) || outs[0];
-    assert.equal(E.findTemplateOutput({ template: o.template, event: o.event, match: o.match }).id, o.id);
-    assert.equal(E.findTemplateOutput({ template: o.template, event: o.event, match: { zz: 1 } }).template, o.template);
-    assert.equal(E.findTemplateOutput({ template: "none", event: "x" }), null);
-    assert.ok(E.feedPayloadFields({ source: { kind: "event", events: ["next_alert"] } }).length);
-    assert.deepEqual(plain(E.feedPayloadFields({ source: { kind: "template_output", template_output: { template: "zz", event: "q" } } })), []);
-    assert.deepEqual(plain(E.feedPayloadFields({ source: { kind: "value" } })), [{ key: "value", label: "Value", type: "number" }]);
-    assert.equal(E.feedSourceSummary({ source: { kind: "event", events: [] } }), "no event chosen");
-    assert.match(E.feedSourceSummary({ source: { kind: "event", events: ["next_alert", "instant_alert", "poll_state", "custom_x"] } }), / \+2$/);
-    assert.equal(E.feedSourceSummary({ source: { kind: "event", events: ["custom_x"] } }), "custom_x");
-    assert.equal(E.feedSourceSummary({ source: { kind: "template_output", template_output: {} } }), "template: output");
-    assert.equal(E.feedSourceSummary({ source: { kind: "value", value: { source: "nope" } } }), "no value chosen");
-    E.state.dataSources = { sources: [{ id: "alert.amount", label: "Amount" }] };
-    assert.equal(E.feedSourceSummary({ source: { kind: "value", value: { source: "alert.amount" } } }), "Amount");
-    assert.equal(E.feedTargetLabel({ type: "counter" }, { target: { id: "counter_set" } }), "Set this counter");
-    assert.equal(E.feedTargetLabel({ type: "counter" }, { target: { id: "zz" } }), "zz");
-    assert.equal(E.feedTargetLabel({ type: "counter" }, { target: {} }), "no target");
-});
 
 test("feed field helpers: enum fields, rule values, rows, sample data and inputs", async () => {
     const s = await blank();
@@ -580,229 +482,492 @@ test("the mapping preview applies the plural/join/count formats the catalog offe
     assert.equal(E.feedPreviewRender("{s|count} {e|count} {s|join}", { s: "a,b,c", e: "" }), "3 0 a,b,c");
 });
 
-test("feed preview text uses sample data, mapping fields, decimals, prefix/suffix and fallback", async () => {
+/* ------------------------------------------------------------------ data feeds v2: model */
+
+const dlg = (s) => s.doc.querySelector(".ss-fd");
+const fd = (s, name) => dlg(s).querySelector('[data-fd="' + name + '"]');
+const fdMain = (s) => dlg(s).querySelector(".ss-fd__main");
+const fdTrace = (s) => fd(s, "trace").querySelectorAll("li").map((li) => li.className.replace("ss-fd__trace-", "") + ":" + li.textContent);
+
+test("normalizeFeed gives the v2 shape and upgrades old feeds in place", async () => {
     const { E } = await blank();
-    const fields = [{ key: "username", examples: ["ann"] }, { key: "amount", type: "number", examples: [2.567] }];
-    const T = (mapping, f = fields) => E.feedPreviewText({ mapping }, f);
-    assert.equal(T({}), "ann");
-    assert.equal(T({ template: "{username}: {value}", decimals: "1", prefix: "[", suffix: "]" }), "[ann: 2.6]");
-    assert.equal(T({ value_field: "amount", text_field: "amount" }), "2.567");
-    assert.equal(T({}, [{ key: "label", examples: ["L"] }]), "L");
-    assert.equal(T({}, [{ key: "result", examples: ["R"] }]), "R");
-    assert.equal(T({}, [{ key: "n", type: "number", examples: [4] }]), "4");
-    assert.equal(T({}, []), "Pick events above to preview");
-    assert.equal(T({ template: "{nothing}", fallback: "FB" }, []), "FB");
+    const f = E.normalizeFeed({ enabled: false, source: { kind: "nope", template_output: { match: 3 }, refresh_ms: "x" }, filters: { rules: "x", cooldown_ms: 5 } });
+    assert.equal(f.v, 2);
+    assert.equal(f.enabled, false);
+    assert.equal(f.source.kind, "event");
+    assert.deepEqual(plain(f.source.template_output), { match: {}, template: "", event: "" });
+    assert.deepEqual(plain(f.filters.rules), []);
+    assert.deepEqual(plain(f.filters.alert_types), []);
+    assert.equal(f.filters.cooldown_ms, 5);
+    assert.deepEqual(plain(f.value), { number: "", text: "", split_field: "", round: "", min: "", max: "", fallback: "" });
+    assert.deepEqual(plain(f.actions), []);
+    const parts = { filters: { cooldown_ms: 1 }, value: { text: "<" }, timing: { delay_ms: 9 }, actions: [{ target: "show" }, "junk"] };
+    const h = E.normalizeFeed(Object.assign({}, parts));
+    assert.ok(h.filters === parts.filters && h.value === parts.value && h.timing === parts.timing, "parts are filled in place");
+    assert.deepEqual(plain(h.actions), [{ target: "show", options: {}, amount: "result", fixed: 1, unit: "", when: "" }]);
+    // an old feed: mapping + one target -> value + actions, same object
+    const old = { mapping: { value_field: "pts", template: "{username}!", decimals: "2" }, target: { id: "subathon_add", options: { seconds: 30, amount_field: "gift_qty", per_amount: 60 } } };
+    const same = E.normalizeFeed(old);
+    assert.ok(same === old);
+    assert.equal(old.mapping, undefined);
+    assert.equal(old.target, undefined);
+    assert.equal(old.value.number, "30 + {gift_qty} * 60");
+    assert.equal(old.value.text, "{username}!");
+    assert.equal(old.value.round, 2);
+    assert.equal(old.actions[0].target, "subathon_add");
+    assert.deepEqual(plain(old.actions[0].options), {});
+    const bad = E.normalizeFeed({ source: "x", target: "y" });
+    assert.equal(bad.source.value.kind, "data_source");
+    assert.deepEqual(plain(bad.actions), []);
+    assert.deepEqual(plain(E.readFeeds({})), []);
+    const el = { data_feed: [{}] };
+    assert.equal(E.readFeeds(el)[0].enabled, true);
 });
 
-/* ------------------------------------------------------------------ data feeds: editor UI */
+test("catalog targets, default feeds, ids and actions", async () => {
+    const s = await blank();
+    const E = s.E;
+    assert.ok(E.feedTargetsFor("counter").some((t) => t.id === "counter_increment"));
+    const el = { type: "counter", data_feed: [{ id: "feed1" }, { id: "feed3" }] };
+    assert.equal(E.nextFeedId(el), "feed4");
+    assert.equal(E.nextFeedId({}), "feed1");
+    const made = E.newFeedFor(el, { label: "L" });
+    assert.deepEqual([made.v, made.label, made.actions[0].target], [2, "L", "counter_increment"]);
+    assert.equal(E.feedHasTarget({ data_feed: [{ v: 2, actions: [{ target: "x" }] }] }, "x"), true);
+    assert.equal(E.feedHasTarget({ data_feed: [{ target: { id: "x" } }] }, "x"), true, "old feeds are upgraded first");
+    const v = E.newValueFeedFor({ type: "stat_card" }, "set_value", { source: "stats" }, null);
+    assert.deepEqual([v.source.kind, v.source.refresh_ms, v.actions[0].target], ["value", 1000, "set_value"]);
+    assert.equal(E.newValueFeedFor({ type: "x" }, "t").source.value.kind, "data_source");
+    s.E.state.catalog = {};
+    assert.deepEqual(plain(E.feedTargetsFor("text").map((t) => t.id)), ["show", "hide", "toggle", "show_for", "flash_class", "set_style"]);
+    assert.equal(E.findFeedTarget("text", "show_for").options[0].key, "seconds");
+    assert.equal(E.findFeedTarget("text", "nope"), null);
+    assert.equal(E.newFeedFor({ type: "text" }).actions[0].target, "show");
+});
 
-test("data feed section: add, label, copy, disable and remove feeds", async () => {
+test("legacy blocks are migrated to v2 feeds", async () => {
+    const { E } = await blank();
+    const M = (el) => plain(E.migrateLegacyFeeds(el));
+    assert.deepEqual(M({ type: "list", props: { source: "manual" } }), []);
+    const alerts = M({ type: "list", props: { alert_type: "Follow", text_field: "u", value_field: "v", row_template: "{username}!" } })[0];
+    assert.deepEqual([alerts.source.events, alerts.filters.alert_type, alerts.filters.alert_types, alerts.value.text, alerts.value.number, alerts.actions[0].target],
+        [["instant_alert", "next_alert"], "follow", ["follow"], "{u}!", "{v}", "list_add"]);
+    const give = M({ type: "list", props: { source: "giveaway" } })[0];
+    assert.deepEqual([give.source.events, give.value.split_field, give.value.text], [["giveaway_entry", "giveaway_winner"], "winners", "{username}"]);
+    assert.deepEqual(M({ type: "list", props: { source: "payload" } }), []);
+    assert.deepEqual(M({ type: "list", props: { source: "payload", source_event: "custom" } })[0].source.events, ["custom"]);
+    const wheel = M({ type: "wheel", props: { source: "giveaway" } })[0];
+    assert.deepEqual([wheel.actions[0].target, wheel.actions[0].options], ["wheel_spin", { segments_field: "pool_entries", land_field: "winners" }]);
+    assert.deepEqual(M({ type: "wheel", props: {} }), []);
+    assert.equal(M({ type: "stat_card", stat_source: { source: "stats" } })[0].actions[0].target, "set_value");
+    const disp = M({ type: "text", text_mode: "data_display", data_display: { source: { source: "alert.amount" }, poll_interval_ms: "250", refresh_on: ["next_alert"] } })[0];
+    assert.deepEqual([disp.source.value.source, disp.source.refresh_ms, disp.source.refresh_on], ["alert.amount", 250, ["next_alert"]]);
+    assert.deepEqual(M({ type: "marquee", text_mode: "data_display", data_display: {} })[0].source.refresh_on, []);
+    assert.equal(M({ type: "poll" }).length, 1);
+    assert.deepEqual(M({ type: "shape" }), []);
+    const el = { type: "poll" };
+    E.ensureDataFeedDefaults(el);
+    E.ensureDataFeedDefaults(el);
+    assert.equal(el.data_feed.length, 1);
+    E.ensureDataFeedDefaults({ legacy: true });
+    E.ensureDataFeedDefaults(null);
+});
+
+test("payload fields, template outputs and flow summaries", async () => {
+    const { E } = await blank();
+    assert.ok(E.feedEventFields(["next_alert", "instant_alert", "nope"]).length > 3);
+    const outs = E.state.catalog.template_outputs;
+    const o = outs.find((r) => Object.keys(r.match || {}).length) || outs[0];
+    assert.equal(E.findTemplateOutput({ template: o.template, event: o.event, match: o.match }).id, o.id);
+    assert.equal(E.findTemplateOutput({ template: "none", event: "x" }), null);
+    assert.deepEqual(plain(E.feedPayloadFields({ source: { kind: "value" } })), [{ key: "value", label: "Value", type: "number" }]);
+    const F = (feed) => E.normalizeFeed(feed);
+    assert.equal(E.feedSourceSummary(F({ source: { kind: "event", events: [] } })), "no event chosen");
+    assert.equal(E.feedSourceSummary(F({ source: { kind: "event", events: ["next_alert"] } })), "Alert (any kind)");
+    assert.equal(E.feedSourceSummary(F({ source: { kind: "event", events: ["next_alert"] }, filters: { alert_types: ["giftsub", "bit"] } })), "Alert · Gift sub, Bits");
+    assert.match(E.feedSourceSummary(F({ source: { kind: "event", events: ["next_alert", "poll_state", "custom_x", "custom_y"] } })), / \+2$/);
+    assert.equal(E.feedSourceSummary(F({ source: { kind: "template_output", template_output: {} } })), "template: output");
+    assert.equal(E.feedSourceSummary(F({ source: { kind: "value", value: { source: "nope" } } })), "no value chosen");
+    assert.equal(E.feedFilterSummary(F({})), "Everything gets through");
+    const busy = F({ source: { kind: "event", events: ["poll_state"] }, filters: { alert_types: ["sub"], tier: "2", rules: [{ field: "a", op: "gte", value: "1" }, { field: "b", op: "empty" }, { field: "c", op: "eq", value: 1 }], users_allow: "x", users_block: "y", cooldown_ms: 1500, max_per_minute: 3, dedupe_ms: 1, skip_first: 2 } });
+    const sum = E.feedFilterSummary(busy);
+    for (const part of ["Sub", "tier 2", "a ", "+1 more", "only some users", "ignores some users", "cooldown 1.5 s", "max 3 per minute", "ignores repeats", "skips the first 2"]) {
+        assert.ok(sum.includes(part), part + " in " + sum);
+    }
+    const num = F({ source: { kind: "event", events: ["next_alert"] }, value: { number: "{gift_qty} * 60 / 2" } });
+    const vs = E.feedValueSummary(num);
+    assert.equal(vs.main, "gift_qty × 60 ÷ 2");
+    assert.match(vs.sub, /^Example: /);
+    assert.equal(E.feedValueSummary(F({ value: { number: "1 +" } })).error, true);
+    assert.equal(E.feedValueSummary(F({ value: { text: "{username}" } })).main, "{username}");
+    assert.equal(E.feedValueSummary(F({})).code, false);
+    assert.equal(E.feedActionText({ type: "subathon_timer" }, { target: "subathon_add", amount: "fixed", fixed: 5, unit: "min", when: "{value} > 1" }),
+        E.findFeedTarget("subathon_timer", "subathon_add").label + " (5, minutes, only if value > 1)");
+    assert.equal(E.feedActionText({ type: "counter" }, { target: "zz" }), "zz");
+    assert.equal(E.feedTargetLabel({ type: "counter" }, F({})), "no action");
+    assert.deepEqual(E.feedLocalProblems({ type: "counter" }, F({ value: { number: "((" }, actions: [{ target: "nope", when: "1 +" }] })).length, 4);
+    assert.deepEqual(E.feedLocalProblems({ type: "counter" }, F({ source: { kind: "value" } })).length, 2);
+    assert.equal(E.feedLocalProblems({ type: "counter" }, F({ source: { kind: "template_output" }, actions: [{ target: "counter_reset" }] })).length, 1);
+});
+
+test("feed preview text and the test run", async () => {
+    const { E } = await blank();
+    const fields = [{ key: "username", examples: ["ann"] }, { key: "amount", type: "number", examples: [2.567] }];
+    const T = (value, f = fields) => E.feedPreviewText(E.normalizeFeed({ value }), f);
+    assert.equal(T({}), "ann");
+    assert.equal(T({ text: "[{username}: {value}]", number: "{amount}", round: 1 }), "[ann: 2.6]");
+    assert.equal(T({}, []), "Pick events above to preview");
+    assert.equal(T({ text: "{nothing}", fallback: "FB" }, []), "FB");
+
+    const el = { type: "subathon_timer" };
+    const feed = E.normalizeFeed({ source: { kind: "event", events: ["next_alert"] }, filters: { alert_types: ["giftsub"] },
+        value: { number: "{gift_qty} * 60" }, actions: [{ target: "subathon_add", unit: "s" }, { target: "subathon_add", when: "{value} > 1000" }] });
+    const lines = E.runFeedTest(el, feed, { alert_type: "giftsub", gift_qty: 3, username: "ann" });
+    const states = lines.map((l) => l.state);
+    assert.deepEqual(plain(states.slice(0, 2)), ["info", "ok"]);
+    assert.ok(lines.some((l) => l.state === "step" && l.text.includes("180")));
+    assert.ok(lines.some((l) => l.state === "value" && l.text.startsWith("= 180")));
+    assert.ok(lines.some((l) => l.state === "act"));
+    assert.ok(lines.some((l) => l.state === "info" && l.text.startsWith("Skips")));
+    const stop = E.runFeedTest(el, feed, { alert_type: "bit", amount: 5 });
+    assert.equal(stop[stop.length - 1].text, "Stops here: this event doesn't pass the filters.");
+    assert.ok(stop.some((l) => l.state === "fail" && l.text.includes("got")));
+    feed.enabled = false;
+    feed.value.number = "1 +";
+    const broken = E.runFeedTest(el, feed, { alert_type: "giftsub" });
+    assert.equal(broken[0].state, "info");
+    assert.equal(broken[broken.length - 1].state, "fail");
+    feed.source.events = [];
+    assert.equal(E.runFeedTest(el, feed, {})[1].text, "No event is chosen yet.");
+    const none = E.normalizeFeed({ source: { kind: "event", events: ["poll_state"] }, filters: { cooldown_ms: 9 }, value: { split_field: "rows" } });
+    const out = E.runFeedTest({ type: "text" }, none, { rows: [] });
+    assert.ok(out.some((l) => l.text.startsWith("Limits")));
+    assert.ok(out.some((l) => l.text.startsWith("Splits into 0 rows")));
+    const two = E.runFeedTest({ type: "text" }, E.normalizeFeed({ source: { kind: "event", events: ["x"] }, value: { split_field: "rows" }, timing: { delay_ms: 50 } }), { rows: ["a", "b"] });
+    assert.ok(two.some((l) => l.text.startsWith("Splits into 2 rows; the first")));
+    assert.ok(two.some((l) => l.text === "Waits 50 ms"));
+    assert.equal(two[two.length - 1].state, "fail", "no action");
+});
+
+/* ------------------------------------------------------------------ data feeds v2: flow cards */
+
+test("flow cards: summary, toggle, duplicate, delete and the section count", async () => {
     const s = await blank();
     const shape = await s.add("shape");
     assert.deepEqual(plain(shape.data_feed), []);
     assert.match(pane(s).textContent, /No feed yet/);
-    buttonByText(pane(s), "+ Add feed").click();
-    assert.equal(shape.data_feed.length, 1);
-    const title = feedCard(s).querySelector(".ss-feed__title");
-    assert.equal(title.placeholder, "Feed 1");
-    setValue(s.win, title, "Alerts", ["change"]);
-    assert.equal(shape.data_feed[0].label, "Alerts");
-    buttonByText(feedCard(s), "Copy").click();
+    shape.data_feed = [s.E.newFeedFor(shape, { label: "Alerts" })];
+    s.select(shape.id);
+    const card = feedCard(s);
+    assert.equal(card.querySelector(".ss-feed__title").textContent, "Alerts");
+    assert.equal(card.querySelectorAll(".ss-flow__step").length, 4);
+    assert.match(pane(s).textContent, /1 feed · 1 on/);
+    card.querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "More").click();
+    assert.equal(feedCard(s).querySelector(".ss-feed__menu").hidden, false);
+    buttonByText(feedCard(s).querySelector(".ss-feed__menu"), "Duplicate").click();
     assert.equal(shape.data_feed.length, 2);
-    assert.equal(shape.data_feed[1].label, "Alerts");
+    assert.equal(shape.data_feed[1].label, "Alerts (copy)");
     assert.notEqual(shape.data_feed[1].id, shape.data_feed[0].id);
     setValue(s.win, feedCard(s, 1).querySelector(".ss-feed__head .ss-toggle__input"), false, ["change"]);
     assert.equal(shape.data_feed[1].enabled, false);
     assert.ok(feedCard(s, 1).classList.contains("ss-feed--off"));
-    buttonByText(feedCard(s, 1), "Remove").click();
+    assert.match(pane(s).textContent, /2 feeds · 1 on/);
+    buttonByText(feedCard(s, 1).querySelector(".ss-feed__menu"), "Delete").click();
     assert.equal(shape.data_feed.length, 1);
-    assert.match(feedCard(s).querySelector(".ss-feed__summary").textContent, /→/);
-    const det = feedCard(s).querySelector(".ss-feed__part");
-    det.open = true;
-    fire(s.win, det, "toggle", { bubbles: false });
+    shape.data_feed[0].actions = [];
+    shape.data_feed[0].value.number = "((";
     s.select(shape.id);
-    assert.equal(feedCard(s).querySelector(".ss-feed__part").open, true, "open parts are remembered");
+    assert.match(feedCard(s).querySelector(".ss-feed__problems").textContent, /Formula/);
+    assert.equal(feedCard(s).querySelector('.ss-flow__step[data-step="action"]').classList.contains("is-error"), true);
 });
 
-test("feed source editor: events checklist, template outputs and live values", async () => {
+test("flow card buttons and double-click open the dialog; new feeds only land on save", async () => {
     const s = await blank();
     const shape = await s.add("shape");
-    buttonByText(pane(s), "+ Add feed").click();
-    const feed = shape.data_feed[0];
-    const src = () => feedPartBody(feedCard(s), 0);
-    const ev = src().querySelectorAll(".ss-feed__checks .ss-form-row--inline").find((r) => r.textContent === (s.E.registryEvent("poll_state").label || "poll_state"));
-    setValue(s.win, ev.querySelector("input"), true, ["change"]);
-    assert.ok(feed.source.events.includes("poll_state"));
-    const ev2 = src().querySelectorAll(".ss-feed__checks .ss-form-row--inline").find((r) => r.textContent === (s.E.registryEvent("poll_state").label || "poll_state"));
-    setValue(s.win, ev2.querySelector("input"), false, ["change"]);
-    assert.ok(!feed.source.events.includes("poll_state"));
-    setValue(s.win, control(src(), "Run when"), "template_output", ["change"]);
+    buttonByText(pane(s), "+ New feed").click();
+    assert.ok(dlg(s), "dialog opened");
+    assert.equal(shape.data_feed.length, 0, "nothing is added until Save");
+    fd(s, "cancel").click();
+    assert.equal(dlg(s), null);
+    assert.equal(shape.data_feed.length, 0);
+    buttonByText(pane(s), "+ New feed").click();
+    setValue(s.win, fd(s, "name"), "Mine", ["change"]);
+    fd(s, "save").click();
+    assert.equal(dlg(s), null);
+    assert.equal(shape.data_feed.length, 1);
+    assert.equal(shape.data_feed[0].label, "Mine");
+    feedCard(s).querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "Edit this feed").click();
+    assert.equal(dlg(s).querySelector(".ss-fd__step.is-current").getAttribute("data-step"), "source");
+    fd(s, "cancel").click();
+    feedCard(s).querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "Test this feed").click();
+    assert.equal(dlg(s).querySelector(".ss-fd__step.is-current").getAttribute("data-step"), "action");
+    fd(s, "cancel").click();
+    fire(s.win, feedCard(s).querySelector(".ss-flow"), "dblclick", { bubbles: true });
+    assert.ok(dlg(s));
+    s.E.closeFeedDialog();
+    s.E.closeFeedDialog();
+    assert.equal(s.E.openFeedDialog(null), null);
+});
+
+test("recipes: the section picker and the source step fill every step", async () => {
+    const s = await blank();
+    const t = await s.add("subathon_timer");
+    const pick = pane(s).querySelector(".ss-feed__recipes");
+    assert.ok(pick, "subathon timers offer recipes");
+    setValue(s.win, pick, "gift_time", ["change"]);
+    const w = s.E.feedDialog.work;
+    assert.equal(w.value.number, "{gift_qty} * 60");
+    assert.deepEqual(plain(w.filters.alert_types), ["giftsub"]);
+    assert.equal(w.actions[0].target, "subathon_add");
+    assert.equal(w.label, "Gift subs add time");
+    const chip = fdMain(s).querySelectorAll(".ss-chip-btn--recipe").find((b) => b.textContent === "Bits add time");
+    chip.click();
+    assert.match(s.E.feedDialog.work.value.number, /amount/);
+    assert.equal(s.E.feedDialog.work.label, "Gift subs add time", "a name you already have is kept");
+    fd(s, "save").click();
+    assert.equal(t.data_feed.length, 2);
+});
+
+/* ------------------------------------------------------------------ data feeds v2: dialog steps */
+
+test("dialog source step: alert kinds, react mode, categories, search and events", async () => {
+    const s = await blank();
+    const shape = await s.add("shape");
+    s.E.openFeedDialog(shape, null);
+    const w = s.E.feedDialog.work;
+    w.source.events = [];
+    s.E.renderFeedDialog();
+    const cat = (id) => fdMain(s).querySelector('.ss-fd__cat[data-cat="' + id + '"]');
+    cat("alerts").click();
+    fdMain(s).querySelector('.ss-fd__card[data-kind="giftsub"]').click();
+    assert.deepEqual(plain(w.source.events), ["instant_alert", "next_alert"], "picking a kind listens to alerts");
+    assert.deepEqual([plain(w.filters.alert_types), w.filters.alert_type], [["giftsub"], "giftsub"]);
+    fdMain(s).querySelector('.ss-fd__card[data-kind="bit"]').click();
+    assert.deepEqual([plain(w.filters.alert_types), w.filters.alert_type], [["giftsub", "bit"], "any"]);
+    fdMain(s).querySelector('.ss-fd__card[data-kind="bit"]').click();
+    assert.deepEqual(plain(w.filters.alert_types), ["giftsub"]);
+    setValue(s.win, control(fdMain(s), "React when"), "play", ["change"]);
+    assert.deepEqual(plain(w.source.events), ["next_alert"]);
+    setValue(s.win, control(fdMain(s), "React when"), "arrive", ["change"]);
+    assert.deepEqual(plain(w.source.events), ["instant_alert"]);
+    fdMain(s).querySelector('.ss-fd__card[data-kind="any"]').click();
+    assert.deepEqual(plain(w.filters.alert_types), []);
+    assert.match(dlg(s).querySelector('.ss-fd__step[data-step="source"]').textContent, /Alert \(any kind\)/);
+    // other categories list event cards
+    const other = fdMain(s).querySelectorAll(".ss-fd__cat").find((b) => b.getAttribute("data-cat") === "twitch");
+    other.click();
+    fdMain(s).querySelector('.ss-fd__card[data-event="poll_state"]').click();
+    assert.ok(w.source.events.includes("poll_state"));
+    assert.match(cat("twitch").textContent, /\(1\)/);
+    // search across categories
+    setValue(s.win, fd(s, "search"), "poll", ["input"]);
+    assert.ok(fdMain(s).querySelector('.ss-fd__events .ss-fd__card[data-event="poll_ended"]'));
+    setValue(s.win, fd(s, "search"), "zzzz-nothing", ["input"]);
+    assert.match(fdMain(s).querySelector(".ss-fd__events").textContent, /No events match/);
+    // chosen chips remove events, including all alerts at once
+    const chips = () => fdMain(s).querySelectorAll(".ss-fd__chosen .ss-chip-btn");
+    chips().find((c) => c.textContent.startsWith("Alert")).click();
+    assert.deepEqual(plain(w.source.events), ["poll_state"]);
+    chips()[0].click();
+    assert.deepEqual(plain(w.source.events), []);
+    assert.match(dlg(s).querySelector('.ss-fd__step[data-step="source"]').textContent, /⚠/);
+    // fields this source gives
+    w.source.events = ["poll_state"];
+    s.E.renderFeedDialog();
+    assert.ok(fdMain(s).querySelectorAll(".ss-fd__fields .ss-chip-btn").length > 0);
+});
+
+test("dialog source step: live values and other templates reuse the source editor", async () => {
+    const s = await blank();
+    const shape = await s.add("shape");
+    s.E.openFeedDialog(shape, null);
+    const w = s.E.feedDialog.work;
+    fdMain(s).querySelector('.ss-fd__tab[data-tab="template_output"]').click();
+    assert.equal(w.source.kind, "template_output");
+    assert.equal(control(fdMain(s), "Run when"), null, "the dialog's tabs replace the kind menu");
     const outs = s.E.state.catalog.template_outputs;
-    setValue(s.win, control(src(), "Template output"), outs[1].id, ["change"]);
-    assert.deepEqual([feed.source.template_output.template, feed.source.template_output.event], [outs[1].template, outs[1].event]);
-    setValue(s.win, control(src(), "Template output"), "missing", ["change"]);
-    setValue(s.win, control(src(), "Template name"), " other ", ["change"]);
-    setValue(s.win, control(src(), "Output event"), " done ", ["change"]);
-    assert.deepEqual([feed.source.template_output.template, feed.source.template_output.event], ["other", "done"]);
-    const pair = src().querySelector(".ss-feed__pair");
-    const [k, v] = pair.querySelectorAll("input");
-    setValue(s.win, k, "label", ["change"]);
-    setValue(s.win, v, "A", ["change"]);
-    assert.deepEqual(plain(feed.source.template_output.match), { label: "A" });
-    setValue(s.win, k, "", ["change"]);
-    assert.deepEqual(plain(feed.source.template_output.match), {});
-    setValue(s.win, v, "x", ["change"]);
-    setValue(s.win, control(src(), "Run when"), "value", ["change"]);
-    setValue(s.win, control(src(), "Data source"), "stats", ["change"]);
-    assert.deepEqual([feed.source.value.kind, feed.source.value.source], ["data_source", "stats"]);
-    setValue(s.win, control(src(), "Statistic"), "follows", ["change"]);
-    setValue(s.win, control(src(), "Re-read every (ms)"), "250.7", ["change"]);
-    assert.deepEqual([feed.source.value.source_id, feed.source.refresh_ms], ["follows", 250]);
-    const re = control(src(), "Re-read on events").closest(".ss-form-row").querySelector(".ss-feed__checks input");
-    setValue(s.win, re, true, ["change"]);
-    assert.equal(feed.source.refresh_on.length, 1);
+    setValue(s.win, control(fdMain(s), "Template output"), outs[1].id, ["change"]);
+    assert.deepEqual([w.source.template_output.template, w.source.template_output.event], [outs[1].template, outs[1].event]);
+    setValue(s.win, control(fdMain(s), "Template name"), " other ", ["change"]);
+    setValue(s.win, control(fdMain(s), "Output event"), " done ", ["change"]);
+    assert.deepEqual([w.source.template_output.template, w.source.template_output.event], ["other", "done"]);
+    fdMain(s).querySelector('.ss-fd__tab[data-tab="value"]').click();
+    setValue(s.win, control(fdMain(s), "Data source"), "stats", ["change"]);
+    assert.deepEqual([w.source.value.kind, w.source.value.source], ["data_source", "stats"]);
+    setValue(s.win, control(fdMain(s), "Re-read every (ms)"), "250.7", ["change"]);
+    assert.equal(w.source.refresh_ms, 250);
+    assert.equal(shape.data_feed.length, 0, "edits stay in the dialog until Save");
 });
 
-test("feed filter editor: alert type, tier, enum fields, rules, users and rate limits", async () => {
+test("dialog filter step: alert kinds and the shared filter editor", async () => {
     const s = await blank();
     const shape = await s.add("shape");
-    buttonByText(pane(s), "+ Add feed").click();
-    const feed = shape.data_feed[0];
-    feed.source.events = ["next_alert"];
-    s.select(shape.id);
-    const fl = () => feedPartBody(feedCard(s), 1);
-    setValue(s.win, control(fl(), "Alert type"), "raid", ["change"]);
-    setValue(s.win, control(fl(), "Alert type"), "", ["change"]);
-    assert.equal(feed.filters.alert_type, "any");
-    if (control(fl(), "Sub tier")) {
-        setValue(s.win, control(fl(), "Sub tier"), "2", ["change"]);
-        assert.equal(feed.filters.tier, "2");
-    }
-    buttonByText(fl(), "+ Add filter").click();
-    buttonByText(fl(), "+ Add filter").click();
-    assert.equal(feed.filters.rules.length, 2);
-    const rule = fl().querySelector(".ss-feed__rule");
-    const [fieldSel, opSel] = rule.querySelectorAll("select");
+    s.E.openFeedDialog(shape, null, { step: "filter" });
+    const w = s.E.feedDialog.work;
+    w.source.events = ["next_alert"];
+    s.E.renderFeedDialog();
+    assert.equal(control(fdMain(s), "Alert type"), null, "kinds use cards here, not the single menu");
+    fdMain(s).querySelector('.ss-fd__card[data-kind="raid"]').click();
+    assert.deepEqual(plain(w.filters.alert_types), ["raid"]);
+    buttonByText(fdMain(s), "+ Add filter").click();
+    assert.equal(w.filters.rules.length, 1);
+    const rule = fdMain(s).querySelector(".ss-feed__rule");
+    const [fieldSel] = rule.querySelectorAll("select");
     setValue(s.win, fieldSel, fieldSel.options[1].value, ["change"]);
     setValue(s.win, rule.querySelector("input"), "5", ["change"]);
-    assert.equal(feed.filters.rules[0].value, "5");
-    setValue(s.win, opSel, "empty", ["change"]);
-    assert.ok(fl().querySelector(".ss-feed__rule").querySelector("input") === null, "operators without a value hide the box");
-    setValue(s.win, control(fl(), "Rules must match"), "any", ["change"]);
-    assert.equal(feed.filters.match, "any");
-    buttonByText(fl().querySelector(".ss-feed__rule"), "Remove").click();
-    assert.equal(feed.filters.rules.length, 1);
-    setValue(s.win, control(fl(), "Only these users"), "a,b", ["change"]);
-    setValue(s.win, control(fl(), "Ignore these users"), "bot", ["change"]);
-    setValue(s.win, control(fl(), "Cooldown (ms)"), "100", ["change"]);
-    setValue(s.win, control(fl(), "Max per minute"), "2.9", ["change"]);
-    setValue(s.win, control(fl(), "Ignore repeats for (ms)"), "50", ["change"]);
-    setValue(s.win, control(fl(), "Skip the first"), "1.5", ["change"]);
-    assert.deepEqual([feed.filters.users_allow, feed.filters.users_block, feed.filters.cooldown_ms, feed.filters.max_per_minute, feed.filters.dedupe_ms, feed.filters.skip_first], ["a,b", "bot", 100, 2, 50, 1]);
-    // enum example fields
+    assert.equal(w.filters.rules[0].value, "5");
+    setValue(s.win, control(fdMain(s), "Cooldown (ms)"), "100", ["change"]);
+    assert.equal(w.filters.cooldown_ms, 100);
+    assert.match(dlg(s).querySelector('.ss-fd__step[data-step="filter"]').textContent, /cooldown 0.1 s/);
+    // the filter editor on its own still offers the alert type menu
     const host = s.doc.createElement("div");
     const filters = s.E.normalizeFeed({}).filters;
     let redraws = 0;
-    host.appendChild(s.E.buildFeedFilterEditor(filters, { fields: [{ key: "platform", label: "Platform", examples: ["twitch", "youtube"] }], onChange: (r) => { if (r) { redraws++; } } }));
+    host.appendChild(s.E.buildFeedFilterEditor(filters, { fields: [{ key: "alert_type" }, { key: "platform", label: "Platform", examples: ["twitch", "youtube"] }], onChange: (r) => { if (r) { redraws++; } } }));
+    setValue(s.win, control(host, "Alert type"), "raid", ["change"]);
+    assert.equal(filters.alert_type, "raid");
     setValue(s.win, control(host, "Platform"), "youtube", ["change"]);
     assert.deepEqual(plain(filters.rules), [{ field: "platform", op: "eq", value: "youtube" }]);
     assert.equal(redraws, 1);
+    for (const [label, value] of [["Only these users", "a,b"], ["Ignore these users", "bot"], ["Max per minute", "2.9"], ["Ignore repeats for (ms)", "50"], ["Skip the first", "1.5"]]) {
+        setValue(s.win, control(host, label), value, ["change"]);
+    }
+    assert.deepEqual([filters.users_allow, filters.users_block, filters.max_per_minute, filters.dedupe_ms, filters.skip_first], ["a,b", "bot", 2, 50, 1]);
     s.E.state.catalog = {};
     const h2 = s.doc.createElement("div");
     h2.appendChild(s.E.buildFeedFilterEditor({ rules: [{ op: "zz" }] }));
     assert.ok(h2.querySelector(".ss-feed__rule input"), "unknown operators still get a value box");
-    s.E.buildFeedFilterEditor({});
 });
 
-test("feed mapping editor: fields, template inserts, split rows and formatting", async () => {
+test("dialog value step: formula, chips, live result, palettes and limits", async () => {
     const s = await blank();
-    const shape = await s.add("shape");
-    buttonByText(pane(s), "+ Add feed").click();
-    const feed = shape.data_feed[0];
-    feed.source.events = ["giveaway_winner"];
-    s.select(shape.id);
-    const mp = () => feedPartBody(feedCard(s), 2);
-    setValue(s.win, control(mp(), "Main text field"), control(mp(), "Main text field").options[1].value, ["change"]);
-    assert.ok(feed.mapping.text_field);
-    setValue(s.win, control(mp(), "Number field"), "", ["change"]);
-    const tmpl = mp().querySelector(".ss-feed__template input");
+    const t = await s.add("subathon_timer");
+    s.E.openFeedDialog(t, null, { step: "value" });
+    const w = s.E.feedDialog.work;
+    w.source.events = ["next_alert"];
+    s.E.setFeedAlertKinds(w, ["giftsub"]);
+    s.E.feedDialog.sampleText = JSON.stringify({ alert_type: "giftsub", gift_qty: 3, tier: "2", username: "ann" });
+    s.E.feedDialog.sampleFor = "";
+    s.E.renderFeedDialog();
+    s.E.feedDialog.sampleText = JSON.stringify({ alert_type: "giftsub", gift_qty: 3, tier: "2", username: "ann" });
+    s.E.renderFeedDialog();
+    assert.match(fd(s, "result").textContent, /No formula/);
+    setValue(s.win, fd(s, "formula"), "{gift_qty} * 60", ["input"]);
+    assert.equal(w.value.number, "{gift_qty} * 60");
+    assert.match(fd(s, "result").textContent, /= 180/);
+    assert.deepEqual(fdMain(s).querySelectorAll(".ss-formula__tok").map((n) => n.textContent), ["gift_qty", "×", "60"]);
+    assert.match(dlg(s).querySelector('.ss-fd__step[data-step="value"]').textContent, /gift_qty × 60 ✓/);
+    // palettes insert at the caret
+    const input = fd(s, "formula");
+    input.setSelectionRange(input.value.length, input.value.length);
+    fdMain(s).querySelectorAll(".ss-fd__palette .ss-chip-btn").find((b) => b.textContent === "×").click();
+    fdMain(s).querySelectorAll(".ss-fd__palette .ss-chip-btn--fn").find((b) => b.textContent === "pick by value").click();
+    assert.equal(w.value.number, "{gift_qty} * 60 * pick(x, 1:10, 2:20, else:0)");
+    setValue(s.win, input, "", ["input"]);
+    fdMain(s).querySelectorAll(".ss-fd__palette .ss-chip-btn--field").find((b) => b.textContent === "gift_qty").click();
+    fdMain(s).querySelectorAll(".ss-fd__palette .ss-chip-btn").find((b) => b.textContent === "( )").click();
+    assert.equal(w.value.number, "{gift_qty}()");
+    // errors show where
+    setValue(s.win, input, "{gift_qty} *", ["input"]);
+    assert.ok(fd(s, "result").classList.contains("is-error"));
+    assert.match(fd(s, "result").textContent, /^Problem at character/);
+    assert.match(dlg(s).querySelector('.ss-fd__step[data-step="value"]').textContent, /⚠/);
+    // limits
+    setValue(s.win, input, "{gift_qty} * 1000", ["input"]);
+    setValue(s.win, fd(s, "max"), "2500", ["change"]);
+    setValue(s.win, fd(s, "min"), "x", ["change"]);
+    setValue(s.win, fd(s, "round"), "0", ["change"]);
+    assert.deepEqual([w.value.max, w.value.min, w.value.round], [2500, "", 0]);
+    assert.match(fd(s, "result").textContent, /= 2500/);
+    setValue(s.win, fd(s, "round"), "", ["change"]);
+    assert.equal(w.value.round, "");
+    // a broken test event says so
+    setValue(s.win, fd(s, "sample"), "{nope", ["input"]);
+    assert.match(fdTrace(s).join("|"), /isn't valid JSON/);
+});
+
+test("dialog value step: the text tab", async () => {
+    const s = await blank();
+    const list = await s.add("list");
+    s.E.openFeedDialog(list, list.data_feed[0].id, { step: "value" });
+    const w = s.E.feedDialog.work;
+    w.source.events = ["giveaway_winner"];
+    s.E.renderFeedDialog();
+    fdMain(s).querySelector('.ss-fd__tab[data-tab="text"]').click();
+    const tmpl = fd(s, "text");
     setValue(s.win, tmpl, "Hi ", ["change"]);
-    const [fieldSel, fmtSel] = mp().querySelectorAll(".ss-feed__template select");
+    const [fieldSel, fmtSel] = fdMain(s).querySelectorAll(".ss-feed__template select");
     setValue(s.win, fieldSel, "username", ["change"]);
     assert.equal(fieldSel.value, "", "the insert menu resets");
-    setValue(s.win, fieldSel, "", ["change"]);
     setValue(s.win, fmtSel, fmtSel.options[1].value, ["change"]);
-    setValue(s.win, fmtSel, "", ["change"]);
-    assert.ok(feed.mapping.template.startsWith("Hi {username}"), feed.mapping.template);
-    setValue(s.win, control(mp(), "Split into rows"), control(mp(), "Split into rows").options[1].value, ["change"]);
-    assert.ok(feed.mapping.split_field);
-    setValue(s.win, control(mp(), "Prefix"), "<", ["change"]);
-    setValue(s.win, control(mp(), "Suffix"), ">", ["change"]);
-    setValue(s.win, control(mp(), "Decimals"), "99", ["change"]);
-    setValue(s.win, control(mp(), "If a field is missing"), "?", ["change"]);
-    assert.deepEqual([feed.mapping.prefix, feed.mapping.suffix, feed.mapping.decimals, feed.mapping.fallback], ["<", ">", 10, "?"]);
-    setValue(s.win, control(mp(), "Decimals"), "", ["change"]);
-    assert.equal(feed.mapping.decimals, "");
-    s.select(shape.id);
-    assert.match(mp().querySelector(".ss-feed__preview").textContent, /^Looks like: </);
-    feed.source.events = [];
-    feed.mapping.split_field = "gone";
-    s.select(shape.id);
-    assert.equal(feed.mapping.split_field, "", "split field cleared when no list field exists");
-    setValue(s.win, control(feedPartBody(feedCard(s), 3), "Delay (ms)"), "300", ["change"]);
-    assert.equal(feed.timing.delay_ms, 300);
-});
-
-test("a list's row template follows its list_add feed template", async () => {
-    const s = await blank();
-    const list = await s.add("list");
-    const mp = () => feedPartBody(feedCard(s), 2);
-    setValue(s.win, mp().querySelector(".ss-feed__template input"), "{username}!", ["change"]);
-    assert.equal(list.props.row_template, "{username}!");
+    assert.ok(w.value.text.startsWith("Hi {username}"), w.value.text);
+    setValue(s.win, control(fdMain(s), "Split into rows"), control(fdMain(s), "Split into rows").options[1].value, ["change"]);
+    assert.ok(w.value.split_field);
+    setValue(s.win, control(fdMain(s), "If it comes out empty"), "?", ["change"]);
+    assert.equal(w.value.fallback, "?");
+    assert.match(fdMain(s).querySelector(".ss-feed__preview").textContent, /^Looks like: /);
+    w.value.text = "{username}!";
+    fd(s, "save").click();
+    assert.equal(list.props.row_template, "{username}!", "the list preview follows the first list_add text");
     s.E.syncListRowTemplate({ type: "text" });
-    list.data_feed[0].target.id = "list_clear";
+    list.data_feed[0].actions[0].target = "list_clear";
     s.E.syncListRowTemplate(list);
     assert.equal(list.props.row_template, "{username}!");
+    // no list field: the split field is cleared
+    s.E.openFeedDialog(list, list.data_feed[0].id, { step: "value" });
+    s.E.feedDialog.work.source.events = [];
+    s.E.feedDialog.work.value.split_field = "gone";
+    s.E.feedDialog.valueTab = "text";
+    s.E.renderFeedDialog();
+    assert.equal(s.E.feedDialog.work.value.split_field, "");
 });
 
-test("the first feed edit after selecting a block is kept", async () => {
+test("dialog action step: add, amount, unit, options, only-if, order and old deltas", async () => {
     const s = await blank();
-    const shape = await s.add("shape");
-    buttonByText(pane(s), "+ Add feed").click();
-    const other = await s.add("text");
-    s.select(shape.id);
-    setValue(s.win, control(feedPartBody(feedCard(s), 2), "Prefix"), "<", ["change"]);
-    assert.equal(shape.data_feed[0].mapping.prefix, "<");
-    void other;
-});
-
-test("a second edit in a list's feed card is kept", async () => {
-    const s = await blank();
-    const list = await s.add("list");
-    s.select(list.id);
-    const mp = () => feedPartBody(feedCard(s), 2);
-    const prefix = control(mp(), "Prefix");
-    const suffix = control(mp(), "Suffix");
-    setValue(s.win, prefix, "<", ["change"]);
-    setValue(s.win, suffix, ">", ["change"]);
-    assert.deepEqual([list.data_feed[0].mapping.prefix, list.data_feed[0].mapping.suffix], ["<", ">"]);
-});
-
-test("feed target editor: options of every type and counter deltas", async () => {
-    const s = await blank();
+    const t = await s.add("subathon_timer");
+    s.E.openFeedDialog(t, null, { step: "action" });
+    const w = s.E.feedDialog.work;
+    w.actions = [];
+    s.E.renderFeedDialog();
+    assert.match(fdMain(s).textContent, /No action yet/);
+    fdMain(s).querySelector('.ss-fd__card[data-target="subathon_add"]').click();
+    assert.equal(w.actions.length, 1);
+    const card = () => fdMain(s).querySelectorAll(".ss-fd__action")[0];
+    assert.ok(card().querySelector('[data-fd="unit"]'), "time actions have a unit");
+    setValue(s.win, card().querySelector('[data-fd="unit"]'), "min", ["change"]);
+    setValue(s.win, card().querySelector('[data-fd="amount"]'), "fixed", ["change"]);
+    setValue(s.win, card().querySelector('[data-fd="fixed"]'), "5", ["change"]);
+    assert.deepEqual([w.actions[0].unit, w.actions[0].amount, w.actions[0].fixed], ["min", "fixed", 5]);
+    assert.match(fdTrace(s).join("|"), /act:/);
+    setValue(s.win, card().querySelector('[data-fd="when"]'), "{value} >", ["change"]);
+    assert.match(card().textContent, /Problem at character/);
+    setValue(s.win, card().querySelector('[data-fd="when"]'), " {value} > 1 ", ["change"]);
+    assert.equal(w.actions[0].when, "{value} > 1");
+    const other = feedTargetsAfter(s, t, "subathon_add");
+    fdMain(s).querySelector('.ss-fd__card[data-target="' + other + '"]').click();
+    assert.deepEqual(w.actions.map((a) => a.target), ["subathon_add", other]);
+    fdMain(s).querySelectorAll(".ss-fd__action")[1].querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "Move up").click();
+    assert.deepEqual(w.actions.map((a) => a.target), [other, "subathon_add"]);
+    fdMain(s).querySelectorAll(".ss-fd__action")[0].querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "Move up").click();
+    fdMain(s).querySelectorAll(".ss-fd__action")[1].querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "Move down").click();
+    fdMain(s).querySelectorAll(".ss-fd__action")[0].querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("aria-label") === "Remove this action").click();
+    assert.deepEqual(w.actions.map((a) => a.target), ["subathon_add"]);
+    setValue(s.win, card().querySelector('[data-fd="target"]'), other, ["change"]);
+    assert.deepEqual([w.actions[0].target, plain(w.actions[0].options), w.actions[0].unit], [other, {}, ""]);
+    setValue(s.win, control(fdMain(s), "Wait before acting (ms)"), "300", ["change"]);
+    assert.equal(w.timing.delay_ms, 300);
+    // an unknown target says so; an old counter delta is kept until converted
+    w.actions = [{ target: "nope", options: {} }];
+    s.E.renderFeedDialog();
+    assert.match(card().textContent, /isn't an action this block has/);
+    s.E.closeFeedDialog();
     const c = await s.add("counter");
-    const tg = () => feedPartBody(feedCard(s), 4);
-    assert.equal(c.data_feed.length, 0);
-    buttonByText(pane(s), "+ Add feed").click();
-    const feed = c.data_feed[0];
-    assert.equal(feed.target.id, "counter_increment");
-    s.select(c.id);
-    assert.deepEqual(plain(feed.target.options.delta), { kind: "fixed", value: 1 });
-    setValue(s.win, control(tg(), "Value"), "3", ["change"]);
-    assert.equal(feed.target.options.delta.value, 3);
-    setValue(s.win, control(tg(), "Update this block"), "counter_reset", ["change"]);
-    assert.deepEqual(plain(feed.target.options), {});
-    assert.ok((control(tg(), "Delta kind")) === null);
+    c.data_feed = [s.E.normalizeFeed({ id: "old", target: { id: "counter_increment", options: { delta: { kind: "counter", source_id: "x" } } } })];
+    s.E.openFeedDialog(c, "old", { step: "action" });
+    assert.match(card().textContent, /older amount setup/);
+    buttonByText(card(), "Use the formula instead").click();
+    assert.equal(s.E.feedDialog.work.actions[0].options.delta, undefined);
+    // option controls of every type
     const got = [];
     const num = s.E.feedOptionControl({ type: "number", min: 0, max: 10, default: 5 }, undefined, (v) => got.push(v));
     assert.equal(num.value, "5");
@@ -810,21 +975,91 @@ test("feed target editor: options of every type and counter deltas", async () =>
     assert.deepEqual(got, [undefined, undefined, 0, 10, 4]);
     const sel = s.E.feedOptionControl({ type: "select", options: ["a", { id: "b", label: "B" }] }, null, (v) => got.push(v));
     setValue(s.win, sel, "b", ["change"]);
-    const color = s.E.feedOptionControl({ type: "color" }, "", (v) => got.push(v));
-    assert.ok(color.classList.contains("ss-color"));
+    assert.ok(s.E.feedOptionControl({ type: "color" }, "", () => {}).classList.contains("ss-color"));
     const text = s.E.feedOptionControl({ type: "text" }, null, (v) => got.push(v));
     setValue(s.win, text, "", ["change"]);
     setValue(s.win, text, "t", ["change"]);
     assert.deepEqual(got.slice(-3), ["b", undefined, "t"]);
+});
+
+function feedTargetsAfter(s, el, not) {
+    return s.E.feedTargetsFor(el.type).map((t) => t.id).find((id) => id !== not);
+}
+
+test("dialog: edits a copy, saves with undo, steps, delete and duplicate", async () => {
+    const s = await blank();
     const shape = await s.add("shape");
-    s.E.state.catalog = {};
-    buttonByText(pane(s), "+ Add feed").click();
-    setValue(s.win, control(tg(), "Update this block"), "show_for", ["change"]);
-    setValue(s.win, control(tg(), "Seconds"), "9", ["change"]);
-    assert.equal(shape.data_feed[0].target.options.seconds, 9);
-    setValue(s.win, control(tg(), "Seconds"), "", ["change"]);
-    assert.equal(shape.data_feed[0].target.options.seconds, undefined);
-    setValue(s.win, control(tg(), "Update this block"), "nope", ["change"]);
+    shape.data_feed = [s.E.newFeedFor(shape, { label: "One" })];
+    s.E.pushHistory();
+    s.select(shape.id);
+    s.E.openFeedDialog(shape, shape.data_feed[0].id);
+    setValue(s.win, fd(s, "name"), "Two", ["change"]);
+    setValue(s.win, fd(s, "enabled"), false, ["change"]);
+    assert.equal(shape.data_feed[0].label, "One", "the model is untouched while editing");
+    fd(s, "next").click();
+    assert.equal(s.E.feedDialog.step, "filter");
+    fd(s, "back").click();
+    assert.equal(s.E.feedDialog.step, "source");
+    dlg(s).querySelector('.ss-fd__step[data-step="action"]').click();
+    assert.equal(fd(s, "next"), null, "no Next on the last step");
+    fd(s, "save").click();
+    let model = s.E.elementByIdFromModel(shape.id);
+    assert.deepEqual([model.data_feed[0].label, model.data_feed[0].enabled], ["Two", false]);
+    s.E.undo();
+    model = s.E.elementByIdFromModel(shape.id);
+    assert.equal(model.data_feed[0].label, "One", "undo restores the feed");
+    // duplicate saves, copies and opens the copy
+    s.E.openFeedDialog(model, model.data_feed[0].id);
+    fd(s, "duplicate").click();
+    model = s.E.elementByIdFromModel(shape.id);
+    assert.deepEqual(plain(model.data_feed.map((f) => f.label)), ["One", "One (copy)"]);
+    assert.equal(s.E.feedDialog.work.label, "One (copy)");
+    // delete asks first
+    fd(s, "delete").click();
+    const overlays = s.doc.querySelectorAll(".ss-create-overlay");
+    const confirmBox = overlays[overlays.length - 1];
+    buttonByText(confirmBox, "Delete").click();
+    await settle();
+    model = s.E.elementByIdFromModel(shape.id);
+    assert.deepEqual(plain(model.data_feed.map((f) => f.label)), ["One"]);
+    assert.equal(dlg(s), null);
+    // a broken feed still saves, with a warning
+    s.E.openFeedDialog(model, model.data_feed[0].id);
+    s.E.feedDialog.work.value.number = "((";
+    fd(s, "save").click();
+    assert.match(s.toast(), /problems/i);
+    // new feeds have no delete/duplicate; saving to a gone element just closes
+    s.E.openFeedDialog(model, null);
+    assert.equal(fd(s, "delete"), null);
+    s.E.feedDialog.elId = "gone";
+    assert.equal(s.E.saveFeedDialog(), null);
+    assert.equal(dlg(s), null);
+});
+
+test("dialog test panel: trace, reset and send to the preview", async () => {
+    const s = await blank();
+    const shape = await s.add("shape");
+    s.E.openFeedDialog(shape, null);
+    const w = s.E.feedDialog.work;
+    w.source.events = ["poll_state"];
+    s.E.renderFeedDialog();
+    assert.ok(fdTrace(s).length > 2);
+    assert.equal(fd(s, "send").disabled, true, "no open preview");
+    setValue(s.win, fd(s, "sample"), "[]", ["input"]);
+    assert.ok(fdTrace(s).length > 0, "a non-object sample counts as empty");
+    buttonByText(dlg(s).querySelector(".ss-fd__side"), "Reset sample").click();
+    assert.ok(JSON.parse(fd(s, "sample").value));
+    s.E.state.previewToken = "tok";
+    const prev = s.E.previewDialogOpen;
+    s.win.document.getElementById("ss-preview-dialog").removeAttribute("hidden");
+    s.E.renderFeedDialog();
+    if (!fd(s, "send").disabled) {
+        fd(s, "send").click();
+        await settle();
+        const call = s.fetch.calls.find((c) => String(c.url || c[0]).includes("/preview/emit"));
+        assert.ok(call, "posted to the preview");
+    }
+    void prev;
 });
 
 test("block outputs: toggles and labels are stored per output", async () => {
