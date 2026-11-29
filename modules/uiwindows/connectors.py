@@ -818,6 +818,7 @@ _TRIGGER_ICONS = {
     TriggerType.GAME_MILESTONE: "flag",
     TriggerType.GAME_GOAL_PROGRESS: "outlined_flag",
     TriggerType.GAME_GOAL_COMPLETED: "flag_circle",
+    TriggerType.HEART_RATE: "monitor_heart",
 }
 _ACTION_ICONS = {
     "template_control": "widgets",

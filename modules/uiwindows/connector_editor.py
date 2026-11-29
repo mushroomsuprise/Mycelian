@@ -77,10 +77,12 @@ _TRIGGER_ICONS = {
     "streamdeck": "grid_view", "webhook": "webhook", "any": "all_inclusive",
     "game_unlock": "military_tech", "game_completed": "workspace_premium", "game_started": "sports_esports",
     "game_milestone": "flag", "game_goal_progress": "outlined_flag", "game_goal_completed": "flag_circle",
+    "heart_rate": "monitor_heart",
 }
 _GROUP_GLYPHS = {
     "Twitch": "twitch", "YouTube": "youtube", "Tips": "volunteer_activism", "OBS": "obs",
     "Controls": "keyboard", "Time": "timer", "Games": "emoji_events", "Other": "webhook",
+    "Heart rate": "monitor_heart",
 }
 # Games Tracker trigger filters (stored on the trigger; "" means any).
 _GAME_TRIGGERS = ("game_unlock", "game_completed", "game_started", "game_milestone", "game_goal_progress", "game_goal_completed")
@@ -227,6 +229,9 @@ def state_from_connector(connector: Optional[Connector], connector_id: Optional[
         trigger_cfg["days_of_week"] = [int(d) for d in (getattr(trig, "days_of_week", None) or [])]
     elif tt == "webhook":
         trigger_cfg["secret_key"] = str(getattr(trig, "secret_key", "") or "")
+    elif tt == "heart_rate":
+        trigger_cfg["threshold"] = int(getattr(trig, "threshold", 120) or 120)
+        trigger_cfg["direction"] = str(getattr(trig, "direction", "above") or "above")
     elif tt in _GAME_TRIGGERS:
         trigger_cfg["platform"] = str(getattr(trig, "platform", "") or "")
         if tt == "game_unlock":
@@ -371,6 +376,9 @@ def build_connector(state: EditorState, existing: Optional[Connector] = None) ->
         trigger_kwargs["secret_key"] = str(tcfg.get("secret_key") or "")
     elif tt == TriggerType.STREAMDECK:
         trigger_kwargs["connector_id"] = state.connector_id
+    elif tt == TriggerType.HEART_RATE:
+        trigger_kwargs["threshold"] = max(1, int(_as_float(tcfg.get("threshold"), 120)))
+        trigger_kwargs["direction"] = "below" if tcfg.get("direction") == "below" else "above"
     elif tt.value in _GAME_TRIGGERS:
         trigger_kwargs["platform"] = str(tcfg.get("platform") or "")
         if tt == TriggerType.GAME_UNLOCK:
@@ -990,6 +998,21 @@ class ConnectorEditor:
 
     def _trigger_settings_game_goal_completed(self, tcfg: dict) -> None:
         self._trigger_settings_game(tcfg, goal=True)
+
+    def _trigger_settings_heart_rate(self, tcfg: dict) -> None:
+        tcfg.setdefault("threshold", 120)
+        tcfg.setdefault("direction", "above")
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.label("When my heart rate").classes("ce-f-label")
+            ui.select({"above": "goes above", "below": "drops below"}, value=tcfg.get("direction") or "above",
+                      on_change=lambda e: self._set_trigger("direction", e.value or "above")).props(
+                "outlined dense options-dense").style("width: 150px")
+            ui.number(value=tcfg.get("threshold") or 120, min=1, max=250, step=1, format="%g",
+                      on_change=lambda e: self._set_trigger("threshold", int(_as_float(e.value, 120)))).props(
+                "outlined dense").style("width: 90px")
+            ui.label("BPM").classes("ce-unit")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Fires once each time you cross the value; it waits until you '
+              'cross back before it can fire again. Set up the monitor in Settings → Heart Rate.</span></div>', "")
 
     def _trigger_settings_streamdeck(self, _tcfg: dict) -> None:
         _html(f'<div class="ce-note">{_ic("info")}<span>In the Stream Deck app, add the Mycelian <b>Connector</b> action and pick '

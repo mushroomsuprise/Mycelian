@@ -231,6 +231,7 @@ class TriggerType(Enum):
     OBS_RECORD_STATE = "obs_record_state"
     OBS_INPUT_MUTE = "obs_input_mute"
     OBS_REPLAY_SAVED = "obs_replay_saved"
+    HEART_RATE = "heart_rate"
 
     # Games Tracker (PSN / Steam library changes after the first import)
     GAME_UNLOCK = "game_unlock"

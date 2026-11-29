@@ -4021,6 +4021,39 @@
    },
    {
     "alert_system": "either",
+    "description": "Your live heart rate from Pulsoid or HypeRate (Settings \u2192 Heart Rate), about once a second. bpm is empty when there is no fresh reading.",
+    "event": "heart_rate_update",
+    "label": "Heart rate update",
+    "payload": [
+     {
+      "key": "bpm",
+      "label": "Heart rate (BPM)",
+      "type": "number"
+     },
+     {
+      "key": "min",
+      "label": "Lowest this session",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Highest this session",
+      "type": "number"
+     },
+     {
+      "key": "avg",
+      "label": "Average this session",
+      "type": "number"
+     },
+     {
+      "key": "connected",
+      "label": "Monitor connected",
+      "type": "boolean"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
     "description": "Fired when Instant replay saves the OBS replay buffer (or replays the last save). url plays the file from Mycelian's overlay server.",
     "event": "instant_replay",
     "label": "Instant replay",
@@ -11417,6 +11450,39 @@
       "key": "message",
       "label": "Result message",
       "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Your live heart rate from Pulsoid or HypeRate (Settings \u2192 Heart Rate), about once a second. bpm is empty when there is no fresh reading.",
+    "event": "heart_rate_update",
+    "label": "Heart rate update",
+    "payload": [
+     {
+      "key": "bpm",
+      "label": "Heart rate (BPM)",
+      "type": "number"
+     },
+     {
+      "key": "min",
+      "label": "Lowest this session",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Highest this session",
+      "type": "number"
+     },
+     {
+      "key": "avg",
+      "label": "Average this session",
+      "type": "number"
+     },
+     {
+      "key": "connected",
+      "label": "Monitor connected",
+      "type": "boolean"
      }
     ]
    },

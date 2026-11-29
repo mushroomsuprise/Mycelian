@@ -93,6 +93,7 @@ _TRIGGER_EVENT_BY_CLASS = {
     "ObsRecordStateTrigger": "obs_record_state",
     "ObsInputMuteTrigger": "obs_input_mute",
     "ObsReplaySavedTrigger": "obs_replay_saved",
+    "HeartRateTrigger": "heart_rate",
     "GameUnlockTrigger": "game_unlock",
     "GameCompletedTrigger": "game_completed",
     "GameStartedTrigger": "game_started",

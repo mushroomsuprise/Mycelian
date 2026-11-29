@@ -261,6 +261,22 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "heart_rate_update",
+        "label": "Heart rate update",
+        "alert_system": "either",
+        "description": (
+            "Your live heart rate from Pulsoid or HypeRate (Settings → Heart Rate), about once a second. "
+            "bpm is empty when there is no fresh reading."
+        ),
+        "payload": [
+            {"key": "bpm", "label": "Heart rate (BPM)", "type": "number"},
+            {"key": "min", "label": "Lowest this session", "type": "number"},
+            {"key": "max", "label": "Highest this session", "type": "number"},
+            {"key": "avg", "label": "Average this session", "type": "number"},
+            {"key": "connected", "label": "Monitor connected", "type": "boolean"},
+        ],
+    },
+    {
         "event": "instant_replay",
         "label": "Instant replay",
         "alert_system": "either",

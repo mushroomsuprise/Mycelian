@@ -588,6 +588,14 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         keywords=['ff7', 'factorio', 'memory', 'overlay', 'battle', 'gil', 'crowd control', 'connectors', 'game hooks', 'install mod', 'mod'],
         related_topics=['settings_overview', 'connector_actions', 'templates_intro', 'database'],
     ),
+    'heart_rate': HelpTopic(
+        id='heart_rate',
+        title='Heart rate (Pulsoid, HypeRate)',
+        category=HelpCategory.SETTINGS,
+        summary='Show your live BPM on stream, use it in chat and react to it with connectors.',
+        keywords=['heart rate', 'bpm', 'pulsoid', 'hyperate', 'pulse', 'watch', 'chest strap'],
+        related_topics=['spore_studio_data_feed', 'connector_triggers', 'chatbot_variables'],
+    ),
     'games_tracker': HelpTopic(
         id='games_tracker',
         title='Games Tracker (PSN and Steam libraries)',

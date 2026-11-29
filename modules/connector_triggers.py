@@ -804,6 +804,41 @@ class ObsReplaySavedTrigger(BaseTrigger):
         return self.evaluate_conditions(event_data)
 
 
+@dataclass
+class HeartRateTrigger(BaseTrigger):
+    """Your heart rate goes above, or drops below, a value (Settings → Heart Rate).
+
+    Fires once per crossing: the previous reading was on the other side of the value."""
+
+    threshold: int = 120
+    direction: str = "above"  # above | below
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.HEART_RATE
+        try:
+            self.threshold = max(1, int(float(self.threshold)))
+        except (TypeError, ValueError):
+            self.threshold = 120
+        if self.direction not in ("above", "below"):
+            self.direction = "above"
+
+    def crossed(self, previous: Any, bpm: Any) -> bool:
+        try:
+            prev, now = float(previous), float(bpm)
+        except (TypeError, ValueError):
+            return False
+        if self.direction == "below":
+            return prev > self.threshold >= now
+        return prev < self.threshold <= now
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "heart_rate":
+            return False
+        if not self.crossed(event_data.get("previous_bpm"), event_data.get("bpm")):
+            return False
+        return self.evaluate_conditions(event_data)
+
+
 
 def _platform_matches(wanted: str, event_data: Dict[str, Any]) -> bool:
     wanted = str(wanted or "").strip().lower()
@@ -981,6 +1016,8 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "obs_record_state",
         "obs_input_mute",
         "obs_replay_saved",
+        # heart_rate is left out on purpose: a reading arrives about once a second, so
+        # "Any event" connectors would run constantly. Its own trigger still gets it.
         "game_unlock",
         "game_completed",
         "game_started",
@@ -1060,6 +1097,7 @@ def create_trigger(
         TriggerType.OBS_RECORD_STATE: ObsRecordStateTrigger,
         TriggerType.OBS_INPUT_MUTE: ObsInputMuteTrigger,
         TriggerType.OBS_REPLAY_SAVED: ObsReplaySavedTrigger,
+        TriggerType.HEART_RATE: HeartRateTrigger,
         TriggerType.GAME_UNLOCK: GameUnlockTrigger,
         TriggerType.GAME_COMPLETED: GameCompletedTrigger,
         TriggerType.GAME_STARTED: GameStartedTrigger,

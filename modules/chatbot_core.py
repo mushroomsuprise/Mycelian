@@ -482,6 +482,11 @@ def lookup_template_value(key: str, context: Dict[str, Any], depth: int = 0) -> 
     if key.startswith("quote."):
         value = get_quote_value(key[6:])
         return value is not None, value
+    if key.startswith("heart_rate.") or key == "heart_rate":
+        from .heart_rate_service import get_heart_rate_service
+
+        values = get_heart_rate_service().variables()
+        return True, values.get(key[11:] or "bpm", "") if key != "heart_rate" else values["bpm"]
     if key.startswith("global."):
         from .global_variables import get_global_variables
 

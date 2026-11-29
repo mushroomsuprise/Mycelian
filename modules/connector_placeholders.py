@@ -117,6 +117,12 @@ def build_connector_placeholder_context(
     except Exception:
         pass
     try:
+        from .heart_rate_service import get_heart_rate_service
+
+        ctx.setdefault("heart_rate", get_heart_rate_service().variables())
+    except Exception:
+        pass
+    try:
         from .global_variables import get_global_variables
 
         ctx.setdefault("global", get_global_variables().all())

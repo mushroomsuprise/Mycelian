@@ -93,6 +93,10 @@ ALWAYS_VARIABLES: List[Dict[str, Any]] = [
     _v("games.goals_total", "Goals set", "15", "Games Tracker"),
     _v("games.goals_done", "Goals done", "9", "Games Tracker"),
     _v("games.goals_active", "Goals still open", "6", "Games Tracker"),
+    _v("heart_rate.bpm", "Heart rate now (BPM)", "92", "Heart rate"),
+    _v("heart_rate.min", "Lowest heart rate this session", "64", "Heart rate"),
+    _v("heart_rate.max", "Highest heart rate this session", "151", "Heart rate"),
+    _v("heart_rate.avg", "Average heart rate this session", "96", "Heart rate"),
 ]
 
 # --------------------------------------------------------------------------
@@ -398,6 +402,13 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("file_path", "Saved replay file", "C:/Videos/Replay 2026-03-14 19-30-00.mkv"),
         _v("file_name", "File name", "Replay 2026-03-14 19-30-00.mkv"),
     ],
+    "heart_rate": [
+        _v("bpm", "Heart rate (BPM)", "142"),
+        _v("previous_bpm", "Previous reading", "138"),
+        _v("min", "Lowest this session", "64"),
+        _v("max", "Highest this session", "151"),
+        _v("avg", "Average this session", "96"),
+    ],
     "game_unlock": _GAME_UNLOCK + _GAME,
     "game_completed": list(_GAME),
     "game_started": list(_GAME),
@@ -646,6 +657,9 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     "obs_replay_saved": [
         _f("file_name", "File name", "text"),
     ],
+    "heart_rate": [
+        _f("bpm", "Heart rate (BPM)", "number"),
+    ],
     "game_unlock": [
         _f("unlock_name", "Trophy / achievement", "text"),
         _f("unlock_grade", "Grade", "text"),
@@ -837,6 +851,7 @@ TRIGGERS: List[Dict[str, Any]] = [
         "Games",
         "You earn a PlayStation trophy or a Steam achievement (Games Tracker).",
     ),
+    _t("heart_rate", "Heart rate crosses a value", "Heart rate", "Your BPM goes above, or drops below, the value you set (Pulsoid or HypeRate, Settings → Heart Rate)."),
     _t(
         "game_completed",
         "Game completed",
@@ -1168,6 +1183,7 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "file_path": "C:/Videos/Replay 2026-03-14 19-30-00.mkv",
         "file_name": "Replay 2026-03-14 19-30-00.mkv",
     },
+    "heart_rate": {"bpm": 142, "previous_bpm": 138, "min": 64, "max": 151, "avg": 96},
     "game_unlock": {
         "kind": "unlock",
         "platform": "psn",
@@ -1400,6 +1416,7 @@ def example_context(
     for key, item in clock_variables().items():
         ctx.setdefault(key, item)
     ctx.setdefault("games", _sample_games())
+    ctx.setdefault("heart_rate", {"bpm": "92", "min": "64", "max": "151", "avg": "96"})
     ctx.setdefault("global", {e["key"][7:]: e["example"] for e in global_variable_entries()})
     return ctx
 

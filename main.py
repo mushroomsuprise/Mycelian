@@ -643,6 +643,13 @@ if __name__ == "__main__":
 
             service_manager.register("obs", _start_obs, priority=5)
 
+            def _start_heart_rate():
+                from modules.heart_rate_service import start_heart_rate_service
+
+                start_heart_rate_service()
+
+            service_manager.register("heart_rate", _start_heart_rate, priority=8)
+
             from modules.connection_monitor import start as start_connection_monitor
 
             service_manager.register(

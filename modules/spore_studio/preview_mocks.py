@@ -656,6 +656,11 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         "qa_update",
         lambda pools: _qa_payload(pools),
     ),
+    "heart_rate_update": (
+        "heart_rate_update",
+        lambda pools: {"bpm": random.randint(72, 150), "min": 64, "max": 151, "avg": 96, "connected": True,
+                       "fresh": True, "provider": "pulsoid", "status": "connected"},
+    ),
     "instant_replay": (
         "instant_replay",
         lambda pools: {"url": "", "id": "preview", "file_name": "Replay 2026-03-14 19-30-00.mp4", "preview": True},

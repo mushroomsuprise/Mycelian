@@ -52,6 +52,7 @@ SETTINGS_TABS: Tuple[TabSpec, ...] = (
     TabSpec("Streamlabs", service="streamlabs"),
     TabSpec("StreamElements", service="streamelements"),
     TabSpec("Discord", service="discord"),
+    TabSpec("Heart Rate", "favorite"),
     TabSpec("Game Hooks", "memory"),
     TabSpec("Games Tracker", "emoji_events"),
     TabSpec("Database", "storage"),
