@@ -658,6 +658,35 @@ def _send_to_tray(payload: dict) -> bool:
         return False
 
 
+_alert_state_sent: Optional[tuple] = None
+
+
+def sync_alert_state(force: bool = False) -> None:
+    """Tick the tray's Pause / Mute items to match the app (sent only when it changed)."""
+    global _alert_state_sent
+    try:
+        from .quick_actions import alerts_muted, alerts_paused
+
+        state = (alerts_paused(), alerts_muted())
+    except Exception:
+        return
+    if not force and state == _alert_state_sent:
+        return
+    if _send_to_tray({"cmd": "set_alerts", "paused": state[0], "muted": state[1]}):
+        _alert_state_sent = state
+
+
+def _run_quick_action(action_id: str) -> None:
+    from . import quick_actions
+
+    def done(ok: bool, message: str) -> None:
+        sync_alert_state(force=True)
+        if not ok:
+            notify_via_tray("Mycelian", message)
+
+    quick_actions.run_in_background(action_id, on_done=done)
+
+
 def notify_via_tray(title: str, message: str) -> bool:
     """Best-effort balloon/notification through the tray icon."""
     return _send_to_tray({"cmd": "notify", "title": title, "message": message})
@@ -691,8 +720,11 @@ def _read_from_tray(conn: Any) -> None:
             from .unsaved_work import request_quit
 
             request_quit("menu")
+        elif action == "quick":
+            _run_quick_action(str(message.get("id") or ""))
         elif action == "ready":
             logger.warning("Tray: icon is visible")
+            sync_alert_state(force=True)
         elif action == "unavailable":
             _tray_unavailable_reason = str(message.get("error", "unknown"))
             logger.error("Tray: unavailable — %s", _tray_unavailable_reason)

@@ -233,6 +233,17 @@ def remove_queued_alert_by_id(alert_id: str) -> AlertObj | None:
     return found
 
 
+def clear_alert_queue() -> int:
+    """Drop every queued alert (the one playing keeps playing). Returns how many were dropped."""
+    with _ALERT_QUEUE_LOCK:
+        count = len(ALERT_QUEUE)
+        ALERT_QUEUE.clear()
+    if count:
+        logger.info("Cleared %d queued alert(s)", count)
+        _broadcast_queue_state()
+    return count
+
+
 def current_alert_info() -> dict | None:
     """Copy of the alert process_alert is handling, or None."""
     with _CURRENT_ALERT_LOCK:

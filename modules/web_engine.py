@@ -950,6 +950,20 @@ def set_alerts_paused(value: bool) -> None:
     broadcast_alert_queue_state()
 
 
+def set_alerts_muted(value: bool) -> None:
+    """Set ALERTS_MUTED and tell overlays, the Activity Feed and the queue state."""
+    global ALERTS_MUTED
+    ALERTS_MUTED = bool(value)
+    engine = web_engine_instance
+    if engine is not None:
+        try:
+            engine.safe_emit("mute_status_update", {"muted": ALERTS_MUTED})
+        except Exception:
+            logger.debug("mute_status_update emit failed", exc_info=True)
+    _sync_mute_button_state()
+    broadcast_alert_queue_state()
+
+
 def _sync_pause_button_state() -> None:
     """Sync NiceGUI activity feed pause button with ALERTS_PAUSED."""
     def _run() -> None:
@@ -1125,6 +1139,12 @@ def broadcast_alert_queue_state(force: bool = False) -> Optional[Dict[str, Any]]
     Safe from any thread. Returns the payload that was sent, else None.
     """
     global _queue_state_revision, _queue_state_last_sig
+    tray = sys.modules.get("modules.tray_controller")
+    if tray is not None:
+        try:
+            tray.sync_alert_state()  # tick Pause / Mute in the tray menu
+        except Exception:
+            pass
     try:
         body = _alert_queue_state_body()
         sig = repr(body)
@@ -8142,6 +8162,15 @@ class WebEngine:
             global ALERTS_PAUSED
             if ALERTS_PAUSED:
                 self.toggle_alerts()
+
+        @self.socketio.on("clear_alert_queue")
+        def handle_clear_alert_queue(data=None):
+            """Drop every queued alert (Source Controls / Stream Deck "Clear alert queue")."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            from .alert_processor import clear_alert_queue
+
+            return {"ok": True, "removed": clear_alert_queue()}
 
         @self.socketio.on("toggle_alerts")
         def handle_toggle_alerts():

@@ -137,9 +137,18 @@ def _run_qt_tray(conn: Any, icon_path: str, _minimized: bool) -> None:
     restore_action = QAction("Restore Mycelian", menu)
     update_action = QAction("Update available", menu)
     update_action.setVisible(False)
+    pause_action = QAction("Pause alerts", menu)
+    pause_action.setCheckable(True)
+    skip_action = QAction("Skip current alert", menu)
+    clear_action = QAction("Clear alert queue", menu)
+    mute_action = QAction("Mute alert sounds", menu)
+    mute_action.setCheckable(True)
     quit_action = QAction("Quit Mycelian", menu)
     menu.addAction(restore_action)
     menu.addAction(update_action)
+    menu.addSeparator()
+    for quick in (pause_action, skip_action, clear_action, mute_action):
+        menu.addAction(quick)
     menu.addSeparator()
     menu.addAction(quit_action)
     # Set before show(). Plasma reads the menu from the StatusNotifier item, and a
@@ -157,6 +166,9 @@ def _run_qt_tray(conn: Any, icon_path: str, _minimized: bool) -> None:
     restore_action.triggered.connect(on_restore)
     update_action.triggered.connect(on_restore)
     quit_action.triggered.connect(on_quit)
+    for quick, action_id in ((pause_action, "toggle_pause"), (skip_action, "skip_alert"),
+                             (clear_action, "clear_queue"), (mute_action, "toggle_mute")):
+        quick.triggered.connect(lambda *_a, i=action_id: _send(conn, {"action": "quick", "id": i}))
 
     def on_activated(reason: Any) -> None:
         if activation_restores(reason):
@@ -175,6 +187,9 @@ def _run_qt_tray(conn: Any, icon_path: str, _minimized: bool) -> None:
             app.quit()
         elif command == "set_update":
             update_action.setVisible(bool(message.get("available", False)))
+        elif command == "set_alerts":
+            pause_action.setChecked(bool(message.get("paused", False)))
+            mute_action.setChecked(bool(message.get("muted", False)))
         elif command == "notify":
             try:
                 tray.showMessage(
@@ -228,7 +243,13 @@ def _run_pystray(conn: Any, icon_path: str, minimized: bool) -> None:
 
     _set_macos_accessory_policy()
 
-    state = {"minimized": bool(minimized), "update_available": False}
+    state = {"minimized": bool(minimized), "update_available": False, "paused": False, "muted": False}
+
+    def quick(action_id: str):
+        def run(_icon=None, _item=None) -> None:
+            _send(conn, {"action": "quick", "id": action_id})
+
+        return run
 
     def on_restore(_icon=None, _item=None) -> None:
         _send(conn, {"action": "restore"})
@@ -248,6 +269,11 @@ def _run_pystray(conn: Any, icon_path: str, minimized: bool) -> None:
             on_restore,
             visible=lambda _item: state["update_available"],
         ),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Pause alerts", quick("toggle_pause"), checked=lambda _item: state["paused"]),
+        pystray.MenuItem("Skip current alert", quick("skip_alert")),
+        pystray.MenuItem("Clear alert queue", quick("clear_queue")),
+        pystray.MenuItem("Mute alert sounds", quick("toggle_mute"), checked=lambda _item: state["muted"]),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Mycelian", on_quit),
     )
@@ -283,6 +309,10 @@ def _run_pystray(conn: Any, icon_path: str, minimized: bool) -> None:
                 state["minimized"] = bool(message.get("minimized", False))
             elif command == "set_update":
                 state["update_available"] = bool(message.get("available", False))
+                on_main(safe(icon.update_menu))
+            elif command == "set_alerts":
+                state["paused"] = bool(message.get("paused", False))
+                state["muted"] = bool(message.get("muted", False))
                 on_main(safe(icon.update_menu))
             elif command == "notify":
                 text = str(message.get("message", ""))

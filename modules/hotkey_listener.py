@@ -624,6 +624,14 @@ class HotkeyListener:
             combo = normalize_hotkey_combo(pressed_combo)
             with self._lock:
                 connector_ids = list(self.hotkey_mappings.get(combo, []))
+            # App hotkeys bound to built-in quick actions (Settings → App Settings → Hotkeys).
+            quick = [cid[6:] for cid in connector_ids if cid.startswith("quick:")]
+            if quick:
+                from .quick_actions import run_in_background
+
+                for action_id in quick:
+                    run_in_background(action_id)
+                connector_ids = [cid for cid in connector_ids if not cid.startswith("quick:")]
             if not connector_ids:
                 return
             # One event per press: every hotkey connector checks it against its

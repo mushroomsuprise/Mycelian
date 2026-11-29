@@ -130,8 +130,9 @@ def test_load_icon_image_missing_raises(tmp_path):
 # --------------------------------------------------------------------------- pystray backend
 
 class FakeMenuItem:
-    def __init__(self, text, action, default=False, visible=True):
+    def __init__(self, text, action, default=False, visible=True, checked=None):
         self.text, self.action, self.default, self.visible = text, action, default, visible
+        self.checked = checked
 
 
 class FakeMenu:
@@ -341,10 +342,17 @@ class FakeQAction:
     def __init__(self, text, parent):
         self.text, self.parent = text, parent
         self.visible = True
+        self.checkable = self.checked = False
         self.triggered = FakeSignal()
 
     def setVisible(self, flag):
         self.visible = flag
+
+    def setCheckable(self, flag):
+        self.checkable = flag
+
+    def setChecked(self, flag):
+        self.checked = flag
 
 
 class FakeQMenu:
@@ -462,9 +470,12 @@ def run_qt(fake_qt, incoming=(), recv_error=EOFError):
 def test_qt_builds_tray_and_runs(fake_qt, sync_threads):
     conn, tray, app = run_qt(fake_qt)
     assert tray.tooltip == "Mycelian"
-    restore, update, sep, quit_ = tray.menu.entries
+    restore, update, sep, pause, skip, clear, mute, sep2, quit_ = tray.menu.entries
     assert (restore.text, update.text, sep, quit_.text) == ("Restore Mycelian", "Update available", "SEP",
                                                            "Quit Mycelian")
+    assert [a.text for a in (pause, skip, clear, mute)] == ["Pause alerts", "Skip current alert", "Clear alert queue",
+                                                            "Mute alert sounds"]
+    assert pause.checkable and mute.checkable and sep2 == "SEP"
     assert update.visible is False
     assert tray._mycelian_menu is tray.menu
     assert tray._mycelian_commands.received.handlers[0][1] == ("queued",)
@@ -477,7 +488,7 @@ def test_qt_builds_tray_and_runs(fake_qt, sync_threads):
 
 def test_qt_menu_and_activation_callbacks(fake_qt):
     conn, tray, app = run_qt(fake_qt, recv_error=OSError)
-    restore, update, _sep, quit_ = tray.menu.entries
+    restore, update, _sep, pause, skip, clear, mute, _sep2, quit_ = tray.menu.entries
     conn.sent.clear()
     restore.triggered.emit(True)
     update.triggered.emit()
@@ -546,3 +557,30 @@ def test_call_on_main_thread_uses_appkit_main_thread_on_macos(monkeypatch):
     monkeypatch.setattr(tp.sys, "platform", "win32")
     tp._call_on_main_thread(lambda: ran.append("win"))
     assert ran == ["mac", "win"]
+
+
+def test_pystray_quick_actions_and_alert_state(fake_pystray, monkeypatch):
+    monkeypatch.setattr(tp, "_call_on_main_thread", lambda fn: fn())
+    conn = FakeConn([{"cmd": "set_alerts", "paused": True, "muted": False}, {"cmd": "stop"}])
+    tp._run_pystray(conn, "icon.png", False)
+    icon = FakeIcon.instances[-1]
+    items = items_by_text(icon)
+    assert items["Pause alerts"].checked(None) is True and items["Mute alert sounds"].checked(None) is False
+    assert icon.menu_updates == 1
+    conn.sent.clear()
+    for text in ("Pause alerts", "Skip current alert", "Clear alert queue", "Mute alert sounds"):
+        items[text].action(icon, None)
+    assert [m["id"] for m in conn.sent] == ["toggle_pause", "skip_alert", "clear_queue", "toggle_mute"]
+    assert all(m["action"] == "quick" for m in conn.sent)
+
+
+def test_qt_quick_actions_and_alert_state(fake_qt):
+    conn, tray, app = run_qt(fake_qt, recv_error=OSError)
+    _r, _u, _s, pause, skip, clear, mute, _s2, _q = tray.menu.entries
+    conn.sent.clear()
+    for action in (pause, skip, clear, mute):
+        action.triggered.emit(True)
+    assert [m["id"] for m in conn.sent] == ["toggle_pause", "skip_alert", "clear_queue", "toggle_mute"]
+    handler = tray._mycelian_commands.received.handlers[0][0]
+    handler({"cmd": "set_alerts", "paused": True, "muted": True})
+    assert pause.checked and mute.checked

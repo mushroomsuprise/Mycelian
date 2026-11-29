@@ -547,7 +547,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Application Settings Overview',
         category=HelpCategory.SETTINGS,
         summary='Understanding and configuring Mycelian settings',
-        keywords=['settings', 'configuration', 'preferences', 'setup', 'about', 'theme', 'database', 'backup'],
+        keywords=['hotkeys', 'shortcuts', 'tray menu', 'settings', 'configuration', 'preferences', 'setup', 'about', 'theme', 'database', 'backup'],
         related_topics=['integrations_twitch', 'getting_started_intro', 'game_hooks', 'database', 'status_footer', 'notifications', 'color_picker'],
     ),
     'settings_statistics': HelpTopic(

@@ -187,6 +187,7 @@ class AppSettingsTab:
                             self._build_streamdeck(initial_status)
                         with ui.element("div").classes("aps-col"):
                             self._build_window()
+                            self._build_hotkeys()
                             self._build_updates()
                         with ui.element("div").classes("aps-col"):
                             self._build_storage()
@@ -477,6 +478,60 @@ class AppSettingsTab:
             with self._row("Start minimized to tray", "Launch straight into the tray without showing the window."):
                 self._switch("start_minimized", self._set_tray_option)
             self._tray_note = ui.html("", sanitize=False).classes("aps-foot")
+
+    # -- quick-action hotkeys (saved at once, outside Save / Discard) ------------------
+
+    def _build_hotkeys(self) -> None:
+        from ...quick_hotkeys import load
+
+        self._hotkey_rows = load()
+        with self._section("keyboard", "Hotkeys"):
+            ui.label("Keys that work everywhere, even while a game has focus. They save as you change them.").classes(
+                "aps-foot")
+            self._hotkey_box = ui.element("div").classes("w-full").style("display:flex;flex-direction:column;gap:6px")
+            self._render_hotkeys()
+
+    def _render_hotkeys(self) -> None:
+        from ...hotkey_listener import normalize_hotkey_combo
+        from ...quick_actions import options
+
+        box = self._hotkey_box
+        box.clear()
+        with box:
+            for index, row in enumerate(self._hotkey_rows):
+                with ui.element("div").style("display:flex;gap:6px;align-items:center;width:100%"):
+                    ui.select(options(), value=row.get("action") or None, label="Action",
+                              on_change=lambda e, i=index: self._set_hotkey(i, "action", e.value or "")).props(
+                        "outlined dense options-dense").style("flex:1 1 55%;min-width:0")
+                    combo = ui.input("Keys", value=row.get("combo") or "", placeholder="ctrl+shift+p").props(
+                        "outlined dense").style("flex:1 1 35%;min-width:0")
+                    combo.validation = {"Use modifiers and one key, e.g. ctrl+shift+p":
+                                        lambda v: not str(v or "").strip() or bool(normalize_hotkey_combo(str(v)))}
+                    combo.on("blur", lambda _e, i=index, c=combo: self._set_hotkey(i, "combo", c.value or ""))
+                    ui.button(icon="delete", on_click=lambda _e=None, i=index: self._remove_hotkey(i)).props(
+                        "flat round dense").tooltip("Remove this hotkey")
+            ui.button("Add hotkey", icon="add", on_click=self._add_hotkey).props("flat dense no-caps color=primary")
+
+    def _save_hotkeys(self) -> None:
+        from ...quick_hotkeys import save
+
+        if not save(self._hotkey_rows):
+            notify("Try again.", type="error", source="app", title="Couldn't save the hotkeys")
+
+    def _set_hotkey(self, index: int, key: str, value: str) -> None:
+        if 0 <= index < len(self._hotkey_rows) and self._hotkey_rows[index].get(key) != value:
+            self._hotkey_rows[index][key] = value
+            self._save_hotkeys()
+
+    def _add_hotkey(self) -> None:
+        self._hotkey_rows.append({"action": "", "combo": ""})
+        self._render_hotkeys()
+
+    def _remove_hotkey(self, index: int) -> None:
+        if 0 <= index < len(self._hotkey_rows):
+            del self._hotkey_rows[index]
+            self._save_hotkeys()
+            self._render_hotkeys()
 
     def _login_description(self) -> str:
         if self._autostart_ok:

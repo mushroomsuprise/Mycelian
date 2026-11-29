@@ -1392,6 +1392,12 @@ def initialize():
         from .hotkey_listener import initialize as init_hotkey_listener
 
         init_hotkey_listener()
+        try:
+            from .quick_hotkeys import apply as apply_quick_hotkeys
+
+            apply_quick_hotkeys()
+        except Exception:
+            logger.warning("Couldn't register quick-action hotkeys", exc_info=True)
 
         connector_manager.start()
         logger.info("Connector system initialized successfully")
