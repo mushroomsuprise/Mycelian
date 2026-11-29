@@ -656,6 +656,14 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         "qa_update",
         lambda pools: _qa_payload(pools),
     ),
+    "song_requests_update": (
+        "song_requests_update",
+        lambda pools: {"playing": True, "title": "Midnight City", "artist": "M83",
+                       "username": random.choice(list((pools or {}).get("usernames") or []) or ["MossyMika"]),
+                       "queued": 2, "upcoming": [{"title": "Dreams", "artist": "Fleetwood Mac", "username": "SporeKid"},
+                                                 {"title": "Heat Waves", "artist": "Glass Animals", "username": "Fernling"}],
+                       "enabled": True, "command": "sr"},
+    ),
     "heart_rate_update": (
         "heart_rate_update",
         lambda pools: {"bpm": random.randint(72, 150), "min": 64, "max": 151, "avg": 96, "connected": True,

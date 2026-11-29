@@ -1173,6 +1173,13 @@ class ChatbotManager:
             if qa.handles(command_name):
                 return qa.handle_chat(arguments, message_data)
 
+            # Built-in Spotify song requests (!sr, !skip), when turned on in Chatbot → Songs.
+            from .song_requests import get_song_requests
+
+            songs = get_song_requests()
+            if songs.handles(command_name):
+                return songs.handle_chat(command_name, arguments, message_data)
+
             # Handle built-in quote commands first
             if self.quotes_enabled:
                 if command_name == "quote":

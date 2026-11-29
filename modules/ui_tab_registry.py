@@ -72,6 +72,7 @@ CHATBOT_TABS: Tuple[TabSpec, ...] = (
     TabSpec("Predictions", "insights"),
     TabSpec("Q&A", "forum"),
     TabSpec("Games", "sports_esports"),
+    TabSpec("Songs", "queue_music"),
 )
 
 

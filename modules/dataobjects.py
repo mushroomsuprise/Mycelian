@@ -337,6 +337,7 @@ class SpotifyData:
     token_expiry: Optional[float] = None
     connection_status: str = "Disconnected"
     market_country: str = ""  # User-selected market country for API calls
+    granted_scopes: str = ""  # scopes Spotify reported for the sign-in (space separated)
 
     # Current playback data
     track_name: str = "Nothing playing"
@@ -349,6 +350,7 @@ class SpotifyData:
     track_length_seconds: float = 0.0
     is_playing: bool = False
     progress_percentage: float = 0.0
+    track_id: str = ""
 
     def __post_init__(self):
         """Log when a new SpotifyData instance is created"""

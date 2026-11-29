@@ -302,6 +302,10 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "trivia": [_target("trivia_show", "Show the trivia game", "Paints the trivia game from a mini-game update.")],
     "marble_race": [_target("marble_show", "Show the marble race", "Paints the marble race from a mini-game update.")],
     "bar_race": [_target("bar_race_show", "Show the bits race", "Paints the bits race from a mini-game update.")],
+    "song_queue": [
+        _target("song_queue_show", "Show the song requests",
+                "Paints the requested song playing and the next requests from a song request update."),
+    ],
     "qa_card": [
         _target("qa_show", "Show the Q&A question",
                 "Paints the question on screen from a Q&A update (or the empty state when none is showing)."),
@@ -381,6 +385,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "shoutout_card": "shoutout_show",
     "instant_replay": "replay_play",
     "qa_card": "qa_show",
+    "song_queue": "song_queue_show",
     "trivia": "trivia_show",
     "marble_race": "marble_show",
     "bar_race": "bar_race_show",
@@ -399,6 +404,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "shoutout_card": ["next_alert", "instant_alert"],
     "instant_replay": ["instant_replay"],
     "qa_card": ["qa_update"],
+    "song_queue": ["song_requests_update"],
     "trivia": ["minigame_update"],
     "marble_race": ["minigame_update"],
     "bar_race": ["minigame_update"],
@@ -409,7 +415,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 BLOCK_TYPES = (
     "audio", "bar_race", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
     "emote_rain", "game_panel", "gradient", "image", "instant_replay", "leaderboard", "list", "marble_race", "marquee", "now_playing",
-    "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "stat_card", "subathon_timer",
+    "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "stat_card", "subathon_timer",
     "text", "timer", "train_meter", "trivia", "video", "wheel",
 )
 

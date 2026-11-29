@@ -293,6 +293,11 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "show_count",
         "hide_empty",
         "empty_text",
+        # song requests
+        "sq_title",
+        "sq_now_format",
+        "sq_by_format",
+        "sq_rows",
         # instant replay
         "replay_label",
         "replay_volume",
@@ -1095,6 +1100,21 @@ def _render_widget_element(
             + f'data-spore-qa-hide-empty="{_widget_jinja(eid, "hide_empty", _on_attr(props, "hide_empty", True))}" '
             + f'data-spore-qa-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") if props.get("empty_text") is not None else "Ask with !ask in chat"))}">'
             + '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div></div>'
+        )
+
+    if etype == "song_queue":
+        title = props.get("sq_title")
+        return (
+            open_tag.replace('class="', 'class="is-empty ', 1)
+            + 'data-spore-type="song_queue" '
+            + f'data-spore-sq-title="{_widget_jinja(eid, "sq_title", str(title if title is not None else "Song requests"))}" '
+            + f'data-spore-sq-now-format="{_widget_jinja(eid, "sq_now_format", str(props.get("sq_now_format") or "{title} · {artist}"))}" '
+            + f'data-spore-sq-by-format="{_widget_jinja(eid, "sq_by_format", str(props.get("sq_by_format") if props.get("sq_by_format") is not None else "requested by {username}"))}" '
+            + f'data-spore-sq-rows="{_widget_jinja(eid, "sq_rows", _num_or(props.get("sq_rows"), 3))}" '
+            + f'data-spore-sq-hide-empty="{_widget_jinja(eid, "hide_empty", _on_attr(props, "hide_empty", False))}" '
+            + f'data-spore-sq-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") if props.get("empty_text") is not None else "Request a song with !sr in chat"))}">'
+            + '<div class="spore-sq-title"></div><div class="spore-sq-now"></div><div class="spore-sq-by"></div>'
+            + '<div class="spore-sq-list"></div></div>'
         )
 
     if etype == "instant_replay":
@@ -2810,6 +2830,14 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("qa_name_format", "text"),
         ("qa_count_format", "text"),
         ("show_count", "checkbox"),
+        ("hide_empty", "checkbox"),
+        ("empty_text", "text"),
+    ],
+    "song_queue": [
+        ("sq_title", "text"),
+        ("sq_now_format", "text"),
+        ("sq_by_format", "text"),
+        ("sq_rows", "number"),
         ("hide_empty", "checkbox"),
         ("empty_text", "text"),
     ],

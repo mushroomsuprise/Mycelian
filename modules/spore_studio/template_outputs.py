@@ -82,6 +82,8 @@ _DENY_EXACT = frozenset(
         "minigame_control",
         "obs_switch_scene",
         "instant_replay_request",
+        "spotify_control",
+        "song_requests_request_state",
         "minigame_request_state",
         "twitch-api-request",
         "template_log",

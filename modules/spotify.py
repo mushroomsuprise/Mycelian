@@ -26,12 +26,13 @@ SOFTWARE.
 import asyncio
 import http.server
 import logging
+import re
 import socketserver
 import threading
 import time
 import webbrowser
 from dataclasses import asdict
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Tuple, Union
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -46,6 +47,11 @@ _HTTP = requests.Session()
 
 # Non-HTTPS Spotify redirects must use loopback literal; must match dashboard URI exactly.
 SPOTIFY_OAUTH_REDIRECT_URI = "http://127.0.0.1:9973"
+SPOTIFY_API = "https://api.spotify.com/v1"
+CONTROL_SCOPE = "user-modify-playback-state"
+SPOTIFY_SCOPES = f"user-read-playback-state user-read-currently-playing {CONTROL_SCOPE}"
+CONTROL_OPS = ("play", "pause", "toggle", "next", "previous", "volume", "queue")
+_TRACK_LINK = re.compile(r"(?:open\.spotify\.com/(?:intl-[a-z]+/)?track/|spotify:track:)([A-Za-z0-9]{22})")
 
 # Global variables
 spotify_client: Optional["SpotifyClient"] = None
@@ -449,6 +455,8 @@ class SpotifyClient:
         headers: Optional[Dict[str, str]] = None,
         data: Optional[Dict[str, str]] = None,
         allow_during_auth_cooldown: bool = False,
+        params: Optional[Dict[str, Any]] = None,
+        json_body: Any = None,
     ) -> Optional[requests.Response]:
         now = time.monotonic()
         if now < self._api_backoff_until:
@@ -458,8 +466,13 @@ class SpotifyClient:
             logger.debug("Skipping Spotify API request — auth failure cooldown active")
             return None
         try:
+            extra: Dict[str, Any] = {}
+            if params:
+                extra["params"] = params
+            if json_body is not None:
+                extra["json"] = json_body
             response = _HTTP.request(
-                method.upper(), url, headers=headers, data=data, timeout=10
+                method.upper(), url, headers=headers, data=data, timeout=10, **extra
             )
         except Exception as e:
             self._last_network_error = True
@@ -594,6 +607,8 @@ class SpotifyClient:
                 self.update_field("access_token", token_data["access_token"])
                 if "refresh_token" in token_data:
                     self.update_field("refresh_token", token_data["refresh_token"])
+                if token_data.get("scope"):
+                    self.update_field("granted_scopes", str(token_data["scope"]))
 
                 expires_in = token_data.get("expires_in", 3600)
                 self.update_field("token_expiry", time.time() + expires_in - 30)
@@ -692,6 +707,115 @@ class SpotifyClient:
         except Exception as e:
             logger.error(f"Error getting current playback: {str(e)}", exc_info=True)
             return None
+
+    # ------------------------------------------------------------------
+    # Playback control (needs Spotify Premium and the control scope)
+    # ------------------------------------------------------------------
+
+    def can_control(self) -> bool:
+        """False when Spotify told us this sign-in lacks the control permission."""
+        scopes = str(getattr(self.spotify_data, "granted_scopes", "") or "")
+        return not scopes or CONTROL_SCOPE in scopes.split()
+
+    @staticmethod
+    def _player_error(response: Optional[requests.Response]) -> str:
+        if response is None:
+            return "Spotify didn't answer. Check your connection."
+        text = response.text or ""
+        if response.status_code == 403 and "PREMIUM" in text.upper():
+            return "Controlling playback needs Spotify Premium."
+        if response.status_code == 403 and "scope" in text.lower():
+            return "Reconnect Spotify in Settings → Spotify to allow Mycelian to control playback."
+        if response.status_code == 404:
+            return "Spotify isn't playing on any device. Start playing something in Spotify first."
+        if response.status_code == 429:
+            return "Spotify asked Mycelian to slow down. Try again in a moment."
+        return f"Spotify said no (HTTP {response.status_code})."
+
+    def spotify_call(self, method: str, path: str, *, params: Optional[Dict[str, Any]] = None,
+                     json_body: Any = None, _retry: bool = True) -> Tuple[bool, Any, str]:
+        """(ok, JSON or None, error message) for a Web API call with this sign-in."""
+        if not self.spotify_data.refresh_token:
+            return False, None, "Spotify isn't connected (Settings → Spotify)."
+        if not self.refresh_token():
+            return False, None, "Spotify's sign-in has expired. Reconnect it in Settings → Spotify."
+        response = self._api_request(method, f"{SPOTIFY_API}{path}",
+                                     headers={"Authorization": "Bearer " + self.spotify_data.access_token},
+                                     params=params, json_body=json_body)
+        if response is not None and response.status_code == 401 and _retry and self.refresh_token(force=True):
+            return self.spotify_call(method, path, params=params, json_body=json_body, _retry=False)
+        if response is None or response.status_code >= 300:
+            if response is not None and response.status_code == 403 and "scope" in (response.text or "").lower():
+                self.update_field("granted_scopes", str(getattr(self.spotify_data, "granted_scopes", "") or "")
+                                  .replace(CONTROL_SCOPE, "").strip() or "user-read-playback-state")
+            return False, None, self._player_error(response)
+        try:
+            return True, (response.json() if response.content else None), ""
+        except ValueError:
+            return True, None, ""
+
+    @staticmethod
+    def track_info(item: Dict[str, Any]) -> Dict[str, Any]:
+        artists = ", ".join(a.get("name", "") for a in item.get("artists") or [] if isinstance(a, dict))
+        tid = str(item.get("id") or "")
+        return {"id": tid, "uri": str(item.get("uri") or f"spotify:track:{tid}"), "title": str(item.get("name") or ""),
+                "artist": artists, "duration_s": int((item.get("duration_ms") or 0) / 1000),
+                "explicit": bool(item.get("explicit")), "url": f"https://open.spotify.com/track/{tid}" if tid else ""}
+
+    def find_track(self, query: str) -> Tuple[Optional[Dict[str, Any]], str]:
+        """A track from a Spotify link / URI, or the best search match."""
+        query = str(query or "").strip()
+        if not query:
+            return None, "Add a song name or a Spotify link."
+        match = _TRACK_LINK.search(query)
+        if match:
+            ok, data, err = self.spotify_call("GET", f"/tracks/{match.group(1)}")
+            if not ok or not isinstance(data, dict):
+                return None, err or "Spotify doesn't know that track."
+            return self.track_info(data), ""
+        params: Dict[str, Any] = {"q": query[:200], "type": "track", "limit": 1}
+        market = str(getattr(self.spotify_data, "market_country", "") or "").strip()
+        params["market"] = market or "from_token"
+        ok, data, err = self.spotify_call("GET", "/search", params=params)
+        items = (((data or {}).get("tracks") or {}).get("items") or []) if ok else []
+        if not items:
+            return None, err or f"No song found for “{query[:60]}”."
+        return self.track_info(items[0]), ""
+
+    def queue_uri(self, uri: str) -> Tuple[bool, str]:
+        """Add a track URI to Spotify's queue: (ok, error message)."""
+        if not self.can_control():
+            return False, "Reconnect Spotify in Settings → Spotify to allow Mycelian to control playback."
+        ok, _data, err = self.spotify_call("POST", "/me/player/queue", params={"uri": uri})
+        return ok, err
+
+    def control(self, op: str, value: Any = "") -> Tuple[bool, str, Dict[str, Any]]:
+        """play / pause / toggle / next / previous / volume (0-100) / queue (song name or link)."""
+        op = str(op or "").strip().lower()
+        if op not in CONTROL_OPS:
+            return False, f"Unknown Spotify action “{op}”.", {}
+        if not self.can_control():
+            return False, "Reconnect Spotify in Settings → Spotify to allow Mycelian to control playback.", {}
+        if op == "toggle":
+            playback = self.get_current_playback()
+            op = "pause" if playback and playback.get("is_playing") else "play"
+        if op == "volume":
+            try:
+                level = max(0, min(100, int(float(str(value).strip().rstrip("%")))))
+            except ValueError:
+                return False, f"The volume “{value}” isn't a number from 0 to 100.", {}
+            ok, _data, err = self.spotify_call("PUT", "/me/player/volume", params={"volume_percent": level})
+            return ok, err or f"Volume {level}%", {"volume": level}
+        if op == "queue":
+            track, err = self.find_track(str(value))
+            if track is None:
+                return False, err, {}
+            ok, err = self.queue_uri(track["uri"])
+            return ok, err or f"Queued {track['title']} by {track['artist']}", track
+        method, path = {"play": ("PUT", "/me/player/play"), "pause": ("PUT", "/me/player/pause"),
+                        "next": ("POST", "/me/player/next"), "previous": ("POST", "/me/player/previous")}[op]
+        ok, _data, err = self.spotify_call(method, path)
+        return ok, err or op.title(), {}
 
     def authenticate(self) -> bool:
         """Test current authentication status and attempt token refresh if needed"""
@@ -853,7 +977,14 @@ class SpotifyClient:
                 current_track_id = playback_data["item"].get("id")
                 if current_track_id != self.last_track_id:
                     self.last_track_id = current_track_id
+                    self.update_field("track_id", str(current_track_id or ""))
                     logger.info(f"Now playing: {artist_name} - {track_name}")
+                    try:
+                        from .song_requests import get_song_requests
+
+                        get_song_requests().on_track_changed(str(current_track_id or ""))
+                    except Exception:
+                        logger.debug("song request track hook failed", exc_info=True)
 
                 # Log timing if API call was slow
                 # if api_time > 0.5:
@@ -938,7 +1069,7 @@ class SpotifyClient:
                 f"client_id={self.spotify_data.client_id}&"
                 f"response_type=code&"
                 f"redirect_uri={SPOTIFY_OAUTH_REDIRECT_URI}&"
-                f"scope=user-read-playback-state user-read-currently-playing&"
+                f"scope={SPOTIFY_SCOPES}&"
                 f"show_dialog=true"
             )
 
@@ -1024,6 +1155,7 @@ class SpotifyClient:
 
                 self.update_field("access_token", token_data["access_token"])
                 self.update_field("refresh_token", token_data["refresh_token"])
+                self.update_field("granted_scopes", str(token_data.get("scope") or SPOTIFY_SCOPES))
 
                 expires_in = token_data.get("expires_in", 3600)
                 self.update_field("token_expiry", time.time() + expires_in - 30)
@@ -1247,6 +1379,15 @@ def stop_spotify_service(*, join_timeout: float = 5.0) -> None:
         logger.info("Stopped Spotify service")
     except Exception as e:
         logger.error(f"Error stopping Spotify service: {str(e)}", exc_info=True)
+
+
+def spotify_control(op: str, value: Any = "") -> Tuple[bool, str, Dict[str, Any]]:
+    """Blocking playback control for connectors, chat and Source Controls."""
+    if not spotify_client:
+        initialize_spotify()
+    if not spotify_client:
+        return False, "Spotify isn't set up (Settings → Spotify).", {}
+    return spotify_client.control(op, value)
 
 
 def get_spotify_client() -> Optional[SpotifyClient]:

@@ -178,6 +178,10 @@ class SpotifyTab:
             connected = is_authenticated or status_text == "Connected"
 
             kind, name, line, pill_kind, pill_text = self._describe(status_text, connected)
+            scopes = str(getattr(spotify_data, "granted_scopes", "") or "") if spotify_data else ""
+            if connected and scopes and spotify.CONTROL_SCOPE not in scopes.split():
+                kind = "warn"
+                line = "Connected · click Connect again to allow playback control and song requests"
             if self._card is not None:
                 self._card.set(name, kind, line)
             if self._page is not None:

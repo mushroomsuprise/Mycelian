@@ -9439,6 +9439,47 @@ class WebEngine:
                 logger.error("Error switching OBS scene: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
+        @self.socketio.on("song_requests_request_state")
+        def handle_song_requests_request_state(data=None):
+            """Replay the song request overlay state (song_requests_update) to an overlay that just loaded."""
+            client_sid = request.sid
+            try:
+                from .song_requests import get_song_requests
+
+                state = get_song_requests().overlay_state()
+                self.safe_emit("song_requests_update", state, to=client_sid)
+                return state
+            except Exception as e:
+                logger.debug("song_requests_request_state failed: %s", e)
+                return {}
+
+        @self.socketio.on("spotify_control")
+        def handle_spotify_control(data=None):
+            """Spotify / song requests from Source Controls and Stream Deck:
+            {op: play | pause | toggle | next | previous | sr_skip | sr_clear}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            op = str((data or {}).get("op") or "") if isinstance(data, dict) else str(data or "")
+
+            def run_op() -> None:
+                try:
+                    if op in ("sr_skip", "sr_clear"):
+                        from .song_requests import get_song_requests
+
+                        result = get_song_requests().control("skip" if op == "sr_skip" else "clear_queue")
+                    else:
+                        from .spotify import spotify_control
+
+                        ok, message, _info = spotify_control(op)
+                        result = {"ok": ok, "message": message}
+                    if not result.get("ok"):
+                        logger.warning("Spotify control %s failed: %s", op, result.get("message") or result.get("reason"))
+                except Exception:
+                    logger.error("Spotify control %s failed", op, exc_info=True)
+
+            threading.Thread(target=run_op, name="SpotifyControl", daemon=True).start()
+            return {"ok": True}
+
         @self.socketio.on("stream_health_request")
         def handle_stream_health_request(data=None):
             """The stream-health dock polls this; the answer is the cached snapshot."""

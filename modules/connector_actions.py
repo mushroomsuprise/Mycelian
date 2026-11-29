@@ -3941,6 +3941,29 @@ class TwitchUpdateRewardAction(BaseAction):
         return True
 
 
+@dataclass
+class SpotifyControlAction(BaseAction):
+    """Play, pause, skip, change the volume of, or queue a song on Spotify (Premium)."""
+
+    operation: str = "toggle"  # play | pause | toggle | next | previous | volume | queue
+    value: str = ""  # volume percent, or a song name / Spotify link to queue
+
+    def __post_init__(self):
+        self.action_type = ActionType.SPOTIFY_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .spotify import spotify_control
+
+        value = _render_text(self.value, trigger_data, event_data)
+        ok, message, info = await asyncio.to_thread(spotify_control, self.operation, value)
+        if not ok:
+            report_action_problem(f"Spotify: {message}", "Spotify control needs Premium, Spotify open on a device, "
+                                  "and a sign-in that allows control (Settings → Spotify → Connect).")
+            return False
+        _store_outputs(trigger_data, {k: info.get(k, "") for k in ("title", "artist", "url")} if info else {})
+        return True
+
+
 # ---------------------------------------------------------------------------
 #  Logic: If / Pick at random / Wait until, and global variables
 # ---------------------------------------------------------------------------
@@ -4182,6 +4205,7 @@ def create_action(
         ActionType.GAME_GOAL_UPDATE: GameGoalUpdateAction,
         ActionType.TWITCH_CREATE_CLIP: TwitchCreateClipAction,
         ActionType.TWITCH_UPDATE_REWARD: TwitchUpdateRewardAction,
+        ActionType.SPOTIFY_CONTROL: SpotifyControlAction,
         ActionType.LOGIC_IF: LogicIfAction,
         ActionType.LOGIC_RANDOM: LogicRandomAction,
         ActionType.WAIT_UNTIL: WaitUntilAction,

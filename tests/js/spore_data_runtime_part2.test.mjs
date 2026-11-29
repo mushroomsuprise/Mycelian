@@ -1918,3 +1918,35 @@ test("instant replay control actions ask the server", () => {
     const sent = s.socket.emitted.filter((e) => e[0] === "instant_replay_request").map((e) => e[1].mode);
     assert.deepEqual(sent, ["save", "last"]);
 });
+
+/* ------------------------------------------------------------------ song requests */
+
+test("song requests block paints the request playing and the next ones", () => {
+    const s = feedSetup('<div id="e" class="is-empty" data-spore-type="song_queue" data-spore-sq-rows="1" ' +
+        'data-spore-sq-empty="Request with !sr">' +
+        '<div class="spore-sq-title"></div><div class="spore-sq-now"></div><div class="spore-sq-by"></div><div class="spore-sq-list"></div></div>',
+    { target: { id: "song_queue_show" } });
+    const el = s.doc.getElementById("e");
+    const q = (sel) => el.querySelector(sel).textContent;
+    s.fire({});
+    assert.equal(q(".spore-sq-now"), "Request with !sr");
+    assert.ok(el.classList.contains("is-empty"));
+    assert.equal(q(".spore-sq-title"), "Song requests");
+    s.fire({ playing: true, title: "Dreams", artist: "Fleetwood Mac", username: "Ann",
+        upcoming: [{ title: "Heat Waves", artist: "Glass Animals", username: "Bo" }, { title: "X" }] });
+    assert.equal(q(".spore-sq-now"), "Dreams · Fleetwood Mac");
+    assert.equal(q(".spore-sq-by"), "requested by Ann");
+    assert.equal(el.querySelectorAll(".spore-sq-row").length, 1);
+    assert.equal(q(".spore-sq-list"), "1. Heat Waves · Glass Animals  (Bo)");
+    assert.ok(!el.classList.contains("is-empty"));
+    s.fire({ playing: false, upcoming: [{ title: "Y", artist: "Z" }] });
+    assert.equal(q(".spore-sq-now"), "");
+    assert.ok(!el.classList.contains("is-empty"));
+});
+
+test("spotify and song request control actions ask the server", () => {
+    const s = setup({ html: "<div></div>" });
+    for (const a of ["spotify_toggle", "spotify_next", "sr_skip", "sr_clear"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
+    const sent = s.socket.emitted.filter((e) => e[0] === "spotify_control").map((e) => e[1].op);
+    assert.deepEqual(sent, ["toggle", "next", "sr_skip", "sr_clear"]);
+});

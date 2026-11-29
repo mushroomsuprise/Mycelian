@@ -247,6 +247,18 @@
         marble_race: { mg_title: "", show_names: true, join_text: "Type !join to enter", track_color: "rgba(255,255,255,0.14)",
             accent_color: "#a855f7", font_size: 20, color: "#ffffff", font_family: "Arial" },
         bar_race: { mg_title: "", value_format: "{value}", accent_color: "#a855f7", font_size: 22, color: "#ffffff", font_family: "Arial" },
+        song_queue: {
+            sq_title: "Song requests",
+            sq_now_format: "{title} · {artist}",
+            sq_by_format: "requested by {username}",
+            sq_rows: 3,
+            hide_empty: false,
+            empty_text: "Request a song with !sr in chat",
+            accent_color: "#1db954",
+            font_size: 22,
+            color: "#ffffff",
+            font_family: "Arial"
+        },
         qa_card: {
             qa_name_format: "{username} asks",
             qa_count_format: "{queued} more waiting",
@@ -445,6 +457,7 @@
         shoutout_card: { w: 560, h: 420 },
         instant_replay: { w: 960, h: 540 },
         qa_card: { w: 640, h: 160 },
+        song_queue: { w: 520, h: 260 },
         trivia: { w: 720, h: 360 },
         marble_race: { w: 960, h: 420 },
         bar_race: { w: 640, h: 300 },
@@ -846,6 +859,16 @@
             { key: "value_format", label: "Value", type: "text", tooltip: "{value}, and {members} for teams. Example: {value} pts" },
             { key: "accent_color", label: "Accent color", type: "color", tooltip: "The timer bar" }
         ].concat(TEXT_STYLE_SCHEMA),
+        song_queue: [
+            { key: "sq_title", label: "Title", type: "text", tooltip: "Heading; empty hides it" },
+            { key: "sq_now_format", label: "Playing line", type: "text", tooltip: "{title}, {artist}, {username}" },
+            { key: "sq_by_format", label: "Requested-by line", type: "text", tooltip: "{username}. Empty hides it." },
+            { key: "sq_rows", label: "Upcoming songs shown", type: "number", min: 0, max: 5, tooltip: "0 shows only the song playing" },
+            { key: "hide_empty", label: "Hide when nothing is requested", type: "checkbox",
+              tooltip: "Off: the card stays and shows the text below" },
+            { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no request is playing or waiting" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "Side stripe and heading" }
+        ].concat(TEXT_STYLE_SCHEMA),
         qa_card: [
             { key: "qa_name_format", label: "Asked-by line", type: "text", tooltip: "{username}. Empty hides the line." },
             { key: "show_count", label: "Show how many are waiting", type: "checkbox", tooltip: "A small line under the question" },
@@ -1154,6 +1177,7 @@
         shoutout_card: "Shoutout card",
         instant_replay: "Instant replay",
         qa_card: "Q&A card",
+        song_queue: "Song requests",
         trivia: "Trivia",
         marble_race: "Marble race",
         bar_race: "Bits race",
@@ -1185,7 +1209,7 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "instant_replay", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "stat_card", "train_meter", "wheel"] },
+        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "song_queue", "stat_card", "train_meter", "wheel"] },
         { group: "Games", types: ["bar_race", "marble_race", "trivia"] }
     ];
     var stagePreviewIntervals = [];
@@ -5524,6 +5548,48 @@
             paintMiniGamePreview(node, el);
             return;
         }
+        if (el.type === "song_queue") {
+            var sq = el.props || {};
+            node.textContent = "";
+            node.style.display = "flex";
+            node.style.flexDirection = "column";
+            node.style.gap = "6px";
+            node.style.padding = "14px 18px";
+            node.style.boxSizing = "border-box";
+            node.style.borderRadius = "14px";
+            node.style.background = "rgba(15,15,25,.85)";
+            node.style.borderLeft = "6px solid " + (sq.accent_color || "#1db954");
+            function sqFill(t) {
+                return String(t || "").replace(/\{title\}/g, "Midnight City").replace(/\{artist\}/g, "M83")
+                    .replace(/\{username\}/g, "MossyMika");
+            }
+            if (sq.sq_title) {
+                var sh = document.createElement("div");
+                sh.textContent = String(sq.sq_title);
+                sh.style.cssText = "font-size:.65em;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:" + (sq.accent_color || "#1db954");
+                node.appendChild(sh);
+            }
+            var sn = document.createElement("div");
+            sn.textContent = "\u266A " + sqFill(sq.sq_now_format || "{title} · {artist}");
+            sn.style.cssText = "font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+            node.appendChild(sn);
+            if (sq.sq_by_format !== "") {
+                var sb = document.createElement("div");
+                sb.textContent = sqFill(sq.sq_by_format || "requested by {username}");
+                sb.style.cssText = "font-size:.7em;opacity:.75";
+                node.appendChild(sb);
+            }
+            var rowsN = Math.max(0, Math.min(5, Number(sq.sq_rows == null ? 3 : sq.sq_rows) || 0));
+            var demo = [["Dreams", "Fleetwood Mac", "SporeKid"], ["Heat Waves", "Glass Animals", "GlowShroom"], ["Levitating", "Dua Lipa", "Fernling"]];
+            for (var sqi = 0; sqi < Math.min(rowsN, demo.length); sqi++) {
+                var sr = document.createElement("div");
+                sr.textContent = (sqi + 1) + ". " + demo[sqi][0] + " · " + demo[sqi][1] + "  (" + demo[sqi][2] + ")";
+                sr.style.cssText = "font-size:.7em;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+                node.appendChild(sr);
+            }
+            node.title = "Shows the requested song playing and the next requests (Chatbot > Songs).";
+            return;
+        }
         if (el.type === "qa_card") {
             var qp = el.props || {};
             node.textContent = "";
@@ -8198,7 +8264,7 @@
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
                     el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" || el.type === "qa_card" ||
-                    el.type === "instant_replay" ||
+                    el.type === "instant_replay" || el.type === "song_queue" ||
                     el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
@@ -11050,7 +11116,7 @@
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
                     type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
-                    type === "bar_race" || type === "instant_replay") {
+                    type === "bar_race" || type === "instant_replay" || type === "song_queue") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];

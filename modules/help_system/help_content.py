@@ -291,6 +291,14 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         keywords=['q&a', 'qa', 'questions', 'ask', '!ask', 'question queue', 'approve', 'chatbot', 'overlay'],
         related_topics=['chatbot_giveaways', 'chatbot_polls', 'spore_studio_widgets', 'spore_studio_dynamic_controls'],
     ),
+    'chatbot_songs': HelpTopic(
+        id='chatbot_songs',
+        title='Song requests (Spotify)',
+        category=HelpCategory.CHATBOT,
+        summary='Viewers add songs to your Spotify queue with !sr and vote to skip with !skip.',
+        keywords=['song requests', 'sr', 'spotify', 'music', 'queue', 'skip', 'premium'],
+        related_topics=['guide_spotify', 'spore_studio_widgets', 'chatbot_commands'],
+    ),
     'chatbot_games': HelpTopic(
         id='chatbot_games',
         title='Chatbot Games',

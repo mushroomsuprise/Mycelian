@@ -80,6 +80,41 @@
     "params": []
    },
    {
+    "action": "spotify_toggle",
+    "description": "Needs Spotify Premium and a Spotify sign-in that allows control.",
+    "handler": "global_socket",
+    "label": "Spotify: play / pause",
+    "params": []
+   },
+   {
+    "action": "spotify_next",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Spotify: next song",
+    "params": []
+   },
+   {
+    "action": "spotify_previous",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Spotify: previous song",
+    "params": []
+   },
+   {
+    "action": "sr_skip",
+    "description": "Skips the song playing (and marks a request as skipped).",
+    "handler": "global_socket",
+    "label": "Song requests: skip",
+    "params": []
+   },
+   {
+    "action": "sr_clear",
+    "description": "Removes the waiting requests from Mycelian's list (Spotify's own queue keeps them).",
+    "handler": "global_socket",
+    "label": "Song requests: clear the list",
+    "params": []
+   },
+   {
     "action": "minigame_trivia",
     "description": "",
     "handler": "global_socket",
@@ -2876,6 +2911,57 @@
      "delay_ms": 0
     }
    },
+   "song_queue": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "song_requests_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "song_queue_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "stat_card": {
     "enabled": true,
     "filters": {
@@ -3332,6 +3418,9 @@
     "next_alert",
     "instant_alert"
    ],
+   "song_queue": [
+    "song_requests_update"
+   ],
    "subathon_timer": [
     "next_alert",
     "instant_alert"
@@ -3366,6 +3455,7 @@
    "qa_card": "qa_show",
    "qr": "set_qr_text",
    "shoutout_card": "shoutout_show",
+   "song_queue": "song_queue_show",
    "stat_card": "set_value",
    "subathon_timer": "subathon_add",
    "text": "set_text",
@@ -4016,6 +4106,44 @@
       "key": "message",
       "label": "Result message",
       "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when a Spotify song request is added, starts playing, is skipped or removed (Chatbot \u2192 Songs), and when an overlay loads. playing is true while a requested song plays.",
+    "event": "song_requests_update",
+    "label": "Song requests update",
+    "payload": [
+     {
+      "key": "playing",
+      "label": "A request is playing",
+      "type": "boolean"
+     },
+     {
+      "key": "title",
+      "label": "Song",
+      "type": "string"
+     },
+     {
+      "key": "artist",
+      "label": "Artist",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Requested by",
+      "type": "string"
+     },
+     {
+      "key": "queued",
+      "label": "Requests waiting",
+      "type": "number"
+     },
+     {
+      "key": "upcoming",
+      "label": "Next requests",
+      "type": "array"
      }
     ]
    },
@@ -8710,6 +8838,106 @@
      ]
     }
    ],
+   "song_queue": [
+    {
+     "accepts": "item",
+     "description": "Paints the requested song playing and the next requests from a song request update.",
+     "id": "song_queue_show",
+     "label": "Show the song requests",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "stat_card": [
     {
      "accepts": "item",
@@ -11450,6 +11678,44 @@
       "key": "message",
       "label": "Result message",
       "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when a Spotify song request is added, starts playing, is skipped or removed (Chatbot \u2192 Songs), and when an overlay loads. playing is true while a requested song plays.",
+    "event": "song_requests_update",
+    "label": "Song requests update",
+    "payload": [
+     {
+      "key": "playing",
+      "label": "A request is playing",
+      "type": "boolean"
+     },
+     {
+      "key": "title",
+      "label": "Song",
+      "type": "string"
+     },
+     {
+      "key": "artist",
+      "label": "Artist",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Requested by",
+      "type": "string"
+     },
+     {
+      "key": "queued",
+      "label": "Requests waiting",
+      "type": "number"
+     },
+     {
+      "key": "upcoming",
+      "label": "Next requests",
+      "type": "array"
      }
     ]
    },

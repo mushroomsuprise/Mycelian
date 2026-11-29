@@ -53,6 +53,7 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "twitch_set_title": (("new_title", "new title"),),
     "twitch_set_game": (("new_game", "new category"),),
     "twitch_snooze_ad": (("snooze_count", "snoozes left"),),
+    "spotify_control": (("title", "queued song"), ("artist", "its artist"), ("url", "its Spotify link")),
     "twitch_create_clip": (("clip_url", "clip link"), ("clip_id", "clip ID"), ("edit_url", "clip editor link")),
     "twitch_update_reward": (("reward_title", "reward title"), ("reward_cost", "cost"), ("reward_paused", "paused (yes/no)"),
                              ("reward_enabled", "turned on (yes/no)")),

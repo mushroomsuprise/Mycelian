@@ -49,6 +49,7 @@ from .chatbot_quotes_greetings import GreetingsPanel, QuotesPanel, open_greeting
 from .chatbot_giveaways import GiveawaysPanel
 from .chatbot_games import GamesPanel
 from .chatbot_qa import QaPanel
+from .chatbot_songs import SongsPanel
 from .chatbot_polls import PollsPanel
 from .chatbot_predictions import PredictionsPanel
 from ..twitch import get_twitch_api  # noqa: F401 - re-exported
@@ -109,6 +110,7 @@ polls_container = None
 predictions_container = None
 qa_container = None
 games_container = None
+songs_container = None
 
 # Global search term (shared across tabs)
 search_terms = {
@@ -137,7 +139,7 @@ greetings_button = None
 def create_chatbot_tab():
     """Create the Chatbot tab UI"""
     global commands_container, events_container, quotes_container, greetings_container
-    global giveaways_container, polls_container, predictions_container, qa_container, games_container
+    global giveaways_container, polls_container, predictions_container, qa_container, games_container, songs_container
 
     from ..help_system.help_render import inject_page_stylesheet, promote_color_importance, scope_selectors
     from .connectors_styles import CONNECTORS_CSS
@@ -157,7 +159,7 @@ def create_chatbot_tab():
             commands_tab, events_tab = sub["Commands"], sub["Events"]
             quotes_tab, greetings_tab = sub["Quotes"], sub["Greetings"]
             giveaways_tab, polls_tab, predictions_tab = sub["Giveaways"], sub["Polls"], sub["Predictions"]
-            qa_tab, games_tab = sub["Q&A"], sub["Games"]
+            qa_tab, games_tab, songs_tab = sub["Q&A"], sub["Games"], sub["Songs"]
 
             set_chatbot_ui_references(chatbot_tabs)
             chatbot_tabs.on_value_change(_on_chatbot_subtab_change)
@@ -236,6 +238,10 @@ def create_chatbot_tab():
                 with ui.tab_panel(games_tab).classes("w-full h-full flex flex-col min-h-0"):
                     games_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
 
+                # Songs Tab (Spotify song requests)
+                with ui.tab_panel(songs_tab).classes("w-full h-full flex flex-col min-h-0"):
+                    songs_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
+
             # Load and display chatbot items for all tabs
             load_chatbot_items()
 
@@ -278,7 +284,7 @@ def refresh_tab_content(tab_type: str):
 def get_container_for_tab(tab_type: str):
     """Get the container element for a specific tab"""
     global commands_container, events_container, quotes_container, greetings_container
-    global giveaways_container, polls_container, predictions_container, qa_container, games_container
+    global giveaways_container, polls_container, predictions_container, qa_container, games_container, songs_container
 
     if tab_type == "commands":
         return commands_container
@@ -298,6 +304,8 @@ def get_container_for_tab(tab_type: str):
         return qa_container
     elif tab_type == "games":
         return games_container
+    elif tab_type == "songs":
+        return songs_container
     else:
         return None
 
@@ -327,7 +335,7 @@ def _build_chatbot_kind(kind: str) -> None:
         panel.build(container)
         return
     panel_classes = {"giveaways": GiveawaysPanel, "polls": PollsPanel, "predictions": PredictionsPanel, "qa": QaPanel,
-                     "games": GamesPanel}
+                     "games": GamesPanel, "songs": SongsPanel}
     panel_class = panel_classes.get(kind)
     if panel_class is None:
         return

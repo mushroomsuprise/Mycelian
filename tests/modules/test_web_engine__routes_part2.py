@@ -993,3 +993,29 @@ def test_stream_health_request_and_dock_page(engine, sio, monkeypatch):
     assert call(sio, "stream_health_request") == {"obs": {"cpu": 1}}
     monkeypatch.setattr(stream_health, "get_stream_health", lambda: (_ for _ in ()).throw(RuntimeError("x")))
     assert call(sio, "stream_health_request") == {}
+
+
+def test_spotify_control_and_song_state(engine, sio, monkeypatch):
+    from modules import song_requests, spotify
+
+    ran = []
+    monkeypatch.setattr(spotify, "spotify_control", lambda op, value="": ran.append(op) or (True, "", {}))
+    fake = SimpleNamespace(control=lambda op: ran.append(op) or {"ok": True},
+                           overlay_state=lambda: {"playing": False, "upcoming": []})
+    monkeypatch.setattr(song_requests, "get_song_requests", lambda: fake)
+
+    class T:
+        def __init__(self, target, name, daemon):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    import modules.web_engine as we
+
+    monkeypatch.setattr(we.threading, "Thread", T)
+    assert call(sio, "spotify_control", {"op": "next"}) == {"ok": True}
+    assert call(sio, "spotify_control", {"op": "sr_skip"}) == {"ok": True}
+    assert call(sio, "spotify_control", {"op": "sr_clear"}) == {"ok": True}
+    assert ran == ["next", "skip", "clear_queue"]
+    assert call(sio, "song_requests_request_state") == {"playing": False, "upcoming": []}

@@ -1609,6 +1609,10 @@
             if (socket) { socket.emit('minigame_control', { op: a.slice(9) }); }
             return;
         }
+        if (a.indexOf('spotify_') === 0 || a === 'sr_skip' || a === 'sr_clear') {
+            if (socket) { socket.emit('spotify_control', { op: a.indexOf('spotify_') === 0 ? a.slice(8) : a }); }
+            return;
+        }
         if (a === 'instant_replay' || a === 'instant_replay_last') {
             if (socket) { socket.emit('instant_replay_request', { mode: a === 'instant_replay_last' ? 'last' : 'save' }); }
             return;
@@ -4650,6 +4654,50 @@
         if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('replay_started', el.id, { file_name: name }); }
     }
 
+    /* Song requests: the requested song playing and the next requests (song_requests_update). */
+    function sporeSongQueuePaint(el, raw) {
+        var d = raw || {};
+        function set(sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } }
+        var upcoming = Array.isArray(d.upcoming) ? d.upcoming : [];
+        var playing = !!(d.playing && d.title);
+        var tokens = { title: d.title || '', artist: d.artist || '', username: d.username || '' };
+        set('.spore-sq-title', sporeAttr(el, 'data-spore-sq-title', 'Song requests'));
+        if (playing) {
+            set('.spore-sq-now', sporeFormatTokens(sporeAttr(el, 'data-spore-sq-now-format', '{title} · {artist}'), tokens));
+            set('.spore-sq-by', tokens.username ? sporeFormatTokens(sporeAttr(el, 'data-spore-sq-by-format', 'requested by {username}'), tokens) : '');
+        } else {
+            set('.spore-sq-now', upcoming.length ? '' : sporeAttr(el, 'data-spore-sq-empty', ''));
+            set('.spore-sq-by', '');
+        }
+        var list = el.querySelector('.spore-sq-list');
+        if (list) {
+            while (list.firstChild) { list.removeChild(list.firstChild); }
+            var rows = Math.max(0, Math.min(5, Number(sporeAttr(el, 'data-spore-sq-rows', '3')) || 0));
+            for (var i = 0; i < Math.min(rows, upcoming.length); i++) {
+                var u = upcoming[i] || {};
+                var row = document.createElement('div');
+                row.className = 'spore-sq-row';
+                row.textContent = (i + 1) + '. ' + (u.title || '') + (u.artist ? ' · ' + u.artist : '');
+                if (u.username) {
+                    var by = document.createElement('span');
+                    by.className = 'spore-sq-row-by';
+                    by.textContent = '  (' + u.username + ')';
+                    row.appendChild(by);
+                }
+                list.appendChild(row);
+            }
+        }
+        el.classList.toggle('is-empty', !playing && !upcoming.length);
+    }
+
+    var _sporeSqAsked = false;
+    function sporeSongQueueInit(el) {
+        sporeSongQueuePaint(el, {});
+        if (_sporeSqAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
+        _sporeSqAsked = true;
+        socket.emit('song_requests_request_state', {});
+    }
+
     /* Q&A card: the question on screen from Mycelian's Q&A queue (qa_update). */
     function sporeQaPaint(el, raw) {
         var d = raw || {};
@@ -5117,6 +5165,8 @@
         for (var sb = 0; sb < subathons.length; sb++) { sporeSubathonInit(subathons[sb]); }
         var games = document.querySelectorAll('[data-spore-type="trivia"],[data-spore-type="marble_race"],[data-spore-type="bar_race"]');
         for (var mgi = 0; mgi < games.length; mgi++) { sporeMgInit(games[mgi]); }
+        var songQueues = document.querySelectorAll('[data-spore-type="song_queue"]');
+        for (var sqn = 0; sqn < songQueues.length; sqn++) { sporeSongQueueInit(songQueues[sqn]); }
         var qaCards = document.querySelectorAll('[data-spore-type="qa_card"]');
         for (var qa = 0; qa < qaCards.length; qa++) { sporeQaInit(qaCards[qa]); }
         var boards = document.querySelectorAll('[data-spore-type="leaderboard"]');
@@ -5572,6 +5622,7 @@
         },
         subathon_start: function (feed, el) { sporeSubathonStart(el); },
         qa_show: function (feed, el, item, raw) { sporeQaPaint(el, raw); },
+        song_queue_show: function (feed, el, item, raw) { sporeSongQueuePaint(el, raw); },
         replay_play: function (feed, el, item, raw) { sporeReplayPlay(el, raw); },
         replay_stop: function (feed, el) { sporeReplayStop(el, true); },
         trivia_show: function (feed, el, item, raw) { sporeTriviaPaint(el, raw); },

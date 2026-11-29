@@ -457,6 +457,16 @@ def test_render_widget_qa_card():
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["qa_card"]} <= tc._NON_STYLE_PROP_KEYS
 
 
+def test_render_widget_song_queue():
+    html = _widget("song_queue", {"sq_title": "", "sq_rows": 5, "hide_empty": True})
+    assert 'data-spore-type="song_queue"' in html and 'class="is-empty ' in html
+    assert 'data-spore-sq-title="{{ w_sq_title|default("") }}"' in html
+    assert 'data-spore-sq-rows="{{ w_sq_rows|default(5) }}"' in html
+    assert 'data-spore-sq-hide-empty="{{ w_hide_empty|default("true") }}"' in html
+    assert '<div class="spore-sq-list"></div></div>' in html
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["song_queue"]} <= tc._NON_STYLE_PROP_KEYS
+
+
 def test_render_widget_instant_replay():
     html = _widget("instant_replay", {"replay_label": "", "playback_rate": 0.5, "video_fit": "contain"})
     assert 'data-spore-type="instant_replay"' in html and 'class="is-hidden ' in html

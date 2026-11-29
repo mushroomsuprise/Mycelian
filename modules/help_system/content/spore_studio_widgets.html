@@ -44,7 +44,7 @@
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">qr_code_2</span></span>QR code</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">movie</span></span>Video</div>
                   </div>
-                  <div class="hm-ss-group"><div class="hm-ss-group-title">Widgets<span class="hm-ss-count">14</span></div>
+                  <div class="hm-ss-group"><div class="hm-ss-group-title">Widgets<span class="hm-ss-count">15</span></div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">celebration</span></span>Confetti</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">tag</span></span>Counter</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">subject</span></span>Credits roll</div>
@@ -56,6 +56,7 @@
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">linear_scale</span></span>Progress bar</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">help</span></span>Q&amp;A card</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">campaign</span></span>Shoutout card</div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">queue_music</span></span>Song requests</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">badge</span></span>Stat card</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">train</span></span>Train meter</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">donut_large</span></span>Wheel</div>
@@ -737,6 +738,25 @@
 <div class="hx-callout hx-note"><p>If the value counter uses <strong>Progressive goals</strong>, the bar fills toward that counter's current goal and <strong>Max value</strong> is not used. The section says <em>This counter uses progressive goals. The bar fills toward the active goal. The max value below is not used.</em> The bar's own <code>goal_reached</code> fires only when it is full, which is at the last goal.</p></div>
 
 <p>A Data feed can override the bar with <em>Set the current value</em> or <em>Set the goal (max)</em>.</p>
+
+<h3>Song requests</h3>
+
+<p>Shows the Spotify song request playing, who asked for it, and the next requests from <a href="help:chatbot_songs">Chatbot → Songs</a> (viewers request with <code>!sr</code>). It picks up the current list when the overlay loads. Default size 520 × 260.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Title</strong></td><td>Song requests</td><td>Heading; empty hides it</td></tr>
+<tr><td><strong>Playing line</strong></td><td><code>{title} · {artist}</code></td><td>Also <code>{username}</code></td></tr>
+<tr><td><strong>Requested-by line</strong></td><td><code>requested by {username}</code></td><td>Empty hides it</td></tr>
+<tr><td><strong>Upcoming songs shown</strong></td><td>3</td><td>0–5; 0 shows only the song playing</td></tr>
+<tr><td><strong>Hide when nothing is requested</strong></td><td>off</td><td>Off: the card stays with the text below</td></tr>
+<tr><td><strong>Text when empty</strong></td><td>Request a song with !sr in chat</td><td>Shown when nothing is playing or waiting</td></tr>
+<tr><td><strong>Accent color</strong></td><td>#1db954</td><td>Side stripe and heading</td></tr>
+</tbody>
+</table></div>
+
+<p>A new block starts with one feed on <code>song_requests_update</code> using <em>Show the song requests</em>. Songs you play yourself don't show here; only requests do.</p>
 
 <h3>Stat card</h3>
 

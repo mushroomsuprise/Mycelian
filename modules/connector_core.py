@@ -300,6 +300,7 @@ class ActionType(Enum):
     TWITCH_CANCEL_PREDICTION = "twitch_cancel_prediction"
     TWITCH_CREATE_CLIP = "twitch_create_clip"
     TWITCH_UPDATE_REWARD = "twitch_update_reward"
+    SPOTIFY_CONTROL = "spotify_control"
 
     # Games Tracker
     GAME_LOOKUP = "game_lookup"

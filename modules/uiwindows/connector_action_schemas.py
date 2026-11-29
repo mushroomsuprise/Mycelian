@@ -348,6 +348,19 @@ _add(ActionSpec("write_file", "Write to a file", "Files & web", "description", "
     Field("content", "Text", "textarea", variables=True, preview=True, placeholder="{time} {username}: {message}"),
     Field("append", "Add to the end instead of replacing", "toggle", default=True),
 ]))
+_SPOTIFY_OPS = {"toggle": "Play / pause", "play": "Play", "pause": "Pause", "next": "Next song",
+                "previous": "Previous song", "volume": "Set the volume", "queue": "Add a song to the queue"}
+_add(ActionSpec("spotify_control", "Control Spotify", "Input & audio", "spotify",
+                "Play, pause, skip, set the volume or queue a song (Spotify Premium)", [
+    Field("operation", "Action", "select", default="toggle", options=_SPOTIFY_OPS, width="half", rerender=True,
+          clears=("value",)),
+    Field("value", "Volume (%)", variables=True, default="50", width="half", placeholder="50",
+          show=lambda c: c.get("operation") == "volume"),
+    Field("value", "Song", variables=True, placeholder="{message} or a Spotify link",
+          show=lambda c: c.get("operation") == "queue",
+          help="A song name (the best match is used) or a Spotify track link. Later actions can use "
+               "{actionN.title}, {actionN.artist} and {actionN.url}."),
+]))
 _add(ActionSpec("execute_command", "Run a command", "Files & web", "terminal", "Run a program or script on this computer", [
     Field("command", "Command", variables=True, required=True, placeholder='say "Thanks {username}"',
           help="Variables are inserted as safe, quoted text, so viewers can't run extra commands."),
@@ -748,6 +761,14 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
     if action_type in ("twitch_shoutout", "twitch_raid"):
         verb = "Shoutout to" if action_type == "twitch_shoutout" else "Raid"
         return f"{verb} {render(c.get('target') or '')}".strip()
+    if action_type == "spotify_control":
+        op = c.get("operation") or "toggle"
+        label = _SPOTIFY_OPS.get(op, op)
+        if op == "volume":
+            return f"{label}: {render(str(c.get('value') or ''))}%"
+        if op == "queue":
+            return " · ".join(p for p in (label, _quote(render(str(c.get("value") or "")), 50)) if p)
+        return label
     if action_type == "twitch_create_clip":
         return "Clip" + (" (with stream delay)" if c.get("has_delay") else "")
     if action_type == "twitch_update_reward":

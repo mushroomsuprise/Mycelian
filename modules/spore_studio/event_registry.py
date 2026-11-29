@@ -261,6 +261,23 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "song_requests_update",
+        "label": "Song requests update",
+        "alert_system": "either",
+        "description": (
+            "Fired when a Spotify song request is added, starts playing, is skipped or removed (Chatbot → Songs), "
+            "and when an overlay loads. playing is true while a requested song plays."
+        ),
+        "payload": [
+            {"key": "playing", "label": "A request is playing", "type": "boolean"},
+            {"key": "title", "label": "Song", "type": "string"},
+            {"key": "artist", "label": "Artist", "type": "string"},
+            {"key": "username", "label": "Requested by", "type": "string"},
+            {"key": "queued", "label": "Requests waiting", "type": "number"},
+            {"key": "upcoming", "label": "Next requests", "type": "array"},
+        ],
+    },
+    {
         "event": "heart_rate_update",
         "label": "Heart rate update",
         "alert_system": "either",

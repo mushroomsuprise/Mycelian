@@ -844,7 +844,7 @@ _ACTION_ICONS = {
     "set_variable": "data_object",
     "change_counter": "exposure_plus_1",
 }
-_ACTION_BRANDS = {"send_discord_message": "discord", "obs_control": "obs"}
+_ACTION_BRANDS = {"send_discord_message": "discord", "obs_control": "obs", "spotify_control": "spotify"}
 _ACTION_BRANDS.update({t: "twitch" for t in (
     "twitch_shoutout", "twitch_raid", "twitch_stream_marker", "twitch_set_title", "twitch_set_game", "twitch_snooze_ad",
     "twitch_start_poll", "twitch_end_poll", "twitch_start_prediction", "twitch_lock_prediction",

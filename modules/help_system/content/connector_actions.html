@@ -110,6 +110,7 @@
         <div class="hm-cxe-pgrid">
           <div class="hm-cxe-popt"><b>Press keys / click</b><span>Simulate keyboard or mouse input</span></div>
           <div class="hm-cxe-popt"><b>Change volume</b><span>Set, mute or change a device or app volume</span></div>
+          <div class="hm-cxe-popt"><b>Control Spotify</b><span>Play, pause, skip, volume or queue a song</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -235,6 +236,7 @@
     <tr><td><strong>Input: Macro (sequence)</strong>. <strong>Steps</strong>: each row is <em>Keys</em>, <em>Click</em> or <em>Wait</em>, with its own delay. <strong>Add step</strong> adds one.</td></tr>
     <tr><td rowspan="2"><strong>Change volume</strong></td><td><strong>Control: Audio device</strong>. Pick a <strong>Device</strong>, then <strong>Do</strong>: Set volume (<strong>Volume</strong> slider), Set a random volume, Turn up / Turn down (<strong>By</strong> %), Mute, Unmute, Toggle mute.</td></tr>
     <tr><td><strong>Control: An app</strong>. Pick a running <strong>App</strong>, then <strong>Do</strong>: Set volume, Mute, Unmute, Toggle mute.</td></tr>
+    <tr><td><strong>Control Spotify</strong></td><td><strong>Action</strong>: Play / pause, Play, Pause, Next song, Previous song, Set the volume (<strong>Volume (%)</strong>), Add a song to the queue (<strong>Song</strong> {{icon:data_object}}: a name or a Spotify link). Needs Spotify Premium and Spotify playing on a device. Queueing leaves <code>{actionN.title}</code>, <code>{actionN.artist}</code> and <code>{actionN.url}</code>.</td></tr>
     </tbody>
     </table></div>
     <p>Key presses go to whichever window has focus, so a game can receive them. <strong>Change volume</strong> has <strong>Undo after</strong>: 0 keeps the change; more than 0 restores the old volume after that many seconds. See <a href="help:troubleshooting_audio">Audio Troubleshooting</a> if nothing changes.</p>
