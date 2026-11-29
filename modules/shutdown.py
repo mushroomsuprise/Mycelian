@@ -244,6 +244,12 @@ def _stop_youtube() -> None:
     youtube.stop_youtube_service(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
 
 
+def _stop_kick() -> None:
+    from .kick_service import get_kick_service
+
+    get_kick_service().stop()
+
+
 def _stop_heart_rate() -> None:
     from .heart_rate_service import stop_heart_rate_service
 
@@ -1004,6 +1010,7 @@ def shutdown_application(*, reason: str, force: bool = False) -> None:
                 ("youtube", _stop_youtube),
                 ("spotify", _stop_spotify),
                 ("heart_rate", _stop_heart_rate),
+                ("kick", _stop_kick),
                 ("discord", _stop_discord),
                 ("psn", _stop_psn),
                 ("steam", _stop_steam),

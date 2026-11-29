@@ -728,13 +728,13 @@ def permission_allows(required: str, data: Dict[str, Any]) -> bool:
 def _normalize_reply_targets(
     raw, *, default: Optional[List[str]] = None, allow_empty: bool = False
 ) -> List[str]:
-    """Normalize reply_targets to a list of 'twitch' and/or 'youtube'.
+    """Normalize reply_targets to a list of 'twitch', 'youtube' and/or 'kick'.
 
     ``allow_empty`` keeps an explicit empty list (Discord-only / banner items).
     """
     if default is None:
         default = ["twitch"]
-    allowed = {"twitch", "youtube"}
+    allowed = {"twitch", "youtube", "kick"}
     if raw is None:
         return list(default)
     if isinstance(raw, str):

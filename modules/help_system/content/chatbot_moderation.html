@@ -1,0 +1,22 @@
+<p class="hx-lead">Chat filters remove links, caps, spam and words you don't want in your Twitch chat. Set them up in <span class="hx-path"><span>Chatbot</span><span>Moderation</span></span>. They are off until you turn on <strong>Use chat filters</strong> and at least one filter.</p>
+
+<div class="hx-callout hx-note"><p>You, your moderators and the chatbot account are never filtered. VIPs are skipped by default and subscribers can be skipped too. A caught message never reaches the chat overlay and never runs commands; Twitch is asked to delete it (or time out or ban the chatter), using your Twitch sign-in.</p></div>
+
+<h2>Filters</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Filter</th><th>Catches</th><th>Settings</th></tr></thead>
+<tbody>
+<tr><td><strong>Links</strong></td><td>Web addresses (with or without https://)</td><td><strong>Allowed sites</strong> (and their subdomains) are fine. Mods type <code>!permit name</code> to let that person post one link within <strong>Permit lasts</strong> seconds.</td></tr>
+<tr><td><strong>Caps</strong></td><td>Messages that are mostly capital letters</td><td>Only messages with at least so many letters, and the share of capitals allowed</td></tr>
+<tr><td><strong>Spam</strong></td><td>The same message repeated, emote walls, lots of symbols, very long messages</td><td>Each check has a number; 0 turns that check off</td></tr>
+<tr><td><strong>Banned words</strong></td><td>Words and phrases you list</td><td>One per line. <code>*</code> matches any letters: <code>bad*</code> also catches <em>badly</em>. Case doesn't matter.</td></tr>
+</tbody>
+</table></div>
+
+<h2>What happens</h2>
+<p>Each filter has its own <strong>Then</strong>: <em>Delete the message</em>, <em>Time out</em> (for <strong>Timeout</strong> seconds), <em>Ban</em>, or <em>Only warn in chat</em>. <strong>Warning in chat</strong> is posted by the chatbot (<code>{user}</code> is their name); leave it empty to act quietly.</p>
+<p>With <strong>Warn first</strong> on, the first time someone is caught by a filter set to time out or ban, Mycelian only deletes the message and warns them. If they're caught again within 10 minutes, the timeout or ban happens.</p>
+<p><strong>Recently caught</strong> lists the last messages the filters removed since Mycelian started.</p>
+
+<h2>Moderation in connectors</h2>
+<p>Connectors can moderate too: <strong>Time out a viewer</strong>, <strong>Ban a viewer</strong>, <strong>Unban a viewer</strong> and <strong>Delete a chat message</strong> (with <code>{message_id}</code> from a <strong>Chat message</strong> trigger). See <a href="help:connector_actions">Connector actions</a>.</p>

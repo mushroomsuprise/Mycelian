@@ -183,7 +183,7 @@ def _add(spec: ActionSpec) -> None:
     ACTION_SPECS[spec.value] = spec
 
 
-_add(ActionSpec("send_chat_message", "Send chat message", "Chat & social", "chat", "Post in Twitch or YouTube chat", [
+_add(ActionSpec("send_chat_message", "Send chat message", "Chat & social", "chat", "Post in Twitch, YouTube or Kick chat", [
     Field("message", "Message", "textarea", variables=True, preview=True, required=True,
           placeholder="Thanks {username}!"),
     Field("reply_targets", "Send to", "targets", default=["twitch"]),
@@ -252,6 +252,26 @@ _add(ActionSpec("twitch_update_reward", "Change a channel point reward", "Twitch
     Field("change", "Change", "select", default="pause", options=_REWARD_CHANGES, width="half", rerender=True),
     Field("value", "New value", variables=True, placeholder="500",
           show=lambda c: c.get("change") in ("cost", "title", "prompt")),
+]))
+_add(ActionSpec("twitch_timeout_user", "Time out a viewer", "Twitch", "timer_off",
+                "Stop someone chatting for a while", [
+    Field("user", "Viewer", variables=True, required=True, default="{username}", width="half",
+          help="Their name, @name or user ID"),
+    Field("seconds", "Seconds", variables=True, default="600", width="half", help="1 to 1209600 (14 days)"),
+    Field("reason", "Reason", variables=True, placeholder="Spam", help="Shown to your mods. Optional."),
+]))
+_add(ActionSpec("twitch_ban_user", "Ban a viewer", "Twitch", "block", "Ban someone from your chat", [
+    Field("user", "Viewer", variables=True, required=True, default="{username}", width="half",
+          help="Their name, @name or user ID"),
+    Field("reason", "Reason", variables=True, placeholder="Spam bot", width="half", help="Shown to your mods. Optional."),
+]))
+_add(ActionSpec("twitch_unban_user", "Unban a viewer", "Twitch", "how_to_reg", "Lift a ban or timeout", [
+    Field("user", "Viewer", variables=True, required=True, default="{username}", help="Their name, @name or user ID"),
+]))
+_add(ActionSpec("twitch_delete_message", "Delete a chat message", "Twitch", "delete_sweep",
+                "Remove the message that started this connector", [
+    Field("message_id", "Message ID", variables=True, default="{message_id}",
+          help="{message_id} is the message from a Chat message trigger."),
 ]))
 _add(ActionSpec("twitch_start_poll", "Start a poll", "Twitch", "ballot", "Start an overlay's poll from Chatbot → Polls", [
     Field("template", "Poll overlay", "select", options=_poll_template_options, required=True, strict=False),
@@ -771,6 +791,14 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
         return label
     if action_type == "twitch_create_clip":
         return "Clip" + (" (with stream delay)" if c.get("has_delay") else "")
+    if action_type in ("twitch_timeout_user", "twitch_ban_user", "twitch_unban_user"):
+        verb = {"twitch_timeout_user": "Time out", "twitch_ban_user": "Ban", "twitch_unban_user": "Unban"}[action_type]
+        who = render(c.get("user") or "") or "a viewer"
+        if action_type == "twitch_timeout_user":
+            return f"{verb} {who} for {render(str(c.get('seconds') or '600'))}s"
+        return f"{verb} {who}"
+    if action_type == "twitch_delete_message":
+        return "Delete the chat message"
     if action_type == "twitch_update_reward":
         verb = _REWARD_CHANGES.get(c.get("change") or "pause", "Change")
         value = render(str(c.get("value") or "")) if c.get("change") in ("cost", "title", "prompt") else ""

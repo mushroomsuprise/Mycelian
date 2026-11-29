@@ -1,0 +1,641 @@
+# Copyright (c) 2024-2026 Mycelian
+# SPDX-License-Identifier: MIT
+"""Kick (kick.com): chat and events in, chat out.
+
+* **Reading** chat and events uses Kick's realtime websocket (the one kick.com's own page
+  uses), so no public address is needed. The current Pusher key is looked up at start
+  (Kick changed it in 2026), with the last known key as a fallback. Mycelian subscribes to
+  the channel's chatroom (``chatrooms.{id}.v2`` and ``chatroom_{id}``) and channel feeds.
+* **Signing in and sending chat** use Kick's official API (OAuth 2.1 with PKCE; the
+  streamer creates an app at kick.com → Settings → Developer and pastes its client ID and
+  secret). An optional second sign-in (the bot account) posts chat replies.
+
+Events go through :mod:`modules.live_platforms` to the chat overlay (``EnableKickChat`` in
+the chat template, off by default), chatbot commands, alerts, the Activity Feed and the
+``kick_*`` connector triggers. Kick sends follows and Kicks gifts to its official webhooks
+only, so those can be missing on the websocket; subs, gifted subs and hosts arrive.
+
+Settings are saved under ``Kick/settings`` (tokens and the client secret encrypted).
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import hashlib
+import json
+import logging
+import secrets
+import threading
+import time
+from dataclasses import asdict, dataclass, fields
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlencode
+
+from . import live_platforms as lp
+
+logger = logging.getLogger(__name__)
+
+DB_PATH = "Kick/settings"
+PLATFORM = "kick"
+CHAT_FLAG = "EnableKickChat"
+OAUTH_PORT = 9976
+REDIRECT_URI = f"http://localhost:{OAUTH_PORT}/callback"
+AUTHORIZE_URL = "https://id.kick.com/oauth/authorize"
+TOKEN_URL = "https://id.kick.com/oauth/token"
+API = "https://api.kick.com/public/v1"
+SCOPES = "user:read channel:read chat:write"
+REALTIME_NEGOTIATE = "https://web.kick.com/api/v1/realtime/connection"
+FALLBACK_PUSHER = ("34bf7a0ff419a2a775b9", "us2")
+PUSHER_URL = "wss://ws-{cluster}.pusher.com/app/{key}?protocol=7&client=js&version=8.4.0&flash=false"
+CHANNEL_LOOKUP = "https://kick.com/api/v2/channels/{slug}"
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/131.0 Safari/537.36",
+    "Accept": "application/json",
+}
+_SECRETS = ("client_secret", "access_token", "refresh_token", "bot_access_token", "bot_refresh_token")
+_RECONNECT_S = (2, 5, 10, 30, 60)
+
+
+@dataclass
+class KickSettings:
+    enabled: bool = False
+    channel_slug: str = ""
+    client_id: str = ""
+    client_secret: str = ""
+    # Filled by sign-in and the channel lookup
+    access_token: str = ""
+    refresh_token: str = ""
+    token_expires_at: float = 0.0
+    account_name: str = ""
+    broadcaster_user_id: str = ""
+    chatroom_id: str = ""        # can be typed in when the automatic lookup is blocked
+    channel_id: str = ""
+    # Bot account
+    bot_access_token: str = ""
+    bot_refresh_token: str = ""
+    bot_token_expires_at: float = 0.0
+    bot_name: str = ""
+    send_as_bot: bool = False
+    alerts_enabled: bool = True
+
+    def can_read(self) -> bool:
+        return bool(self.enabled and (self.chatroom_id or self.channel_slug))
+
+    def signed_in(self) -> bool:
+        return bool(self.access_token)
+
+
+def settings_from_dict(raw: Any) -> KickSettings:
+    if not isinstance(raw, dict):
+        return KickSettings()
+    known = {f.name for f in fields(KickSettings)}
+    try:
+        return KickSettings(**{k: v for k, v in raw.items() if k in known})
+    except TypeError:
+        return KickSettings()
+
+
+# ---------------------------------------------------------------------- parsing
+
+
+def _loads(value: Any) -> Dict[str, Any]:
+    """Kick's ``data`` is a JSON string inside the frame's JSON."""
+    if isinstance(value, dict):
+        return value
+    try:
+        out = json.loads(value or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
+def badges_text(identity: Dict[str, Any]) -> Tuple[str, int]:
+    """Twitch-style badge text (``broadcaster/1,moderator/1,subscriber/6``) and sub months."""
+    out: List[str] = []
+    months = 0
+    for badge in (identity or {}).get("badges") or []:
+        if not isinstance(badge, dict):
+            continue
+        kind = str(badge.get("type") or "").lower()
+        count = int(badge.get("count") or 1) if str(badge.get("count") or "").isdigit() else 1
+        if kind in ("subscriber", "founder", "og"):
+            months = max(months, count)
+            out.append(f"subscriber/{count}")
+        elif kind in ("broadcaster", "moderator", "vip", "verified", "staff"):
+            out.append(f"{kind}/1")
+        elif kind == "sub_gifter":
+            out.append(f"sub-gifter/{count}")
+    return ",".join(out), months
+
+
+def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """(kind, fields) for the realtime events Mycelian uses, or None."""
+    d = _loads(data)
+    name = str(event or "").rsplit("\\", 1)[-1]
+    if name == "ChatMessageEvent":
+        sender = d.get("sender") or {}
+        identity = sender.get("identity") or {}
+        badges, months = badges_text(identity)
+        return "chat", {
+            "id": str(d.get("id") or ""), "message": str(d.get("content") or ""),
+            "username": str(sender.get("username") or ""), "user_id": str(sender.get("id") or ""),
+            "slug": str(sender.get("slug") or ""), "color": str(identity.get("color") or ""),
+            "badges": badges, "sub_months": months, "message_type": str(d.get("type") or "message"),
+        }
+    if name == "SubscriptionEvent":
+        months = int(d.get("months") or 1) if str(d.get("months") or "").isdigit() else 1
+        return "sub", {"username": str(d.get("username") or ""), "months": max(1, months)}
+    if name == "GiftedSubscriptionsEvent":
+        gifted = [str(u) for u in d.get("gifted_usernames") or [] if u]
+        return "gift", {"username": str(d.get("gifter_username") or "Anonymous"), "gifted": gifted,
+                        "count": max(1, len(gifted))}
+    if name == "StreamHostEvent":
+        return "host", {"username": str(d.get("host_username") or ""),
+                        "viewers": int(d.get("number_viewers") or 0), "message": str(d.get("optional_message") or "")}
+    if name == "FollowersUpdated":
+        if d.get("followed") is False or not d.get("username"):
+            return None
+        return "follow", {"username": str(d.get("username")), "followers": int(d.get("followersCount") or 0)}
+    if name in ("KicksGifted", "KicksGiftedEvent"):
+        sender = d.get("sender") or d.get("gifter") or {}
+        gift = d.get("gift") or {}
+        return "kicks", {"username": str(sender.get("username") or d.get("username") or ""),
+                         "amount": int(gift.get("amount") or d.get("amount") or 0),
+                         "gift_name": str(gift.get("name") or ""), "message": str(d.get("message") or "")}
+    if name == "StreamerIsLive":
+        live = d.get("livestream") or {}
+        return "online", {"title": str(live.get("session_title") or "")}
+    if name == "StopStreamBroadcast":
+        return "offline", {}
+    return None
+
+
+def pkce_pair() -> Tuple[str, str]:
+    verifier = base64.urlsafe_b64encode(secrets.token_bytes(48)).rstrip(b"=").decode()
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    return verifier, challenge
+
+
+# ---------------------------------------------------------------------- service
+
+
+class KickService:
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self.settings = KickSettings()
+        self._loaded = False
+        self.status = "off"            # off | connecting | connected | error
+        self.detail = ""
+        self.live = False
+        self._ws: Any = None
+        self._thread: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+        self._seen: Dict[str, float] = {}  # chat ids (both chatroom channels repeat some messages)
+        self.http = None                   # requests-like; set in tests
+
+    # -- storage -------------------------------------------------------------------
+
+    def load(self) -> KickSettings:
+        with self._lock:
+            if self._loaded:
+                return self.settings
+            self._loaded = True
+            try:
+                from . import database_manager
+                from .encryption_utils import ensure_decrypted
+
+                raw, ok = database_manager.get_data_checked(DB_PATH)
+                if ok and isinstance(raw, dict):
+                    raw = dict(raw)
+                    for key in _SECRETS:
+                        if raw.get(key):
+                            try:
+                                raw[key] = ensure_decrypted(raw[key])
+                            except Exception:
+                                raw[key] = ""
+                    self.settings = settings_from_dict(raw)
+            except Exception:
+                logger.debug("Kick settings load failed", exc_info=True)
+            return self.settings
+
+    def save_settings(self, settings: KickSettings, restart: bool = True) -> bool:
+        with self._lock:
+            old = self.settings
+            self.settings = settings_from_dict(asdict(settings))
+            self._loaded = True
+        ok = self._persist()
+        if restart and (old.enabled, old.channel_slug, old.chatroom_id) != (
+                self.settings.enabled, self.settings.channel_slug, self.settings.chatroom_id):
+            self.restart()
+        return ok
+
+    def _persist(self) -> bool:
+        try:
+            from . import database_manager
+            from .encryption_utils import ensure_encrypted
+
+            data = asdict(self.settings)
+            for key in _SECRETS:
+                if data.get(key):
+                    data[key] = ensure_encrypted(data[key])
+            return bool(database_manager.set_data(DB_PATH, data))
+        except Exception:
+            logger.warning("Couldn't save Kick settings", exc_info=True)
+            return False
+
+    def _http(self):
+        if self.http is not None:
+            return self.http
+        import requests
+
+        return requests
+
+    def snapshot(self) -> Dict[str, Any]:
+        s = self.settings
+        return {"status": self.status, "detail": self.detail, "live": self.live, "account": s.account_name,
+                "bot": s.bot_name, "chatroom_id": s.chatroom_id, "slug": s.channel_slug}
+
+    # -- channel lookup -------------------------------------------------------------
+
+    def resolve_channel(self) -> bool:
+        """Fill chatroom / channel / broadcaster ids from the slug (kick.com's channel page data)."""
+        s = self.settings
+        slug = s.channel_slug.strip().lower().lstrip("@")
+        if not slug:
+            return bool(s.chatroom_id)
+        try:
+            resp = self._http().get(CHANNEL_LOOKUP.format(slug=slug), headers=BROWSER_HEADERS, timeout=15)
+            if resp.status_code != 200:
+                raise RuntimeError(f"HTTP {resp.status_code}")
+            data = resp.json()
+        except Exception as exc:
+            logger.warning("Kick channel lookup for %s failed: %s", slug, exc)
+            self.detail = ("Kick blocked the channel lookup. Type the chatroom ID in Settings → Kick, "
+                           "or try again later.") if not s.chatroom_id else ""
+            return bool(s.chatroom_id)
+        with self._lock:
+            s.chatroom_id = str((data.get("chatroom") or {}).get("id") or s.chatroom_id or "")
+            s.channel_id = str(data.get("id") or s.channel_id or "")
+            s.broadcaster_user_id = str(data.get("user_id") or s.broadcaster_user_id or "")
+        self._persist()
+        return bool(s.chatroom_id)
+
+    def pusher_key(self) -> Tuple[str, str]:
+        """The realtime key kick.com uses now (falls back to the last known one)."""
+        try:
+            resp = self._http().post(REALTIME_NEGOTIATE, json={
+                "client": {"id": "mycelian", "type": "web"},
+                "capabilities": {"accepted_providers": [{"provider": "pusher"}]}},
+                headers=BROWSER_HEADERS, timeout=10)
+            data = resp.json() if resp.status_code == 200 else {}
+            node = data.get("pusher") if isinstance(data.get("pusher"), dict) else data
+            key, cluster = str(node.get("app_key") or ""), str(node.get("cluster") or "")
+            if key:
+                return key, cluster or "us2"
+        except Exception:
+            logger.debug("Kick realtime key lookup failed", exc_info=True)
+        return FALLBACK_PUSHER
+
+    def channels(self) -> List[str]:
+        s = self.settings
+        out = []
+        if s.chatroom_id:
+            out += [f"chatrooms.{s.chatroom_id}.v2", f"chatroom_{s.chatroom_id}"]
+        if s.channel_id:
+            out += [f"channel.{s.channel_id}", f"channel_{s.channel_id}"]
+        return out
+
+    # -- realtime --------------------------------------------------------------------
+
+    def start(self) -> None:
+        self.load()
+        if not self.settings.can_read():
+            self.status = "off"
+            return
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="KickRealtime", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        ws = self._ws
+        if ws is not None:
+            try:
+                ws.close()
+            except Exception:
+                pass
+        self.status = "off"
+
+    def restart(self) -> None:
+        self.stop()
+        if self._thread is not None:
+            self._thread.join(timeout=3)
+        self._thread = None
+        self.start()
+
+    def _run(self) -> None:
+        import websocket
+
+        attempt = 0
+        while not self._stop.is_set():
+            self.status, self.detail = "connecting", "Connecting to Kick…"
+            if not self.resolve_channel():
+                self.status = "error"
+                self._stop.wait(60)
+                continue
+            key, cluster = self.pusher_key()
+            try:
+                self._ws = websocket.WebSocketApp(
+                    PUSHER_URL.format(cluster=cluster, key=key),
+                    header=[f"User-Agent: {BROWSER_HEADERS['User-Agent']}", "Origin: https://kick.com"],
+                    on_message=lambda ws, msg: self.on_frame(msg, ws),
+                )
+                self._ws.run_forever(ping_interval=60, ping_timeout=20)
+            except Exception as exc:
+                logger.warning("Kick websocket failed: %s", exc)
+            self._ws = None
+            if self._stop.is_set():
+                break
+            self.status = "connecting"
+            self.detail = "Reconnecting to Kick…"
+            self._stop.wait(_RECONNECT_S[min(attempt, len(_RECONNECT_S) - 1)])
+            attempt += 1
+        self.status = "off"
+
+    def on_frame(self, raw: str, ws: Any = None) -> None:
+        try:
+            frame = json.loads(raw)
+        except (TypeError, ValueError):
+            return
+        event = str(frame.get("event") or "")
+        if event == "pusher:connection_established":
+            for channel in self.channels():
+                self._send(ws, {"event": "pusher:subscribe", "data": {"auth": "", "channel": channel}})
+            self.status, self.detail = "connected", f"Reading {self.settings.channel_slug or 'your channel'}'s chat"
+            return
+        if event == "pusher:ping":
+            self._send(ws, {"event": "pusher:pong", "data": {}})
+            return
+        if event == "pusher:error":
+            data = _loads(frame.get("data"))
+            self.status, self.detail = "error", str(data.get("message") or "Kick refused the connection")
+            return
+        if event.startswith("pusher"):
+            return
+        parsed = parse_event(event, frame.get("data"))
+        if parsed is None:
+            return
+        kind, info = parsed
+        if kind == "chat":
+            if frame.get("channel", "").startswith("chatroom_"):
+                return  # the same messages as chatrooms.{id}.v2, with a different shape
+            if not self._first_time(info["id"]):
+                return
+        try:
+            self.handle(kind, info)
+        except Exception:
+            logger.error("Kick %s event failed", kind, exc_info=True)
+
+    @staticmethod
+    def _send(ws: Any, payload: Dict[str, Any]) -> None:
+        if ws is None:
+            return
+        try:
+            ws.send(json.dumps(payload))
+        except Exception:
+            logger.debug("Kick websocket send failed", exc_info=True)
+
+    def _first_time(self, msg_id: str) -> bool:
+        if not msg_id:
+            return True
+        now = time.time()
+        if len(self._seen) > 500:
+            self._seen = {k: t for k, t in self._seen.items() if now - t < 300}
+        if msg_id in self._seen:
+            return False
+        self._seen[msg_id] = now
+        return True
+
+    # -- events -> Mycelian ------------------------------------------------------------
+
+    def handle(self, kind: str, info: Dict[str, Any]) -> None:
+        alerts = self.settings.alerts_enabled
+        user = info.get("username") or "Someone"
+        if kind == "chat":
+            msg = lp.chat_message(PLATFORM, msg_id=info["id"], username=user, user_id=info["user_id"],
+                                  message=info["message"], color=info.get("color", ""), badges=info.get("badges", ""))
+            lp.show_chat(msg, CHAT_FLAG)
+            lp.record_stat("chat_message", user)
+            text = info["message"].strip()
+            lp.emit_connector("kick_chat_message", {
+                "username": user, "user_id": info["user_id"], "message": text, "badges": info.get("badges", ""),
+                "is_command": text.startswith("!"),
+                "command": text[1:].split()[0].lower() if text.startswith("!") and len(text) > 1 else "",
+                "message_id": info["id"]}, PLATFORM)
+            lp.run_chat(msg, PLATFORM)
+        elif kind == "sub":
+            months = int(info.get("months") or 1)
+            resub = months > 1
+            lp.emit_alert(PLATFORM, "resub" if resub else "sub", user, months=months, alerts_on=alerts,
+                          feed_label="Resub" if resub else "Sub", badge_type="resub" if resub else "sub",
+                          feed_message=f"{user} subscribed on Kick" + (f" for {months} months!" if resub else "!"))
+            lp.record_stat("resub" if resub else "sub", user)
+            lp.emit_connector("kick_subscription", {"username": user, "months": months}, PLATFORM)
+        elif kind == "gift":
+            count = int(info.get("count") or 1)
+            lp.emit_alert(PLATFORM, "giftsub", user, amount=count, alerts_on=alerts, feed_label="Gift",
+                          badge_type="giftsub", gift_qty=count,
+                          feed_message=f"{user} gifted {count} sub{'s' if count != 1 else ''} on Kick!")
+            lp.record_stat("giftsub", user, count)
+            lp.emit_connector("kick_gift_subscription", {
+                "username": user, "count": count, "recipients": ", ".join(info.get("gifted") or [])}, PLATFORM)
+        elif kind == "host":
+            viewers = int(info.get("viewers") or 0)
+            lp.emit_alert(PLATFORM, "raid", user, amount=max(1, viewers), message=info.get("message", ""),
+                          alerts_on=alerts, feed_label="Raid", badge_type="raid", raider_count=viewers,
+                          feed_message=f"{user} hosted with {viewers} viewers on Kick!")
+            lp.record_stat("raid", user, viewers)
+            lp.emit_connector("kick_host", {"username": user, "viewers": viewers}, PLATFORM)
+        elif kind == "follow":
+            lp.emit_alert(PLATFORM, "follow", user, alerts_on=alerts, feed_label="Follow", badge_type="follow",
+                          feed_message=f"{user} followed on Kick!")
+            lp.record_stat("follow", user)
+            lp.emit_connector("kick_follow", {"username": user}, PLATFORM)
+        elif kind == "kicks":
+            amount = int(info.get("amount") or 0)
+            lp.emit_alert(PLATFORM, "bits", user, amount=max(1, amount), message=info.get("message", ""),
+                          alerts_on=alerts, feed_label="Kicks", badge_type="bits", amt_cheered=amount,
+                          feed_message=f"{user} sent {amount} Kicks!")
+            lp.emit_connector("kick_kicks_gifted", {"username": user, "amount": amount,
+                                                     "gift_name": info.get("gift_name", "")}, PLATFORM)
+        elif kind in ("online", "offline"):
+            self.live = kind == "online"
+            lp.emit_connector("kick_stream_online" if self.live else "kick_stream_offline", dict(info), PLATFORM)
+
+    # -- OAuth --------------------------------------------------------------------------
+
+    def authorize_url(self, challenge: str, state: str) -> str:
+        return AUTHORIZE_URL + "?" + urlencode({
+            "response_type": "code", "client_id": self.settings.client_id, "redirect_uri": REDIRECT_URI,
+            "scope": SCOPES, "code_challenge": challenge, "code_challenge_method": "S256", "state": state})
+
+    def connect(self, bot: bool = False, open_browser: Callable[[str], Any] = None, timeout: float = 300) -> Tuple[bool, str]:
+        """Sign in through the browser (blocking). Returns (ok, message)."""
+        s = self.load()
+        if not s.client_id or not s.client_secret:
+            return False, "Paste your Kick app's client ID and secret first, then Save."
+        verifier, challenge = pkce_pair()
+        state = secrets.token_urlsafe(16)
+        server = lp.OAuthCallbackServer(OAUTH_PORT, "Kick")
+        if not server.start():
+            return False, f"Couldn't listen on port {OAUTH_PORT} for Kick's answer."
+        try:
+            url = self.authorize_url(challenge, state)
+            if open_browser is None:
+                import webbrowser
+
+                open_browser = webbrowser.open
+            open_browser(url)
+            result = server.wait(timeout)
+        finally:
+            server.stop()
+        if result.get("error"):
+            return False, f"Kick said: {result['error']}"
+        if result.get("state") != state:
+            return False, "The answer from Kick didn't match this sign-in. Try again."
+        ok, tokens = self._token_request({"grant_type": "authorization_code", "code": result.get("code", ""),
+                                          "code_verifier": verifier, "redirect_uri": REDIRECT_URI})
+        if not ok:
+            return False, tokens.get("message", "Kick didn't accept the sign-in.")
+        self._store_tokens(tokens, bot=bot)
+        name = self._fetch_identity(bot=bot)
+        return True, f"Signed in to Kick as {name}" if name else "Signed in to Kick"
+
+    def _token_request(self, form: Dict[str, str]) -> Tuple[bool, Dict[str, Any]]:
+        s = self.settings
+        body = dict(form, client_id=s.client_id, client_secret=s.client_secret)
+        try:
+            resp = self._http().post(TOKEN_URL, data=body, timeout=20,
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+            data = resp.json() if resp.content else {}
+        except Exception as exc:
+            return False, {"message": f"Couldn't reach Kick: {exc}"}
+        if resp.status_code != 200 or not data.get("access_token"):
+            return False, {"message": str(data.get("error_description") or data.get("message") or f"HTTP {resp.status_code}")}
+        return True, data
+
+    def _store_tokens(self, tokens: Dict[str, Any], bot: bool) -> None:
+        prefix = "bot_" if bot else ""
+        with self._lock:
+            setattr(self.settings, prefix + "access_token", str(tokens.get("access_token") or ""))
+            if tokens.get("refresh_token"):
+                setattr(self.settings, prefix + "refresh_token", str(tokens["refresh_token"]))
+            expires = float(tokens.get("expires_in") or 3600)
+            setattr(self.settings, prefix + "token_expires_at", time.time() + expires - 60)
+        self._persist()
+
+    def _fetch_identity(self, bot: bool) -> str:
+        token = self.settings.bot_access_token if bot else self.settings.access_token
+        try:
+            resp = self._http().get(f"{API}/users", headers={"Authorization": f"Bearer {token}"}, timeout=15)
+            rows = (resp.json() or {}).get("data") or []
+            name = str(rows[0].get("name") or "") if rows else ""
+            if not bot:
+                ch = self._http().get(f"{API}/channels", headers={"Authorization": f"Bearer {token}"}, timeout=15)
+                crow = ((ch.json() or {}).get("data") or [{}])[0]
+                with self._lock:
+                    self.settings.broadcaster_user_id = str(crow.get("broadcaster_user_id") or
+                                                            (rows[0].get("user_id") if rows else "") or "")
+                    if crow.get("slug") and not self.settings.channel_slug:
+                        self.settings.channel_slug = str(crow["slug"])
+        except Exception:
+            logger.debug("Kick identity lookup failed", exc_info=True)
+            name = ""
+        with self._lock:
+            if bot:
+                self.settings.bot_name = name
+            else:
+                self.settings.account_name = name
+        self._persist()
+        return name
+
+    def disconnect_account(self, bot: bool = False) -> None:
+        prefix = "bot_" if bot else ""
+        with self._lock:
+            for key in ("access_token", "refresh_token"):
+                setattr(self.settings, prefix + key, "")
+            setattr(self.settings, prefix + "token_expires_at", 0.0)
+            setattr(self.settings, "bot_name" if bot else "account_name", "")
+        self._persist()
+
+    def _valid_token(self, bot: bool) -> str:
+        prefix = "bot_" if bot else ""
+        token = getattr(self.settings, prefix + "access_token")
+        if not token:
+            return ""
+        if time.time() < float(getattr(self.settings, prefix + "token_expires_at") or 0):
+            return token
+        refresh = getattr(self.settings, prefix + "refresh_token")
+        if not refresh:
+            return token
+        ok, tokens = self._token_request({"grant_type": "refresh_token", "refresh_token": refresh})
+        if not ok:
+            logger.warning("Kick token refresh failed: %s", tokens.get("message"))
+            return token
+        self._store_tokens(tokens, bot=bot)
+        return getattr(self.settings, prefix + "access_token")
+
+    # -- chat out --------------------------------------------------------------------------
+
+    def send_chat(self, message: str) -> bool:
+        """Post in the streamer's Kick chat (as the bot account when it's set up and chosen)."""
+        text = str(message or "").strip()[:500]
+        s = self.load()
+        if not text or not s.broadcaster_user_id:
+            return False
+        tries = []
+        if s.send_as_bot and s.bot_access_token:
+            tries.append(True)
+        tries.append(False)
+        for bot in tries:
+            token = self._valid_token(bot)
+            if not token:
+                continue
+            try:
+                resp = self._http().post(f"{API}/chat", timeout=15, headers={"Authorization": f"Bearer {token}"},
+                                         json={"type": "user", "content": text,
+                                               "broadcaster_user_id": int(s.broadcaster_user_id)})
+                if resp.status_code in (200, 201):
+                    return True
+                logger.warning("Kick chat send failed (%s): %s", resp.status_code, getattr(resp, "text", "")[:200])
+            except Exception as exc:
+                logger.warning("Kick chat send failed: %s", exc)
+        return False
+
+
+_service: Optional[KickService] = None
+_service_lock = threading.Lock()
+
+
+def get_kick_service() -> KickService:
+    global _service
+    with _service_lock:
+        if _service is None:
+            _service = KickService()
+        return _service
+
+
+def start_kick_service() -> None:
+    get_kick_service().start()
+
+
+def send_kick_chat_message(message: str) -> bool:
+    return get_kick_service().send_chat(message)
+
+
+def settings_copy() -> KickSettings:
+    return copy.deepcopy(get_kick_service().load())

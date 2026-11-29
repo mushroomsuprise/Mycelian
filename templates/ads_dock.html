@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mycelian Ad Manager</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"
+        integrity="sha512-q/dWJ3kcmjBLU4Qc47E4A9kTB4m3wuTY7vkFJDTZKjTs8jhyGQnaUrxa0Ytd0ssMZhbNua9hE+E7Qv1j+DyZwA=="
+        crossorigin="anonymous"></script>
+    <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <script src="/assets/default_assets/template_logger.js"></script>
+    <script>MycelianLog.init({ templateName: 'ads_dock' });</script>
+    <style>
+        /* OBS dock: ad manager (Chatbot → Ads). Colours come from the app theme. */
+        html, body { height: 100%; }
+        body { margin: 0; padding: 10px; box-sizing: border-box; overflow-y: auto;
+            background: var(--color-bg-base, #0a0a0a); color: var(--color-text-primary, #fff);
+            font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+        .a-k { font-size: 11px; color: var(--color-text-muted, #999); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+        .a-big { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
+        .a-big.is-warn { color: var(--color-warning, #f5a524); }
+        .a-big.is-break { color: var(--color-success, #30a46c); }
+        .a-sub { color: var(--color-text-secondary, #bbb); min-height: 1.3em; }
+        .a-bar { height: 6px; border-radius: 3px; background: var(--color-bg-surface, #222); overflow: hidden; margin: 8px 0 12px; }
+        .a-bar i { display: block; height: 100%; width: 0; background: var(--color-warning, #f5a524); transition: width .3s linear; }
+        .a-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+        button { font: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer;
+            border: 1px solid var(--color-border-subtle, #333); background: var(--color-bg-surface, #1b1b1b);
+            color: var(--color-text-primary, #fff); }
+        button.primary { background: var(--color-primary, #7c3aed); border-color: transparent; color: #fff; font-weight: 600; }
+        button:disabled { opacity: .5; cursor: default; }
+        .a-note { margin-top: 10px; font-size: 12px; color: var(--color-text-muted, #999); min-height: 1.2em; }
+    </style>
+</head>
+
+<body>
+    <div class="a-k" id="aLabel">Next ad</div>
+    <div class="a-big" id="aTime">–</div>
+    <div class="a-sub" id="aSub">Connecting to Mycelian…</div>
+    <div class="a-bar"><i id="aBar"></i></div>
+    <div class="a-btns">
+        <button class="primary" id="aSnooze">Snooze 5 min</button>
+        <button data-run="60">Run 60 s</button>
+        <button data-run="90">Run 90 s</button>
+        <button data-run="180">Run 3 min</button>
+    </div>
+    <div class="a-note" id="aNote"></div>
+
+    <script>
+        (function () {
+            var d = {}, offset = 0;
+            function el(id) { return document.getElementById(id); }
+            function clock(s) {
+                s = Math.max(0, Math.ceil(s));
+                var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+                function pad(v) { return (v < 10 ? '0' : '') + v; }
+                return (h ? h + ':' + pad(m) : m) + ':' + pad(sec);
+            }
+            function tick() {
+                var now = (Date.now() + offset) / 1000;
+                var big = el('aTime'), sub = el('aSub'), bar = el('aBar');
+                big.className = 'a-big';
+                if (!d.enabled) {
+                    el('aLabel').textContent = 'Ad manager';
+                    big.textContent = 'Off';
+                    sub.textContent = 'Turn it on in Mycelian: Chatbot → Ads';
+                    bar.style.width = '0';
+                } else if (d.state === 'break' && d.break_ends_at) {
+                    var left = d.break_ends_at - now;
+                    el('aLabel').textContent = 'Ad break';
+                    big.textContent = clock(left);
+                    big.classList.add('is-break');
+                    sub.textContent = 'Ads are playing';
+                    bar.style.width = Math.max(0, Math.min(100, left / Math.max(1, d.ad_seconds || left) * 100)) + '%';
+                } else if (d.next_ad_at && d.next_ad_at > now) {
+                    var s = d.next_ad_at - now;
+                    el('aLabel').textContent = 'Next ad';
+                    big.textContent = clock(s);
+                    if (s <= (d.warn_seconds || 60)) { big.classList.add('is-warn'); }
+                    sub.textContent = (d.ad_seconds ? d.ad_seconds + ' s ad' : '') +
+                        (d.snoozes != null ? ' · ' + d.snoozes + (d.snoozes === 1 ? ' snooze' : ' snoozes') + ' left' : '');
+                    bar.style.width = Math.max(0, Math.min(100, (1 - s / 3600) * 100)) + '%';
+                } else {
+                    el('aLabel').textContent = 'Next ad';
+                    big.textContent = '–';
+                    sub.textContent = d.live ? 'No ad scheduled' : 'Not live on Twitch';
+                    bar.style.width = '0';
+                }
+                el('aSnooze').disabled = !d.enabled || !d.next_ad_at || d.snoozes === 0;
+            }
+            function paint(data) {
+                d = data || {};
+                offset = d.server_now ? d.server_now * 1000 - Date.now() : 0;
+                el('aNote').textContent = d.message || '';
+                tick();
+            }
+            var socket = MycelianOverlay.connect('http://' + document.domain + ':' + location.port, {});
+            el('aSnooze').onclick = function () { socket.emit('ad_manager_control', { op: 'snooze' }); };
+            Array.prototype.forEach.call(document.querySelectorAll('[data-run]'), function (b) {
+                b.onclick = function () {
+                    if (confirm('Start a ' + b.textContent.replace('Run ', '') + ' ad now?')) {
+                        socket.emit('ad_manager_control', { op: 'run', length: Number(b.getAttribute('data-run')) });
+                    }
+                };
+            });
+            socket.on('connect', function () {
+                socket.emit('get_current_theme');
+                socket.emit('ad_manager_request', {});
+            });
+            socket.on('disconnect', function () { el('aSub').textContent = 'Lost connection to Mycelian. Reconnecting…'; });
+            socket.on('ad_schedule_update', paint);
+            socket.on('theme_update', function (data) {
+                if (!data || !data.css) { return; }
+                var style = document.getElementById('mycelian-theme-vars');
+                if (!style) {
+                    style = document.createElement('style');
+                    style.id = 'mycelian-theme-vars';
+                    document.head.insertBefore(style, document.head.firstChild);
+                }
+                style.textContent = data.css;
+                if (data.theme_type) { document.documentElement.setAttribute('data-theme-type', data.theme_type); }
+            });
+            setInterval(tick, 1000);
+            setInterval(function () { if (socket.connected) { socket.emit('ad_manager_request', {}); } }, 15000);
+        })();
+    </script>
+</body>
+
+</html>

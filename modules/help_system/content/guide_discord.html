@@ -262,6 +262,15 @@
 
 </section>
 
+<h2>End-of-stream recap</h2>
+
+<p>Turn on <strong>Post a recap when the stream ends</strong> and Mycelian posts a summary to your go-live channels once every platform you stream to has gone offline (streams of 5 minutes or more). Edit the message with these placeholders: <code>{duration}</code>, <code>{follows}</code>, <code>{subs}</code>, <code>{gift_subs}</code>, <code>{bits}</code>, <code>{raids}</code>, <code>{donations}</code>, <code>{chat}</code> (chat messages), <code>{chatters}</code> (people who chatted) and <code>{title}</code>. The numbers count from when the stream went live.</p>
+
+<h2>Discord triggers</h2>
+
+<p>Your bot can also start <a href="help:connector_triggers">connectors</a>: <strong>Discord message</strong> (someone posts in a channel the bot can read, optionally only one channel or messages with certain text) and <strong>Discord member joined</strong>. Turn on <strong>Discord messages</strong> and/or <strong>Member joins</strong> under <strong>Discord triggers</strong> in Settings → Discord.</p>
+<div class="hx-callout hx-note"><p>Discord treats reading messages and seeing new members as privileged. In the <strong>Discord Developer Portal</strong>, open your application → <strong>Bot</strong>, turn on <strong>Message Content Intent</strong> and/or <strong>Server Members Intent</strong>, and save. Then save in Mycelian and click <strong>Reconnect</strong>. If a switch is on but the intent isn't, the bot can't log in and the status shows <em>Intents needed</em>.</p></div>
+
 <h2>Connection status</h2>
 
 <p>The bottom status bar uses these colors for Discord. The full legend is in <a href="help:status_footer">Status Footer</a>.</p>

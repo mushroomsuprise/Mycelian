@@ -19,7 +19,7 @@ import { ROOT } from "./env.mjs";
 export const API = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "js", "fixtures", "studio_api.json"), "utf8"));
 
 export const ELEMENT_TYPES = ["text", "counter", "data_display", "image", "video", "audio", "container", "progress_bar", "shape",
-    "divider", "gradient", "marquee", "clock", "timer", "list", "wheel", "now_playing", "qr", "embed", "stat_card", "confetti", "poll", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race", "instant_replay", "song_queue"];
+    "divider", "gradient", "marquee", "clock", "timer", "list", "wheel", "now_playing", "qr", "embed", "stat_card", "confetti", "poll", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue", "live_chart", "cam_frame", "viewer_queue", "ad_countdown"];
 
 export function blankModel(name = "zz_test", extra = {}) {
     return Object.assign({

@@ -444,8 +444,18 @@ def test_render_widget_minigames():
     for html in (trivia, marble, bars):
         assert '<div class="spore-mg-timer"><i></i></div>' in html
         assert html.split(">", 1)[0].count("style=") == 1
-    for etype in ("trivia", "marble_race", "bar_race"):
+    for etype in ("trivia", "marble_race", "bar_race", "plinko"):
         assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS
+
+
+def test_render_widget_plinko():
+    html = _widget("plinko", {"show_names": False, "peg_color": "#ff0000"})
+    assert 'data-spore-type="plinko"' in html and 'class="is-hidden ' in html
+    assert 'data-spore-plinko-names="{{ w_show_names|default("false") }}"' in html
+    assert 'data-spore-plinko-pegs="{{ w_peg_color|default("#ff0000") }}"' in html
+    assert 'data-spore-mg-board="{{ w_show_board|default("true") }}"' in html
+    assert '<canvas class="spore-plinko-canvas"></canvas><div class="spore-mg-foot"></div></div>' in html
+    assert '<div class="spore-mg-timer"><i></i></div>' in html
 
 
 def test_render_widget_qa_card():
@@ -707,3 +717,42 @@ def test_expose_field():
     assert tc._expose_field({"source_settings_expose": "bad"}, "x") is True
     assert tc._expose_field({"source_settings_expose": {"y": False}}, "x") is True
     assert tc._expose_field({"source_settings_expose": {"x": 0}}, "x") is False
+
+
+def test_render_widget_live_chart():
+    html = _widget("live_chart", {"chart_style": "bars", "window_s": 60, "value_format": "{value} bpm", "y_min": 40})
+    assert 'data-spore-type="live_chart"' in html
+    assert 'data-spore-chart-style="{{ w_chart_style|default("bars") }}"' in html
+    assert 'data-spore-chart-window="{{ w_window_s|default(60) }}"' in html
+    assert 'data-spore-chart-format="{{ w_value_format|default("{value} bpm") }}"' in html
+    assert 'data-spore-chart-ymin="{{ w_y_min|default("40") }}"' in html
+    assert 'data-spore-chart-ymax="{{ w_y_max|default("") }}"' in html
+    assert '<path class="spore-chart-area" d=""></path><path class="spore-chart-line" d=""></path></svg>' in html
+    assert 'data-spore-chart-style="{{ w_chart_style|default("area") }}"' in _widget("live_chart", {"chart_style": "pie"})
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["live_chart"]} <= tc._NON_STYLE_PROP_KEYS
+
+
+def test_render_widget_cam_frame():
+    html = _widget("cam_frame", {"frame_style": "gradient", "frame_width": 12, "frame_label": "Steve"})
+    assert 'data-spore-type="cam_frame"' in html
+    assert 'data-spore-frame-style="{{ w_frame_style|default("gradient") }}"' in html
+    assert '--frame-w:{{ w_frame_width|default(12) }}px;' in html
+    assert '--frame-react:{{ w_react_color|default("#facc15") }};' in html
+    assert '<div class="spore-frame-label">{{ w_frame_label|default("Steve") }}</div>' in html
+    assert 'data-spore-frame-style="{{ w_frame_style|default("neon") }}"' in _widget("cam_frame", {"frame_style": "x"})
+    assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["cam_frame"]} <= tc._NON_STYLE_PROP_KEYS
+
+
+def test_render_widget_viewer_queue_and_ad_countdown():
+    vq = _widget("viewer_queue", {"vq_rows": 5, "show_notes": False})
+    assert 'data-spore-type="viewer_queue"' in vq and 'class="is-closed ' in vq
+    assert 'data-spore-vq-rows="{{ w_vq_rows|default(5) }}"' in vq
+    assert 'data-spore-vq-notes="{{ w_show_notes|default("false") }}"' in vq
+    assert 'data-spore-vq-empty="{{ w_empty_text|default("Type {command} to get in line") }}"' in vq
+    assert '<div class="spore-vq-playing"></div><div class="spore-vq-list"></div><div class="spore-vq-foot"></div></div>' in vq
+    ad = _widget("ad_countdown", {"show_bar": False})
+    assert 'data-spore-type="ad_countdown"' in ad and 'class="is-idle ' in ad
+    assert 'data-spore-ad-warn="{{ w_warn_format|default("Ad break in {time}") }}"' in ad
+    assert 'data-spore-ad-bar="{{ w_show_bar|default("false") }}"' in ad
+    for etype in ("viewer_queue", "ad_countdown"):
+        assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS

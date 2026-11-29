@@ -83,6 +83,10 @@
           <div class="hm-cxe-popt"><b>Change category</b><span>Switch the stream category</span></div>
           <div class="hm-cxe-popt"><b>Snooze next ad</b><span>Push the next scheduled ad back 5 minutes</span></div>
           <div class="hm-cxe-popt"><b>Create a clip</b><span>Clip the last 30 seconds of your stream</span></div>
+          <div class="hm-cxe-popt"><b>Time out a viewer</b><span>Stop someone chatting for a while</span></div>
+          <div class="hm-cxe-popt"><b>Ban a viewer</b><span>Ban someone from your chat</span></div>
+          <div class="hm-cxe-popt"><b>Unban a viewer</b><span>Lift a ban or timeout</span></div>
+          <div class="hm-cxe-popt"><b>Delete a chat message</b><span>Remove the message that started this connector</span></div>
           <div class="hm-cxe-popt"><b>Change a channel point reward</b><span>Pause, turn on or off, or edit a reward</span></div>
           <div class="hm-cxe-popt"><b>Start a poll</b><span>Start an overlay's poll from Chatbot → Polls</span></div>
           <div class="hm-cxe-popt"><b>End a poll</b><span>End an overlay's running poll</span></div>
@@ -179,6 +183,9 @@
     <tr><td><strong>Change stream title</strong></td><td><strong>New title</strong> {{icon:data_object}}</td><td>Up to 140 characters. Outputs <code>{actionN.new_title}</code>.</td></tr>
     <tr><td><strong>Change category</strong></td><td><strong>Category</strong> {{icon:data_object}}</td><td>Uses the closest Twitch category match. Outputs <code>{actionN.new_game}</code>.</td></tr>
     <tr><td><strong>Snooze next ad</strong></td><td>—</td><td>Pushes the next scheduled ad back 5 minutes. Outputs <code>{actionN.snooze_count}</code> (snoozes left).</td></tr>
+    <tr><td><strong>Time out a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Seconds</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}}</td><td>Viewer is a name, @name or user ID (default <code>{username}</code>). Seconds: 1 to 1209600 (14 days). Outputs <code>{actionN.target_user}</code> and <code>{actionN.target_user_id}</code>.</td></tr>
+    <tr><td><strong>Ban a viewer</strong> / <strong>Unban a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}} (ban only)</td><td>Unban also lifts a timeout. You can't ban yourself. Same outputs as above. For automatic filters, see <a href="help:chatbot_moderation">Chat moderation</a>.</td></tr>
+    <tr><td><strong>Delete a chat message</strong></td><td><strong>Message ID</strong> {{icon:data_object}}</td><td>Default <code>{message_id}</code>: the message from a <strong>Chat message</strong> trigger. Twitch only deletes messages from the last 6 hours.</td></tr>
     <tr><td><strong>Create a clip</strong></td><td>Account for my stream delay</td><td>Clips the last 30 seconds while you are live. Outputs <code>{actionN.clip_url}</code>, <code>{actionN.clip_id}</code> and <code>{actionN.edit_url}</code>; for example post the link with a following <em>Send chat message</em>. Needs a sign-in made after this update (Settings → Twitch → Connect).</td></tr>
     <tr><td><strong>Change a channel point reward</strong></td><td>Reward {{icon:data_object}}, Change (Pause, Unpause, Turn on, Turn off, toggles, Set the cost, Set the title, Set the description), New value {{icon:data_object}}</td><td>Twitch only lets Mycelian change rewards created in Mycelian (Alerts → Channel Points); others report <em>Mycelian can't change the reward</em>. Outputs <code>{actionN.reward_title}</code>, <code>{actionN.reward_cost}</code>, <code>{actionN.reward_paused}</code> and <code>{actionN.reward_enabled}</code>.</td></tr>
     <tr><td><strong>Start a poll</strong> / <strong>End a poll</strong></td><td><strong>Poll overlay</strong></td><td>Runs that overlay's poll as set up in <a href="help:chatbot_polls">Chatbot → Polls</a>. Ending a poll that isn't running is skipped, not reported.</td></tr>

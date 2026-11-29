@@ -179,3 +179,90 @@ def test_chatbot_manager_feeds_the_games(monkeypatch):
     assert manager.process_chat_message({"message": "B", "username": "Ann"}) is None
     manager.process_event(EventType.BITS, {"username": "Ann", "amount": 5})
     assert seen == [("chat", "B"), ("event", "bits")]
+
+
+# --------------------------------------------------------------------------- plinko
+
+
+def test_plinko_slot_values_fit_the_board():
+    s = mg.PlinkoSettings()
+    assert mg.plinko_slots(s) == [100, 40, 15, 5, 2, 1, 2, 5, 15, 40, 100]
+    s.rows = 8  # 9 slots needed, the text has 11: falls back to the ladder
+    slots = mg.plinko_slots(s)
+    assert len(slots) == 9 and slots == slots[::-1] and slots[0] == 100 and slots[4] == 1
+    s.slot_values = "9 8 7 6 5 6 7 8 9"
+    assert mg.plinko_slots(s) == [9, 8, 7, 6, 5, 6, 7, 8, 9]
+    s.slot_values = "nope"
+    assert len(mg.plinko_slots(s)) == 9
+    assert mg.settings_from_dict({"plinko": {"rows": 99}}).plinko.rows == 16
+    assert mg.settings_from_dict({"plinko": {"rows": "x"}}).plinko.rows == 10
+
+
+def test_plinko_drops_limits_cooldown_and_landing(game):
+    ok, msg = game.start("plinko")
+    assert ok and "!drop" in msg and game.phase == mg.RUNNING
+    chat(game, "Ann", "!drop")
+    chat(game, "Ann", "!drop")  # cooldown: ignored
+    assert len(game.drops) == 1
+    d = game.drops[0]
+    assert len(d["path"]) == 10 and d["slot"] == sum(d["path"]) and d["points"] == game.slots[d["slot"]]
+    st = game.overlay_state()["plinko"]
+    assert st["rows"] == 10 and st["drops"][0]["name"] == "Ann" and "key" not in st["drops"][0]
+    assert st["leaderboard"] == []  # not landed yet: no spoilers
+    advance(game, 3.6)
+    assert game.drops[0]["landed"]
+    assert game.overlay_state()["plinko"]["leaderboard"][0] == {"name": "Ann", "score": d["points"], "color": game.players["ann"]["color"]}
+    for _ in range(5):
+        advance(game, 5)
+        chat(game, "Ann", "!drop")
+    assert len([x for x in game.drops if x["key"] == "ann"]) == 3  # 3 each
+
+
+def test_plinko_bonus_balls_from_bits_and_points(game):
+    game.start("plinko")
+    game.on_event("bits", {"username": "Bob", "amount": 250})
+    assert len(game.drops) == 2 and all(x["bonus"] for x in game.drops)
+    game.on_event("channel_point_redemption", {"username": "Cy", "amount": 50000})
+    assert len(game.drops) == 2 + mg.PLINKO_MAX_BONUS_AT_ONCE
+    # Bonus balls don't use up the viewer's own drops.
+    chat(game, "Bob", "!drop")
+    assert game.players["bob"]["drops"] == 1
+
+
+def test_plinko_waits_for_balls_then_names_the_winner(game):
+    game.settings.plinko.duration_seconds = 10
+    game.settings.plinko.slot_values = "1 2 3 4 5 6 7 8 9 10 11"
+    game.start("plinko")
+    advance(game, 9)
+    chat(game, "Ann", "!drop")
+    advance(game, 1)  # time is up but Ann's ball is still falling
+    assert game.phase == mg.LANDING
+    chat(game, "Bob", "!drop")  # too late
+    assert len(game.drops) == 1
+    advance(game, 4)
+    assert game.phase == mg.RESULTS
+    assert game.winners == ["Ann"]
+    assert game.message.startswith("Ann wins Plinko with ")
+    advance(game, mg.RESULTS_SECONDS + 1)
+    assert game.phase == mg.IDLE
+
+
+def test_plinko_big_hit_is_announced(game):
+    game.settings.plinko.slot_values = "5 5 5 5 5 5 5 5 5 5 5"  # every slot is the top slot
+    game.start("plinko")
+    chat(game, "Ann", "!drop")
+    advance(game, 4)
+    assert "Ann hit the 5 slot!" in game.said
+    game.settings.plinko.announce_big_hits = False
+    advance(game, 5)
+    chat(game, "Ann", "!drop")
+    advance(game, 4)
+    assert game.said.count("Ann hit the 5 slot!") == 1
+
+
+def test_plinko_with_nobody_dropping(game):
+    game.settings.plinko.duration_seconds = 10
+    game.start("plinko")
+    advance(game, 11)
+    assert game.phase == mg.RESULTS and game.winners == []
+    assert "No winner" in game.message

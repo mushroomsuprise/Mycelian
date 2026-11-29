@@ -105,6 +105,9 @@ class AppSettingsTab:
         was_installed = get_plugin_status().is_installed
         try:
             result = install_bundled_plugin()
+            from ...streamdeck_pairing import write_to_installed_plugin
+
+            write_to_installed_plugin(getattr(result, "destination", None))
 
             status = get_plugin_status()
             if status.state in (
@@ -785,6 +788,29 @@ class AppSettingsTab:
                     self._install_streamdeck_plugin,
                     icon="download",
                 ).props("dense").classes("px-3")
+            with self._row("Pairing code", "Stream Deck on this PC pairs by itself. For a Stream Deck on another "
+                           "PC, type this code into any Mycelian action's settings there."):
+                with ui.element("div").style("display:flex;gap:8px;align-items:center"):
+                    self._pairing_label = ui.label("").style(
+                        "font-family:monospace;font-size:1.05rem;font-weight:700;letter-spacing:.08em")
+                    ui.button("New code", icon="autorenew", on_click=self._new_pairing_code).props(
+                        "flat dense no-caps color=primary").tooltip("Stream Decks on other PCs need the new code")
+            self._show_pairing_code()
+
+    def _show_pairing_code(self) -> None:
+        from ...streamdeck_pairing import get_code
+
+        label = getattr(self, "_pairing_label", None)
+        if label is not None:
+            label.set_text(get_code())
+
+    def _new_pairing_code(self) -> None:
+        from ...streamdeck_pairing import regenerate
+
+        regenerate()
+        self._show_pairing_code()
+        notify("Stream Decks on other PCs need the new code typed in.", type="info", source="app",
+               title="New Stream Deck pairing code")
 
     # ----- live summaries -----
     def _refresh_derived(self) -> None:

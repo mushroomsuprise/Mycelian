@@ -1292,7 +1292,7 @@ class ChatbotEditor:
         banner = s.output_mode == "banner"
         if not banner:
             ui.label("Send to").classes("ce-mini")
-            for key, label in (("twitch", "Twitch"), ("youtube", "YouTube")):
+            for key, label in (("twitch", "Twitch"), ("youtube", "YouTube"), ("kick", "Kick")):
                 pill = ui.element("div").classes("ce-pill" + (" is-on" if key in s.reply_targets else ""))
                 with pill:
                     _html(_glyph(key))
@@ -1321,7 +1321,7 @@ class ChatbotEditor:
 
     def _flip_target(self, key: str) -> None:
         s = self.state
-        s.reply_targets = [t for t in s.reply_targets if t != key] if key in s.reply_targets else [t for t in ("twitch", "youtube") if t in s.reply_targets + [key]]
+        s.reply_targets = [t for t in s.reply_targets if t != key] if key in s.reply_targets else [t for t in ("twitch", "youtube", "kick") if t in s.reply_targets + [key]]
         self._rerender_outputs()
 
     def _set_banner(self, on: bool) -> None:

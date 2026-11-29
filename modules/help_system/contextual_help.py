@@ -258,6 +258,9 @@ def get_help_target_for_tab(main_tab: str, sub_tab: Optional[str] = None) -> Opt
             "Q&A": "chatbot_qa",
             "Games": "chatbot_games",
             "Songs": "chatbot_songs",
+            "Queue": "chatbot_queue",
+            "Moderation": "chatbot_moderation",
+            "Ads": "chatbot_ads",
         }
         return chatbot_sub_tab_mapping.get(sub_tab, "chatbot_commands")
 
@@ -273,6 +276,7 @@ def get_help_target_for_tab(main_tab: str, sub_tab: Optional[str] = None) -> Opt
             "StreamElements": "guide_streamelements",
             "Discord": "guide_discord",
             "Heart Rate": "heart_rate",
+            "Kick": "integrations_kick",
             "OBS": "obs_websocket",
             "Database": "database",
             "Statistics": "settings_statistics",

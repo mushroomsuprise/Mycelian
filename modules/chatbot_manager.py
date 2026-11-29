@@ -1148,6 +1148,13 @@ class ChatbotManager:
                 get_minigames().on_chat(message_data)
             except Exception:
                 logger.debug("mini-game chat hook failed", exc_info=True)
+            # Viewer queue: !join / !leave / !position / !next (Chatbot → Queue).
+            try:
+                from .viewer_queue import get_viewer_queue
+
+                get_viewer_queue().on_chat(message_data)
+            except Exception:
+                logger.debug("viewer queue chat hook failed", exc_info=True)
             if not message.startswith("!"):
                 return None
 

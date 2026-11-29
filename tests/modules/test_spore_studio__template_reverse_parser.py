@@ -416,7 +416,7 @@ ALL_TYPES = [
     "text", "counter", "data_display", "marquee", "image", "video", "audio", "progress_bar",
     "shape", "divider", "gradient", "clock", "timer", "list", "confetti", "wheel",
     "now_playing", "qr", "embed", "stat_card", "poll", "container", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card",
-    "trivia", "marble_race", "bar_race", "instant_replay", "song_queue",
+    "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue", "live_chart", "cam_frame", "viewer_queue", "ad_countdown",
 ]
 # Elements the overlay doesn't place on the canvas.
 _UNPLACED = {"audio"}

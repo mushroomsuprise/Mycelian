@@ -20,9 +20,10 @@
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">hourglass_bottom</span></span>Subathon timer</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">timer</span></span>Timer</div>
                   </div>
-                  <div class="hm-ss-group"><div class="hm-ss-group-title">Games<span class="hm-ss-count">3</span></div>
+                  <div class="hm-ss-group"><div class="hm-ss-group-title">Games<span class="hm-ss-count">4</span></div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">leaderboard</span></span>Bits race</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">sports_baseball</span></span>Marble race</div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">scatter_plot</span></span>Plinko</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">quiz</span></span>Trivia</div>
                   </div>
                   <div class="hm-ss-group"><div class="hm-ss-group-title">Layout<span class="hm-ss-count">4</span></div>
@@ -44,13 +45,16 @@
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">qr_code_2</span></span>QR code</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">movie</span></span>Video</div>
                   </div>
-                  <div class="hm-ss-group"><div class="hm-ss-group-title">Widgets<span class="hm-ss-count">15</span></div>
+                  <div class="hm-ss-group"><div class="hm-ss-group-title">Widgets<span class="hm-ss-count">19</span></div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">campaign</span></span>Ad countdown</div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">crop_free</span></span>Cam frame</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">celebration</span></span>Confetti</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">tag</span></span>Counter</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">subject</span></span>Credits roll</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">mood</span></span>Emote rain</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">emoji_events</span></span>Leaderboard</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">format_list_bulleted</span></span>List</div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">show_chart</span></span>Live chart</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">notes</span></span>Poll</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">insights</span></span>Prediction</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">linear_scale</span></span>Progress bar</div>
@@ -59,6 +63,7 @@
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">queue_music</span></span>Song requests</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">badge</span></span>Stat card</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">train</span></span>Train meter</div>
+                    <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">groups</span></span>Viewer queue</div>
                     <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">donut_large</span></span>Wheel</div>
                   </div>
                 </div>
@@ -218,7 +223,7 @@
 </tbody>
 </table></div>
 
-<h3>Trivia, Marble race and Bits race</h3>
+<h3>Trivia, Marble race, Bits race and Plinko</h3>
 
 <p>The <strong>Games</strong> group shows the chat mini-games run from <a href="help:chatbot_games">Chatbot → Games</a>. Each block shows only while its own game runs and hides between games, with a title, the stage and a bar counting down the time left. A new block starts with one feed on <code>minigame_update</code>.</p>
 
@@ -226,6 +231,7 @@
 <li><strong>Trivia</strong> (720 × 360): the question and its A–D answers; after time runs out the right answer lights up and the first right answers show. At the end, the result and (with <strong>Show the top scores at the end</strong>) the five best scores.</li>
 <li><strong>Marble race</strong> (960 × 420): a winding track that is different every race, the marbles with their names (<strong>Show names</strong>; only the top 3 when more than 12 race), the <strong>Join hint</strong> while viewers can join, and the top 3 at the end. <strong>Track color</strong> sets the track.</li>
 <li><strong>Bits race</strong> (640 × 300): one bar per team (or per viewer, leader first) with its total. <strong>Value</strong> formats the number: <code>{value}</code>, and <code>{members}</code> for teams.</li>
+<li><strong>Plinko</strong> (620 × 680): the peg board and its point slots, with every ball falling along the same bounces Mycelian picked, so all overlays agree. A slot lights up in the ball's color when it lands. <strong>Show names</strong> puts names beside falling balls (when 8 or fewer are falling), <strong>Show the top 3</strong> lists the best scores under the board, and <strong>Peg color</strong> sets the pegs. The top-paying slots use the <strong>Accent color</strong>.</li>
 </ul>
 
 <p>Every one has <strong>Title</strong> (empty uses the game's name) and <strong>Accent color</strong> (timer bar and answer letters). Output: <code>minigame_finished</code> with <code>game</code>, <code>winners</code> and <code>message</code>, for example to start a connector that plays a sound for the winner.</p>
@@ -456,6 +462,45 @@
 
 <h2>Widgets</h2>
 
+<h3>Ad countdown</h3>
+
+<p>Counts down to the next Twitch ad and then through the break, from the <a href="help:chatbot_ads">ad manager</a>. It appears when the ad is <strong>Warn this many seconds before</strong> away and hides when the break is over. Default size 420 × 90.</p>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Before the ad</strong></td><td><code>Ad break in {time}</code></td><td><code>{time}</code> (m:ss) or <code>{seconds}</code></td></tr>
+<tr><td><strong>During the ad</strong></td><td><code>Ads playing · back in {time}</code></td><td>Shown while the ads play</td></tr>
+<tr><td><strong>Show a bar</strong></td><td>on</td><td>A bar that empties as the time runs out (green during the break)</td></tr>
+</tbody>
+</table></div>
+<p>A new block starts with a feed on <strong>Ad schedule update</strong>. It needs the ad manager turned on in Chatbot → Ads.</p>
+
+<h3>Cam frame</h3>
+
+<p>A border to put around your webcam that reacts to your stream. The middle is see-through, so place the block over the camera and size it to match. Default size 640 × 360.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Style</strong></td><td>neon</td><td><code>solid</code>: a plain border. <code>neon</code>: the border glows. <code>gradient</code>: a slowly turning blend of the Frame and React colors.</td></tr>
+<tr><td><strong>Border width (px)</strong></td><td>8</td><td>1–80</td></tr>
+<tr><td><strong>Corner radius (px)</strong></td><td>18</td><td>0 for square corners</td></tr>
+<tr><td><strong>Frame color</strong></td><td>purple</td><td>The border (and name tag) color</td></tr>
+<tr><td><strong>React color</strong></td><td>yellow</td><td>Used for pulses, the glow and the heartbeat</td></tr>
+<tr><td><strong>Pulse length (ms)</strong></td><td>1200</td><td>How long one pulse lasts</td></tr>
+<tr><td><strong>Name tag</strong></td><td>empty</td><td>Text on a tag at the bottom edge, such as your name. Empty hides the tag.</td></tr>
+</tbody>
+</table></div>
+
+<p>A new Cam frame starts with a Data feed on alerts that runs <em>Pulse the frame</em>, so it flashes for every alert. Add more feeds for other reactions:</p>
+<ul>
+<li><em>Pulse the frame</em> can use its own <strong>Flash color</strong> and <strong>Length</strong>, for example a red flash for raids only (filter the feed by alert type).</li>
+<li><em>Start glowing</em> and <em>Stop glowing</em> keep the frame lit, for example while a hype train runs: two feeds on <strong>Hype train update</strong>, one filtered to stage <code>start</code> that starts glowing and one filtered to <code>end</code> that stops.</li>
+<li><em>Beat with a heart rate</em> on <strong>Heart rate update</strong> (value <code>bpm</code>) makes the frame beat along with your heart. A reading of 0 or none stops it.</li>
+<li><em>Change the frame color</em> sets the color to the mapped text, such as <code>#22c55e</code>.</li>
+</ul>
+<p>From Advanced JS: <code>sporeFramePulse('id', '#ff0000', 800)</code>.</p>
+
 <h3>Confetti</h3>
 
 <p>Throws a burst of confetti across the block. It is drawn inside the overlay, so it needs no internet connection. The block is see-through and pieces stay inside it, so size it to the area the confetti should cover. Default size 640 × 360. On the canvas it shows a still scatter of pieces in its colors; bursts play in Preview and OBS.</p>
@@ -549,6 +594,25 @@
 <tr><td><strong>First place color</strong></td><td>#facc15</td><td>Highlight for the top viewer</td></tr>
 </tbody>
 </table></div>
+
+<h3>Live chart</h3>
+
+<p>A line, area or bar chart of a number over time: your heart rate, viewer count, bits this stream, a counter, or any number a Data feed can map. Each time the feed fires, the mapped number is added as a point at the current time, and older points slide off the left edge. Default size 420 × 180.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Title</strong></td><td>Heart rate</td><td>Small heading on the left. Empty hides it.</td></tr>
+<tr><td><strong>Style</strong></td><td>area</td><td><code>line</code>, <code>area</code> (filled under the line) or <code>bars</code> (one bar per reading, the last 40)</td></tr>
+<tr><td><strong>Time shown (seconds)</strong></td><td>300</td><td>How much history the chart keeps</td></tr>
+<tr><td><strong>Value text</strong></td><td><code>{value} BPM</code></td><td>Shown on the right: <code>{value}</code> (latest), <code>{min}</code>, <code>{max}</code>, <code>{avg}</code> of what's on the chart. Empty hides it.</td></tr>
+<tr><td><strong>Show min and max</strong></td><td>on</td><td>A small line under the chart</td></tr>
+<tr><td><strong>Bottom value</strong> / <strong>Top value</strong></td><td>empty</td><td>Fix the chart's range, e.g. 50 and 180 for heart rate. Empty follows the data.</td></tr>
+<tr><td><strong>Line color</strong></td><td>red</td><td>The line, area and bars</td></tr>
+</tbody>
+</table></div>
+
+<p>A new Live chart starts with a Data feed on <strong>Heart rate update</strong> with the value field <code>bpm</code>. To chart something else, change the feed: for example a <em>value</em> source reading a statistic every few seconds, or an event with a number field. <em>Clear the chart</em> empties it. Points are kept in the overlay, so reloading the browser source starts a fresh chart. From Advanced JS: <code>sporeChartAdd('id', 42)</code>.</p>
 
 <h3>List</h3>
 
@@ -777,6 +841,21 @@
 </table></div>
 
 <p>The editor shows a sample value so you can judge the layout. The live overlay shows the real value.</p>
+
+<h3>Viewer queue</h3>
+
+<p>The <a href="help:chatbot_queue">viewer queue</a>: who is playing and who is waiting, in order. Default size 380 × 340.</p>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Title</strong></td><td>Queue</td><td>Small heading with the count. Empty hides it.</td></tr>
+<tr><td><strong>Names shown</strong></td><td>8</td><td>The rest show as <em>+N more</em></td></tr>
+<tr><td><strong>Show notes</strong></td><td>on</td><td>What viewers typed after <code>!join</code>, such as their in-game name</td></tr>
+<tr><td><strong>Hide while closed</strong></td><td>off</td><td>Fades out while the queue is closed</td></tr>
+<tr><td><strong>Closed text</strong> / <strong>Empty text</strong></td><td>…</td><td>Shown when the queue is closed, or open with nobody in it (<code>{command}</code> is the join command)</td></tr>
+</tbody>
+</table></div>
+<p>A new block starts with a feed on <strong>Viewer queue update</strong>.</p>
 
 <h3>Train meter</h3>
 

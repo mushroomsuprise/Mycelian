@@ -520,6 +520,16 @@ class DiscordData:
     )
     # [{guild_id, channel_id, guild_name?, channel_name?}, ...]
     go_live_channels: list = field(default_factory=list)
+    # Two-way: Discord events as connector triggers (privileged intents, see the Discord tab)
+    listen_messages: bool = False
+    listen_members: bool = False
+    # End-of-stream recap, posted to the go-live channels when every platform goes offline
+    recap_enabled: bool = False
+    recap_message: str = (
+        "Thanks for watching! Stream recap ({duration}):\n"
+        "• {follows} new followers\n• {subs} subs and {gift_subs} gifted subs\n"
+        "• {bits} bits and {raids} raids\n• {chat} chat messages from {chatters} people"
+    )
 
     def __post_init__(self):
         if self.go_live_channels is None:

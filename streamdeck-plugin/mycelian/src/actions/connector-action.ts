@@ -8,10 +8,10 @@ import {
 	WillAppearEvent,
 } from "@elgato/streamdeck";
 import {
-	apiUrl,
 	DEFAULT_SERVER_URL,
 	parseServerConfig,
 } from "../lib/server-config";
+import { mycelianFetch, titleForError } from "../lib/mycelian-http";
 
 const SUCCESS_TITLE_RESET_MS = 150;
 
@@ -44,8 +44,7 @@ export class ConnectorAction extends SingletonAction<ConnectorActionSettings> {
 		);
 
 		try {
-			const response = await fetch(
-				apiUrl(serverConfig, "/api/streamdeck/trigger_connector"),
+			const response = await mycelianFetch(serverConfig, "/api/streamdeck/trigger_connector",
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -75,7 +74,7 @@ export class ConnectorAction extends SingletonAction<ConnectorActionSettings> {
 			}, SUCCESS_TITLE_RESET_MS);
 		} catch (error) {
 			console.error("Failed to trigger connector:", error);
-			await ev.action.setTitle("ERROR");
+			await ev.action.setTitle(titleForError(error, "ERROR"));
 		}
 	}
 

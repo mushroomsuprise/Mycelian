@@ -18,6 +18,7 @@ const PLUGIN = path.join(ROOT, "streamdeck-plugin", "mycelian");
 const SRC = path.join(PLUGIN, "src");
 let ts = null;
 try { ts = createRequire(path.join(PLUGIN, "package.json"))("typescript"); } catch { ts = null; }
+const nodeRequire = createRequire(import.meta.url);
 const skip = ts ? false : "streamdeck-plugin/mycelian/node_modules is not installed (no local typescript)";
 
 function transpile(file) {
@@ -57,6 +58,7 @@ function load(rel, opts = {}) {
     const cache = new Map();
     function req(from, spec) {
         if (spec === "@elgato/streamdeck") { return streamdeck; }
+        if (spec.startsWith("node:")) { return nodeRequire(spec); }
         const file = path.resolve(path.dirname(from), spec) + ".ts";
         if (cache.has(file)) { return cache.get(file).exports; }
         const module = { exports: {} };
@@ -498,4 +500,51 @@ test("built bin/plugin.js bundles every action UUID from the sources", () => {
         assert.match(bundle, /^import /, "ES module bundle (bin/package.json says type: module)");
         assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "bin", "package.json"), "utf8")).type, "module");
     }
+});
+
+/* ---------------------------------------------------------------- pairing */
+
+test("mycelianFetch sends the pairing code, the typed code wins over the file", { skip }, async () => {
+    const { exports: http, fetch } = load("lib/mycelian-http", { fetch: makeFetch([["get_pause_status", { paused: false }]]) });
+    const server = { host: "h", port: 1 };
+    await http.mycelianFetch(server, "/api/streamdeck/get_pause_status");
+    assert.equal(fetch.calls[0].init.headers[http.PAIRING_HEADER], undefined, "no header without a code");
+    http.setFilePairingCode("FILE-CODE");
+    await http.mycelianFetch(server, "/api/streamdeck/get_pause_status", { headers: { "Content-Type": "application/json" } });
+    assert.equal(fetch.calls[1].init.headers[http.PAIRING_HEADER], "FILE-CODE");
+    assert.equal(fetch.calls[1].init.headers["Content-Type"], "application/json");
+    http.setTypedPairingCode("  TYPE-CODE ");
+    await http.mycelianFetch(server, "/api/streamdeck/get_pause_status");
+    assert.equal(fetch.calls[2].init.headers[http.PAIRING_HEADER], "TYPE-CODE");
+    http.setTypedPairingCode("");
+    assert.equal(http.pairingCode(), "FILE-CODE");
+});
+
+test("a 401 from Mycelian becomes a PairingError and a PAIR title", { skip }, async () => {
+    const { exports: http } = load("lib/mycelian-http", { fetch: makeFetch([["trigger", { status: 401, body: {} }]]) });
+    await assert.rejects(() => http.mycelianFetch({ host: "h", port: 1 }, "/api/streamdeck/trigger_connector"),
+        (err) => err.name === "PairingError");
+    assert.equal(http.titleForError(new http.PairingError(), "ERROR"), "PAIR\nCODE?");
+    assert.equal(http.titleForError(new Error("x"), "ERROR"), "ERROR");
+});
+
+test("settings-page relay only reaches Stream Deck routes and reports pairing", { skip }, async () => {
+    const fetch = makeFetch([
+        ["get_connectors", { success: true, connectors: [{ connector_id: "a" }] }],
+        ["get_game_goals", { status: 401, body: {} }],
+    ]);
+    const { exports: relay } = load("lib/pi-relay", { fetch });
+    assert.equal(relay.isPiFetchRequest({ event: "mycelianFetch", id: 1, path: "/x" }), true);
+    assert.equal(relay.isPiFetchRequest({ event: "other", path: "/x" }), false);
+    const blocked = await relay.runPiFetch({ event: "mycelianFetch", id: 1, path: "/api/spore-studio/save" });
+    assert.equal(blocked.status, 400);
+    assert.equal(fetch.calls.length, 0);
+    const ok = await relay.runPiFetch({ event: "mycelianFetch", id: 2, serverUrl: "10.0.0.5:5000", path: "/api/streamdeck/get_connectors" });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.id, 2);
+    assert.equal(ok.data.connectors[0].connector_id, "a");
+    assert.equal(fetch.calls[0].url, "http://10.0.0.5:5000/api/streamdeck/get_connectors");
+    const pair = await relay.runPiFetch({ event: "mycelianFetch", id: 3, path: "/api/streamdeck/get_game_goals" });
+    assert.equal(pair.pairing, true);
+    assert.equal(pair.status, 401);
 });

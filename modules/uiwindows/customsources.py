@@ -1768,7 +1768,7 @@ GENERAL_SECTION_TITLE = "General"
 ROULETTE_CONFIG_NAME = "roulette"
 # Templates with nothing to set here. Not marked "hidden" in their config, because
 # that would also drop them from the browser source URL list.
-_NO_SETTINGS_TEMPLATES = frozenset({"activity_feed", "stream_health"})
+_NO_SETTINGS_TEMPLATES = frozenset({"activity_feed", "stream_health", "queue_dock", "ads_dock"})
 _SECTIONS_OPEN_BY_DEFAULT = 3
 _OPTION_ID_RE = re.compile(r"^Option(\d+)")
 _UNIT_RE = re.compile(r"(?:^|[\s,;:])\((px|pixels|ms|s|sec|secs|seconds|%|deg|degrees)\)", re.I)

@@ -1048,6 +1048,35 @@ WIDGET_CSS = """
 .spore-bar-value { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .85em; }
 .spore-bar-row.is-winner .spore-bar-name { color: #facc15; }
 .spore-bar-row.is-winner .spore-bar-name::before { content: '\\1F3C6  '; }
+.spore-plinko { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; box-sizing: border-box; border-radius: 16px; background: rgba(15, 15, 25, .86); transition: opacity .35s ease, transform .35s ease; }
+.spore-plinko.is-hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.spore-plinko-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+.spore-live_chart { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .78); }
+.spore-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.spore-chart-title { font-weight: 700; opacity: .85; font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spore-chart-value { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spore-chart-svg { flex: 1; min-height: 0; width: 100%; display: block; overflow: visible; }
+.spore-chart-line { fill: none; stroke: var(--spore-accent, #a855f7); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.spore-chart-area { fill: var(--spore-accent, #a855f7); opacity: .22; stroke: none; }
+.spore-live_chart[data-spore-chart-style="line"] .spore-chart-area { display: none; }
+.spore-live_chart[data-spore-chart-style="bars"] .spore-chart-area { opacity: .85; }
+.spore-live_chart[data-spore-chart-style="bars"] .spore-chart-line { display: none; }
+.spore-chart-foot { display: flex; justify-content: space-between; font-size: .6em; opacity: .7; font-variant-numeric: tabular-nums; }
+.spore-live_chart[data-spore-chart-minmax="false"] .spore-chart-foot { display: none; }
+@property --spore-frame-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.spore-cam_frame { box-sizing: border-box; pointer-events: none; }
+.spore-frame-ring { position: absolute; inset: 0; box-sizing: border-box; border-radius: var(--frame-radius, 18px); border: var(--frame-w, 8px) solid var(--frame-color, #a855f7); transition: border-color .4s ease, box-shadow .4s ease; }
+.spore-cam_frame[data-spore-frame-style="neon"] .spore-frame-ring { box-shadow: 0 0 14px var(--frame-color, #a855f7), inset 0 0 12px var(--frame-color, #a855f7); }
+.spore-cam_frame[data-spore-frame-style="gradient"] .spore-frame-ring { border-color: transparent; background: conic-gradient(from var(--spore-frame-angle), var(--frame-color, #a855f7), var(--frame-react, #facc15), var(--frame-color, #a855f7)) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: sporeFrameSpin 6s linear infinite; }
+@keyframes sporeFrameSpin { to { --spore-frame-angle: 360deg; } }
+.spore-cam_frame.is-glow .spore-frame-ring { border-color: var(--frame-react, #facc15); box-shadow: 0 0 24px 4px var(--frame-react, #facc15), inset 0 0 16px var(--frame-react, #facc15); animation: sporeFrameGlow 1.6s ease-in-out infinite alternate; }
+@keyframes sporeFrameGlow { from { box-shadow: 0 0 10px 1px var(--frame-react, #facc15), inset 0 0 8px var(--frame-react, #facc15); } to { box-shadow: 0 0 30px 6px var(--frame-react, #facc15), inset 0 0 20px var(--frame-react, #facc15); } }
+.spore-cam_frame.is-beat .spore-frame-ring { animation: sporeFrameBeat var(--frame-beat-ms, 1000ms) ease-in-out infinite; }
+@keyframes sporeFrameBeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.012); box-shadow: 0 0 18px var(--frame-react, #facc15); } 26% { transform: scale(1.006); } }
+.spore-cam_frame.is-pulse .spore-frame-ring { animation: sporeFramePulse var(--frame-pulse-ms, 1200ms) ease-out; }
+@keyframes sporeFramePulse { 0% { border-color: var(--frame-flash, #facc15); box-shadow: 0 0 0 0 var(--frame-flash, #facc15); } 25% { border-color: var(--frame-flash, #facc15); box-shadow: 0 0 34px 8px var(--frame-flash, #facc15), inset 0 0 20px var(--frame-flash, #facc15); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.spore-frame-label { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 50%); padding: .2em .9em; border-radius: 999px; background: var(--frame-color, #a855f7); font-weight: 700; white-space: nowrap; transition: background .4s ease; }
+.spore-frame-label:empty { display: none; }
 .spore-song_queue { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); border-left: 6px solid var(--spore-accent, #1db954); overflow: hidden; transition: opacity .35s ease, transform .35s ease; }
 .spore-song_queue.is-empty[data-spore-sq-hide-empty="true"] { opacity: 0; transform: translateY(10px); }
 .spore-sq-title { font-size: .65em; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--spore-accent, #1db954); }
@@ -1057,6 +1086,26 @@ WIDGET_CSS = """
 .spore-song_queue.is-empty .spore-sq-now { font-weight: 500; opacity: .75; white-space: normal; }
 .spore-sq-by { font-size: .7em; opacity: .75; }
 .spore-sq-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.spore-viewer_queue { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); border-left: 6px solid var(--spore-accent, #38bdf8); overflow: hidden; transition: opacity .35s ease, transform .35s ease; }
+.spore-viewer_queue.is-closed[data-spore-vq-hide-closed="true"] { opacity: 0; transform: translateY(10px); }
+.spore-vq-head { display: flex; align-items: baseline; gap: 8px; }
+.spore-vq-title { flex: 1; font-size: .65em; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--spore-accent, #38bdf8); }
+.spore-vq-count { font-size: .65em; font-weight: 700; opacity: .8; font-variant-numeric: tabular-nums; }
+.spore-vq-title:empty, .spore-vq-playing:empty, .spore-vq-foot:empty { display: none; }
+.spore-vq-playing { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-vq-playing::before { content: '\25B6  '; color: var(--spore-accent, #38bdf8); }
+.spore-vq-list { display: flex; flex-direction: column; gap: 2px; }
+.spore-vq-row { font-size: .75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-vq-row b { display: inline-block; min-width: 1.8em; opacity: .7; font-variant-numeric: tabular-nums; }
+.spore-vq-note { opacity: .65; }
+.spore-vq-foot { font-size: .7em; opacity: .75; }
+.spore-ad_countdown { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 12px 18px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); transition: opacity .35s ease, transform .35s ease; }
+.spore-ad_countdown.is-idle { opacity: 0; transform: translateY(10px); pointer-events: none; }
+.spore-ad-text { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-ad-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
+.spore-ad-bar i { display: block; height: 100%; width: 100%; background: var(--spore-accent, #f59e0b); transition: width .25s linear; }
+.spore-ad_countdown[data-spore-ad-bar="false"] .spore-ad-bar { display: none; }
+.spore-ad_countdown[data-state="break"] .spore-ad-bar i { background: #22c55e; }
 .spore-sq-row { font-size: .7em; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spore-sq-row-by { opacity: .7; }
 .spore-qa_card { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 16px 20px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); border-left: 6px solid var(--spore-accent, #22c55e); transition: opacity .35s ease, transform .35s ease; }
@@ -1281,7 +1330,8 @@ ACCENT_CSS = """
 _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_card", "poll", "prediction", "confetti",
                            "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
                            "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race",
-                           "instant_replay", "song_queue"})
+                           "plinko", "instant_replay", "song_queue",
+                           "live_chart", "cam_frame", "viewer_queue", "ad_countdown"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

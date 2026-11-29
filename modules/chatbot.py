@@ -2156,6 +2156,16 @@ def _dispatch_chatbot_response_blocking(
                 logger.warning("Chatbot YouTube send failed (not live or auth issue)")
         except Exception as e:
             logger.error("Chatbot YouTube dispatch error: %s", e, exc_info=True)
+    if "kick" in targets:
+        try:
+            from .kick_service import send_kick_chat_message
+
+            if send_kick_chat_message(message):
+                any_ok = True
+            else:
+                logger.warning("Chatbot Kick send failed (not signed in to Kick)")
+        except Exception as e:
+            logger.error("Chatbot Kick dispatch error: %s", e, exc_info=True)
     if discord_channels:
         discord_error = ""
         try:

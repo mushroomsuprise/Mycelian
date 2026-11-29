@@ -839,6 +839,73 @@ class HeartRateTrigger(BaseTrigger):
         return self.evaluate_conditions(event_data)
 
 
+@dataclass
+class DiscordMessageTrigger(BaseTrigger):
+    """Someone posts in a Discord channel the bot can read (Settings → Discord)."""
+
+    channel: str = ""    # channel ID or name; empty = any channel
+    contains: str = ""   # only messages containing this text (case-insensitive); empty = any
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.DISCORD_MESSAGE
+
+    def matches(self, event_data: Dict[str, Any]) -> bool:
+        wanted = str(self.channel or "").strip().lstrip("#").lower()
+        if wanted and wanted not in (str(event_data.get("channel_id") or "").lower(),
+                                     str(event_data.get("channel_name") or "").lower()):
+            return False
+        needle = str(self.contains or "").strip().casefold()
+        return not needle or needle in str(event_data.get("message") or "").casefold()
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "discord_message" or not self.matches(event_data):
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class DiscordMemberJoinTrigger(BaseTrigger):
+    """Someone joins a Discord server the bot is in."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.DISCORD_MEMBER_JOIN
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "discord_member_join":
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+def _platform_trigger_class(event_type: str, doc: str):
+    """A trigger that fires for one Kick event type (filters go in its conditions)."""
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType(event_type)
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != event_type:
+            return False
+        return self.evaluate_conditions(event_data)
+
+    name = "".join(p.capitalize() for p in event_type.split("_")) + "Trigger"
+    cls = type(name, (BaseTrigger,), {"__doc__": doc, "__post_init__": __post_init__,
+                                       "should_trigger": should_trigger, "__module__": __name__})
+    return dataclass(cls)
+
+
+PLATFORM_TRIGGER_TYPES = (
+    "kick_chat_message",
+    "kick_follow",
+    "kick_subscription",
+    "kick_gift_subscription",
+    "kick_host",
+    "kick_kicks_gifted",
+    "kick_stream_online",
+    "kick_stream_offline",
+)
+PLATFORM_TRIGGERS = {et: _platform_trigger_class(et, f"Fires for {et} events.") for et in PLATFORM_TRIGGER_TYPES}
+globals().update({cls.__name__: cls for cls in PLATFORM_TRIGGERS.values()})
+
 
 def _platform_matches(wanted: str, event_data: Dict[str, Any]) -> bool:
     wanted = str(wanted or "").strip().lower()
@@ -1018,6 +1085,16 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "obs_replay_saved",
         # heart_rate is left out on purpose: a reading arrives about once a second, so
         # "Any event" connectors would run constantly. Its own trigger still gets it.
+        "discord_message",
+        "discord_member_join",
+        "kick_chat_message",
+        "kick_follow",
+        "kick_subscription",
+        "kick_gift_subscription",
+        "kick_host",
+        "kick_kicks_gifted",
+        "kick_stream_online",
+        "kick_stream_offline",
         "game_unlock",
         "game_completed",
         "game_started",
@@ -1098,6 +1175,9 @@ def create_trigger(
         TriggerType.OBS_INPUT_MUTE: ObsInputMuteTrigger,
         TriggerType.OBS_REPLAY_SAVED: ObsReplaySavedTrigger,
         TriggerType.HEART_RATE: HeartRateTrigger,
+        TriggerType.DISCORD_MESSAGE: DiscordMessageTrigger,
+        TriggerType.DISCORD_MEMBER_JOIN: DiscordMemberJoinTrigger,
+        **{TriggerType(et): cls for et, cls in PLATFORM_TRIGGERS.items()},
         TriggerType.GAME_UNLOCK: GameUnlockTrigger,
         TriggerType.GAME_COMPLETED: GameCompletedTrigger,
         TriggerType.GAME_STARTED: GameStartedTrigger,

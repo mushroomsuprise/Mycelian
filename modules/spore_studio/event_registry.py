@@ -246,18 +246,51 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Mini-game update",
         "alert_system": "either",
         "description": (
-            "Fired whenever a chat mini-game (trivia, marble_race, bar_race) changes: joins, answers, "
+            "Fired whenever a chat mini-game (trivia, marble_race, bar_race, plinko) changes: joins, answers, "
             "the next stage, results. kind is empty and phase is idle when no game runs."
         ),
         "payload": [
-            {"key": "kind", "label": "Game", "type": "string", "examples": ["trivia", "marble_race", "bar_race"]},
+            {"key": "kind", "label": "Game", "type": "string", "examples": ["trivia", "marble_race", "bar_race", "plinko"]},
             {"key": "phase", "label": "Stage", "type": "string",
-             "examples": ["idle", "joining", "question", "reveal", "racing", "running", "results"]},
+             "examples": ["idle", "joining", "question", "reveal", "racing", "running", "landing", "results"]},
             {"key": "title", "label": "Game name", "type": "string"},
             {"key": "remaining", "label": "Seconds left in this stage", "type": "number"},
             {"key": "players", "label": "Players", "type": "number"},
             {"key": "winners", "label": "Winners", "type": "array"},
             {"key": "message", "label": "Result message", "type": "string"},
+        ],
+    },
+    {
+        "event": "viewer_queue_update",
+        "label": "Viewer queue update",
+        "alert_system": "either",
+        "description": (
+            "Fired when someone joins or leaves the viewer queue, viewers are picked, or the queue opens or "
+            "closes (Chatbot → Queue), and when an overlay loads."
+        ),
+        "payload": [
+            {"key": "open", "label": "Queue open", "type": "boolean"},
+            {"key": "size", "label": "People waiting", "type": "number"},
+            {"key": "command", "label": "Join command", "type": "string"},
+            {"key": "entries", "label": "Waiting (in order)", "type": "array"},
+            {"key": "playing", "label": "Playing now", "type": "array"},
+        ],
+    },
+    {
+        "event": "ad_schedule_update",
+        "label": "Ad schedule update",
+        "alert_system": "either",
+        "description": (
+            "The next Twitch ad and the break in progress, from the ad manager (Chatbot → Ads): every few "
+            "seconds while it is on. state is idle, warning (an ad is coming soon) or break."
+        ),
+        "payload": [
+            {"key": "state", "label": "State", "type": "string", "examples": ["idle", "warning", "break"]},
+            {"key": "seconds_left", "label": "Seconds to the next ad", "type": "number"},
+            {"key": "ad_seconds", "label": "Ad length (seconds)", "type": "number"},
+            {"key": "break_left", "label": "Seconds left in the break", "type": "number"},
+            {"key": "snoozes", "label": "Snoozes left", "type": "number"},
+            {"key": "live", "label": "Live", "type": "boolean"},
         ],
     },
     {

@@ -53,7 +53,12 @@ def client(tmp_path, monkeypatch):
     eng = WE(template_dir=str(tdir), port=5994)
     eng.template_config_parser = TemplateConfigParser(config_dir=str(tdir / "template_configs"))
     monkeypatch.setattr(eng.socketio, "start_background_task", lambda fn, *a, **k: None)
-    yield eng.app.test_client()
+    from modules import streamdeck_pairing
+
+    monkeypatch.setattr(streamdeck_pairing, "_code", "TEST-CODE")
+    test_client = eng.app.test_client()
+    test_client.environ_base["HTTP_X_MYCELIAN_PAIRING"] = "TEST-CODE"
+    yield test_client
     eng._close_emit_wake_pipe()
 
 

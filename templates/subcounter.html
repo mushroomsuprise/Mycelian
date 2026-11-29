@@ -1384,6 +1384,16 @@
             if (socket) { socket.emit('minigame_control', { op: a.slice(9) }); }
             return;
         }
+        if (a.indexOf('queue_') === 0) {
+            if (socket) { socket.emit('viewer_queue_control', { op: a.slice(6) }); }
+            return;
+        }
+        if (a === 'ad_snooze' || a.indexOf('ad_run_') === 0) {
+            if (socket) {
+                socket.emit('ad_manager_control', a === 'ad_snooze' ? { op: 'snooze' } : { op: 'run', length: Number(a.slice(7)) || 60 });
+            }
+            return;
+        }
         if (a.indexOf('spotify_') === 0 || a === 'sr_skip' || a === 'sr_clear') {
             if (socket) { socket.emit('spotify_control', { op: a.indexOf('spotify_') === 0 ? a.slice(8) : a }); }
             return;
@@ -4465,6 +4475,108 @@
         el.classList.toggle('is-empty', !playing && !upcoming.length);
     }
 
+    /* Viewer queue: who is waiting and who is playing (viewer_queue_update). */
+    function sporeViewerQueuePaint(el, raw) {
+        var d = raw || {};
+        function set(sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } }
+        var entries = Array.isArray(d.entries) ? d.entries : [];
+        var playing = Array.isArray(d.playing) ? d.playing : [];
+        var notes = sporeOn(el, 'data-spore-vq-notes', true);
+        var label = function (p) { return (p.name || '') + (notes && p.note ? ' (' + p.note + ')' : ''); };
+        set('.spore-vq-title', sporeAttr(el, 'data-spore-vq-title', 'Queue'));
+        set('.spore-vq-count', d.open ? String(entries.length) + (d.max ? ' / ' + d.max : '') : '');
+        set('.spore-vq-playing', playing.length ? playing.map(label).join(', ') : '');
+        var list = el.querySelector('.spore-vq-list');
+        if (list) {
+            while (list.firstChild) { list.removeChild(list.firstChild); }
+            var rows = Math.max(0, Math.min(30, Number(sporeAttr(el, 'data-spore-vq-rows', '8')) || 0));
+            entries.slice(0, rows).forEach(function (p, i) {
+                var row = document.createElement('div');
+                row.className = 'spore-vq-row';
+                var b = document.createElement('b');
+                b.textContent = (p.position || i + 1) + '.';
+                row.appendChild(b);
+                row.appendChild(document.createTextNode(' ' + (p.name || '')));
+                if (notes && p.note) {
+                    var note = document.createElement('span');
+                    note.className = 'spore-vq-note';
+                    note.textContent = '  ' + p.note;
+                    row.appendChild(note);
+                }
+                list.appendChild(row);
+            });
+            if (entries.length > rows && rows > 0) {
+                var more = document.createElement('div');
+                more.className = 'spore-vq-row spore-vq-note';
+                more.textContent = '+' + (entries.length - rows) + ' more';
+                list.appendChild(more);
+            }
+        }
+        var foot = '';
+        if (!d.open) { foot = sporeAttr(el, 'data-spore-vq-closed', 'The queue is closed'); }
+        else if (!entries.length) { foot = sporeFormatTokens(sporeAttr(el, 'data-spore-vq-empty', 'Type {command} to get in line'), { command: d.command || '!join' }); }
+        set('.spore-vq-foot', foot);
+        el.classList.toggle('is-closed', !d.open);
+    }
+
+    var _sporeVqAsked = false;
+    function sporeViewerQueueInit(el) {
+        sporeViewerQueuePaint(el, {});
+        if (_sporeVqAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
+        _sporeVqAsked = true;
+        socket.emit('viewer_queue_request_state', {});
+    }
+
+    /* Ad countdown: counts down to the next Twitch ad, then through the break (ad_schedule_update). */
+    function sporeAdClock(s) {
+        s = Math.max(0, Math.ceil(s));
+        var m = Math.floor(s / 60), sec = s % 60;
+        return m + ':' + (sec < 10 ? '0' : '') + sec;
+    }
+
+    function sporeAdTick(el) {
+        var d = el._sporeAd || {};
+        var now = (Date.now() + (el._sporeAdOffset || 0)) / 1000;
+        var state = d.state || 'idle';
+        var left = 0, total = 1;
+        if (state === 'warning' && d.next_ad_at) {
+            left = d.next_ad_at - now;
+            total = Number(d.warn_seconds) || 60;
+            if (left <= 0) { state = 'idle'; }
+        } else if (state === 'break' && d.break_ends_at) {
+            left = d.break_ends_at - now;
+            total = Math.max(1, Number(d.ad_seconds) || left);
+            if (left <= 0) { state = 'idle'; }
+        } else {
+            state = 'idle';
+        }
+        el.setAttribute('data-state', state);
+        el.classList.toggle('is-idle', state === 'idle');
+        if (state === 'idle') { return; }
+        var fmt = sporeAttr(el, state === 'break' ? 'data-spore-ad-break' : 'data-spore-ad-warn',
+            state === 'break' ? 'Ads playing · back in {time}' : 'Ad break in {time}');
+        var t = el.querySelector('.spore-ad-text');
+        if (t) { t.textContent = sporeFormatTokens(fmt, { time: sporeAdClock(left), seconds: Math.max(0, Math.ceil(left)) }); }
+        var bar = el.querySelector('.spore-ad-bar i');
+        if (bar) { bar.style.width = Math.max(0, Math.min(100, left / total * 100)) + '%'; }
+    }
+
+    function sporeAdPaint(el, raw) {
+        var d = raw || {};
+        el._sporeAd = d;
+        el._sporeAdOffset = d.server_now ? d.server_now * 1000 - Date.now() : 0;
+        if (!el._sporeAdTimer) { el._sporeAdTimer = setInterval(function () { sporeAdTick(el); }, 250); }
+        sporeAdTick(el);
+    }
+
+    var _sporeAdAsked = false;
+    function sporeAdInit(el) {
+        el.classList.add('is-idle');
+        if (_sporeAdAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
+        _sporeAdAsked = true;
+        socket.emit('ad_manager_request', {});
+    }
+
     var _sporeSqAsked = false;
     function sporeSongQueueInit(el) {
         sporeSongQueuePaint(el, {});
@@ -4787,6 +4899,268 @@
         sporeMgSet(el, '.spore-mg-foot', d.phase === 'results' ? (d.message || '') : '');
     }
 
+    /* Plinko: Mycelian decides each ball's left/right bounces (drop.path), so every overlay shows
+       the same fall. Geometry: row k has k + 1 pegs; after the last row the ball sits in slot
+       sum(path) of rows + 1 slots. */
+    function sporePlinkoGeom(rows, w, h) {
+        var slotH = Math.max(22, h * 0.12);
+        var top = Math.max(18, h * 0.08);
+        var rowH = (h - top - slotH - 8) / (rows + 0.5);
+        var sp = Math.min(w * 0.94 / (rows + 1), rowH * 1.25);
+        return { rows: rows, w: w, h: h, cx: w / 2, top: top, rowH: rowH, sp: sp, slotH: slotH, slotY: h - slotH - 2 };
+    }
+
+    function sporePlinkoPeg(g, k, idx) {
+        return { x: g.cx + (idx - k / 2) * g.sp, y: g.top + (k + 0.5) * g.rowH };
+    }
+
+    function sporePlinkoSlotX(g, slot) { return g.cx + (slot - g.rows / 2) * g.sp; }
+
+    /* Where a ball is, elapsed seconds into a fall that takes total seconds (null once landed). */
+    function sporePlinkoBall(g, path, elapsed, total) {
+        var segs = g.rows + 1;
+        var f = Math.max(0, elapsed) / Math.max(0.1, total) * segs;
+        if (f >= segs) { return null; }
+        var k = Math.floor(f), u = f - k;
+        var idx = 0;
+        for (var i = 0; i < k - 1 && i < path.length; i++) { idx += path[i] ? 1 : 0; }
+        var a = k === 0 ? { x: g.cx, y: g.top - g.rowH * 0.6 } : sporePlinkoPeg(g, k - 1, idx);
+        var nextIdx = k === 0 ? 0 : idx + (path[k - 1] ? 1 : 0);
+        var b = k < g.rows ? sporePlinkoPeg(g, k, nextIdx) : { x: sporePlinkoSlotX(g, nextIdx), y: g.slotY + g.slotH * 0.45 };
+        var hop = k === 0 ? 0 : g.sp * 0.32 * Math.sin(Math.PI * u);
+        return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u * u - hop };
+    }
+
+    function sporePlinkoDraw(el) {
+        var d = el._sporeMg;
+        var canvas = el.querySelector('canvas.spore-plinko-canvas');
+        if (!d || !canvas || !canvas.getContext) { return false; }
+        var ctx = canvas.getContext('2d');
+        if (!ctx) { return false; }
+        var w = canvas.clientWidth || canvas.offsetWidth || 500, h = canvas.clientHeight || canvas.offsetHeight || 500;
+        var dpr = window.devicePixelRatio || 1;
+        if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        var p = d.plinko || {};
+        var rows = Math.max(1, Number(p.rows) || 10);
+        var slots = p.slots || [];
+        var g = sporePlinkoGeom(rows, w, h);
+        var nowS = (Date.now() + (el._sporeMgOffset || 0)) / 1000;
+        var total = Math.max(0.5, Number(p.ball_seconds) || 3.5);
+        var pegR = Math.max(2, Math.min(6, g.sp * 0.09));
+        ctx.fillStyle = sporeAttr(el, 'data-spore-plinko-pegs', 'rgba(255,255,255,0.55)');
+        for (var k = 0; k < rows; k++) {
+            for (var j = 0; j <= k; j++) {
+                var peg = sporePlinkoPeg(g, k, j);
+                ctx.beginPath();
+                ctx.arc(peg.x, peg.y, pegR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        var accent = getComputedStyle(el).getPropertyValue('--spore-accent') || '#a855f7';
+        var hits = {};
+        var active = false;
+        var balls = [];
+        (p.drops || []).forEach(function (drop) {
+            var elapsed = nowS - Number(drop.at || 0);
+            var pos = sporePlinkoBall(g, drop.path || [], elapsed, total);
+            if (pos) {
+                active = true;
+                balls.push({ drop: drop, pos: pos });
+            } else if (elapsed - total < 1.5) {
+                active = true;
+                hits[drop.slot] = drop;
+            }
+        });
+        var top = Math.max.apply(null, slots.concat([0]));
+        var slotW = g.sp * 0.92;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + Math.max(9, Math.min(18, Math.round(slotW * 0.32))) + 'px sans-serif';
+        slots.forEach(function (value, i) {
+            var x = sporePlinkoSlotX(g, i) - slotW / 2;
+            var hit = hits[i];
+            ctx.globalAlpha = hit ? 1 : (top && value >= top ? 0.95 : 0.7);
+            ctx.fillStyle = hit ? (hit.color || accent) : (top && value >= top ? accent : 'rgba(255,255,255,0.14)');
+            ctx.fillRect(x, g.slotY, slotW, g.slotH);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#fff';
+            ctx.fillText(String(value), x + slotW / 2, g.slotY + g.slotH / 2);
+        });
+        var r = Math.max(4, Math.min(11, g.sp * 0.2));
+        var names = sporeOn(el, 'data-spore-plinko-names', true) && balls.length <= 8;
+        ctx.textAlign = 'left';
+        ctx.font = '600 ' + Math.max(10, Math.round(r * 1.2)) + 'px sans-serif';
+        balls.forEach(function (b) {
+            ctx.beginPath();
+            ctx.fillStyle = b.drop.color || '#fff';
+            ctx.arc(b.pos.x, b.pos.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.stroke();
+            if (names) {
+                ctx.fillStyle = '#fff';
+                ctx.fillText(String(b.drop.name || ''), b.pos.x + r + 3, b.pos.y);
+            }
+        });
+        return active;
+    }
+
+    function sporePlinkoLoop(el) {
+        if (el._sporePlinkoLoop) { return; }
+        el._sporePlinkoLoop = true;
+        var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 33); };
+        (function frame() {
+            var d = el._sporeMg;
+            var busy = d && d.kind === 'plinko' && sporePlinkoDraw(el);
+            if (!busy) {
+                el._sporePlinkoLoop = false;
+                return;
+            }
+            raf(frame);
+        })();
+    }
+
+    function sporePlinkoPaint(el, d) {
+        if (!sporeMgCommon(el, d, 'plinko')) { return; }
+        var p = d.plinko || {};
+        var n = Number(p.drops_total) || 0;
+        var board = (sporeOn(el, 'data-spore-mg-board', true) ? (p.leaderboard || []) : []).slice(0, 3)
+            .map(function (row, i) { return (i + 1) + '. ' + row.name + ' ' + row.score; }).join('   ');
+        if (d.phase === 'results') {
+            sporeMgSet(el, '.spore-mg-sub', 'Finished');
+            sporeMgSet(el, '.spore-mg-foot', d.message || board);
+        } else if (d.phase === 'landing') {
+            sporeMgSet(el, '.spore-mg-sub', 'Last balls landing');
+            sporeMgSet(el, '.spore-mg-foot', board);
+        } else {
+            sporeMgSet(el, '.spore-mg-sub', n + (n === 1 ? ' ball' : ' balls'));
+            sporeMgSet(el, '.spore-mg-foot', board || ('Type ' + (p.command || '!drop') + ' to play'));
+        }
+        sporePlinkoDraw(el);
+        sporePlinkoLoop(el);
+    }
+
+    /* Live chart: numbers from the block's feeds plotted over a rolling time window. */
+    function sporeChartNum(el, attr) {
+        var raw = el.getAttribute(attr);
+        if (raw == null || String(raw).trim() === '') { return null; }
+        var n = Number(raw);
+        return isFinite(n) ? n : null;
+    }
+
+    function sporeChartRound(v) { return Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : Math.round(v * 10) / 10; }
+
+    function sporeChartTrim(el, now) {
+        var pts = el._sporeChart || [];
+        var win = Math.max(5, Number(el.getAttribute('data-spore-chart-window')) || 300) * 1000;
+        while (pts.length > 1 && pts[1].t < now - win) { pts.shift(); }
+        if (pts.length > 1000) { pts.splice(0, pts.length - 1000); }
+        return win;
+    }
+
+    function sporeChartPaths(el, now) {
+        var pts = el._sporeChart || [];
+        var win = sporeChartTrim(el, now);
+        if (!pts.length) { return { line: '', area: '' }; }
+        var vals = pts.map(function (p) { return p.v; });
+        var lo = sporeChartNum(el, 'data-spore-chart-ymin'), hi = sporeChartNum(el, 'data-spore-chart-ymax');
+        var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+        if (lo == null) { lo = mn - (mx - mn) * 0.1; }
+        if (hi == null) { hi = mx + (mx - mn) * 0.1; }
+        if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+        var y = function (v) { return 40 - Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 38 - 1; };
+        var r2 = function (n) { return Math.round(n * 100) / 100; };
+        if (el.getAttribute('data-spore-chart-style') === 'bars') {
+            var last = pts.slice(-40), bw = 100 / Math.max(10, last.length);
+            var bars = last.map(function (p, i) {
+                var x0 = r2(i * bw + bw * 0.12), x1 = r2((i + 1) * bw - bw * 0.12);
+                return 'M' + x0 + ' 40V' + r2(y(p.v)) + 'H' + x1 + 'V40Z';
+            }).join('');
+            return { line: '', area: bars };
+        }
+        var x = function (t) { return Math.max(0, Math.min(100, (t - (now - win)) / win * 100)); };
+        var segs = pts.map(function (p) { return r2(x(p.t)) + ' ' + r2(y(p.v)); });
+        segs.push('100 ' + r2(y(pts[pts.length - 1].v)));  // hold the latest value up to now
+        var line = 'M' + segs.join('L');
+        return { line: line, area: line + 'L100 40L' + r2(x(pts[0].t)) + ' 40Z' };
+    }
+
+    function sporeChartDraw(el) {
+        var now = Date.now();
+        var paths = sporeChartPaths(el, now);
+        var line = el.querySelector('.spore-chart-line'), area = el.querySelector('.spore-chart-area');
+        if (line) { line.setAttribute('d', paths.line); }
+        if (area) { area.setAttribute('d', paths.area); }
+        var pts = el._sporeChart || [];
+        if (!pts.length) { return; }
+        var vals = pts.map(function (p) { return p.v; });
+        var sum = vals.reduce(function (a, b) { return a + b; }, 0);
+        var tok = {
+            value: sporeChartRound(vals[vals.length - 1]), min: sporeChartRound(Math.min.apply(null, vals)),
+            max: sporeChartRound(Math.max.apply(null, vals)), avg: sporeChartRound(sum / vals.length)
+        };
+        var setText = function (sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } };
+        setText('.spore-chart-value', sporeFormatTokens(sporeAttr(el, 'data-spore-chart-format', '{value}'), tok));
+        setText('.spore-chart-min', 'min ' + tok.min);
+        setText('.spore-chart-max', 'max ' + tok.max);
+    }
+
+    function sporeChartAdd(el, value) {
+        var v = Number(value);
+        if (value === '' || value == null || !isFinite(v)) { return; }
+        (el._sporeChart || (el._sporeChart = [])).push({ t: Date.now(), v: v });
+        sporeChartDraw(el);
+        if (!el._sporeChartTick) { el._sporeChartTick = setInterval(function () { sporeChartDraw(el); }, 1000); }
+    }
+
+    function sporeChartClear(el) {
+        el._sporeChart = [];
+        sporeChartDraw(el);
+        ['.spore-chart-value', '.spore-chart-min', '.spore-chart-max'].forEach(function (sel) {
+            var n = el.querySelector(sel);
+            if (n) { n.textContent = ''; }
+        });
+    }
+
+    /* Reactive cam frame: pulses, glows and heartbeats driven by the block's feeds. */
+    function sporeFrameRing(el) { return el.querySelector('.spore-frame-ring') || el; }
+
+    function sporeFramePulse(el, color, ms) {
+        var ring = sporeFrameRing(el);
+        var dur = Number(ms) > 0 ? Number(ms) : (parseFloat(ring.style.getPropertyValue('--frame-pulse-ms')) || 1200);
+        ring.style.setProperty('--frame-flash', color || ring.style.getPropertyValue('--frame-react') || '#facc15');
+        ring.style.setProperty('--frame-pulse-ms', dur + 'ms');
+        el.classList.remove('is-pulse');
+        void el.offsetWidth;
+        el.classList.add('is-pulse');
+        if (el._sporeFramePulse) { clearTimeout(el._sporeFramePulse); }
+        el._sporeFramePulse = setTimeout(function () { el.classList.remove('is-pulse'); el._sporeFramePulse = null; }, dur);
+    }
+
+    function sporeFrameHeartbeat(el, bpm) {
+        var n = Number(bpm);
+        if (!isFinite(n) || n < 20) { el.classList.remove('is-beat'); return; }
+        sporeFrameRing(el).style.setProperty('--frame-beat-ms', Math.round(60000 / Math.min(n, 240)) + 'ms');
+        el.classList.add('is-beat');
+    }
+
+    function sporeFrameColor(el, color) {
+        var c = String(color == null ? '' : color).trim();
+        if (!c) { return; }
+        sporeFrameRing(el).style.setProperty('--frame-color', c);
+        var label = el.querySelector('.spore-frame-label');
+        if (label) { label.style.setProperty('--frame-color', c); }
+    }
+
+    window.sporeChartAdd = function (id, value) { var el = document.getElementById(id); if (el) { sporeChartAdd(el, value); } };
+    window.sporeFramePulse = function (id, color, ms) { var el = document.getElementById(id); if (el) { sporeFramePulse(el, color, ms); } };
+
+    window.sporePlinkoBall = sporePlinkoBall;
+    window.sporePlinkoGeom = sporePlinkoGeom;
+
     window.sporeMarbleProgress = sporeMarbleProgress;
     window.sporeMarbleTrack = sporeMarbleTrack;
 
@@ -4938,8 +5312,12 @@
         }
         var subathons = document.querySelectorAll('[data-spore-type="subathon_timer"]');
         for (var sb = 0; sb < subathons.length; sb++) { sporeSubathonInit(subathons[sb]); }
-        var games = document.querySelectorAll('[data-spore-type="trivia"],[data-spore-type="marble_race"],[data-spore-type="bar_race"]');
+        var games = document.querySelectorAll('[data-spore-type="trivia"],[data-spore-type="marble_race"],[data-spore-type="bar_race"],[data-spore-type="plinko"]');
         for (var mgi = 0; mgi < games.length; mgi++) { sporeMgInit(games[mgi]); }
+        var viewerQueues = document.querySelectorAll('[data-spore-type="viewer_queue"]');
+        for (var vqi = 0; vqi < viewerQueues.length; vqi++) { sporeViewerQueueInit(viewerQueues[vqi]); }
+        var adCountdowns = document.querySelectorAll('[data-spore-type="ad_countdown"]');
+        for (var adi = 0; adi < adCountdowns.length; adi++) { sporeAdInit(adCountdowns[adi]); }
         var songQueues = document.querySelectorAll('[data-spore-type="song_queue"]');
         for (var sqn = 0; sqn < songQueues.length; sqn++) { sporeSongQueueInit(songQueues[sqn]); }
         var qaCards = document.querySelectorAll('[data-spore-type="qa_card"]');
@@ -5398,11 +5776,21 @@
         subathon_start: function (feed, el) { sporeSubathonStart(el); },
         qa_show: function (feed, el, item, raw) { sporeQaPaint(el, raw); },
         song_queue_show: function (feed, el, item, raw) { sporeSongQueuePaint(el, raw); },
+        viewer_queue_show: function (feed, el, item, raw) { sporeViewerQueuePaint(el, raw); },
+        ad_countdown_show: function (feed, el, item, raw) { sporeAdPaint(el, raw); },
         replay_play: function (feed, el, item, raw) { sporeReplayPlay(el, raw); },
         replay_stop: function (feed, el) { sporeReplayStop(el, true); },
         trivia_show: function (feed, el, item, raw) { sporeTriviaPaint(el, raw); },
         marble_show: function (feed, el, item, raw) { sporeMarblePaint(el, raw); },
         bar_race_show: function (feed, el, item, raw) { sporeBarRacePaint(el, raw); },
+        plinko_show: function (feed, el, item, raw) { sporePlinkoPaint(el, raw); },
+        chart_add: function (feed, el, item) { sporeChartAdd(el, item.value); },
+        chart_clear: function (feed, el) { sporeChartClear(el); },
+        frame_pulse: function (feed, el, item, raw, opt) { opt = opt || {}; sporeFramePulse(el, opt.color, opt.duration_ms); },
+        frame_glow_on: function (feed, el) { el.classList.add('is-glow'); },
+        frame_glow_off: function (feed, el) { el.classList.remove('is-glow'); },
+        frame_heartbeat: function (feed, el, item) { sporeFrameHeartbeat(el, item.value); },
+        frame_color: function (feed, el, item) { sporeFrameColor(el, item.text); },
         shoutout_show: function (feed, el, item, raw, opt) { sporeShoutoutShow(el, raw, opt || {}); },
         shoutout_hide: function (feed, el) { sporeShoutoutHide(el); },
         subathon_pause: function (feed, el) { sporeSubathonPause(el); },

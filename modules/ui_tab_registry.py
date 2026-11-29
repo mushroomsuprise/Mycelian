@@ -49,6 +49,7 @@ SETTINGS_TABS: Tuple[TabSpec, ...] = (
     TabSpec("Steam", service="steam"),
     TabSpec("Spotify", service="spotify"),
     TabSpec("YouTube", service="youtube"),
+    TabSpec("Kick", service="kick"),
     TabSpec("Streamlabs", service="streamlabs"),
     TabSpec("StreamElements", service="streamelements"),
     TabSpec("Discord", service="discord"),
@@ -73,6 +74,9 @@ CHATBOT_TABS: Tuple[TabSpec, ...] = (
     TabSpec("Q&A", "forum"),
     TabSpec("Games", "sports_esports"),
     TabSpec("Songs", "queue_music"),
+    TabSpec("Queue", "groups"),
+    TabSpec("Moderation", "shield"),
+    TabSpec("Ads", "campaign"),
 )
 
 

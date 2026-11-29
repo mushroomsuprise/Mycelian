@@ -29,6 +29,7 @@ EXPECTED_FILLS = {
     "steam": "#66C0F4",
     "obs": "#302E31",
     "discord": "#5865F2",
+    "kick": "#53FC18",
     "streamlabs": "#80F5D2",
     "streamelements": "#2700FF",
 }

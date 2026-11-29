@@ -1860,6 +1860,35 @@ test("bits race bars scale to the leader and mark the winner", () => {
     assert.equal(s.txt(".spore-mg-foot"), "Bo wins bits race!");
 });
 
+test("plinko: ball path follows the server's bounces into its slot, sub and foot text", () => {
+    const s = mgSetup("plinko", '<canvas class="spore-plinko-canvas"></canvas>', "plinko_show");
+    const g = s.win.sporePlinkoGeom(4, 500, 500);
+    const path = [1, 1, 0, 1];
+    const start = s.win.sporePlinkoBall(g, path, 0, 5);
+    assert.ok(Math.abs(start.x - g.cx) < 1e-6 && start.y < g.top);
+    // Each of the rows + 1 segments takes 1 s; at 2 s the ball sits on row 1's peg, index path[0] = 1.
+    const onRow1 = s.win.sporePlinkoBall(g, path, 2, 5);
+    assert.ok(Math.abs(onRow1.x - (g.cx + (1 - 0.5) * g.sp)) < 1e-6);
+    const nearEnd = s.win.sporePlinkoBall(g, path, 4.999, 5);
+    assert.ok(Math.abs(nearEnd.x - (g.cx + (3 - 2) * g.sp)) < 0.1, "ends over slot 3");
+    assert.equal(s.win.sporePlinkoBall(g, path, 5, 5), null, "landed");
+    const p = { rows: 4, slots: [10, 2, 1, 2, 10], ball_seconds: 2, command: "!plink", drops: [], drops_total: 0, leaderboard: [] };
+    s.fire({ kind: "plinko", phase: "running", title: "Plinko", server_now: s.now(), ends_at: s.now() + 60, plinko: p });
+    assert.ok(!s.el.classList.contains("is-hidden"));
+    assert.equal(s.txt(".spore-mg-sub"), "0 balls");
+    assert.equal(s.txt(".spore-mg-foot"), "Type !plink to play");
+    const drops = [{ id: 1, name: "Ann", color: "#f00", path: [0, 0, 0, 0], slot: 0, points: 10, at: s.now() }];
+    s.fire({ kind: "plinko", phase: "running", server_now: s.now(), ends_at: s.now() + 50,
+        plinko: Object.assign({}, p, { drops, drops_total: 1, leaderboard: [{ name: "Ann", score: 10 }] }) });
+    assert.equal(s.txt(".spore-mg-sub"), "1 ball");
+    assert.equal(s.txt(".spore-mg-foot"), "1. Ann 10");
+    s.fire({ kind: "plinko", phase: "landing", server_now: s.now(), ends_at: s.now() + 2, plinko: Object.assign({}, p, { drops }) });
+    assert.equal(s.txt(".spore-mg-sub"), "Last balls landing");
+    s.fire({ kind: "plinko", phase: "results", winners: ["Ann"], message: "Ann wins Plinko with 10 points!", server_now: s.now(),
+        ends_at: s.now() + 15, plinko: p });
+    assert.equal(s.txt(".spore-mg-foot"), "Ann wins Plinko with 10 points!");
+});
+
 test("mini-game control actions go to the server", () => {
     const s = setup();
     for (const a of ["minigame_trivia", "minigame_skip", "minigame_stop"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
@@ -1949,4 +1978,128 @@ test("spotify and song request control actions ask the server", () => {
     for (const a of ["spotify_toggle", "spotify_next", "sr_skip", "sr_clear"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
     const sent = s.socket.emitted.filter((e) => e[0] === "spotify_control").map((e) => e[1].op);
     assert.deepEqual(sent, ["toggle", "next", "sr_skip", "sr_clear"]);
+});
+
+/* ------------------------------------------------------------------ live chart and cam frame */
+
+test("live chart: plots feed numbers over its window, value text, min/max and clear", () => {
+    const s = feedSetup('<div id="e" data-spore-type="live_chart" data-spore-chart-style="area" data-spore-chart-window="60" ' +
+        'data-spore-chart-format="{value} bpm (avg {avg})" data-spore-chart-ymin="" data-spore-chart-ymax="">' +
+        '<div class="spore-chart-head"><span class="spore-chart-title"></span><span class="spore-chart-value"></span></div>' +
+        '<svg class="spore-chart-svg"><path class="spore-chart-area" d=""></path><path class="spore-chart-line" d=""></path></svg>' +
+        '<div class="spore-chart-foot"><span class="spore-chart-min"></span><span class="spore-chart-max"></span></div></div>',
+    { source: { kind: "event", events: ["heart_rate_update"] }, mapping: { value_field: "bpm" }, target: { id: "chart_add" } });
+    const el = s.doc.getElementById("e");
+    const q = (sel) => el.querySelector(sel);
+    s.fire({ bpm: 80 });
+    s.clock.tick(10000);
+    s.fire({ bpm: 100 });
+    s.fire({ bpm: "" });  // no reading: ignored
+    assert.equal(q(".spore-chart-value").textContent, "100 bpm (avg 90)");
+    assert.equal(q(".spore-chart-min").textContent, "min 80");
+    assert.equal(q(".spore-chart-max").textContent, "max 100");
+    assert.match(q(".spore-chart-line").getAttribute("d"), /^M[\d.]+ [\d.]+L[\d.]+ [\d.]+L100 [\d.]+$/);
+    assert.match(q(".spore-chart-area").getAttribute("d"), /L100 40L[\d.]+ 40Z$/);
+    // Points older than the window drop out (the one just before the window edge stays).
+    s.clock.tick(120000);
+    s.fire({ bpm: 90 });
+    assert.equal(q(".spore-chart-min").textContent, "min 90");
+    el.setAttribute("data-spore-chart-style", "bars");
+    s.fire({ bpm: 95 });
+    assert.equal(q(".spore-chart-line").getAttribute("d"), "");
+    assert.equal((q(".spore-chart-area").getAttribute("d").match(/Z/g) || []).length, 3);
+    s.win.sporeChartAdd("e", 70);
+    assert.equal(q(".spore-chart-value").textContent.split(" ")[0], "70");
+    s.feed.target = { id: "chart_clear" };
+    s.fire({});
+    assert.equal(q(".spore-chart-value").textContent, "");
+    assert.equal(q(".spore-chart-line").getAttribute("d"), "");
+});
+
+test("cam frame: pulse, glow, heartbeat and color targets", () => {
+    const html = '<div id="e" data-spore-type="cam_frame" data-spore-frame-style="neon"><div class="spore-frame-ring" ' +
+        'style="--frame-react:#facc15;--frame-pulse-ms:800ms"></div><div class="spore-frame-label">Me</div></div>';
+    const s = feedSetup(html, { source: { kind: "event", events: ["next_alert"] }, target: { id: "frame_pulse", options: {} } });
+    const el = s.doc.getElementById("e");
+    const ring = el.querySelector(".spore-frame-ring");
+    s.fire({ alert_type: "follow" });
+    assert.ok(el.classList.contains("is-pulse"));
+    assert.equal(ring.style.getPropertyValue("--frame-flash"), "#facc15");
+    s.clock.tick(800);
+    assert.ok(!el.classList.contains("is-pulse"));
+    s.feed.target = { id: "frame_pulse", options: { color: "#ff0000", duration_ms: 300 } };
+    s.fire({});
+    assert.equal(ring.style.getPropertyValue("--frame-flash"), "#ff0000");
+    assert.equal(ring.style.getPropertyValue("--frame-pulse-ms"), "300ms");
+    s.feed.target = { id: "frame_glow_on" };
+    s.fire({});
+    assert.ok(el.classList.contains("is-glow"));
+    s.feed.target = { id: "frame_glow_off" };
+    s.fire({});
+    assert.ok(!el.classList.contains("is-glow"));
+    s.feed.target = { id: "frame_heartbeat" };
+    s.feed.mapping = { value_field: "bpm" };
+    s.fire({ bpm: 120 });
+    assert.ok(el.classList.contains("is-beat"));
+    assert.equal(ring.style.getPropertyValue("--frame-beat-ms"), "500ms");
+    s.fire({ bpm: 0 });
+    assert.ok(!el.classList.contains("is-beat"));
+    s.feed.target = { id: "frame_color" };
+    s.feed.mapping = { text_field: "color" };
+    s.fire({ color: "#22c55e" });
+    assert.equal(ring.style.getPropertyValue("--frame-color"), "#22c55e");
+});
+
+/* ------------------------------------------------------------------ viewer queue and ad countdown */
+
+test("viewer queue block: rows with notes, playing line, closed and empty text", () => {
+    const s = feedSetup('<div id="e" class="is-closed" data-spore-type="viewer_queue" data-spore-vq-rows="2" data-spore-vq-notes="true" ' +
+        'data-spore-vq-closed="Closed!" data-spore-vq-empty="Type {command}"><div class="spore-vq-head"><span class="spore-vq-title"></span>' +
+        '<span class="spore-vq-count"></span></div><div class="spore-vq-playing"></div><div class="spore-vq-list"></div><div class="spore-vq-foot"></div></div>',
+    { source: { kind: "event", events: ["viewer_queue_update"] }, target: { id: "viewer_queue_show" } });
+    const el = s.doc.getElementById("e");
+    const q = (sel) => el.querySelector(sel).textContent;
+    s.win.sporeInitWidgets();
+    assert.equal(s.socket.emitted.filter((e) => e[0] === "viewer_queue_request_state").length, 1);
+    assert.equal(q(".spore-vq-foot"), "Closed!");
+    s.fire({ open: true, max: 10, command: "!hop", entries: [], playing: [] });
+    assert.ok(!el.classList.contains("is-closed"));
+    assert.equal(q(".spore-vq-foot"), "Type !hop");
+    s.fire({ open: true, max: 10, entries: [{ position: 1, name: "Ann", note: "ann#1" }, { position: 2, name: "Bo" }, { position: 3, name: "Cy" }],
+        playing: [{ name: "Di", note: "di.gg" }] });
+    assert.equal(q(".spore-vq-count"), "3 / 10");
+    assert.equal(q(".spore-vq-playing"), "Di (di.gg)");
+    assert.deepEqual(el.querySelectorAll(".spore-vq-row").map((r) => r.textContent), ["1. Ann  ann#1", "2. Bo", "+1 more"]);
+    assert.equal(q(".spore-vq-foot"), "");
+});
+
+test("ad countdown block: warning, break and idle", () => {
+    const s = feedSetup('<div id="e" class="is-idle" data-spore-type="ad_countdown" data-spore-ad-warn="Ads in {time}" ' +
+        'data-spore-ad-break="Back in {seconds}s"><div class="spore-ad-text"></div><div class="spore-ad-bar"><i></i></div></div>',
+    { source: { kind: "event", events: ["ad_schedule_update"] }, target: { id: "ad_countdown_show" } });
+    const el = s.doc.getElementById("e");
+    const now = () => s.win.Date.now() / 1000;
+    s.win.sporeInitWidgets();
+    assert.equal(s.socket.emitted.filter((e) => e[0] === "ad_manager_request").length, 1);
+    s.fire({ state: "warning", server_now: now(), next_ad_at: now() + 65, warn_seconds: 60 });
+    assert.ok(!el.classList.contains("is-idle"));
+    assert.equal(el.querySelector(".spore-ad-text").textContent, "Ads in 1:05");
+    s.clock.tick(6000);
+    assert.equal(el.querySelector(".spore-ad-text").textContent, "Ads in 0:59");
+    s.fire({ state: "break", server_now: now(), break_ends_at: now() + 30, ad_seconds: 60 });
+    assert.equal(el.getAttribute("data-state"), "break");
+    assert.equal(el.querySelector(".spore-ad-text").textContent, "Back in 30s");
+    assert.equal(el.querySelector(".spore-ad-bar i").style.width, "50%");
+    s.clock.tick(31000);
+    assert.ok(el.classList.contains("is-idle"));
+    s.fire({ state: "idle", server_now: now() });
+    assert.ok(el.classList.contains("is-idle"));
+});
+
+test("queue and ad control actions go to the server", () => {
+    const s = setup();
+    for (const a of ["queue_next", "queue_open", "ad_snooze", "ad_run_90"]) { s.I.sporeDispatchControlAction(a, {}, "tpl"); }
+    assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "viewer_queue_control").map((e) => plain(e[1]).op), ["next", "open"]);
+    assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "ad_manager_control").map((e) => plain(e[1])),
+        [{ op: "snooze" }, { op: "run", length: 90 }]);
 });

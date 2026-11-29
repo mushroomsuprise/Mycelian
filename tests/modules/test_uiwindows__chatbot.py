@@ -240,7 +240,7 @@ def test_unique_command_token():
 
 def test_get_container_for_tab_maps_every_tab(monkeypatch, clean_globals):
     sentinels = {}
-    for kind in ("commands", "events", "quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games"):
+    for kind in ("commands", "events", "quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games", "songs", "queue", "moderation", "ads"):
         sentinels[kind] = object()
         monkeypatch.setattr(tab, f"{kind}_container", sentinels[kind])
     for kind, obj in sentinels.items():
@@ -822,14 +822,14 @@ def test_create_chatbot_tab_builds_all_sub_tabs(monkeypatch, clean_globals, mgr)
     monkeypatch.setattr(tab, "ItemsPanel", SpyItemsPanel)
 
     async def check(user):
-        for label in ("Commands", "Events", "Quotes", "Greetings", "Giveaways", "Polls", "Predictions", "Q&A", "Games"):
+        for label in ("Commands", "Events", "Quotes", "Greetings", "Giveaways", "Polls", "Predictions", "Q&A", "Games", "Songs", "Queue", "Moderation", "Ads"):
             await user.should_see(label)
 
     run_ui(tab.create_chatbot_tab, check)
 
     assert len(refs) == 1
     assert loaded == [1]
-    for kind in ("commands", "events", "quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games"):
+    for kind in ("commands", "events", "quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games", "songs", "queue", "moderation", "ads"):
         assert tab.get_container_for_tab(kind) is not None
     assert tab._items_panels["commands"].built and tab._items_panels["events"].built
     # The other sub-tabs build the first time they are opened.

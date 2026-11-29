@@ -5,6 +5,7 @@
     <title>Connector Settings</title>
     <meta charset="utf-8" />
     <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+    <script src="mycelian-pi.js"></script>
     <style>
         .section {
             margin-bottom: 16px;
@@ -82,6 +83,7 @@
 
     <sdpi-item label="Connection" class="section">
         <sdpi-textfield setting="serverUrl" label="Mycelian server" placeholder="127.0.0.1:5000" default="127.0.0.1:5000"></sdpi-textfield>
+        <sdpi-textfield setting="pairingCode" global label="Pairing code" placeholder="Only needed for another PC"></sdpi-textfield>
         <button type="button" class="refresh-button" id="test-connection">Test</button>
         <div id="connection-status" class="status-message"></div>
     </sdpi-item>
@@ -248,7 +250,7 @@
             showConnectionStatus('Testing connection...', 'info');
 
             try {
-                const response = await fetch(`http://${host}:${port}/api/streamdeck/check_connection`);
+                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/check_connection`);
                 const result = await response.json();
                 if (result.success) {
                     showConnectionStatus('Connected to Mycelian', 'success');
@@ -270,7 +272,7 @@
             refreshConnectorsBtn.disabled = true;
 
             try {
-                const response = await fetch(`http://${host}:${port}/api/streamdeck/get_connectors`);
+                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/get_connectors`);
                 const result = await response.json();
 
                 if (result.success && Array.isArray(result.connectors)) {

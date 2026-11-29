@@ -97,7 +97,7 @@ def _inject_served_overlay_scripts(html: str) -> str:
 # OBS docks (not overlays, which stay transparent and unthemed) are served with the
 # current theme so their first paint is themed; their theme_update handler then
 # replaces this same <style id="mycelian-theme-vars"> live.
-_THEMED_DOCK_TEMPLATES = frozenset({"source_controls", "activity_feed", "stream_health"})
+_THEMED_DOCK_TEMPLATES = frozenset({"source_controls", "activity_feed", "stream_health", "queue_dock", "ads_dock"})
 
 
 def _inject_spore_animation_css(html: str) -> str:
@@ -1738,6 +1738,30 @@ class WebEngine:
                 )
             return None
 
+        @self.app.before_request
+        def _streamdeck_routes_paired_only():
+            path = request.path or ""
+            from .streamdeck_pairing import HEADER, is_streamdeck_route, request_refusal
+
+            if not is_streamdeck_route(path):
+                return None
+            if request.method == "OPTIONS":
+                # Never approve a browser preflight for these routes.
+                return ("", 403)
+            refusal = request_refusal(
+                request.headers.get("Origin"),
+                request.headers.get("Sec-Fetch-Site"),
+                request.headers.get(HEADER),
+            )
+            if refusal is None:
+                return None
+            status, body = refusal
+            if status == 403:
+                logger.warning(
+                    "Blocked a browser call to %s (Origin %s)", path, request.headers.get("Origin") or "-"
+                )
+            return (json.dumps(body), status, {"Content-Type": "application/json"})
+
         @self.app.after_request
         def add_cors_headers(response):
             start = getattr(g, "_bottleneck_req_start", None)
@@ -1748,8 +1772,10 @@ class WebEngine:
                     _bottleneck_print(
                         f"slow_route path={request.path} elapsed={elapsed_ms:.0f}ms"
                     )
-            if (request.path or "").startswith("/remote"):
-                return response  # the phone remote is same-origin only: no CORS
+            if (request.path or "").startswith(("/remote", "/api/streamdeck/")):
+                # The phone remote is same-origin only, and the Stream Deck routes are
+                # for the plugin's own process: no CORS for either.
+                return response
             response.headers["Access-Control-Allow-Origin"] = "*"
             response.headers["Access-Control-Allow-Methods"] = (
                 "GET, POST, PUT, DELETE, OPTIONS"
@@ -9674,6 +9700,60 @@ class WebEngine:
                 return get_minigames().control(str(op or ""))
             except Exception as e:
                 logger.error("Error handling minigame_control: %s", e, exc_info=True)
+                return {"ok": False, "reason": "error"}
+
+        @self.socketio.on("viewer_queue_request_state")
+        def handle_viewer_queue_request_state(data=None):
+            """Replay the viewer queue (viewer_queue_update) to an overlay or dock that just loaded."""
+            try:
+                from .viewer_queue import get_viewer_queue
+
+                state = get_viewer_queue().state()
+                self.safe_emit("viewer_queue_update", state, to=request.sid)
+                return state
+            except Exception as e:
+                logger.debug("viewer_queue_request_state failed: %s", e)
+                return {}
+
+        @self.socketio.on("viewer_queue_control")
+        def handle_viewer_queue_control(data=None):
+            """Viewer queue from the dock / Source Controls / Stream Deck: {op, name?}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            data = data if isinstance(data, dict) else {"op": data}
+            try:
+                from .viewer_queue import get_viewer_queue
+
+                return get_viewer_queue().control(str(data.get("op") or ""), data.get("name"))
+            except Exception as e:
+                logger.error("Error handling viewer_queue_control: %s", e, exc_info=True)
+                return {"ok": False, "reason": "error"}
+
+        @self.socketio.on("ad_manager_request")
+        def handle_ad_manager_request(data=None):
+            """The ad dock and Ad countdown blocks ask for the current ad state."""
+            try:
+                from .ad_manager import get_ad_manager
+
+                state = get_ad_manager().snapshot()
+                self.safe_emit("ad_schedule_update", state, to=request.sid)
+                return state
+            except Exception as e:
+                logger.debug("ad_manager_request failed: %s", e)
+                return {}
+
+        @self.socketio.on("ad_manager_control")
+        def handle_ad_manager_control(data=None):
+            """Snooze the next ad or run one now: {op: snooze | run, length?}."""
+            if _reject_non_localhost_socket():
+                return {"ok": False, "reason": "forbidden"}
+            data = data if isinstance(data, dict) else {"op": data}
+            try:
+                from .ad_manager import get_ad_manager
+
+                return get_ad_manager().control(str(data.get("op") or ""), data.get("length"))
+            except Exception as e:
+                logger.error("Error handling ad_manager_control: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
         @self.socketio.on("activity_feed_skip_alert")

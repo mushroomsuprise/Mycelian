@@ -1,6 +1,6 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Chat mini-games: Trivia, Marble race and Bits race, one at a time.
+"""Chat mini-games: Trivia, Marble race, Bits race and Plinko, one at a time.
 
 Every game follows the same shape: an optional join phase, the game itself, then results
 (announced in chat and/or on the chat banner) before going back to idle.
@@ -12,6 +12,9 @@ Every game follows the same shape: an optional join phase, the game itself, then
   animate it on a track drawn from ``track_seed``.
 * **Bits race**: bars fill from bits, channel points, subs and donations for a set time,
   per team (viewers pick with ``!team <name>``) or per viewer.
+* **Plinko**: viewers ``!drop`` balls down a board of pegs into point slots (a few each, with a
+  cooldown); bits and channel points drop bonus balls. Each ball's path is decided here, so every
+  overlay shows the same bounces, and points count once the ball lands.
 
 Overlays get ``minigame_update`` (see :meth:`MiniGames.overlay_state`) whenever something
 changes and can ask for it with ``minigame_request_state``. Source Controls / Stream Deck
@@ -35,10 +38,14 @@ logger = logging.getLogger(__name__)
 _SETTINGS_PATH = "Chatbot/MiniGames/settings"
 _TRIVIA_PATH = "Chatbot/MiniGames/trivia"
 
-GAMES = ("trivia", "marble_race", "bar_race")
-GAME_LABELS = {"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race"}
-IDLE, JOINING, QUESTION, REVEAL, RACING, RUNNING, RESULTS = (
-    "idle", "joining", "question", "reveal", "racing", "running", "results")
+GAMES = ("trivia", "marble_race", "bar_race", "plinko")
+GAME_LABELS = {"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race", "plinko": "Plinko"}
+IDLE, JOINING, QUESTION, REVEAL, RACING, RUNNING, LANDING, RESULTS = (
+    "idle", "joining", "question", "reveal", "racing", "running", "landing", "results")
+PLINKO_ROWS = (6, 16)
+PLINKO_RECENT_DROPS = 40       # drops sent to overlays (older balls have long landed)
+PLINKO_MAX_BONUS_AT_ONCE = 10  # bonus balls from one cheer or redemption
+_PLINKO_LADDER = (1, 2, 5, 10, 25, 50, 100)
 LETTERS = "ABCD"
 CHECKPOINTS = 8
 RESULTS_SECONDS = 15.0
@@ -99,12 +106,47 @@ class BarRaceSettings:
 
 
 @dataclass
+class PlinkoSettings:
+    drop_command: str = "drop"
+    duration_seconds: int = 90
+    rows: int = 10
+    slot_values: str = "100, 40, 15, 5, 2, 1, 2, 5, 15, 40, 100"
+    drops_per_viewer: int = 3     # 0 = no limit
+    cooldown_seconds: int = 5
+    bits_per_drop: int = 100      # bonus ball per this many bits (0 = off)
+    points_per_drop: int = 1000   # bonus ball per this many channel points (0 = off)
+    ball_seconds: float = 3.5     # how long a ball takes to fall
+    announce_big_hits: bool = True
+
+
+def default_slot_values(rows: int) -> List[int]:
+    """Symmetric slot values for a board: the edges (rare) pay the most."""
+    half = rows / 2.0
+    out = []
+    for i in range(rows + 1):
+        d = abs(i - half) / half if half else 0.0
+        out.append(_PLINKO_LADDER[round(d * (len(_PLINKO_LADDER) - 1))])
+    return out
+
+
+def plinko_slots(settings: "PlinkoSettings") -> List[int]:
+    """Slot values from the settings text; the default ladder when it doesn't fit the board."""
+    rows = max(PLINKO_ROWS[0], min(PLINKO_ROWS[1], int(settings.rows or 10)))
+    try:
+        values = [int(float(v)) for v in re.split(r"[,\s]+", str(settings.slot_values or "").strip()) if v]
+    except ValueError:
+        values = []
+    return values if len(values) == rows + 1 else default_slot_values(rows)
+
+
+@dataclass
 class GameSettings:
     announce_chat: bool = True
     announce_banner: bool = False
     trivia: TriviaSettings = field(default_factory=TriviaSettings)
     marble_race: MarbleSettings = field(default_factory=MarbleSettings)
     bar_race: BarRaceSettings = field(default_factory=BarRaceSettings)
+    plinko: PlinkoSettings = field(default_factory=PlinkoSettings)
 
 
 def _sub(cls: Any, raw: Any) -> Any:
@@ -126,6 +168,11 @@ def settings_from_dict(raw: Any) -> GameSettings:
     s.trivia = _sub(TriviaSettings, raw.get("trivia"))
     s.marble_race = _sub(MarbleSettings, raw.get("marble_race"))
     s.bar_race = _sub(BarRaceSettings, raw.get("bar_race"))
+    s.plinko = _sub(PlinkoSettings, raw.get("plinko"))
+    try:
+        s.plinko.rows = max(PLINKO_ROWS[0], min(PLINKO_ROWS[1], int(s.plinko.rows or 10)))
+    except (TypeError, ValueError):
+        s.plinko.rows = 10
     if s.bar_race.mode not in ("teams", "viewers"):
         s.bar_race.mode = "teams"
     teams = [str(t).strip() for t in (s.bar_race.teams or []) if str(t).strip()][:6]
@@ -296,6 +343,9 @@ class MiniGames:
         self.race: List[Dict[str, Any]] = []
         # bar race
         self.teams: Dict[str, Dict[str, Any]] = {}
+        # plinko
+        self.drops: List[Dict[str, Any]] = []
+        self.slots: List[int] = []
 
     @property
     def active(self) -> bool:
@@ -367,6 +417,14 @@ class MiniGames:
                 self.track_seed = self.rng.randint(1, 2**31 - 1)
                 say = (f"Marble race! Type !{_clean_command(s.marble_race.join_command, 'join')} in the next "
                        f"{int(self.ends_at - now)} seconds to join. Cheer bits to boost your marble.")
+            elif kind == "plinko":
+                p = s.plinko
+                self.slots = plinko_slots(p)
+                self.phase, self.ends_at = RUNNING, now + max(10, int(p.duration_seconds or 90))
+                each = f" ({int(p.drops_per_viewer)} each)" if p.drops_per_viewer else ""
+                bonus = f" Cheer {int(p.bits_per_drop)} bits for a bonus ball." if p.bits_per_drop else ""
+                say = (f"Plinko! Type !{_clean_command(p.drop_command, 'drop')} to drop a ball{each}. "
+                       f"Top score in {int(self.ends_at - now)} seconds wins.{bonus}")
             else:
                 br = s.bar_race
                 self.phase, self.ends_at = RUNNING, now + max(10, int(br.duration_seconds or 180))
@@ -455,11 +513,23 @@ class MiniGames:
                 elif self.phase == RACING:
                     banner = self._finish(now, [r["name"] for r in self.race[:3]])
                     messages.append(banner)
+                elif self.phase == RUNNING and self.kind == "plinko":
+                    last = max([d["lands_at"] for d in self.drops] + [now])
+                    if last > now:
+                        self.phase, self.ends_at = LANDING, last + 0.5
+                    else:
+                        banner = self._finish(now, self._plinko_winners())
+                        messages.append(banner)
+                elif self.phase == LANDING:
+                    banner = self._finish(now, self._plinko_winners())
+                    messages.append(banner)
                 elif self.phase == RUNNING:
                     banner = self._finish(now, self._bar_winners())
                     messages.append(banner)
                 elif self.phase == RESULTS:
                     self._reset()
+            if self.kind == "plinko" and self.phase in (RUNNING, LANDING):
+                messages.extend(self._plinko_land(now))
             dirty = self._dirty
         if changed or dirty:
             self._changed()
@@ -601,6 +671,60 @@ class MiniGames:
         top = max(b["value"] for b in bars)
         return [b["name"] for b in bars if b["value"] == top]
 
+    # -- plinko -----------------------------------------------------------------------
+
+    def _drop(self, key: str, name: str, now: float, bonus: bool = False) -> bool:
+        p = self.settings.plinko
+        player = self.players.setdefault(key, {"name": name, "color": COLORS[len(self.players) % len(COLORS)],
+                                               "score": 0, "drops": 0, "last_drop": None})
+        if not bonus:
+            if p.drops_per_viewer and player["drops"] >= int(p.drops_per_viewer):
+                return False
+            last = player.get("last_drop")
+            if last is not None and now - last < max(0, int(p.cooldown_seconds or 0)):
+                return False
+            player["drops"] += 1
+            player["last_drop"] = now
+        rows = len(self.slots) - 1
+        path = [1 if self.rng.random() < 0.5 else 0 for _ in range(rows)]
+        slot = sum(path)
+        self.drops.append({
+            "id": len(self.drops) + 1, "key": key, "name": name, "color": player["color"], "path": path,
+            "slot": slot, "points": int(self.slots[slot]), "at": round(now, 3),
+            "lands_at": round(now + max(1.0, float(p.ball_seconds or 3.5)), 3), "landed": False, "bonus": bonus,
+        })
+        self._changed(now_emit=False)
+        return True
+
+    def _plinko_land(self, now: float) -> List[str]:
+        """Count balls that have landed; big hits get a chat shout-out."""
+        out = []
+        top = max(self.slots) if self.slots else 0
+        for d in self.drops:
+            if d["landed"] or d["lands_at"] > now:
+                continue
+            d["landed"] = True
+            player = self.players.get(d["key"])
+            if player is not None:
+                player["score"] = player.get("score", 0) + d["points"]
+            if self.settings.plinko.announce_big_hits and top > 0 and d["points"] >= top:
+                out.append(f"{d['name']} hit the {d['points']} slot!")
+            self._changed(now_emit=False)
+        return out
+
+    def _plinko_board(self) -> List[Dict[str, Any]]:
+        ranked = sorted(self.players.values(), key=lambda pl: -pl.get("score", 0))
+        return [{"name": pl["name"], "score": pl.get("score", 0), "color": pl.get("color")}
+                for pl in ranked[:5] if pl.get("score", 0) > 0]
+
+    def _plinko_winners(self) -> List[str]:
+        self._plinko_land(float("inf"))
+        ranked = sorted(self.players.values(), key=lambda pl: -pl.get("score", 0))
+        if not ranked or ranked[0].get("score", 0) <= 0:
+            return []
+        top = ranked[0]["score"]
+        return [pl["name"] for pl in ranked if pl.get("score") == top]
+
     # -- results -------------------------------------------------------------------
 
     def _finish(self, now: float, winners: List[str]) -> str:
@@ -611,6 +735,9 @@ class MiniGames:
             self.message = f"{label} is over. No winner this time!"
         elif self.kind == "marble_race":
             self.message = f"{winners[0]} wins the marble race!"
+        elif self.kind == "plinko":
+            top = max((pl.get("score", 0) for pl in self.players.values()), default=0)
+            self.message = f"{' and '.join(winners)} {'wins' if len(winners) == 1 else 'win'} Plinko with {top} points!"
         elif self.kind == "bar_race" and self.settings.bar_race.mode == "teams":
             self.message = f"Team {' and '.join(winners)} wins the bits race!"
         else:
@@ -647,6 +774,10 @@ class MiniGames:
             if self.phase == JOINING and cmd == _clean_command(self.settings.marble_race.join_command, "join"):
                 self._join(key, name)
                 return None
+            if self.kind == "plinko" and self.phase == RUNNING \
+                    and cmd == _clean_command(self.settings.plinko.drop_command, "drop"):
+                self._drop(key, name, self._clock())
+                return None
             if self.phase == RUNNING and self.settings.bar_race.mode == "teams" and len(parts) > 1 \
                     and cmd == _clean_command(self.settings.bar_race.team_command, "team"):
                 self._team_pick(key, name, parts[1])
@@ -654,7 +785,7 @@ class MiniGames:
 
     def on_event(self, event_type: str, data: Dict[str, Any]) -> None:
         """Bits, channel points, subs and donations: marble boosts and bits-race value."""
-        if not self.active or self.kind not in ("marble_race", "bar_race"):
+        if not self.active or self.kind not in ("marble_race", "bar_race", "plinko"):
             return
         data = data or {}
         name = str(data.get("username") or data.get("display_name") or "").strip()
@@ -678,6 +809,16 @@ class MiniGames:
                     if key in self.players:
                         self.players[key]["boosts"] = min(int(s.max_boosts or 5), self.players[key].get("boosts", 0) + boosts)
                         self._changed(now_emit=False)
+            elif self.kind == "plinko" and self.phase == RUNNING:
+                p = self.settings.plinko
+                balls = 0
+                if event_type == "bits" and p.bits_per_drop:
+                    balls = int(amount // max(1, int(p.bits_per_drop)))
+                elif event_type == "channel_point_redemption" and p.points_per_drop:
+                    balls = int(amount // max(1, int(p.points_per_drop)))
+                now = self._clock()
+                for _ in range(min(balls, PLINKO_MAX_BONUS_AT_ONCE)):
+                    self._drop(key, name, now, bonus=True)
             elif self.kind == "bar_race" and self.phase == RUNNING:
                 br = self.settings.bar_race
                 value = 0.0
@@ -724,6 +865,18 @@ class MiniGames:
                     "race": [dict(r) for r in self.race],
                     "race_started_at": self.started_at if self.phase in (RACING, RESULTS) else 0,
                     "checkpoints": CHECKPOINTS,
+                }
+            elif self.kind == "plinko":
+                p = self.settings.plinko
+                recent = self.drops[-PLINKO_RECENT_DROPS:]
+                state["plinko"] = {
+                    "rows": len(self.slots) - 1, "slots": list(self.slots),
+                    "ball_seconds": max(1.0, float(p.ball_seconds or 3.5)),
+                    "command": "!" + _clean_command(p.drop_command, "drop"),
+                    "drops": [{k: d[k] for k in ("id", "name", "color", "path", "slot", "points", "at", "bonus")}
+                              for d in recent],
+                    "drops_total": len(self.drops),
+                    "leaderboard": self._plinko_board(),
                 }
             elif self.kind == "bar_race":
                 bars = self._bars()

@@ -18,7 +18,19 @@ MODULE_TESTS = ROOT / "tests" / "modules"
 JS_TESTS = ROOT / "tests" / "js"
 
 # Root files tested somewhere other than tests/modules.
-ELSEWHERE = {"run_tests.py": ROOT / "tests" / "test_run_tests.py"}
+ELSEWHERE = {
+    "run_tests.py": ROOT / "tests" / "test_run_tests.py",
+    # Tested together with the module they belong to:
+    "modules/global_variables.py": ROOT / "tests" / "modules" / "test_connector_logic.py",
+    "modules/heart_rate_service.py": ROOT / "tests" / "modules" / "test_heart_rate.py",
+    "modules/uiwindows/tabs/heart_rate_tab.py": ROOT / "tests" / "modules" / "test_heart_rate.py",
+    "modules/quick_hotkeys.py": ROOT / "tests" / "modules" / "test_quick_actions.py",
+    "modules/tts_edge.py": ROOT / "tests" / "modules" / "test_alert_rules.py",
+    "modules/uiwindows/template_bundle_ui.py": ROOT / "tests" / "modules" / "test_template_bundles.py",
+    "modules/uiwindows/chatbot_ads.py": ROOT / "tests" / "modules" / "test_uiwindows__chatbot_new_tabs.py",
+    "modules/uiwindows/chatbot_moderation.py": ROOT / "tests" / "modules" / "test_uiwindows__chatbot_new_tabs.py",
+    "modules/uiwindows/chatbot_queue.py": ROOT / "tests" / "modules" / "test_uiwindows__chatbot_new_tabs.py",
+}
 ROOT_SCRIPTS = ["main.py", "build.py", "merge_template_configs.py", "pause_alerts.py", "run_tests.py"]
 JS_SOURCES = [
     "assets/default_assets/*.js",

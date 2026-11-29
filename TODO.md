@@ -59,42 +59,92 @@ General:
     [x] - In the Source Controls UI, move the search option to be in the same row/height as the refresh button
 
 YouTube Integration:
-    [] - Add secondary credentials system for YouTube to have a "chatbot", similar to the Twitch system
+    [x] - Add secondary credentials system for YouTube to have a "chatbot", similar to the Twitch system
 
-Kik Integration:
-    [] - Confirm whether "Kik" means Kick (kick.com). If so, the items below are the Kick integration: chat in the chat overlay, follows/subs/gifts as alerts, chatbot and connector send target, activity feed badges
-    [] - Add in Kik integration service
-    [] - Add in chat messages so they appear in the main chat box. Make this a toggle option in the JSON file. Default to being off.
-    [] - Add Kik to the alerts alerts, matching up the Kik equivalent to the current Twitch configurations
-    [] - Add options to the chatbot and connectors that parity Twitch options to allow platform specific targetting for Chatbot and Connectors
-    [] - Add as a send target to the chatbot
-    [] - Add Kik specific badging to activity feeds
-    [] - Add secondary credentials system for Kik to have a "chatbot", similar to the Twitch system
+Kick Integration:
+    [x] - Add in Kick integration service
+    [x] - Add in chat messages so they appear in the main chat box. Make this a toggle option in the JSON file. Default to being off.
+    [x] - Add Kick to the alerts alerts, matching up the Kick equivalent to the current Twitch configurations
+    [x] - Add options to the chatbot and connectors that parity Twitch options to allow platform specific targetting for Chatbot and Connectors
+    [x] - Add as a send target to the chatbot
+    [x] - Add Kick specific badging to activity feeds
+    [x] - Add secondary credentials system for Kick to have a "chatbot", similar to the Twitch system
 
 Game Tracker:
-    [] - Create a whole new tab for the game tracker in Settings (Place just to the right of Game Hooks). Display each game in a similar fashion to the Game Hooks tab, but provide trophy/acheivement stats, platform icon, and a settings option (at least for PSN titles to adjust game title and/or NPWRID like what is availabe on the game cache tab)
-    [] - Have the PSN API load in the data of all games played into the game cache, resolve NPWR ID's, store progress, expose values to Stastitics (only deltas after initial load, do not bomb the stats with the initial load). Expose to the chatbot command/events engine, and to the connectors system. Move the PSN Game cache setup to the new Games Tracker tab, with all options to adjust
-    [] - Repeat above, but for Steam games (will need to get API details).
-    [] - Get game cover art pics via the services, and cache them with a TTL
+    [x] - Create a whole new tab for the game tracker in Settings (Place just to the right of Game Hooks). Display each game in a similar fashion to the Game Hooks tab, but provide trophy/acheivement stats, platform icon, and a settings option (at least for PSN titles to adjust game title and/or NPWRID like what is availabe on the game cache tab)
+    [x] - Have the PSN API load in the data of all games played into the game cache, resolve NPWR ID's, store progress, expose values to Stastitics (only deltas after initial load, do not bomb the stats with the initial load). Expose to the chatbot command/events engine, and to the connectors system. Move the PSN Game cache setup to the new Games Tracker tab, with all options to adjust
+    [x] - Repeat above, but for Steam games (will need to get API details).
+    [x] - Get game cover art pics via the services, and cache them with a TTL
 
 Future Ideas - Integrations:
     [] - TikTok LIVE integration: gifts, likes, follows, shares and chat into alerts, the activity feed and connectors (e.g. via the TikTokLive library)
     [] - More tip platforms via webhook: Ko-fi, Throne, Fourthwall and Patreon feeding the existing donation alert pipeline
-    [] - Two-way Discord: Discord triggers (message in a channel, member joined) and an automatic end-of-stream recap post
-
-Future Ideas - OBS Docks:
-    [] - Alert queue dock: pause, skip, replay and remove queued alerts from inside OBS
-    [] - Quick-actions dock: a grid of connector buttons inside OBS
+    [x] - Two-way Discord: Discord triggers (message in a channel, member joined) and an automatic end-of-stream recap post
 
 Future Ideas - Chatbot:
-    [] - Loyalty points and watch time: currency earned per minute and per event, !points, !gamble, leaderboard, spend on rewards
-    [] - Moderation filters and actions: link, caps, spam and banned-word filters; connector actions to time out, ban and delete messages
-    [] - Viewer queue (join list): !join and !leave, a dock to pick the next viewer, and an overlay list for viewer games
-    [] - Ad manager: dock and overlay countdown before ads, chat warning and a snooze button (ad break trigger and snooze action already exist)
-
-Future Ideas - UI:
-    [] - Regroup Settings: replace the 16-tab strip with a side list grouped as Connections / Features / Data / App; remove the duplicate Games Tracker settings; move appearance options into Theme
-    [] - Clarify the overlay tabs: group Source Settings, Source Controls and Spore Studio into one Overlays area, or rename them (Overlay Config / Live Controls / Designer)
+    [x] - Moderation filters and actions: link, caps, spam and banned-word filters; connector actions to time out, ban and delete messages
+    [x] - Viewer queue (join list): !join and !leave, a dock to pick the next viewer, and an overlay list for viewer games
+    [x] - Ad manager: dock and overlay countdown before ads, chat warning and a snooze button (ad break trigger and snooze action already exist)
 
 Security:
-    [] - Stream Deck HTTP routes (/api/streamdeck/*): keep them open to the local network only (as now; internet addresses are already refused, and a Stream Deck on a second PC must keep working), but add protection against websites opened in a browser on the network calling them (e.g. a pairing token the Stream Deck plugin sends, and no wildcard CORS on these routes)
+    [x] - Stream Deck HTTP routes (/api/streamdeck/*): keep them open to the local network only (as now; internet addresses are already refused, and a Stream Deck on a second PC must keep working), but add protection against websites opened in a browser on the network calling them (e.g. a pairing token the Stream Deck plugin sends, and no wildcard CORS on these routes)
+
+
+Next Release Notes:
+New Features:
+-Added a quick search (Ctrl+K, or the new search button up top). Type anything to jump straight to a tab, setting, chatbot command, connector, template or help page
+-Added a Status Center to the notifications panel. It shows if any of your connected services are having problems, with a button to jump to that service's settings
+-Added a first-time setup wizard to help new users connect Twitch and OBS, add an overlay to OBS, and send a test alert
+-Ctrl+S now saves whatever you are currently editing
+-The app now warns you before closing if you have unsaved changes anywhere, including Spore Studio
+-Added icons to the main tabs and the Chatbot tabs
+-Added undo when clearing notifications or removing an action from a connector
+-Connector actions can now be dragged to reorder them
+-Added better keyboard navigation throughout the app
+-Alerts can now show a random image from a folder each time they play
+-Each alert can now have its own message text, instead of sharing one message for the whole alert type
+-Added rules for each alert type: priority (higher priority alerts play first or can interrupt), minimum amounts, minimum resub months, skip anonymous alerts, and ignored users
+-Added voice settings for text-to-speech, including more natural sounding Microsoft voices, a minimum amount to be read out, a max message length, and a blocked words filter
+-Added new Spore Studio blocks: Emote Rain, Train Meter (follows the hype train, or make your own follow/sub/bits trains), Leaderboard, Credits Roll, Subathon Timer, Raid Shoutout Card, Instant Replay, Song Requests, Q&A Card, and Games
+-Subathon timers save their time, so they keep going through OBS reloads and app restarts
+-The Raid Shoutout card shows the raider's avatar, the game they last played, and plays one of their recent clips
+-Added more animations to Spore Studio (bounce, typewriter, flip, zoom, spring, blur), and a "Then play" option to chain extra effects after something appears
+-Added ready-made Starting Soon, Be Right Back, and Stream Ending templates
+-Countdown timers can now switch your OBS scene when they hit zero
+-Spore Studio templates can now be shared and imported as a single .mycelian file (includes its images, sounds and fonts)
+-Added a Q&A queue to the chatbot. Viewers use !ask, mods can approve questions, and you can show them on stream one at a time
+-Added chat mini-games: Trivia, Marble Race, and Bits Race
+-Added Spotify song requests (!sr and !skip) with limits, cooldowns, an explicit filter, and a blocklist. Off by default
+-Added Spotify playback controls (play/pause, skip, volume, etc) to connectors, Stream Deck, and Source Controls. Requires Spotify Premium, and you will need to reconnect Spotify once
+-Added logic to connectors: If/otherwise, pick at random, wait until, and global variables/counters that can be used in connectors and chatbot responses
+-Added a ton of new OBS connector actions: filters, media sources, replay buffer, virtual camera, studio mode, screenshots, and changing text sources. Also added a "Replay saved" trigger
+-Added instant replay. Save your OBS replay buffer and play it right on your overlay
+-Added new Twitch connector actions to create clips and change channel point rewards
+-Added new Twitch connector triggers for charity donations, Shield Mode, bans/timeouts, unbans, and VIPs/mods being added or removed. You will need to reconnect Twitch once to use these
+-Added a Stream Health OBS dock that shows your bitrate, dropped frames, CPU, viewers, uptime, next ad, and this stream's follows/subs/bits/etc all in one place
+-YouTube can now use a separate bot account to send chatbot and connector messages
+-Added heart rate support for Pulsoid and HypeRate. Show it on stream, use it in chat messages, or trigger connectors when it goes above/below a number
+-Added hotkeys for built-in actions (pause alerts, skip alert, mute, instant replay, etc) without needing to make a connector
+-Added pause alerts, mute alert sounds, skip current alert, and clear alert queue to the tray icon menu
+-Added a phone remote. Control alerts, instant replay, Spotify, Q&A and your Stream Deck connectors from your phone on the same wifi. Off by default and protected with a PIN
+-Added Chat Plinko! Viewers type !drop to drop balls down a peg board into point slots. Cheering bits or redeeming channel points drops bonus balls. Show it on stream with the new Plinko block in Spore Studio
+-Added a Live Chart widget to Spore Studio. It graphs any number over time, like your heart rate, viewers or bits (line, area or bar style)
+-Added a Reactive Cam Frame widget to Spore Studio. It's a border for your webcam that pulses on alerts, can glow during a hype train, and can beat along with your heart rate
+-Added chat moderation filters (Chatbot > Moderation): links (with !permit), caps, spam and banned words. Each filter can delete the message, time out, ban or just warn, with an option to warn first
+-Added connector actions to time out, ban and unban viewers, and to delete a chat message
+-Added a viewer queue for viewer games (Chatbot > Queue). Viewers use !join and !leave, and you pick who's next from the app, a new OBS dock, Source Controls or Stream Deck. Show the line on stream with the new Viewer Queue block
+-Added an ad manager (Chatbot > Ads). It warns chat before Twitch ads, says when the break starts and ends, and has a new Ad Countdown block for your overlay plus an OBS dock with Snooze and Run Ad buttons
+-Added two new OBS docks: Viewer Queue and Ad Manager (Settings > OBS > OBS docks)
+-Added Discord triggers for connectors: a message posted in a channel, and someone joining your server (turn them on in Settings > Discord)
+-Added an automatic end-of-stream recap post to Discord with your stream's follows, subs, bits, raids and chat totals
+-Added Kick! Kick chat can show in the chat overlay (off by default), and subs, gifted subs and hosts play your alerts and show in the Activity Feed with a Kick badge. Chatbot commands work in Kick chat and can reply there, connectors have Kick triggers, and you can add a separate Kick bot account
+-Stream Deck keys now need a pairing code, so websites can't press your buttons for you. On the same PC it pairs by itself; for a Stream Deck on another PC, copy the code from Settings > App Settings. Reinstall the Stream Deck plugin after updating
+
+Bugfixes:
+-Tab switching is much faster, and the app does a lot less unnecessary reloading
+-Spore Studio no longer reloads every time you switch back to its tab
+-Reduced resource usage while the app is minimized to the tray, and restoring it is quicker
+-Fixed the tray icon crashing on macOS when minimizing
+-Fixed "Clear alert queue" from Source Controls and Stream Deck not doing anything
+-Cleaned up buttons and dialogs so they look and act the same across the app (no more all caps buttons)
+-Channel Points alert settings are now in the same order as the other alerts

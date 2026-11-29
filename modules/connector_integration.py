@@ -343,6 +343,7 @@ class ConnectorIntegration:
                 badges=_badge_text(badges),
                 emotes=_emote_text(data.event.message),
                 is_moderator=is_moderator,
+                message_id=str(getattr(data.event, "message_id", "") or ""),
             )
             await self.manager.add_event(event_data)
         except Exception as e:

@@ -1,7 +1,8 @@
 // Copyright (c) 2024-2026 Mycelian. SPDX-License-Identifier: MIT
 
 import { action, DidReceiveSettingsEvent, KeyDownEvent, SingletonAction, WillAppearEvent } from "@elgato/streamdeck";
-import { apiUrl, DEFAULT_SERVER_URL, parseServerConfig } from "../lib/server-config";
+import { DEFAULT_SERVER_URL, parseServerConfig } from "../lib/server-config";
+import { mycelianFetch, titleForError } from "../lib/mycelian-http";
 
 const SUCCESS_TITLE_RESET_MS = 150;
 
@@ -50,7 +51,7 @@ export class TemplateAction extends SingletonAction<TemplateActionSettings> {
 				actionData: settings.actionData || {},
 			};
 
-			const response = await fetch(apiUrl(serverConfig, "/api/streamdeck/template_action"), {
+			const response = await mycelianFetch(serverConfig, "/api/streamdeck/template_action", {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
@@ -78,7 +79,7 @@ export class TemplateAction extends SingletonAction<TemplateActionSettings> {
 
 		} catch (error) {
 			console.error('Failed to execute template action:', error);
-			await ev.action.setTitle("TEMPLATE\nERROR");
+			await ev.action.setTitle(titleForError(error, "TEMPLATE\nERROR"));
 		}
 	}
 

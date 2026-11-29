@@ -193,6 +193,15 @@
     <tr><td><strong>Replay saved</strong></td><td>File name</td><td><code>{file_path}</code> <code>{file_name}</code></td></tr>
     </tbody>
     </table></div>
+    <h3>Discord</h3>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Trigger</th><th>Settings</th><th>Variables</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Discord message</strong></td><td>Channel (name or ID; empty: any), Message contains</td><td><code>{username}</code> <code>{display_name}</code> <code>{message}</code> <code>{command}</code> <code>{channel_name}</code> <code>{guild_name}</code></td></tr>
+    <tr><td><strong>Discord member joined</strong></td><td>—</td><td><code>{username}</code> <code>{display_name}</code> <code>{guild_name}</code> <code>{member_count}</code></td></tr>
+    </tbody>
+    </table></div>
+    <p>Both need to be turned on in Settings → Discord, with the matching intent allowed for your bot in the Discord Developer Portal (see <a href="help:guide_discord">Discord setup</a>). Messages from bots are ignored.</p>
     <p>For a simple on/off check, use <em>Is active is true</em> or <em>false</em>. <strong>Output state</strong> holds OBS's own words, such as <code>OBS_WEBSOCKET_OUTPUT_STARTED</code>, <code>…_STOPPED</code>, <code>…_PAUSED</code>, and <code>…_STARTING</code> or <code>…_STOPPING</code> while OBS is switching.</p>
   </div>
 

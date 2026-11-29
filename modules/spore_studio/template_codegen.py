@@ -287,6 +287,29 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "track_color",
         "join_text",
         "value_format",
+        "peg_color",
+        # live chart / cam frame
+        "chart_title",
+        "chart_style",
+        "show_minmax",
+        "y_min",
+        "y_max",
+        "frame_width",
+        "frame_radius",
+        "frame_color",
+        "react_color",
+        "frame_style",
+        "frame_label",
+        "pulse_ms",
+        # viewer queue / ad countdown
+        "vq_title",
+        "vq_rows",
+        "show_notes",
+        "hide_closed",
+        "closed_text",
+        "warn_format",
+        "break_format",
+        "show_bar",
         # Q&A card
         "qa_name_format",
         "qa_count_format",
@@ -1065,7 +1088,70 @@ def _render_widget_element(
             + '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div></div>'
         )
 
-    if etype in ("trivia", "marble_race", "bar_race"):
+    if etype == "viewer_queue":
+        title = props.get("vq_title")
+        return (
+            open_tag.replace('class="', 'class="is-closed ', 1)
+            + 'data-spore-type="viewer_queue" '
+            + f'data-spore-vq-title="{_widget_jinja(eid, "vq_title", str(title if title is not None else "Queue"))}" '
+            + f'data-spore-vq-rows="{_widget_jinja(eid, "vq_rows", _num_or(props.get("vq_rows"), 8))}" '
+            + f'data-spore-vq-notes="{_widget_jinja(eid, "show_notes", _on_attr(props, "show_notes", True))}" '
+            + f'data-spore-vq-hide-closed="{_widget_jinja(eid, "hide_closed", _on_attr(props, "hide_closed", False))}" '
+            + f'data-spore-vq-closed="{_widget_jinja(eid, "closed_text", str(props.get("closed_text") if props.get("closed_text") is not None else "The queue is closed"))}" '
+            + f'data-spore-vq-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") if props.get("empty_text") is not None else "Type {command} to get in line"))}">'
+            + '<div class="spore-vq-head"><span class="spore-vq-title"></span><span class="spore-vq-count"></span></div>'
+            + '<div class="spore-vq-playing"></div><div class="spore-vq-list"></div><div class="spore-vq-foot"></div></div>'
+        )
+
+    if etype == "ad_countdown":
+        return (
+            open_tag.replace('class="', 'class="is-idle ', 1)
+            + 'data-spore-type="ad_countdown" '
+            + f'data-spore-ad-warn="{_widget_jinja(eid, "warn_format", str(props.get("warn_format") or "Ad break in {time}"))}" '
+            + f'data-spore-ad-break="{_widget_jinja(eid, "break_format", str(props.get("break_format") or "Ads playing · back in {time}"))}" '
+            + f'data-spore-ad-bar="{_widget_jinja(eid, "show_bar", _on_attr(props, "show_bar", True))}">'
+            + '<div class="spore-ad-text"></div><div class="spore-ad-bar"><i></i></div></div>'
+        )
+
+    if etype == "live_chart":
+        style = str(props.get("chart_style") or "area")
+        return (
+            open_tag
+            + 'data-spore-type="live_chart" '
+            + f'data-spore-chart-style="{_widget_jinja(eid, "chart_style", style if style in ("line", "area", "bars") else "area")}" '
+            + f'data-spore-chart-window="{_widget_jinja(eid, "window_s", _num_or(props.get("window_s"), 300))}" '
+            + f'data-spore-chart-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") or "{value}"))}" '
+            + f'data-spore-chart-minmax="{_widget_jinja(eid, "show_minmax", _on_attr(props, "show_minmax", True))}" '
+            + f'data-spore-chart-ymin="{_widget_jinja(eid, "y_min", str(props.get("y_min") if props.get("y_min") is not None else ""))}" '
+            + f'data-spore-chart-ymax="{_widget_jinja(eid, "y_max", str(props.get("y_max") if props.get("y_max") is not None else ""))}">'
+            + '<div class="spore-chart-head">'
+            + f'<span class="spore-chart-title">{_widget_jinja(eid, "chart_title", str(props.get("chart_title") or ""))}</span>'
+            + '<span class="spore-chart-value"></span></div>'
+            + '<svg class="spore-chart-svg" viewBox="0 0 100 40" preserveAspectRatio="none">'
+            + '<path class="spore-chart-area" d=""></path><path class="spore-chart-line" d=""></path></svg>'
+            + '<div class="spore-chart-foot"><span class="spore-chart-min"></span><span class="spore-chart-max"></span></div>'
+            + "</div>"
+        )
+
+    if etype == "cam_frame":
+        fstyle = str(props.get("frame_style") or "neon")
+        ring = (
+            f'--frame-w:{_widget_jinja(eid, "frame_width", _num_or(props.get("frame_width"), 8))}px;'
+            f'--frame-radius:{_widget_jinja(eid, "frame_radius", _num_or(props.get("frame_radius"), 18))}px;'
+            f'--frame-color:{_widget_jinja(eid, "frame_color", str(props.get("frame_color") or "#a855f7"))};'
+            f'--frame-react:{_widget_jinja(eid, "react_color", str(props.get("react_color") or "#facc15"))};'
+            f'--frame-pulse-ms:{_widget_jinja(eid, "pulse_ms", _num_or(props.get("pulse_ms"), 1200))}ms'
+        )
+        return (
+            open_tag
+            + 'data-spore-type="cam_frame" '
+            + f'data-spore-frame-style="{_widget_jinja(eid, "frame_style", fstyle if fstyle in ("solid", "neon", "gradient") else "neon")}">'
+            + f'<div class="spore-frame-ring" style="{ring}"></div>'
+            + f'<div class="spore-frame-label">{_widget_jinja(eid, "frame_label", str(props.get("frame_label") or ""))}</div>'
+            + "</div>"
+        )
+
+    if etype in ("trivia", "marble_race", "bar_race", "plinko"):
         head = ('<div class="spore-mg-head"><span class="spore-mg-title"></span><span class="spore-mg-sub"></span>'
                 '<span class="spore-mg-left"></span></div><div class="spore-mg-timer"><i></i></div>')
         attrs = f'data-spore-mg-title="{_widget_jinja(eid, "mg_title", str(props.get("mg_title") or ""))}" '
@@ -1077,6 +1163,11 @@ def _render_widget_element(
                       f'data-spore-marble-track="{_widget_jinja(eid, "track_color", str(props.get("track_color") or "rgba(255,255,255,0.14)"))}" '
                       f'data-spore-marble-join="{_widget_jinja(eid, "join_text", str(props.get("join_text") or "Type !join to enter"))}"')
             body = '<canvas class="spore-marble-canvas"></canvas>'
+        elif etype == "plinko":
+            attrs += (f'data-spore-plinko-names="{_widget_jinja(eid, "show_names", _on_attr(props, "show_names", True))}" '
+                      f'data-spore-plinko-pegs="{_widget_jinja(eid, "peg_color", str(props.get("peg_color") or "rgba(255,255,255,0.55)"))}" '
+                      f'data-spore-mg-board="{_widget_jinja(eid, "show_board", _on_attr(props, "show_board", True))}"')
+            body = '<canvas class="spore-plinko-canvas"></canvas>'
         else:
             attrs += f'data-spore-bar-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") or "{value}"))}"'
             body = '<div class="spore-bars"></div>'
@@ -2825,6 +2916,43 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     "bar_race": [
         ("mg_title", "text"),
         ("value_format", "text"),
+    ],
+    "plinko": [
+        ("mg_title", "text"),
+        ("show_names", "checkbox"),
+        ("show_board", "checkbox"),
+        ("peg_color", "color"),
+    ],
+    "viewer_queue": [
+        ("vq_title", "text"),
+        ("vq_rows", "number"),
+        ("show_notes", "checkbox"),
+        ("hide_closed", "checkbox"),
+        ("closed_text", "text"),
+        ("empty_text", "text"),
+    ],
+    "ad_countdown": [
+        ("warn_format", "text"),
+        ("break_format", "text"),
+        ("show_bar", "checkbox"),
+    ],
+    "live_chart": [
+        ("chart_title", "text"),
+        ("chart_style", "select", ["line", "area", "bars"]),
+        ("window_s", "number"),
+        ("value_format", "text"),
+        ("show_minmax", "checkbox"),
+        ("y_min", "text"),
+        ("y_max", "text"),
+    ],
+    "cam_frame": [
+        ("frame_style", "select", ["solid", "neon", "gradient"]),
+        ("frame_width", "number"),
+        ("frame_radius", "number"),
+        ("frame_color", "color"),
+        ("react_color", "color"),
+        ("pulse_ms", "number"),
+        ("frame_label", "text"),
     ],
     "qa_card": [
         ("qa_name_format", "text"),

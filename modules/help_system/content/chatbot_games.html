@@ -1,4 +1,4 @@
-<p class="hx-lead">Run chat mini-games from <strong>Chatbot → Games</strong>: <strong>Trivia</strong>, a <strong>Marble race</strong> and a <strong>Bits race</strong>. One game runs at a time; each one ends with results announced in chat (and, if you like, on the chat banner). Settings save as you change them.</p>
+<p class="hx-lead">Run chat mini-games from <strong>Chatbot → Games</strong>: <strong>Trivia</strong>, a <strong>Marble race</strong>, a <strong>Bits race</strong> and <strong>Plinko</strong>. One game runs at a time; each one ends with results announced in chat (and, if you like, on the chat banner). Settings save as you change them.</p>
 
 <div class="hx-meta">
   <span>{{icon:schedule}} About 3 minutes</span>
@@ -7,7 +7,7 @@
 
 <h2>Starting and running a game</h2>
 
-<p><strong>Now playing</strong> has a start button for each game. While one runs it shows the stage and time left, with <strong>Skip ahead</strong> (start the race now, reveal the answer, next question, end the bits race) and <strong>Stop</strong> (end without results). The same start, skip and stop actions are in <a href="help:spore_studio_dynamic_controls">Source Controls</a> and on the Stream Deck.</p>
+<p><strong>Now playing</strong> has a start button for each game. While one runs it shows the stage and time left, with <strong>Skip ahead</strong> (start the race now, reveal the answer, next question, end the bits race, stop Plinko drops) and <strong>Stop</strong> (end without results). The same start, skip and stop actions are in <a href="help:spore_studio_dynamic_controls">Source Controls</a> and on the Stream Deck.</p>
 
 <h2>Trivia</h2>
 
@@ -34,6 +34,16 @@
 <li><strong>Viewers</strong>: every viewer gets their own bar; the overlay shows the top ones.</li>
 </ul>
 
+<h2>Plinko</h2>
+
+<p>Viewers type <code>!drop</code> (the <strong>Drop command</strong>) to drop a ball down a board of pegs. It bounces left or right at every row and lands in a slot worth points; the edge slots are the hardest to hit and pay the most. Each viewer gets <strong>Balls per viewer</strong> (0 for no limit), with <strong>Seconds between drops</strong> between them. Cheering <strong>Bits per bonus ball</strong> or redeeming <strong>Channel points per bonus ball</strong> drops extra balls straight away (up to 10 at once); these don't use up the viewer's own balls.</p>
+<ul>
+<li><strong>Rows of pegs</strong> (6 to 16) sets the board size; there is one more slot than rows.</li>
+<li><strong>Slot points</strong> lists each slot's points from left to right, separated by commas. If the count doesn't match, Mycelian uses a standard set where the edges pay the most; <em>In use</em> shows the values the game will use.</li>
+<li><strong>Fall time</strong> is how long a ball takes to reach the bottom. Points count when the ball lands, so the scores never spoil a fall.</li>
+<li>When <strong>Length</strong> runs out no more balls can drop; the game waits for the last ones to land, then the highest score wins. <strong>Shout out top-slot hits in chat</strong> names anyone who lands in the best slot.</li>
+</ul>
+
 <h2>On stream</h2>
 
-<p>Add a <strong>Trivia</strong>, <strong>Marble race</strong> or <strong>Bits race</strong> block to an overlay in <a href="help:spore_studio_widgets">Spore Studio</a>. Each shows its game while it runs and hides otherwise. Each block's <code>minigame_finished</code> output (with the winners) can start a connector.</p>
+<p>Add a <strong>Trivia</strong>, <strong>Marble race</strong>, <strong>Bits race</strong> or <strong>Plinko</strong> block to an overlay in <a href="help:spore_studio_widgets">Spore Studio</a>. Each shows its game while it runs and hides otherwise. Each block's <code>minigame_finished</code> output (with the winners) can start a connector.</p>

@@ -209,6 +209,7 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("is_moderator", "Is a moderator (true/false)", "false"),
         _v("badges", "Badges (comma separated)", "subscriber,vip"),
         _v("emotes", "Emotes used (comma separated)", "Kappa"),
+        _v("message_id", "Message ID (for Delete a chat message)", "c1a2b3d4-0000-4000-8000-000000000000"),
     ],
     "twitch_hype_train_start": [
         _v("level", "Level", "1"),
@@ -401,6 +402,59 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     "obs_replay_saved": [
         _v("file_path", "Saved replay file", "C:/Videos/Replay 2026-03-14 19-30-00.mkv"),
         _v("file_name", "File name", "Replay 2026-03-14 19-30-00.mkv"),
+    ],
+    "discord_message": [
+        _v("username", "Username", "mossymika"),
+        _v("display_name", "Display name", "Mossy Mika"),
+        _v("message", "Message", "!clip that was amazing"),
+        _v("is_command", "Starts with ! (true/false)", "true"),
+        _v("command", "Command word (without !)", "clip"),
+        _v("channel_name", "Channel", "stream-chat"),
+        _v("channel_id", "Channel ID", "112233445566778899"),
+        _v("guild_name", "Server", "Mycelian Community"),
+        _v("user_id", "User ID", "998877665544332211"),
+    ],
+    "kick_chat_message": [
+        _v("username", "Username", "MossyMika"),
+        _v("message", "Message", "!hello there"),
+        _v("is_command", "Starts with ! (true/false)", "true"),
+        _v("command", "Command word (without !)", "hello"),
+        _v("badges", "Badges", "subscriber/3"),
+        _v("user_id", "User ID", "123456"),
+        _v("message_id", "Message ID", "a1b2c3"),
+    ],
+    "kick_follow": [
+        _v("username", "Username", "MossyMika"),
+    ],
+    "kick_subscription": [
+        _v("username", "Username", "MossyMika"),
+        _v("months", "Months", "3"),
+    ],
+    "kick_gift_subscription": [
+        _v("username", "Username", "MossyMika"),
+        _v("count", "Subs gifted", "5"),
+        _v("recipients", "Who got them", "a, b, c"),
+    ],
+    "kick_host": [
+        _v("username", "Username", "MossyMika"),
+        _v("viewers", "Viewers", "42"),
+    ],
+    "kick_kicks_gifted": [
+        _v("username", "Username", "MossyMika"),
+        _v("amount", "Kicks", "100"),
+        _v("gift_name", "Gift", "Rage Quit"),
+    ],
+    "kick_stream_online": [
+        _v("title", "Title", "Speedruns!"),
+    ],
+    "kick_stream_offline": [
+    ],
+    "discord_member_join": [
+        _v("username", "Username", "newfriend"),
+        _v("display_name", "Display name", "New Friend"),
+        _v("guild_name", "Server", "Mycelian Community"),
+        _v("member_count", "Members now", "1234"),
+        _v("user_id", "User ID", "998877665544332211"),
     ],
     "heart_rate": [
         _v("bpm", "Heart rate (BPM)", "142"),
@@ -660,6 +714,54 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     "heart_rate": [
         _f("bpm", "Heart rate (BPM)", "number"),
     ],
+    "discord_message": [
+        _f("username", "Username", "text"),
+        _f("message", "Message", "text"),
+        _f("is_command", "Is a command", "bool"),
+        _f("command", "Command word", "text"),
+        _f("channel_name", "Channel", "text"),
+        _f("guild_name", "Server", "text"),
+    ],
+    "kick_chat_message": [
+        _f("username", "Username", "text"),
+        _f("message", "Message", "text"),
+        _f("is_command", "Starts with ! (true/false)", "bool"),
+        _f("command", "Command word (without !)", "text"),
+        _f("badges", "Badges", "text"),
+        _f("user_id", "User ID", "text"),
+        _f("message_id", "Message ID", "text"),
+    ],
+    "kick_follow": [
+        _f("username", "Username", "text"),
+    ],
+    "kick_subscription": [
+        _f("username", "Username", "text"),
+        _f("months", "Months", "number"),
+    ],
+    "kick_gift_subscription": [
+        _f("username", "Username", "text"),
+        _f("count", "Subs gifted", "number"),
+        _f("recipients", "Who got them", "text"),
+    ],
+    "kick_host": [
+        _f("username", "Username", "text"),
+        _f("viewers", "Viewers", "number"),
+    ],
+    "kick_kicks_gifted": [
+        _f("username", "Username", "text"),
+        _f("amount", "Kicks", "number"),
+        _f("gift_name", "Gift", "text"),
+    ],
+    "kick_stream_online": [
+        _f("title", "Title", "text"),
+    ],
+    "kick_stream_offline": [
+    ],
+    "discord_member_join": [
+        _f("username", "Username", "text"),
+        _f("guild_name", "Server", "text"),
+        _f("member_count", "Members now", "number"),
+    ],
     "game_unlock": [
         _f("unlock_name", "Trophy / achievement", "text"),
         _f("unlock_grade", "Grade", "text"),
@@ -851,6 +953,18 @@ TRIGGERS: List[Dict[str, Any]] = [
         "Games",
         "You earn a PlayStation trophy or a Steam achievement (Games Tracker).",
     ),
+    _t("kick_chat_message", "Chat message", "Kick", "Someone chats in your Kick channel."),
+    _t("kick_follow", "New follower", "Kick", "Someone follows you on Kick (Kick doesn't always send these)."),
+    _t("kick_subscription", "Subscription", "Kick", "Someone subscribes or resubscribes on Kick."),
+    _t("kick_gift_subscription", "Gifted subs", "Kick", "Someone gifts subs on Kick."),
+    _t("kick_host", "Host / raid", "Kick", "Another channel hosts (raids) you on Kick."),
+    _t("kick_kicks_gifted", "Kicks gifted", "Kick", "Someone sends Kicks (when Kick sends them to Mycelian)."),
+    _t("kick_stream_online", "Stream went live", "Kick", "Your Kick stream starts."),
+    _t("kick_stream_offline", "Stream ended", "Kick", "Your Kick stream ends."),
+    _t("discord_message", "Discord message", "Discord",
+       "Someone posts in a Discord channel your bot can read (turn it on in Settings → Discord)."),
+    _t("discord_member_join", "Discord member joined", "Discord",
+       "Someone joins a Discord server your bot is in (turn it on in Settings → Discord)."),
     _t("heart_rate", "Heart rate crosses a value", "Heart rate", "Your BPM goes above, or drops below, the value you set (Pulsoid or HypeRate, Settings → Heart Rate)."),
     _t(
         "game_completed",
@@ -1024,6 +1138,7 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "is_moderator": False,
         "badges": "subscriber,vip",
         "emotes": "Kappa",
+        "message_id": "c1a2b3d4-0000-4000-8000-000000000000",
     },
     "twitch_hype_train_start": {
         "level": 1,
@@ -1183,7 +1298,21 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "file_path": "C:/Videos/Replay 2026-03-14 19-30-00.mkv",
         "file_name": "Replay 2026-03-14 19-30-00.mkv",
     },
-    "heart_rate": {"bpm": 142, "previous_bpm": 138, "min": 64, "max": 151, "avg": 96},
+    "heart_rate": {"bpm": 142, "previous_bpm": 118, "min": 64, "max": 151, "avg": 96},
+    "discord_message": {"username": "mossymika", "display_name": "Mossy Mika", "message": "!clip that was amazing",
+                        "is_command": True, "command": "clip", "channel_name": "stream-chat",
+                        "channel_id": "112233445566778899", "guild_name": "Mycelian Community",
+                        "guild_id": "111111111111111111", "user_id": "998877665544332211", "message_id": "1"},
+    "kick_chat_message": {"username": 'MossyMika', "message": '!hello there', "is_command": True, "command": 'hello', "badges": 'subscriber/3', "user_id": '123456', "message_id": 'a1b2c3'},
+    "kick_follow": {"username": 'MossyMika'},
+    "kick_subscription": {"username": 'MossyMika', "months": 3},
+    "kick_gift_subscription": {"username": 'MossyMika', "count": 5, "recipients": 'a, b, c'},
+    "kick_host": {"username": 'MossyMika', "viewers": 42},
+    "kick_kicks_gifted": {"username": 'MossyMika', "amount": 100, "gift_name": 'Rage Quit'},
+    "kick_stream_online": {"title": 'Speedruns!'},
+    "kick_stream_offline": {},
+    "discord_member_join": {"username": "newfriend", "display_name": "New Friend", "guild_name": "Mycelian Community",
+                            "guild_id": "111111111111111111", "member_count": 1234, "user_id": "998877665544332211"},
     "game_unlock": {
         "kind": "unlock",
         "platform": "psn",

@@ -247,6 +247,16 @@
         marble_race: { mg_title: "", show_names: true, join_text: "Type !join to enter", track_color: "rgba(255,255,255,0.14)",
             accent_color: "#a855f7", font_size: 20, color: "#ffffff", font_family: "Arial" },
         bar_race: { mg_title: "", value_format: "{value}", accent_color: "#a855f7", font_size: 22, color: "#ffffff", font_family: "Arial" },
+        plinko: { mg_title: "", show_names: true, show_board: true, peg_color: "rgba(255,255,255,0.55)",
+            accent_color: "#a855f7", font_size: 22, color: "#ffffff", font_family: "Arial" },
+        viewer_queue: { vq_title: "Queue", vq_rows: 8, show_notes: true, hide_closed: false, closed_text: "The queue is closed",
+            empty_text: "Type {command} to get in line", accent_color: "#38bdf8", font_size: 24, color: "#ffffff", font_family: "Arial" },
+        ad_countdown: { warn_format: "Ad break in {time}", break_format: "Ads playing · back in {time}", show_bar: true,
+            accent_color: "#f59e0b", font_size: 26, color: "#ffffff", font_family: "Arial" },
+        live_chart: { chart_title: "Heart rate", chart_style: "area", window_s: 300, value_format: "{value} BPM",
+            show_minmax: true, y_min: "", y_max: "", accent_color: "#f43f5e", font_size: 22, color: "#ffffff", font_family: "Arial" },
+        cam_frame: { frame_style: "neon", frame_width: 8, frame_radius: 18, frame_color: "#a855f7", react_color: "#facc15",
+            pulse_ms: 1200, frame_label: "", font_size: 20, color: "#ffffff", font_family: "Arial" },
         song_queue: {
             sq_title: "Song requests",
             sq_now_format: "{title} · {artist}",
@@ -461,6 +471,11 @@
         trivia: { w: 720, h: 360 },
         marble_race: { w: 960, h: 420 },
         bar_race: { w: 640, h: 300 },
+        plinko: { w: 620, h: 680 },
+        live_chart: { w: 420, h: 180 },
+        viewer_queue: { w: 380, h: 340 },
+        ad_countdown: { w: 420, h: 90 },
+        cam_frame: { w: 640, h: 360 },
         credits: { w: 1280, h: 720 },
         text: { w: 320, h: 60 },
         counter: { w: 220, h: 60 },
@@ -859,6 +874,50 @@
             { key: "value_format", label: "Value", type: "text", tooltip: "{value}, and {members} for teams. Example: {value} pts" },
             { key: "accent_color", label: "Accent color", type: "color", tooltip: "The timer bar" }
         ].concat(TEXT_STYLE_SCHEMA),
+        viewer_queue: [
+            { key: "vq_title", label: "Title", type: "text", tooltip: "Small heading. Empty hides it." },
+            { key: "vq_rows", label: "Names shown", type: "number", min: 1, max: 30, tooltip: "The rest show as +N more" },
+            { key: "show_notes", label: "Show notes", type: "checkbox", tooltip: "What viewers typed after !join, e.g. their in-game name" },
+            { key: "hide_closed", label: "Hide while closed", type: "checkbox" },
+            { key: "closed_text", label: "Closed text", type: "text" },
+            { key: "empty_text", label: "Empty text", type: "text", tooltip: "{command} is the join command" },
+            { key: "accent_color", label: "Accent color", type: "color" }
+        ].concat(TEXT_STYLE_SCHEMA),
+        ad_countdown: [
+            { key: "warn_format", label: "Before the ad", type: "text", tooltip: "{time} (m:ss) or {seconds}" },
+            { key: "break_format", label: "During the ad", type: "text", tooltip: "{time} (m:ss) or {seconds}" },
+            { key: "show_bar", label: "Show a bar", type: "checkbox" },
+            { key: "accent_color", label: "Bar color", type: "color" }
+        ].concat(TEXT_STYLE_SCHEMA),
+        live_chart: [
+            { key: "chart_title", label: "Title", type: "text", tooltip: "Small heading on the left. Empty hides it." },
+            { key: "chart_style", label: "Style", type: "select", options: ["line", "area", "bars"],
+              tooltip: "Line, filled area, or one bar per reading (the last 40)" },
+            { key: "window_s", label: "Time shown (seconds)", type: "number", min: 5, max: 86400,
+              tooltip: "How much history the chart keeps, e.g. 300 for the last 5 minutes" },
+            { key: "value_format", label: "Value text", type: "text", tooltip: "{value} (latest), {min}, {max}, {avg}. Empty hides it." },
+            { key: "show_minmax", label: "Show min and max", type: "checkbox", tooltip: "A small line under the chart" },
+            { key: "y_min", label: "Bottom value", type: "text", tooltip: "Empty: follows the data" },
+            { key: "y_max", label: "Top value", type: "text", tooltip: "Empty: follows the data" },
+            { key: "accent_color", label: "Line color", type: "color" }
+        ].concat(TEXT_STYLE_SCHEMA),
+        cam_frame: [
+            { key: "frame_style", label: "Style", type: "select", options: ["solid", "neon", "gradient"],
+              tooltip: "Solid border, neon glow, or a slowly turning gradient" },
+            { key: "frame_width", label: "Border width (px)", type: "number", min: 1, max: 80 },
+            { key: "frame_radius", label: "Corner radius (px)", type: "number", min: 0, max: 400 },
+            { key: "frame_color", label: "Frame color", type: "color" },
+            { key: "react_color", label: "React color", type: "color", tooltip: "Used for pulses, the glow and the heartbeat" },
+            { key: "pulse_ms", label: "Pulse length (ms)", type: "number", min: 100, max: 10000 },
+            { key: "frame_label", label: "Name tag", type: "text", tooltip: "Text on a tag at the bottom edge. Empty hides it." }
+        ].concat(TEXT_STYLE_SCHEMA),
+        plinko: [
+            { key: "mg_title", label: "Title", type: "text", tooltip: "Empty: Plinko" },
+            { key: "show_names", label: "Show names", type: "checkbox", tooltip: "Names next to falling balls (when 8 or fewer are falling)" },
+            { key: "show_board", label: "Show the top 3", type: "checkbox", tooltip: "The best scores under the board" },
+            { key: "peg_color", label: "Peg color", type: "color", tooltip: "The pegs the balls bounce off" },
+            { key: "accent_color", label: "Accent color", type: "color", tooltip: "The timer bar and the top-paying slots" }
+        ].concat(TEXT_STYLE_SCHEMA),
         song_queue: [
             { key: "sq_title", label: "Title", type: "text", tooltip: "Heading; empty hides it" },
             { key: "sq_now_format", label: "Playing line", type: "text", tooltip: "{title}, {artist}, {username}" },
@@ -1181,6 +1240,11 @@
         trivia: "Trivia",
         marble_race: "Marble race",
         bar_race: "Bits race",
+        plinko: "Plinko",
+        live_chart: "Live chart",
+        viewer_queue: "Viewer queue",
+        ad_countdown: "Ad countdown",
+        cam_frame: "Cam frame",
         credits: "Credits roll",
         counter: "Counter",
         data_display: "Data display",
@@ -1209,8 +1273,8 @@
         { group: "Layout", types: ["container", "divider", "gradient", "shape"] },
         { group: "Media", types: ["audio", "embed", "image", "instant_replay", "qr", "video"] },
         { group: "Text", types: ["text"] },
-        { group: "Widgets", types: ["confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "song_queue", "stat_card", "train_meter", "wheel"] },
-        { group: "Games", types: ["bar_race", "marble_race", "trivia"] }
+        { group: "Widgets", types: ["cam_frame", "confetti", "counter", "credits", "emote_rain", "leaderboard", "list", "live_chart", "poll", "prediction", "progress_bar", "qa_card", "shoutout_card", "song_queue", "stat_card", "train_meter", "viewer_queue", "wheel"] },
+        { group: "Games", types: ["bar_race", "marble_race", "plinko", "trivia"] }
     ];
     var stagePreviewIntervals = [];
 
@@ -5433,6 +5497,18 @@
         node.textContent = "";
         node.style.overflow = "hidden";
         var props = el.props || {};
+        if (el.type === "live_chart") {
+            paintLiveChartPreview(node, el);
+            return;
+        }
+        if (el.type === "cam_frame") {
+            paintCamFramePreview(node, el);
+            return;
+        }
+        if (el.type === "viewer_queue" || el.type === "ad_countdown") {
+            paintQueueAdPreview(node, el);
+            return;
+        }
         if (el.type === "list") {
             paintListPreview(node, el);
             return;
@@ -5544,7 +5620,7 @@
             paintStatsPreview(node, el);
             return;
         }
-        if (el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race") {
+        if (el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" || el.type === "plinko") {
             paintMiniGamePreview(node, el);
             return;
         }
@@ -5691,6 +5767,145 @@
         }
     }
 
+    /* Viewer queue and Ad countdown: a sample of what the overlay shows. */
+    function paintQueueAdPreview(node, el) {
+        var p = el.props || {};
+        var accent = p.accent_color || (el.type === "viewer_queue" ? "#38bdf8" : "#f59e0b");
+        node.style.display = "flex";
+        node.style.flexDirection = "column";
+        node.style.gap = "6px";
+        node.style.padding = "12px 18px";
+        node.style.boxSizing = "border-box";
+        node.style.borderRadius = "14px";
+        node.style.background = "rgba(15,15,25,.85)";
+        if (el.type === "ad_countdown") {
+            node.style.justifyContent = "center";
+            var t = document.createElement("div");
+            t.style.cssText = "font-weight:800";
+            t.textContent = String(p.warn_format || "Ad break in {time}").replace(/\{time\}/g, "0:45").replace(/\{seconds\}/g, "45");
+            node.appendChild(t);
+            if (p.show_bar !== false) {
+                var bar = document.createElement("div");
+                bar.style.cssText = "height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden";
+                bar.innerHTML = '<i style="display:block;height:100%;width:75%;background:' + accent + '"></i>';
+                node.appendChild(bar);
+            }
+            node.title = "Shows before and during Twitch ads (Chatbot → Ads), hidden otherwise.";
+            return;
+        }
+        node.style.borderLeft = "6px solid " + accent;
+        if (p.vq_title !== "") {
+            var head = document.createElement("div");
+            head.style.cssText = "display:flex;font-size:.65em;font-weight:800;text-transform:uppercase;letter-spacing:.06em";
+            head.innerHTML = '<span style="flex:1"></span><span style="opacity:.8">4 / 50</span>';
+            head.children[0].textContent = p.vq_title || "Queue";
+            head.children[0].style.color = accent;
+            node.appendChild(head);
+        }
+        var play = document.createElement("div");
+        play.style.cssText = "font-weight:700";
+        play.textContent = "\u25B6  Fernling" + (p.show_notes !== false ? " (fern.gg)" : "");
+        node.appendChild(play);
+        [["MossyMika", "Mika#2231"], ["SporeKid", ""], ["GlowShroom", "glow_99"], ["PixelPip", ""]]
+            .slice(0, Math.max(1, Number(p.vq_rows) || 8)).forEach(function (r, i) {
+                var row = document.createElement("div");
+                row.style.cssText = "font-size:.75em;white-space:nowrap;overflow:hidden";
+                row.textContent = (i + 1) + ". " + r[0] + (p.show_notes !== false && r[1] ? "  " + r[1] : "");
+                node.appendChild(row);
+            });
+        node.title = "Shows the viewer queue from Chatbot → Queue.";
+    }
+
+    /* Live chart: a sample line; the overlay plots its feed's numbers. */
+    function paintLiveChartPreview(node, el) {
+        var p = el.props || {};
+        var accent = p.accent_color || "#a855f7";
+        node.style.display = "flex";
+        node.style.flexDirection = "column";
+        node.style.gap = "6px";
+        node.style.padding = "12px 14px";
+        node.style.boxSizing = "border-box";
+        node.style.borderRadius = "14px";
+        node.style.background = "rgba(15,15,25,.78)";
+        var head = document.createElement("div");
+        head.style.cssText = "display:flex;align-items:baseline;justify-content:space-between;gap:10px";
+        head.innerHTML = '<span style="font-weight:700;opacity:.85;font-size:.8em"></span><b></b>';
+        head.children[0].textContent = p.chart_title || "";
+        head.children[1].textContent = String(p.value_format != null ? p.value_format : "{value}")
+            .replace(/\{value\}/g, "92").replace(/\{min\}/g, "71").replace(/\{max\}/g, "118").replace(/\{avg\}/g, "88");
+        node.appendChild(head);
+        var vals = [40, 44, 41, 52, 60, 57, 66, 62, 70, 58, 64, 75, 68, 72, 80, 74];
+        var ns = "http://www.w3.org/2000/svg";
+        var svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 100 40");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.style.cssText = "flex:1;width:100%;min-height:0;overflow:visible";
+        var style = p.chart_style || "area";
+        var d = "";
+        if (style === "bars") {
+            var bw = 100 / vals.length;
+            vals.forEach(function (v, i) {
+                d += "M" + (i * bw + bw * 0.12) + " 40V" + (40 - v / 2) + "H" + ((i + 1) * bw - bw * 0.12) + "V40Z";
+            });
+            var bars = document.createElementNS(ns, "path");
+            bars.setAttribute("d", d);
+            bars.setAttribute("fill", accent);
+            bars.setAttribute("opacity", "0.85");
+            svg.appendChild(bars);
+        } else {
+            d = "M" + vals.map(function (v, i) { return (i * 100 / (vals.length - 1)) + " " + (40 - v / 2); }).join("L");
+            if (style === "area") {
+                var area = document.createElementNS(ns, "path");
+                area.setAttribute("d", d + "L100 40L0 40Z");
+                area.setAttribute("fill", accent);
+                area.setAttribute("opacity", "0.22");
+                svg.appendChild(area);
+            }
+            var line = document.createElementNS(ns, "path");
+            line.setAttribute("d", d);
+            line.setAttribute("fill", "none");
+            line.setAttribute("stroke", accent);
+            line.setAttribute("stroke-width", "2.5");
+            line.setAttribute("vector-effect", "non-scaling-stroke");
+            svg.appendChild(line);
+        }
+        node.appendChild(svg);
+        if (p.show_minmax !== false) {
+            var foot = document.createElement("div");
+            foot.style.cssText = "display:flex;justify-content:space-between;font-size:.6em;opacity:.7";
+            foot.innerHTML = "<span>min 71</span><span>max 118</span>";
+            node.appendChild(foot);
+        }
+        node.title = "Plots the numbers from this block's Data feed (heart rate by default).";
+    }
+
+    /* Cam frame: the border and name tag; the overlay pulses and glows it from its feeds. */
+    function paintCamFramePreview(node, el) {
+        var p = el.props || {};
+        var color = p.frame_color || "#a855f7";
+        node.style.background = "transparent";
+        node.style.position = "relative";
+        node.style.overflow = "visible";
+        var ring = document.createElement("div");
+        var w = Math.max(1, Number(p.frame_width) || 8);
+        ring.style.cssText = "position:absolute;inset:0;box-sizing:border-box;border:" + w + "px solid " + color +
+            ";border-radius:" + Math.max(0, Number(p.frame_radius) || 0) + "px";
+        if ((p.frame_style || "neon") === "neon") {
+            ring.style.boxShadow = "0 0 14px " + color + ", inset 0 0 12px " + color;
+        } else if (p.frame_style === "gradient") {
+            ring.style.borderImage = "linear-gradient(135deg," + color + "," + (p.react_color || "#facc15") + ") 1";
+        }
+        node.appendChild(ring);
+        if (p.frame_label) {
+            var tag = document.createElement("div");
+            tag.textContent = p.frame_label;
+            tag.style.cssText = "position:absolute;left:50%;bottom:0;transform:translate(-50%,50%);padding:.2em .9em;" +
+                "border-radius:999px;font-weight:700;white-space:nowrap;background:" + color;
+            node.appendChild(tag);
+        }
+        node.title = "Pulses when alerts play (Data feed). Add feeds to glow during a hype train or beat with your heart rate.";
+    }
+
     /* Sample names; the real lists come from statistics in Preview and OBS. */
     /* Mini-game blocks: a still of the game mid-play (the overlay hides them between games). */
     function paintMiniGamePreview(node, el) {
@@ -5705,8 +5920,8 @@
         node.style.borderRadius = "16px";
         node.style.background = "rgba(15,15,25,.86)";
         node.style.overflow = "hidden";
-        var titles = { trivia: "Trivia", marble_race: "Marble race", bar_race: "Bits race" };
-        var subs = { trivia: "Question 2 of 5", marble_race: "Racing!", bar_race: "Pick a team with !team" };
+        var titles = { trivia: "Trivia", marble_race: "Marble race", bar_race: "Bits race", plinko: "Plinko" };
+        var subs = { trivia: "Question 2 of 5", marble_race: "Racing!", bar_race: "Pick a team with !team", plinko: "12 balls" };
         var head = document.createElement("div");
         head.style.cssText = "display:flex;align-items:baseline;gap:10px";
         head.innerHTML = '<b style="font-size:1.05em"></b><span style="opacity:.75;font-size:.75em;flex:1"></span><span style="font-weight:700;font-size:.8em">15s</span>';
@@ -5755,6 +5970,49 @@
                 svg.appendChild(c);
             });
             node.appendChild(svg);
+        } else if (el.type === "plinko") {
+            var ns = "http://www.w3.org/2000/svg";
+            var board = document.createElementNS(ns, "svg");
+            board.setAttribute("viewBox", "0 0 110 100");
+            board.style.cssText = "flex:1;width:100%;min-height:0";
+            var rows = 8, sp = 11;
+            for (var k = 0; k < rows; k++) {
+                for (var j = 0; j <= k; j++) {
+                    var peg = document.createElementNS(ns, "circle");
+                    peg.setAttribute("cx", String(55 + (j - k / 2) * sp));
+                    peg.setAttribute("cy", String(8 + k * 9.5));
+                    peg.setAttribute("r", "1.2");
+                    peg.setAttribute("fill", p.peg_color || "rgba(255,255,255,0.55)");
+                    board.appendChild(peg);
+                }
+            }
+            [25, 10, 5, 2, 1, 2, 5, 10, 25].forEach(function (v, i) {
+                var x = 55 + (i - rows / 2) * sp - sp * 0.45;
+                var slot = document.createElementNS(ns, "rect");
+                slot.setAttribute("x", String(x));
+                slot.setAttribute("y", "86");
+                slot.setAttribute("width", String(sp * 0.9));
+                slot.setAttribute("height", "10");
+                slot.setAttribute("fill", v >= 25 ? accent : "rgba(255,255,255,0.14)");
+                board.appendChild(slot);
+                var label = document.createElementNS(ns, "text");
+                label.setAttribute("x", String(x + sp * 0.45));
+                label.setAttribute("y", "93");
+                label.setAttribute("font-size", "4.5");
+                label.setAttribute("fill", "#fff");
+                label.setAttribute("text-anchor", "middle");
+                label.textContent = String(v);
+                board.appendChild(label);
+            });
+            [[52, 30, "#f43f5e"], [63, 55, "#22c55e"]].forEach(function (b) {
+                var ball = document.createElementNS(ns, "circle");
+                ball.setAttribute("cx", String(b[0]));
+                ball.setAttribute("cy", String(b[1]));
+                ball.setAttribute("r", "2.6");
+                ball.setAttribute("fill", b[2]);
+                board.appendChild(ball);
+            });
+            node.appendChild(board);
         } else {
             [["Red", 80, "#f43f5e"], ["Blue", 55, "#3b82f6"]].forEach(function (b) {
                 var row = document.createElement("div");
@@ -8265,7 +8523,8 @@
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
                     el.type === "credits" || el.type === "subathon_timer" || el.type === "shoutout_card" || el.type === "qa_card" ||
                     el.type === "instant_replay" || el.type === "song_queue" ||
-                    el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" ||
+                    el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" || el.type === "plinko" ||
+                    el.type === "live_chart" || el.type === "cam_frame" || el.type === "viewer_queue" || el.type === "ad_countdown" ||
                     el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
             }
@@ -11116,8 +11375,13 @@
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
                     type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
-                    type === "bar_race" || type === "instant_replay" || type === "song_queue") {
+                    type === "bar_race" || type === "plinko" || type === "instant_replay" || type === "song_queue" ||
+                    type === "cam_frame" || type === "viewer_queue" || type === "ad_countdown") {
                 el.data_feed = [newFeedFor(el, {})];
+            } else if (type === "live_chart") {
+                var chartFeed = newFeedFor(el, {});
+                chartFeed.mapping.value_field = "bpm";
+                el.data_feed = [chartFeed];
             } else if (type === "stat_card") {
                 el.data_feed = [newValueFeedFor(el, "set_value", el.stat_source, 1000)];
             } else if (type === "data_display") {

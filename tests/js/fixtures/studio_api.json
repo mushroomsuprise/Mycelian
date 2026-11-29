@@ -115,6 +115,69 @@
     "params": []
    },
    {
+    "action": "queue_next",
+    "description": "Moves the next viewers in the queue to Playing (Chatbot \u2192 Queue).",
+    "handler": "global_socket",
+    "label": "Queue: pick next",
+    "params": []
+   },
+   {
+    "action": "queue_random",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Queue: pick at random",
+    "params": []
+   },
+   {
+    "action": "queue_open",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Queue: open",
+    "params": []
+   },
+   {
+    "action": "queue_close",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Queue: close",
+    "params": []
+   },
+   {
+    "action": "queue_clear",
+    "description": "Empties the queue.",
+    "handler": "global_socket",
+    "label": "Queue: clear",
+    "params": []
+   },
+   {
+    "action": "ad_snooze",
+    "description": "Pushes the next scheduled Twitch ad back 5 minutes (Twitch allows a few snoozes).",
+    "handler": "global_socket",
+    "label": "Ads: snooze the next ad",
+    "params": []
+   },
+   {
+    "action": "ad_run_60",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Ads: run a 60-second ad",
+    "params": []
+   },
+   {
+    "action": "ad_run_90",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Ads: run a 90-second ad",
+    "params": []
+   },
+   {
+    "action": "ad_run_180",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Ads: run a 3-minute ad",
+    "params": []
+   },
+   {
     "action": "minigame_trivia",
     "description": "",
     "handler": "global_socket",
@@ -140,6 +203,13 @@
     "description": "Ends the join phase, the current question or the bits race now.",
     "handler": "global_socket",
     "label": "Games: skip ahead",
+    "params": []
+   },
+   {
+    "action": "minigame_plinko",
+    "description": "",
+    "handler": "global_socket",
+    "label": "Games: start Plinko",
     "params": []
    },
    {
@@ -1090,6 +1160,44 @@
      ]
     }
    ],
+   "plinko": [
+    {
+     "default_enabled": true,
+     "description": "The game ended (winners and the result message).",
+     "event": "minigame_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block id",
+       "type": "string"
+      },
+      {
+       "key": "game",
+       "label": "Game",
+       "type": "string"
+      },
+      {
+       "key": "winners",
+       "label": "Winners",
+       "type": "string"
+      },
+      {
+       "key": "message",
+       "label": "Result message",
+       "type": "string"
+      }
+     ]
+    }
+   ],
    "poll": [
     {
      "default_enabled": true,
@@ -1515,6 +1623,57 @@
    ]
   },
   "default_feed": {
+   "ad_countdown": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "ad_schedule_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "ad_countdown_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "audio": {
     "enabled": true,
     "filters": {
@@ -1612,6 +1771,58 @@
     },
     "target": {
      "id": "bar_race_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
+   "cam_frame": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "instant_alert",
+      "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "frame_pulse",
      "options": {}
     },
     "timing": {
@@ -2394,6 +2605,57 @@
      "delay_ms": 0
     }
    },
+   "live_chart": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "heart_rate_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "chart_add",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "marble_race": {
     "enabled": true,
     "filters": {
@@ -2542,6 +2804,57 @@
     },
     "target": {
      "id": "repaint",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
+   "plinko": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "minigame_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "plinko_show",
      "options": {}
     },
     "timing": {
@@ -3324,6 +3637,57 @@
      "delay_ms": 0
     }
    },
+   "viewer_queue": {
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "mapping": {
+     "decimals": "",
+     "fallback": "",
+     "prefix": "",
+     "split_field": "",
+     "suffix": "",
+     "template": "",
+     "text_field": "",
+     "value_field": ""
+    },
+    "source": {
+     "events": [
+      "viewer_queue_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "target": {
+     "id": "viewer_queue_show",
+     "options": {}
+    },
+    "timing": {
+     "delay_ms": 0
+    }
+   },
    "wheel": {
     "enabled": true,
     "filters": {
@@ -3378,6 +3742,9 @@
    }
   },
   "default_source_events": {
+   "ad_countdown": [
+    "ad_schedule_update"
+   ],
    "bar_race": [
     "minigame_update"
    ],
@@ -3397,11 +3764,17 @@
     "next_alert",
     "instant_alert"
    ],
+   "live_chart": [
+    "heart_rate_update"
+   ],
    "marble_race": [
     "minigame_update"
    ],
    "now_playing": [
     "spotify_data_update"
+   ],
+   "plinko": [
+    "minigame_update"
    ],
    "poll": [
     "poll_state",
@@ -3430,11 +3803,16 @@
    ],
    "trivia": [
     "minigame_update"
+   ],
+   "viewer_queue": [
+    "viewer_queue_update"
    ]
   },
   "default_targets": {
+   "ad_countdown": "ad_countdown_show",
    "audio": "play_media",
    "bar_race": "bar_race_show",
+   "cam_frame": "frame_pulse",
    "confetti": "confetti_burst",
    "counter": "counter_increment",
    "credits": "credits_roll",
@@ -3446,9 +3824,11 @@
    "instant_replay": "replay_play",
    "leaderboard": "leaderboard_refresh",
    "list": "list_add",
+   "live_chart": "chart_add",
    "marble_race": "marble_show",
    "marquee": "set_text",
    "now_playing": "repaint",
+   "plinko": "plinko_show",
    "poll": "repaint",
    "prediction": "repaint",
    "progress_bar": "set_value",
@@ -3463,6 +3843,7 @@
    "train_meter": "train_hype",
    "trivia": "trivia_show",
    "video": "set_src",
+   "viewer_queue": "viewer_queue_show",
    "wheel": "wheel_spin"
   },
   "events": [
@@ -4054,7 +4435,7 @@
    },
    {
     "alert_system": "either",
-    "description": "Fired whenever a chat mini-game (trivia, marble_race, bar_race) changes: joins, answers, the next stage, results. kind is empty and phase is idle when no game runs.",
+    "description": "Fired whenever a chat mini-game (trivia, marble_race, bar_race, plinko) changes: joins, answers, the next stage, results. kind is empty and phase is idle when no game runs.",
     "event": "minigame_update",
     "label": "Mini-game update",
     "payload": [
@@ -4062,7 +4443,8 @@
       "examples": [
        "trivia",
        "marble_race",
-       "bar_race"
+       "bar_race",
+       "plinko"
       ],
       "key": "kind",
       "label": "Game",
@@ -4076,6 +4458,7 @@
        "reveal",
        "racing",
        "running",
+       "landing",
        "results"
       ],
       "key": "phase",
@@ -4106,6 +4489,82 @@
       "key": "message",
       "label": "Result message",
       "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when someone joins or leaves the viewer queue, viewers are picked, or the queue opens or closes (Chatbot \u2192 Queue), and when an overlay loads.",
+    "event": "viewer_queue_update",
+    "label": "Viewer queue update",
+    "payload": [
+     {
+      "key": "open",
+      "label": "Queue open",
+      "type": "boolean"
+     },
+     {
+      "key": "size",
+      "label": "People waiting",
+      "type": "number"
+     },
+     {
+      "key": "command",
+      "label": "Join command",
+      "type": "string"
+     },
+     {
+      "key": "entries",
+      "label": "Waiting (in order)",
+      "type": "array"
+     },
+     {
+      "key": "playing",
+      "label": "Playing now",
+      "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The next Twitch ad and the break in progress, from the ad manager (Chatbot \u2192 Ads): every few seconds while it is on. state is idle, warning (an ad is coming soon) or break.",
+    "event": "ad_schedule_update",
+    "label": "Ad schedule update",
+    "payload": [
+     {
+      "examples": [
+       "idle",
+       "warning",
+       "break"
+      ],
+      "key": "state",
+      "label": "State",
+      "type": "string"
+     },
+     {
+      "key": "seconds_left",
+      "label": "Seconds to the next ad",
+      "type": "number"
+     },
+     {
+      "key": "ad_seconds",
+      "label": "Ad length (seconds)",
+      "type": "number"
+     },
+     {
+      "key": "break_left",
+      "label": "Seconds left in the break",
+      "type": "number"
+     },
+     {
+      "key": "snoozes",
+      "label": "Snoozes left",
+      "type": "number"
+     },
+     {
+      "key": "live",
+      "label": "Live",
+      "type": "boolean"
      }
     ]
    },
@@ -6073,6 +6532,106 @@
    }
   ],
   "targets": {
+   "ad_countdown": [
+    {
+     "accepts": "item",
+     "description": "Counts down to the next ad, then through the break, from an ad schedule update.",
+     "id": "ad_countdown_show",
+     "label": "Show the ad countdown",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "audio": [
     {
      "accepts": "item",
@@ -6196,6 +6755,151 @@
      "description": "Paints the bits race from a mini-game update.",
      "id": "bar_race_show",
      "label": "Show the bits race",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "cam_frame": [
+    {
+     "accepts": "trigger",
+     "description": "Flashes the frame once, for example when an alert plays.",
+     "id": "frame_pulse",
+     "label": "Pulse the frame",
+     "options": [
+      {
+       "default": "",
+       "key": "color",
+       "label": "Flash color",
+       "tooltip": "Empty uses the block's React color",
+       "type": "color"
+      },
+      {
+       "default": "",
+       "key": "duration_ms",
+       "label": "Length (ms)",
+       "max": 10000,
+       "min": 100,
+       "tooltip": "Empty uses the block's Pulse length",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Keeps the frame glowing until Stop glowing, e.g. while a hype train runs.",
+     "id": "frame_glow_on",
+     "label": "Start glowing",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Ends the glow.",
+     "id": "frame_glow_off",
+     "label": "Stop glowing",
+     "options": []
+    },
+    {
+     "accepts": "item",
+     "description": "Beats at the mapped BPM. 0 or no number stops the beat.",
+     "id": "frame_heartbeat",
+     "label": "Beat with a heart rate",
+     "options": []
+    },
+    {
+     "accepts": "item",
+     "description": "Sets the frame color to the mapped text, such as #22c55e.",
+     "id": "frame_color",
+     "label": "Change the frame color",
      "options": []
     },
     {
@@ -7819,6 +8523,113 @@
      ]
     }
    ],
+   "live_chart": [
+    {
+     "accepts": "item",
+     "description": "Plots the mapped number at the current time.",
+     "id": "chart_add",
+     "label": "Add a point",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Removes every point.",
+     "id": "chart_clear",
+     "label": "Clear the chart",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
    "marble_race": [
     {
      "accepts": "item",
@@ -8025,6 +8836,106 @@
      "description": "Repaints from a now-playing-shaped payload.",
      "id": "repaint",
      "label": "Paint from the data",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "plinko": [
+    {
+     "accepts": "item",
+     "description": "Paints the Plinko board and drops balls from a mini-game update.",
+     "id": "plinko_show",
+     "label": "Show the Plinko board",
      "options": []
     },
     {
@@ -9641,6 +10552,106 @@
        "type": "number"
       }
      ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": []
+    },
+    {
+     "accepts": "trigger",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "trigger",
+     "description": "Adds a class briefly. Try sporeShake or sporePop.",
+     "id": "flash_class",
+     "label": "Play a CSS animation class",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Class name",
+       "tooltip": "",
+       "type": "text"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "Hold (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "accepts": "item",
+     "description": "Applies the mapped value (or a fixed value) to one style property.",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use the mapped value.",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "viewer_queue": [
+    {
+     "accepts": "item",
+     "description": "Paints the queue from a viewer queue update.",
+     "id": "viewer_queue_show",
+     "label": "Show the viewer queue",
+     "options": []
     },
     {
      "accepts": "trigger",
@@ -11626,7 +12637,7 @@
    },
    {
     "alert_system": "either",
-    "description": "Fired whenever a chat mini-game (trivia, marble_race, bar_race) changes: joins, answers, the next stage, results. kind is empty and phase is idle when no game runs.",
+    "description": "Fired whenever a chat mini-game (trivia, marble_race, bar_race, plinko) changes: joins, answers, the next stage, results. kind is empty and phase is idle when no game runs.",
     "event": "minigame_update",
     "label": "Mini-game update",
     "payload": [
@@ -11634,7 +12645,8 @@
       "examples": [
        "trivia",
        "marble_race",
-       "bar_race"
+       "bar_race",
+       "plinko"
       ],
       "key": "kind",
       "label": "Game",
@@ -11648,6 +12660,7 @@
        "reveal",
        "racing",
        "running",
+       "landing",
        "results"
       ],
       "key": "phase",
@@ -11678,6 +12691,82 @@
       "key": "message",
       "label": "Result message",
       "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Fired when someone joins or leaves the viewer queue, viewers are picked, or the queue opens or closes (Chatbot \u2192 Queue), and when an overlay loads.",
+    "event": "viewer_queue_update",
+    "label": "Viewer queue update",
+    "payload": [
+     {
+      "key": "open",
+      "label": "Queue open",
+      "type": "boolean"
+     },
+     {
+      "key": "size",
+      "label": "People waiting",
+      "type": "number"
+     },
+     {
+      "key": "command",
+      "label": "Join command",
+      "type": "string"
+     },
+     {
+      "key": "entries",
+      "label": "Waiting (in order)",
+      "type": "array"
+     },
+     {
+      "key": "playing",
+      "label": "Playing now",
+      "type": "array"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The next Twitch ad and the break in progress, from the ad manager (Chatbot \u2192 Ads): every few seconds while it is on. state is idle, warning (an ad is coming soon) or break.",
+    "event": "ad_schedule_update",
+    "label": "Ad schedule update",
+    "payload": [
+     {
+      "examples": [
+       "idle",
+       "warning",
+       "break"
+      ],
+      "key": "state",
+      "label": "State",
+      "type": "string"
+     },
+     {
+      "key": "seconds_left",
+      "label": "Seconds to the next ad",
+      "type": "number"
+     },
+     {
+      "key": "ad_seconds",
+      "label": "Ad length (seconds)",
+      "type": "number"
+     },
+     {
+      "key": "break_left",
+      "label": "Seconds left in the break",
+      "type": "number"
+     },
+     {
+      "key": "snoozes",
+      "label": "Snoozes left",
+      "type": "number"
+     },
+     {
+      "key": "live",
+      "label": "Live",
+      "type": "boolean"
      }
     ]
    },

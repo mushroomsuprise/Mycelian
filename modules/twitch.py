@@ -2614,6 +2614,16 @@ class Twitch_API:
         if is_alert_user_message(user_id, message):
             msg_dict["is_alert_user_message"] = True
 
+        # Chat filters (Chatbot → Moderation): a caught message stays off the overlay and out
+        # of commands; Twitch is asked to delete it or time the chatter out.
+        try:
+            from .chat_moderation import get_moderation
+
+            if get_moderation().handle(msg_dict) is not None:
+                return
+        except Exception as mod_err:
+            logger.debug("Chat moderation check failed: %s", mod_err)
+
         # Overlay chat first (TW-03); stats/chatbot/giveaway still run below.
         try:
             if not is_allowed_slash_message(message):
@@ -5155,6 +5165,12 @@ class Twitch_API:
         """channel.ad_break.begin — connector trigger (e.g. pause a scene or post a chat message)."""
         self._note_event_received()
         event = data.event
+        try:
+            from .ad_manager import get_ad_manager
+
+            get_ad_manager().on_ad_break_begin(int(getattr(event, "duration_seconds", 0) or 0))
+        except Exception:
+            logger.debug("Ad manager break hook failed", exc_info=True)
         _emit_connector_event("twitch_ad_break_begin", {
             "duration_seconds": int(getattr(event, "duration_seconds", 0) or 0),
             "is_automatic": bool(getattr(event, "is_automatic", False)),

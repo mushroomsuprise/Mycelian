@@ -36,6 +36,7 @@ TAB_MODULES = {
     "discord_tab": ("DiscordTab", "Discord"),
     "game_hooks_tab": ("GameHooksTab", "Game Hooks"),
     "heart_rate_tab": ("HeartRateTab", "Heart Rate"),
+    "kick_tab": ("KickTab", "Kick"),
     "games_tracker_settings_tab": ("GamesTrackerSettingsTab", "Games Tracker"),
     "obs_tab": ("ObsTab", "OBS"),
     "psn_tab": ("PSNTab", "PSN"),

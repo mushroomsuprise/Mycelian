@@ -9,10 +9,10 @@ import {
 	WillDisappearEvent,
 } from "@elgato/streamdeck";
 import {
-	apiUrl,
 	DEFAULT_SERVER_URL,
 	parseServerConfig,
 } from "../lib/server-config";
+import { mycelianFetch, titleForError } from "../lib/mycelian-http";
 
 /** How often a key re-reads its goal, so a change made elsewhere (the app, chat) shows up. */
 const REFRESH_MS = 15000;
@@ -67,7 +67,7 @@ export class GameGoalAction extends SingletonAction<GameGoalSettings> {
 		}
 		const server = parseServerConfig(settings.serverUrl || DEFAULT_SERVER_URL);
 		try {
-			const response = await fetch(apiUrl(server, "/api/streamdeck/adjust_goal"), {
+			const response = await mycelianFetch(server, "/api/streamdeck/adjust_goal", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -87,7 +87,7 @@ export class GameGoalAction extends SingletonAction<GameGoalSettings> {
 			}
 		} catch (error) {
 			console.error("Failed to change the goal:", error);
-			await ev.action.setTitle("GOAL\nERROR");
+			await ev.action.setTitle(titleForError(error, "GOAL\nERROR"));
 			await ev.action.showAlert();
 		}
 	}
@@ -117,8 +117,7 @@ export class GameGoalAction extends SingletonAction<GameGoalSettings> {
 		}
 		const server = parseServerConfig(current.serverUrl || DEFAULT_SERVER_URL);
 		try {
-			const response = await fetch(
-				apiUrl(server, `/api/streamdeck/get_game_goals?goalId=${encodeURIComponent(current.goalId)}`),
+			const response = await mycelianFetch(server, `/api/streamdeck/get_game_goals?goalId=${encodeURIComponent(current.goalId)}`,
 			);
 			const result = (await response.json()) as { success: boolean; games?: { goals: GoalState[] }[] };
 			const goal = result.success ? result.games?.[0]?.goals?.[0] : undefined;

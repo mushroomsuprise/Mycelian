@@ -1,7 +1,8 @@
 // Copyright (c) 2024-2026 Mycelian. SPDX-License-Identifier: MIT
 
 import { action, DidReceiveSettingsEvent, KeyDownEvent, SingletonAction, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
-import { apiUrl, DEFAULT_SERVER_URL, parseServerConfig } from "../lib/server-config";
+import { DEFAULT_SERVER_URL, parseServerConfig } from "../lib/server-config";
+import { mycelianFetch, titleForError } from "../lib/mycelian-http";
 
 /**
  * Settings for {@link ToggleAlerts}.
@@ -52,7 +53,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 	 */
 	private async pollStatus(serverConfig: { host: string; port: number }, action: any): Promise<void> {
 		try {
-			const response = await fetch(apiUrl(serverConfig, "/api/streamdeck/get_pause_status"));
+			const response = await mycelianFetch(serverConfig, "/api/streamdeck/get_pause_status");
 
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -126,7 +127,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 			const serverConfig = parseServerConfig(serverUrl);
 
 			// Send toggle request to the Mycelian web server
-			const response = await fetch(apiUrl(serverConfig, "/api/streamdeck/toggle_alerts"), {
+			const response = await mycelianFetch(serverConfig, "/api/streamdeck/toggle_alerts", {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
@@ -151,7 +152,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 		} catch (error) {
 			console.error('Failed to toggle alerts:', error);
 			// Show error state
-			await ev.action.setTitle("TGL ALERTS\nERROR");
+			await ev.action.setTitle(titleForError(error, "TGL ALERTS\nERROR"));
 		}
 	}
 
@@ -186,7 +187,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 				status = forcePaused ? "PAUSED" : "ACTIVE";
 			} else {
 				// Fetch current status
-				const response = await fetch(`http://${serverConfig.host}:${serverConfig.port}/api/streamdeck/get_pause_status`);
+				const response = await mycelianFetch(serverConfig, "/api/streamdeck/get_pause_status");
 				if (!response.ok) {
 					throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 				}

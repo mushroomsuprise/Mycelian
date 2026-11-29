@@ -12,6 +12,7 @@ from nicegui import ui
 from ... import dataobjects
 from ...dataobjects import DiscordData, state_manager
 from ... import discord_service
+from ...discord_service import RECAP_TOKENS
 from ...notification_engine import nav_actions_settings, notify
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
@@ -192,7 +193,8 @@ class DiscordTab:
             if self.buffer is not None:
                 # Only the fields this tab edits: connection_status / bot_* / application_id
                 # are written by the bot service and the buffer copy may be stale.
-                for field in ("go_live_enabled", "go_live_message", "go_live_channels"):
+                for field in ("go_live_enabled", "go_live_message", "go_live_channels", "listen_messages",
+                              "listen_members", "recap_enabled", "recap_message"):
                     state_manager.update_discord_field(
                         field, getattr(self.buffer, field)
                     )
@@ -603,6 +605,13 @@ class DiscordTab:
 
         layout_schedule(0.5, poll, once=True)
 
+    def _insert_recap_token(self, token: str) -> None:
+        box = self.ui_elements.get("recap_message")
+        if box is None:
+            return
+        box.value = f"{box.value or ''}{token}"
+        self._set("recap_message", box.value)
+
     def _copy_invite_url(self) -> None:
         url = (self._invite_url or "").strip()
         if not url:
@@ -758,6 +767,42 @@ class DiscordTab:
                     )
                 self._picker_hint = hint("Connect the bot to pick servers and channels.")
                 self._rebuild_go_live_chips()
+            with section("summarize", "End-of-stream recap"):
+                self.ui_elements["recap_enabled"] = switch_row(
+                    "Post a recap when the stream ends",
+                    "To the go-live channels above, once every platform is offline (streams of 5 minutes or more).",
+                    bool(getattr(self.buffer, "recap_enabled", False)),
+                    lambda v: self._set("recap_enabled", bool(v)),
+                )
+                with ui.element("div").style("margin-top:8px"):
+                    field_label("Message", "Totals for this stream")
+                    self.ui_elements["recap_message"] = (
+                        ui.textarea(
+                            value=getattr(self.buffer, "recap_message", "") or DiscordData().recap_message,
+                            on_change=lambda e: self._set("recap_message", "" if e.value is None else str(e.value)),
+                        )
+                        .classes("w-full")
+                        .props("autogrow outlined dense")
+                    )
+                    tokens(list(RECAP_TOKENS), self._insert_recap_token)
+            with section("forum", "Discord triggers"):
+                self.ui_elements["listen_messages"] = switch_row(
+                    "Discord messages",
+                    "Connectors can start from messages in channels the bot can read (Discord message trigger).",
+                    bool(getattr(self.buffer, "listen_messages", False)),
+                    lambda v: self._set("listen_messages", bool(v)),
+                )
+                self.ui_elements["listen_members"] = switch_row(
+                    "Member joins",
+                    "Connectors can start when someone joins your server (Discord member joined trigger).",
+                    bool(getattr(self.buffer, "listen_members", False)),
+                    lambda v: self._set("listen_members", bool(v)),
+                )
+                hint(
+                    "Discord treats these as privileged. In the <b>Discord Developer Portal</b>, open your app → "
+                    "<b>Bot</b> and turn on <b>Message Content Intent</b> (for messages) and/or <b>Server Members "
+                    "Intent</b> (for joins), then Save here and click <b>Reconnect</b>."
+                )
 
         self._status_timer = layout_schedule(5.0, self._refresh_status, active=True)
         self._refresh_status()
@@ -796,6 +841,11 @@ class DiscordTab:
                 self.buffer.go_live_message
                 or _DEFAULT_GO_LIVE_MESSAGE
             )
+        for key in ("listen_messages", "listen_members", "recap_enabled"):
+            if key in self.ui_elements:
+                self.ui_elements[key].value = bool(getattr(self.buffer, key, False))
+        if "recap_message" in self.ui_elements:
+            self.ui_elements["recap_message"].value = self.buffer.recap_message or DiscordData().recap_message
         self._rebuild_go_live_chips()
         self.mark_clean()
 

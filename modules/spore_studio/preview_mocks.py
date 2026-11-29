@@ -398,8 +398,8 @@ _MINIGAME_MOCK_TURN = [0]
 
 def _minigame_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     """Each press shows the next game, so every mini-game block gets a turn in the preview."""
-    kinds = ("trivia", "marble_race", "bar_race")
-    kind = kinds[_MINIGAME_MOCK_TURN[0] % 3]
+    kinds = ("trivia", "marble_race", "bar_race", "plinko")
+    kind = kinds[_MINIGAME_MOCK_TURN[0] % len(kinds)]
     _MINIGAME_MOCK_TURN[0] += 1
     names = list((pools or {}).get("usernames") or []) or ["MossyMika", "SporeKid", "GlowShroom", "PixelPip"]
     now = time.time()
@@ -425,6 +425,18 @@ def _minigame_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
         return dict(base, phase="racing", title="Marble race", ends_at=now + race[-1]["finish"] + 1, remaining=20,
                     marble={"track_seed": rng.randint(1, 2**31 - 1), "players": [], "race": race,
                             "race_started_at": now, "checkpoints": 8})
+    if kind == "plinko":
+        rng = random.Random()
+        slots = [100, 40, 15, 5, 2, 1, 2, 5, 15, 40, 100]
+        drops = []
+        for i, name in enumerate(names[:6]):
+            path = [rng.randint(0, 1) for _ in range(10)]
+            drops.append({"id": i + 1, "name": name, "color": colors[i % 6], "path": path, "slot": sum(path),
+                          "points": slots[sum(path)], "at": round(now + i * 0.6, 3), "bonus": False})
+        board = [{"name": names[0], "score": 55, "color": colors[0]}, {"name": names[1], "score": 17, "color": colors[1]}]
+        return dict(base, phase="running", title="Plinko", ends_at=now + 60, remaining=60,
+                    plinko={"rows": 10, "slots": slots, "ball_seconds": 3.5, "command": "!drop", "drops": drops,
+                            "drops_total": len(drops), "leaderboard": board})
     bars = [{"name": "Red", "color": colors[0], "value": random.randint(200, 900), "members": 4},
             {"name": "Blue", "color": colors[2], "value": random.randint(200, 900), "members": 5}]
     return dict(base, phase="running", title="Bits race", ends_at=now + 90, remaining=90,
@@ -655,6 +667,20 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
     "qa_update": (
         "qa_update",
         lambda pools: _qa_payload(pools),
+    ),
+    "viewer_queue_update": (
+        "viewer_queue_update",
+        lambda pools: {"enabled": True, "open": True, "size": 4, "max": 50, "command": "!join",
+                       "entries": [{"position": i + 1, "name": n, "note": note, "sub": i == 0}
+                                   for i, (n, note) in enumerate([("MossyMika", "Mika#2231"), ("SporeKid", ""),
+                                                                  ("GlowShroom", "glow_99"), ("PixelPip", "")])],
+                       "playing": [{"name": "Fernling", "note": "fern.gg"}], "server_now": time.time()},
+    ),
+    "ad_schedule_update": (
+        "ad_schedule_update",
+        lambda pools: {"enabled": True, "state": "warning", "live": True, "server_now": time.time(),
+                       "next_ad_at": time.time() + 45, "seconds_left": 45, "ad_seconds": 90, "snoozes": 2,
+                       "break_ends_at": 0, "break_left": 0, "warn_seconds": 60, "message": ""},
     ),
     "song_requests_update": (
         "song_requests_update",

@@ -275,6 +275,8 @@ _KIND_ALIASES = {
 
 _YOUTUBE_KINDS = frozenset({"member", "milestone", "giftmember", "superchat", "supersticker"})
 _TIP_PLATFORMS = frozenset({"streamlabs", "streamelements"})
+# Extra live platforms whose events carry their own mark (modules/live_platforms.py).
+_LIVE_PLATFORMS = frozenset({"kick"})
 
 
 def feed_kind(alert: Mapping[str, Any]) -> str:
@@ -585,6 +587,8 @@ def feed_row_model(alert: Mapping[str, Any], *, seq: Optional[int] = None) -> Di
     source = str(alert.get("source") or _stored(alert).get("source") or "").lower()
     if kind in _YOUTUBE_KINDS or source == "youtube":
         platform = "youtube"
+    elif source in _LIVE_PLATFORMS:
+        platform = source
     elif kind == "donation" or source in _TIP_PLATFORMS:
         # Tips show the service they came through (Streamlabs / StreamElements), else no mark.
         tip_source = str(_pick(alert, "donation_source") or source).lower()

@@ -55,6 +55,53 @@ def _normalize_channel_targets(raw: Any) -> List[Dict[str, str]]:
     return out
 
 
+RECAP_MIN_SECONDS = 5 * 60  # streams shorter than this get no recap
+RECAP_TOKENS = ("{duration}", "{follows}", "{subs}", "{gift_subs}", "{bits}", "{raids}", "{donations}",
+                "{chat}", "{chatters}", "{title}")
+
+
+def _duration_text(seconds: float) -> str:
+    minutes = max(0, int(seconds // 60))
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours} h {minutes} min"
+    return f"{minutes} min"
+
+
+def format_recap(template: str, stats: Dict[str, Any], *, duration_s: float, title: str = "") -> str:
+    """The recap message: {duration} plus the stream's totals (see RECAP_TOKENS)."""
+    def num(key: str) -> str:
+        value = stats.get(key, 0) or 0
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return "0"
+        return f"{int(value):,}" if value.is_integer() else f"{value:,.2f}"
+
+    values = {
+        "duration": _duration_text(duration_s), "follows": num("follows"), "subs": num("subs"),
+        "gift_subs": num("gift_subs"), "bits": num("bits"), "raids": num("raids"),
+        "donations": num("donations"), "chat": num("chat"), "chatters": num("unique_users"), "title": title,
+    }
+    out = str(template or "")
+    for key, value in values.items():
+        out = out.replace("{" + key + "}", str(value))
+    return out
+
+
+def stream_stats(start: float, end: float) -> Dict[str, Any]:
+    """Totals between two times, the same way the stream-health dock counts a session."""
+    try:
+        from .statistics_manager import get_statistics_manager
+        from .stream_health import StreamHealth
+
+        summary = get_statistics_manager().get_date_range_summary(start, end) or {}
+        return StreamHealth.session_from_summary(summary)
+    except Exception:
+        logger.debug("Discord recap stats failed", exc_info=True)
+        return {}
+
+
 class GoLiveAnnouncer:
     """Session-scoped multi-platform go-live Discord announcement with dedupe."""
 
@@ -63,12 +110,15 @@ class GoLiveAnnouncer:
         self.twitch_live = False
         self.youtube_live = False
         self.announcement_sent = False
+        self.live_since: Optional[float] = None
+        self.last_title = ""
 
     def reset_session(self) -> None:
         with self._lock:
             self.twitch_live = False
             self.youtube_live = False
             self.announcement_sent = False
+            self.live_since = None
 
     def on_platform_live(
         self,
@@ -81,6 +131,7 @@ class GoLiveAnnouncer:
         platform = (platform or "").strip().lower()
         if platform not in ("twitch", "youtube"):
             return False
+        self.note_live(title)
 
         need_helix = False
         with self._lock:
@@ -141,6 +192,7 @@ class GoLiveAnnouncer:
 
     def on_platform_offline(self, platform: str) -> None:
         platform = (platform or "").strip().lower()
+        started: Optional[float] = None
         with self._lock:
             if platform == "twitch":
                 self.twitch_live = False
@@ -148,7 +200,38 @@ class GoLiveAnnouncer:
                 self.youtube_live = False
             if not self.twitch_live and not self.youtube_live:
                 self.announcement_sent = False
+                started, self.live_since = self.live_since, None
                 logger.debug("Discord go-live session reset (all platforms offline)")
+        if started is not None:
+            self.send_recap(started, time.time())
+
+    def note_live(self, title: str = "") -> None:
+        """Remember when this stream started (first platform live) for the recap."""
+        with self._lock:
+            if self.live_since is None:
+                self.live_since = time.time()
+            if title:
+                self.last_title = title
+
+    def send_recap(self, started: float, ended: float) -> bool:
+        """Post the end-of-stream recap (when turned on and the stream ran long enough)."""
+        data = state_manager.get_discord_data()
+        if not getattr(data, "recap_enabled", False):
+            return False
+        if ended - started < RECAP_MIN_SECONDS:
+            logger.info("Discord recap skipped: the stream was shorter than %s minutes", RECAP_MIN_SECONDS // 60)
+            return False
+        channels = _normalize_channel_targets(getattr(data, "go_live_channels", None))
+        if not channels:
+            return False
+        message = format_recap(getattr(data, "recap_message", "") or "", stream_stats(started, ended),
+                               duration_s=ended - started, title=self.last_title)
+        if not message.strip():
+            return False
+        ok = send_to_channels(message, channels)
+        if not ok:
+            logger.warning("Discord end-of-stream recap failed to send")
+        return ok
 
 
 def _format_go_live_message(
@@ -547,8 +630,37 @@ class DiscordService:
         with self._lock:
             self._loop = loop
 
+        data = state_manager.get_discord_data()
         intents = discord.Intents.default()
+        # Privileged intents: they must also be switched on for the bot in the Discord
+        # Developer Portal, or the login fails (handled below).
+        if getattr(data, "listen_messages", False):
+            intents.message_content = True
+        if getattr(data, "listen_members", False):
+            intents.members = True
         client = discord.Client(intents=intents)
+
+        @client.event
+        async def on_message(message):
+            if not getattr(data, "listen_messages", False):
+                return
+            fields = discord_message_fields(message, getattr(client.user, "id", None))
+            if fields is not None:
+                _emit_discord_event("discord_message", fields)
+
+        @client.event
+        async def on_member_join(member):
+            if not getattr(data, "listen_members", False):
+                return
+            guild = getattr(member, "guild", None)
+            _emit_discord_event("discord_member_join", {
+                "username": str(getattr(member, "name", "") or ""),
+                "display_name": str(getattr(member, "display_name", "") or ""),
+                "user_id": str(getattr(member, "id", "") or ""),
+                "guild_id": str(getattr(guild, "id", "") or ""),
+                "guild_name": str(getattr(guild, "name", "") or ""),
+                "member_count": int(getattr(guild, "member_count", 0) or 0),
+            })
 
         @client.event
         async def on_ready():
@@ -577,8 +689,16 @@ class DiscordService:
             self._client = client
             token = self._token
 
+        # Not in every discord.py build (or test stub); () matches nothing.
+        intents_error = getattr(discord, "PrivilegedIntentsRequired", None) or ()
         try:
             loop.run_until_complete(client.start(token))
+        except intents_error:
+            logger.error("Discord login failed: privileged intents are not enabled for the bot")
+            self._set_status("Intents needed")
+            self._ready.set()
+            self._persist_status_fields()
+            _notify_intents_needed()
         except discord.LoginFailure:
             logger.error("Discord login failed: invalid bot token")
             self._set_status("Auth Failed")
@@ -609,7 +729,7 @@ class DiscordService:
             with self._lock:
                 self._loop = None
                 self._client = None
-                if self._status not in ("Auth Failed", "Error"):
+                if self._status not in ("Auth Failed", "Error", "Intents needed"):
                     self._set_status("Disconnected")
                 self._ready.clear()
 
@@ -712,6 +832,56 @@ class DiscordService:
                 )
                 self.last_send_errors.append(f"{channel_id}: {type(e).__name__}: {e}")
         return any_ok
+
+
+def discord_message_fields(message: Any, own_id: Any = None) -> Optional[Dict[str, Any]]:
+    """Connector fields for a Discord message, or None for bots (and this bot) and DMs."""
+    author = getattr(message, "author", None)
+    if author is None or getattr(author, "bot", False) or (own_id is not None and getattr(author, "id", None) == own_id):
+        return None
+    guild = getattr(message, "guild", None)
+    if guild is None:
+        return None
+    channel = getattr(message, "channel", None)
+    text = str(getattr(message, "content", "") or "")
+    is_command = text.startswith("!")
+    return {
+        "username": str(getattr(author, "name", "") or ""),
+        "display_name": str(getattr(author, "display_name", "") or ""),
+        "user_id": str(getattr(author, "id", "") or ""),
+        "message": text,
+        "is_command": is_command,
+        "command": text[1:].split()[0].lower() if is_command and len(text) > 1 else "",
+        "channel_id": str(getattr(channel, "id", "") or ""),
+        "channel_name": str(getattr(channel, "name", "") or ""),
+        "guild_id": str(getattr(guild, "id", "") or ""),
+        "guild_name": str(getattr(guild, "name", "") or ""),
+        "message_id": str(getattr(message, "id", "") or ""),
+    }
+
+
+def _emit_discord_event(event_type: str, fields: Dict[str, Any]) -> None:
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("discord", event_type, fields)
+    except Exception:
+        logger.debug("Discord connector event %s skipped", event_type, exc_info=True)
+
+
+def _notify_intents_needed() -> None:
+    try:
+        from .notification_engine import notify
+
+        notify(
+            "Mycelian asked Discord for chat messages or member joins, but the bot isn't allowed them yet.",
+            type="error", source="discord", title="Discord needs a permission switched on",
+            hint="In the Discord Developer Portal open your app → Bot, turn on Message Content Intent "
+                 "and/or Server Members Intent, save, then Reconnect in Settings → Discord. Or turn off "
+                 "the Discord triggers there.",
+        )
+    except Exception:
+        logger.debug("intents notify failed", exc_info=True)
 
 
 def _notify_go_live_failed(platform: str) -> None:

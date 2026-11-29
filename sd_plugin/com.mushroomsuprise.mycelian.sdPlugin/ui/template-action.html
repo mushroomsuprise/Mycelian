@@ -5,6 +5,7 @@
     <title>Template Action Settings</title>
     <meta charset="utf-8" />
     <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+    <script src="mycelian-pi.js"></script>
     <style>
         /* Custom styles for better layout */
         .template-section {
@@ -114,6 +115,7 @@
 
     <sdpi-item label="Connection" class="template-section">
         <sdpi-textfield setting="serverUrl" label="Mycelian server" placeholder="127.0.0.1:5000" default="127.0.0.1:5000"></sdpi-textfield>
+        <sdpi-textfield setting="pairingCode" global label="Pairing code" placeholder="Only needed for another PC"></sdpi-textfield>
         <button type="button" class="refresh-button" id="test-connection">Test</button>
         <div id="connection-status"></div>
     </sdpi-item>
@@ -353,7 +355,7 @@
             showConnectionStatus('Testing connection...', 'info');
 
             try {
-                const response = await fetch(`http://${host}:${port}/api/streamdeck/check_connection`);
+                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/check_connection`);
                 const result = await response.json();
 
                 if (result.success) {
@@ -392,7 +394,7 @@
             showTemplateLoading(true);
 
             try {
-                const response = await fetch(`http://${host}:${port}/api/streamdeck/get_template_actions`);
+                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/get_template_actions`);
                 const result = await response.json();
 
                 if (result.success && result.actions) {
@@ -451,7 +453,7 @@
             showActionLoading(true);
 
             try {
-                const response = await fetch(`http://${host}:${port}/api/streamdeck/get_template_actions`);
+                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/get_template_actions`);
                 const result = await response.json();
 
                 if (result.success && result.actions) {

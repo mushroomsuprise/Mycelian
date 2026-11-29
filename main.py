@@ -650,6 +650,20 @@ if __name__ == "__main__":
 
             service_manager.register("heart_rate", _start_heart_rate, priority=8)
 
+            def _start_ad_manager():
+                from modules.ad_manager import get_ad_manager
+
+                get_ad_manager().start()
+
+            service_manager.register("ad_manager", _start_ad_manager, priority=8)
+
+            def _start_kick():
+                from modules.kick_service import start_kick_service
+
+                start_kick_service()
+
+            service_manager.register("kick", _start_kick, priority=7)
+
             from modules.connection_monitor import start as start_connection_monitor
 
             service_manager.register(

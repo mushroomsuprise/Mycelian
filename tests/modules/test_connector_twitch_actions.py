@@ -99,3 +99,67 @@ def test_editor_specs():
     assert cfg["change"] == "pause" and "value" not in cfg
     assert schemas.summarize("twitch_update_reward", dict(cfg, change="cost", value="500")) == "Hydrate! · Set the cost · 500"
     assert schemas.summarize("twitch_create_clip", {"has_delay": False}) == "Clip"
+
+
+# ------------------------------------------------------------------ moderation actions
+
+USER = {"data": [{"id": "77", "login": "spammer", "display_name": "Spammer"}]}
+
+
+def test_timeout_ban_unban(helix, monkeypatch):
+    calls, answers = helix
+    monkeypatch.setattr(ca, "report_action_problem", lambda *a, **k: None)
+    answers.extend([USER, {}])
+    ok, out = run_action(make("twitch_timeout_user", user="@Spammer", seconds="120", reason="Spam"))
+    assert ok and out == {"target_user": "Spammer", "target_user_id": "77"}
+    assert calls[0][:3] == ("GET", "/users", {"login": "spammer"})
+    assert calls[1] == ("POST", "/moderation/bans", {"broadcaster_id": "42", "moderator_id": "42"},
+                        {"data": {"user_id": "77", "reason": "Spam", "duration": 120}})
+    answers.extend([USER, {}])
+    assert run_action(make("twitch_ban_user", user="{username}"))[0]
+    assert calls[2][2] == {"login": "ann"} and "duration" not in calls[3][3]["data"]
+    answers.extend([USER, {}])
+    assert run_action(make("twitch_unban_user", user="77"))[0]
+    assert calls[4][2] == {"id": "77"}
+    assert calls[5][:3] == ("DELETE", "/moderation/bans", {"broadcaster_id": "42", "moderator_id": "42", "user_id": "77"})
+
+
+def test_moderation_action_problems(helix, monkeypatch):
+    calls, answers = helix
+    problems = []
+    monkeypatch.setattr(ca, "report_action_problem", lambda what, *a, **k: problems.append(what))
+    assert run_action(make("twitch_ban_user", user=""))[0] is False
+    answers.extend([{"data": []}])
+    assert run_action(make("twitch_ban_user", user="nobody"))[0] is False
+    answers.extend([{"data": [{"id": "42", "login": "me"}]}])
+    assert run_action(make("twitch_ban_user", user="me"))[0] is False
+    answers.extend([USER])
+    assert run_action(make("twitch_timeout_user", user="x", seconds="soon"))[0] is False
+    answers.extend([USER, cl.HelixError(400, "not banned")])
+    assert run_action(make("twitch_unban_user", user="x"))[0] is False
+    assert problems == ["no viewer to ban", "couldn't find “nobody” on Twitch to ban", "you can't ban yourself",
+                        "“soon” isn't a number of seconds", "x isn't banned"]
+
+
+def test_delete_message(helix, monkeypatch):
+    calls, answers = helix
+    problems = []
+    monkeypatch.setattr(ca, "report_action_problem", lambda what, *a, **k: problems.append(what))
+    answers.append({})
+    ok = asyncio.run(make("twitch_delete_message").execute({"action_index": 1, "action_results": {}},
+                                                           {"message_id": "abc-1"}))
+    assert ok and calls[-1] == ("DELETE", "/moderation/chat",
+                                {"broadcaster_id": "42", "moderator_id": "42", "message_id": "abc-1"}, None)
+    assert run_action(make("twitch_delete_message"))[0] is False  # no {message_id} in the event
+    assert problems == ["no chat message to delete"]
+
+
+def test_moderation_schemas_and_summaries():
+    for kind in ("twitch_timeout_user", "twitch_ban_user", "twitch_unban_user", "twitch_delete_message"):
+        spec = schemas.spec_for(kind)
+        assert spec is not None and spec.group == "Twitch"
+        kwargs = schemas.config_to_kwargs(kind, schemas.apply_defaults(spec, {}))
+        assert ca.create_action(ActionType(kind), kind, kind, **kwargs).action_type == ActionType(kind)
+    assert schemas.summarize("twitch_timeout_user", {"user": "Ann", "seconds": "60"}, lambda t: t) == "Time out Ann for 60s"
+    assert schemas.summarize("twitch_ban_user", {}, lambda t: t) == "Ban a viewer"
+    assert schemas.summarize("twitch_delete_message", {}, lambda t: t) == "Delete the chat message"

@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 # OBS custom browser docks Mycelian serves: (route, label).
 DOCKS = (
     ("stream_health", "Stream health"),
+    ("queue_dock", "Viewer queue"),
+    ("ads_dock", "Ad manager"),
     ("activity_feed", "Activity feed"),
     ("source_controls", "Source controls"),
 )
@@ -305,7 +307,8 @@ class ObsTab:
                 hint(
                     "In OBS, open <b>Docks → Custom Browser Docks</b>, type a name, paste the address and click "
                     "<b>Apply</b>. <b>Stream health</b> shows viewers, uptime, the next ad, bitrate, dropped frames, "
-                    "CPU and this session's totals."
+                    "CPU and this session's totals. <b>Viewer queue</b> picks the next viewers (Chatbot → Queue) and "
+                    "<b>Ad manager</b> counts down to the next ad with Snooze and Run buttons (Chatbot → Ads)."
                 )
         self._status_timer = layout_schedule(5.0, self._refresh_status, active=True)
         self._refresh_status()

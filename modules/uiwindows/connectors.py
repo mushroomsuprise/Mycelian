@@ -819,6 +819,16 @@ _TRIGGER_ICONS = {
     TriggerType.GAME_GOAL_PROGRESS: "outlined_flag",
     TriggerType.GAME_GOAL_COMPLETED: "flag_circle",
     TriggerType.HEART_RATE: "monitor_heart",
+    TriggerType.DISCORD_MESSAGE: "forum",
+    TriggerType.DISCORD_MEMBER_JOIN: "person_add",
+    TriggerType.KICK_CHAT_MESSAGE: "chat",
+    TriggerType.KICK_FOLLOW: "person_add",
+    TriggerType.KICK_SUBSCRIPTION: "star",
+    TriggerType.KICK_GIFT_SUBSCRIPTION: "card_giftcard",
+    TriggerType.KICK_HOST: "groups",
+    TriggerType.KICK_KICKS_GIFTED: "paid",
+    TriggerType.KICK_STREAM_ONLINE: "sensors",
+    TriggerType.KICK_STREAM_OFFLINE: "sensors_off",
 }
 _ACTION_ICONS = {
     "template_control": "widgets",
@@ -849,6 +859,7 @@ _ACTION_BRANDS.update({t: "twitch" for t in (
     "twitch_shoutout", "twitch_raid", "twitch_stream_marker", "twitch_set_title", "twitch_set_game", "twitch_snooze_ad",
     "twitch_start_poll", "twitch_end_poll", "twitch_start_prediction", "twitch_lock_prediction",
     "twitch_resolve_prediction", "twitch_cancel_prediction", "twitch_create_clip", "twitch_update_reward",
+    "twitch_timeout_user", "twitch_ban_user", "twitch_unban_user", "twitch_delete_message",
 )})
 
 

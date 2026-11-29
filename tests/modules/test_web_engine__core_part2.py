@@ -52,8 +52,44 @@ def engine(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def client(engine):
-    return engine.app.test_client()
+def client(engine, monkeypatch):
+    from modules import streamdeck_pairing
+
+    monkeypatch.setattr(streamdeck_pairing, "_code", "TEST-CODE")
+    c = engine.app.test_client()
+    # The Stream Deck plugin sends its pairing code on every /api/streamdeck/* call.
+    c.environ_base["HTTP_X_MYCELIAN_PAIRING"] = "TEST-CODE"
+    return c
+
+
+def test_streamdeck_routes_need_the_pairing_code(engine, client):
+    bare = engine.app.test_client()
+    res = bare.get("/api/streamdeck/check_connection")
+    assert res.status_code == 401
+    assert _json(res)["error"] == "pairing_required"
+    wrong = bare.get("/api/streamdeck/check_connection", headers={"X-Mycelian-Pairing": "NOPE-NOPE"})
+    assert wrong.status_code == 401
+    # Case, spaces and the dash don't matter.
+    ok = bare.get("/api/streamdeck/check_connection", headers={"X-Mycelian-Pairing": "test code"})
+    assert ok.status_code == 200
+    assert client.get("/api/streamdeck/check_connection").status_code == 200
+
+
+def test_streamdeck_routes_refuse_web_pages_and_send_no_cors(client):
+    # A page in a browser always sends Origin (fetch/form post) or Sec-Fetch-Site.
+    res = client.post("/api/streamdeck/toggle_alerts", headers={"Origin": "http://evil.example"})
+    assert res.status_code == 403
+    assert _json(res)["error"] == "browser_blocked"
+    img = client.get("/api/streamdeck/deeplink/toggle_alerts", headers={"Sec-Fetch-Site": "cross-site"})
+    assert img.status_code == 403
+    same = client.get("/api/streamdeck/check_connection", headers={"Sec-Fetch-Site": "same-origin"})
+    assert same.status_code == 403
+    pre = client.options("/api/streamdeck/toggle_alerts")
+    assert pre.status_code == 403
+    assert "Access-Control-Allow-Origin" not in pre.headers
+    ok = client.get("/api/streamdeck/check_connection")
+    assert ok.status_code == 200
+    assert "Access-Control-Allow-Origin" not in ok.headers
 
 
 def _json(res):
@@ -143,8 +179,8 @@ def test_cross_site_write_guard_only_applies_to_editor_writes(engine, client):
     res = client.post("/api/spore-studio/preview/release", json={}, headers=evil)
     assert res.status_code == 403
     assert _json(res) == {"error": "Only Spore Studio itself can change templates."}
-    # Non-editor write routes are not guarded
-    res = client.post("/api/streamdeck/template_action", json={}, headers=evil)
+    # Non-editor write routes are not guarded by this check (Stream Deck routes have their own)
+    res = client.post("/api/template-log", json={}, headers=evil)
     assert res.status_code != 403
     # Same-origin passes
     res = client.post("/api/spore-studio/preview/release", json={},

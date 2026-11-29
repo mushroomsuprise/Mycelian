@@ -3941,6 +3941,120 @@ class TwitchUpdateRewardAction(BaseAction):
         return True
 
 
+async def _resolve_twitch_user(name: str) -> Tuple[str, str]:
+    """(user_id, display name) for a login, @login or numeric ID. Raises LookupFailure / HelixError."""
+    from . import chatbot_lookups as cl
+
+    raw = str(name or "").strip().lstrip("@")
+    if not raw:
+        return "", ""
+    params = {"id": raw} if raw.isdigit() else {"login": raw.lower()}
+    _s, data = await cl.helix_request("GET", f"{_HELIX}/users", params)
+    rows = cl._rows(data)
+    if not rows and raw.isdigit():  # a login made only of digits
+        _s, data = await cl.helix_request("GET", f"{_HELIX}/users", {"login": raw})
+        rows = cl._rows(data)
+    if not rows:
+        return "", raw
+    return str(rows[0].get("id") or ""), str(rows[0].get("display_name") or rows[0].get("login") or raw)
+
+
+@dataclass
+class TwitchModerateUserAction(BaseAction):
+    """Time out, ban or unban a viewer (as the broadcaster)."""
+
+    user: str = "{username}"   # login, @login or ID; may hold placeholders
+    seconds: str = "600"       # timeout only (1 s to 14 days)
+    reason: str = ""
+
+    _VERBS = {ActionType.TWITCH_TIMEOUT_USER: "time out", ActionType.TWITCH_BAN_USER: "ban",
+              ActionType.TWITCH_UNBAN_USER: "unban"}
+
+    def __post_init__(self):
+        if self.action_type not in self._VERBS:
+            self.action_type = ActionType.TWITCH_TIMEOUT_USER
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        verb = self._VERBS[self.action_type]
+        name = _render_text(self.user, trigger_data, event_data)
+        if not name.strip():
+            report_action_problem(f"no viewer to {verb}", "Type a name, or a variable such as {username}.")
+            return False
+        try:
+            user_id, shown = await _resolve_twitch_user(name)
+            if not user_id:
+                report_action_problem(f"couldn't find “{shown}” on Twitch to {verb}", "Check the name.")
+                return False
+            if user_id == cl.broadcaster_id():
+                report_action_problem(f"you can't {verb} yourself", "Check the name or variable.")
+                return False
+            bid = cl.broadcaster_id()
+            if self.action_type == ActionType.TWITCH_UNBAN_USER:
+                await cl.helix_request("DELETE", f"{_HELIX}/moderation/bans",
+                                       {"broadcaster_id": bid, "moderator_id": bid, "user_id": user_id})
+            else:
+                body: Dict[str, Any] = {"user_id": user_id}
+                reason = _render_text(self.reason, trigger_data, event_data).strip()
+                if reason:
+                    body["reason"] = reason[:500]
+                if self.action_type == ActionType.TWITCH_TIMEOUT_USER:
+                    raw = _render_text(str(self.seconds or "600"), trigger_data, event_data)
+                    try:
+                        secs = int(float(raw))
+                    except ValueError:
+                        report_action_problem(f"“{raw}” isn't a number of seconds", "Use 1 to 1209600 (14 days).")
+                        return False
+                    body["duration"] = max(1, min(1209600, secs))
+                await cl.helix_request("POST", f"{_HELIX}/moderation/bans",
+                                       {"broadcaster_id": bid, "moderator_id": bid}, json_data={"data": body})
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            if getattr(exc, "status", 0) == 400 and self.action_type == ActionType.TWITCH_UNBAN_USER:
+                report_action_problem(f"{name} isn't banned", "Nothing to undo.")
+                return False
+            _helix_problem(f"The {verb} failed", exc)
+            return False
+        _store_outputs(trigger_data, {"target_user": shown, "target_user_id": user_id})
+        return True
+
+
+@dataclass
+class TwitchDeleteMessageAction(BaseAction):
+    """Delete one chat message (by its ID, e.g. {message_id} from a chat message trigger)."""
+
+    message_id: str = "{message_id}"
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_DELETE_MESSAGE
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        msg_id = _render_text(self.message_id, trigger_data, event_data).strip()
+        if not msg_id or "{" in msg_id:
+            report_action_problem("no chat message to delete",
+                                  "Use a Chat message trigger and {message_id}, or paste a message ID.")
+            return False
+        bid = cl.broadcaster_id()
+        try:
+            await cl.helix_request("DELETE", f"{_HELIX}/moderation/chat",
+                                   {"broadcaster_id": bid, "moderator_id": bid, "message_id": msg_id})
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            if getattr(exc, "status", 0) == 404:
+                report_action_problem("that message is already gone", "Twitch only deletes messages from the last 6 hours.")
+                return False
+            _helix_problem("Deleting the message failed", exc)
+            return False
+        return True
+
+
 @dataclass
 class SpotifyControlAction(BaseAction):
     """Play, pause, skip, change the volume of, or queue a song on Spotify (Premium)."""
@@ -4205,6 +4319,10 @@ def create_action(
         ActionType.GAME_GOAL_UPDATE: GameGoalUpdateAction,
         ActionType.TWITCH_CREATE_CLIP: TwitchCreateClipAction,
         ActionType.TWITCH_UPDATE_REWARD: TwitchUpdateRewardAction,
+        ActionType.TWITCH_TIMEOUT_USER: TwitchModerateUserAction,
+        ActionType.TWITCH_BAN_USER: TwitchModerateUserAction,
+        ActionType.TWITCH_UNBAN_USER: TwitchModerateUserAction,
+        ActionType.TWITCH_DELETE_MESSAGE: TwitchDeleteMessageAction,
         ActionType.SPOTIFY_CONTROL: SpotifyControlAction,
         ActionType.LOGIC_IF: LogicIfAction,
         ActionType.LOGIC_RANDOM: LogicRandomAction,

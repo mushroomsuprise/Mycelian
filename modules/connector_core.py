@@ -232,6 +232,17 @@ class TriggerType(Enum):
     OBS_INPUT_MUTE = "obs_input_mute"
     OBS_REPLAY_SAVED = "obs_replay_saved"
     HEART_RATE = "heart_rate"
+    DISCORD_MESSAGE = "discord_message"
+    DISCORD_MEMBER_JOIN = "discord_member_join"
+    # Kick (modules/kick_service.py)
+    KICK_CHAT_MESSAGE = "kick_chat_message"
+    KICK_FOLLOW = "kick_follow"
+    KICK_SUBSCRIPTION = "kick_subscription"
+    KICK_GIFT_SUBSCRIPTION = "kick_gift_subscription"
+    KICK_HOST = "kick_host"
+    KICK_KICKS_GIFTED = "kick_kicks_gifted"
+    KICK_STREAM_ONLINE = "kick_stream_online"
+    KICK_STREAM_OFFLINE = "kick_stream_offline"
 
     # Games Tracker (PSN / Steam library changes after the first import)
     GAME_UNLOCK = "game_unlock"
@@ -300,6 +311,10 @@ class ActionType(Enum):
     TWITCH_CANCEL_PREDICTION = "twitch_cancel_prediction"
     TWITCH_CREATE_CLIP = "twitch_create_clip"
     TWITCH_UPDATE_REWARD = "twitch_update_reward"
+    TWITCH_TIMEOUT_USER = "twitch_timeout_user"
+    TWITCH_BAN_USER = "twitch_ban_user"
+    TWITCH_UNBAN_USER = "twitch_unban_user"
+    TWITCH_DELETE_MESSAGE = "twitch_delete_message"
     SPOTIFY_CONTROL = "spotify_control"
 
     # Games Tracker

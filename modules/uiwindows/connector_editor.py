@@ -54,6 +54,9 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "twitch_set_game": (("new_game", "new category"),),
     "twitch_snooze_ad": (("snooze_count", "snoozes left"),),
     "spotify_control": (("title", "queued song"), ("artist", "its artist"), ("url", "its Spotify link")),
+    "twitch_timeout_user": (("target_user", "viewer"), ("target_user_id", "viewer ID")),
+    "twitch_ban_user": (("target_user", "viewer"), ("target_user_id", "viewer ID")),
+    "twitch_unban_user": (("target_user", "viewer"), ("target_user_id", "viewer ID")),
     "twitch_create_clip": (("clip_url", "clip link"), ("clip_id", "clip ID"), ("edit_url", "clip editor link")),
     "twitch_update_reward": (("reward_title", "reward title"), ("reward_cost", "cost"), ("reward_paused", "paused (yes/no)"),
                              ("reward_enabled", "turned on (yes/no)")),
@@ -72,18 +75,22 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "change_counter": (("name", "counter name"), ("value", "new value")),
 }
 
-_TRIGGER_BRANDS = (("twitch_", "twitch"), ("youtube_", "youtube"), ("obs_", "obs"))
+_TRIGGER_BRANDS = (("twitch_", "twitch"), ("youtube_", "youtube"), ("obs_", "obs"), ("discord_", "discord"), ("kick_", "kick"))
 _TRIGGER_ICONS = {
     "donation": "volunteer_activism", "timer": "timer", "schedule": "event", "hotkey": "keyboard",
     "streamdeck": "grid_view", "webhook": "webhook", "any": "all_inclusive",
     "game_unlock": "military_tech", "game_completed": "workspace_premium", "game_started": "sports_esports",
     "game_milestone": "flag", "game_goal_progress": "outlined_flag", "game_goal_completed": "flag_circle",
     "heart_rate": "monitor_heart",
+    "discord_message": "forum", "discord_member_join": "person_add",
+    "kick_chat_message": "chat", "kick_follow": "person_add", "kick_subscription": "star", "kick_gift_subscription": "card_giftcard", "kick_host": "groups", "kick_kicks_gifted": "paid", "kick_stream_online": "sensors", "kick_stream_offline": "sensors_off", 
 }
 _GROUP_GLYPHS = {
     "Twitch": "twitch", "YouTube": "youtube", "Tips": "volunteer_activism", "OBS": "obs",
     "Controls": "keyboard", "Time": "timer", "Games": "emoji_events", "Other": "webhook",
     "Heart rate": "monitor_heart",
+    "Discord": "discord",
+    "Kick": "kick",
 }
 # Games Tracker trigger filters (stored on the trigger; "" means any).
 _GAME_TRIGGERS = ("game_unlock", "game_completed", "game_started", "game_milestone", "game_goal_progress", "game_goal_completed")
@@ -230,6 +237,9 @@ def state_from_connector(connector: Optional[Connector], connector_id: Optional[
         trigger_cfg["days_of_week"] = [int(d) for d in (getattr(trig, "days_of_week", None) or [])]
     elif tt == "webhook":
         trigger_cfg["secret_key"] = str(getattr(trig, "secret_key", "") or "")
+    elif tt == "discord_message":
+        trigger_cfg["channel"] = str(getattr(trig, "channel", "") or "")
+        trigger_cfg["contains"] = str(getattr(trig, "contains", "") or "")
     elif tt == "heart_rate":
         trigger_cfg["threshold"] = int(getattr(trig, "threshold", 120) or 120)
         trigger_cfg["direction"] = str(getattr(trig, "direction", "above") or "above")
@@ -377,6 +387,9 @@ def build_connector(state: EditorState, existing: Optional[Connector] = None) ->
         trigger_kwargs["secret_key"] = str(tcfg.get("secret_key") or "")
     elif tt == TriggerType.STREAMDECK:
         trigger_kwargs["connector_id"] = state.connector_id
+    elif tt == TriggerType.DISCORD_MESSAGE:
+        trigger_kwargs["channel"] = str(tcfg.get("channel") or "").strip()
+        trigger_kwargs["contains"] = str(tcfg.get("contains") or "")
     elif tt == TriggerType.HEART_RATE:
         trigger_kwargs["threshold"] = max(1, int(_as_float(tcfg.get("threshold"), 120)))
         trigger_kwargs["direction"] = "below" if tcfg.get("direction") == "below" else "above"
@@ -1000,6 +1013,22 @@ class ConnectorEditor:
     def _trigger_settings_game_goal_completed(self, tcfg: dict) -> None:
         self._trigger_settings_game(tcfg, goal=True)
 
+    def _trigger_settings_discord_message(self, tcfg: dict) -> None:
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.input("Channel", value=tcfg.get("channel") or "", placeholder="Any channel",
+                     on_change=lambda e: self._set_trigger("channel", str(e.value or ""))).props(
+                "outlined dense").style("width: 200px").tooltip("Channel name (e.g. stream-chat) or ID. Empty: any channel.")
+            ui.input("Message contains", value=tcfg.get("contains") or "", placeholder="Any message",
+                     on_change=lambda e: self._set_trigger("contains", str(e.value or ""))).props(
+                "outlined dense").style("width: 220px").tooltip("Only messages with this text. Empty: every message.")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Turn on <b>Discord messages</b> in Settings → Discord (it needs the '
+              'Message Content Intent switched on for your bot in the Discord Developer Portal). Messages from bots are '
+              'ignored.</span></div>', "")
+
+    def _trigger_settings_discord_member_join(self, _tcfg: dict) -> None:
+        _html(f'<div class="ce-note">{_ic("info")}<span>Turn on <b>Member joins</b> in Settings → Discord (it needs the Server '
+              'Members Intent switched on for your bot in the Discord Developer Portal).</span></div>', "")
+
     def _trigger_settings_heart_rate(self, tcfg: dict) -> None:
         tcfg.setdefault("threshold", 120)
         tcfg.setdefault("direction", "above")
@@ -1592,7 +1621,7 @@ class ConnectorEditor:
     def _targets_field(self, cfg: dict, f: Field, changed: Callable[[Any], None]) -> None:
         targets = list(cfg.get(f.key) or [])
         with ui.element("div").classes("ce-pills"):
-            for key, label in (("twitch", "Twitch"), ("youtube", "YouTube")):
+            for key, label in (("twitch", "Twitch"), ("youtube", "YouTube"), ("kick", "Kick")):
                 pill = ui.element("div").classes("ce-pill" + (" is-on" if key in targets else ""))
                 with pill:
                     _html(_glyph(key))
@@ -1605,7 +1634,7 @@ class ConnectorEditor:
                     else:
                         targets.append(k)
                         p.classes(add="is-on")
-                    changed([t for t in ("twitch", "youtube") if t in targets])
+                    changed([t for t in ("twitch", "youtube", "kick") if t in targets])
 
                 clickable(pill).on("click", flip)
 

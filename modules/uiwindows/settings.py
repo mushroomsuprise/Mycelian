@@ -1023,6 +1023,7 @@ class SettingsUI:
             from .tabs.discord_tab import DiscordTab
             from .tabs.game_hooks_tab import GameHooksTab
             from .tabs.heart_rate_tab import HeartRateTab
+            from .tabs.kick_tab import KickTab
             from .tabs.games_tracker_settings_tab import GamesTrackerSettingsTab
             from .tabs.obs_tab import ObsTab
             from .tabs.psn_tab import PSNTab
@@ -1060,6 +1061,8 @@ class SettingsUI:
                 obs_tab = ObsTab()
             with StartupTimer("settings_tab_objects_heart_rate"):
                 heart_rate_tab = HeartRateTab()
+            with StartupTimer("settings_tab_objects_kick"):
+                kick_tab = KickTab()
             with StartupTimer("settings_tab_objects_game_hooks"):
                 game_hooks_tab = GameHooksTab()
             with StartupTimer("settings_tab_objects_games_tracker"):
@@ -1077,6 +1080,7 @@ class SettingsUI:
                 "Steam": steam_tab,
                 "Spotify": spotify_tab,
                 "YouTube": youtube_tab,
+                "Kick": kick_tab,
                 "Streamlabs": streamlabs_tab,
                 "StreamElements": streamelements_tab,
                 "Discord": discord_tab,

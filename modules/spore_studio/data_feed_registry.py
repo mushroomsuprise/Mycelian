@@ -302,6 +302,30 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "trivia": [_target("trivia_show", "Show the trivia game", "Paints the trivia game from a mini-game update.")],
     "marble_race": [_target("marble_show", "Show the marble race", "Paints the marble race from a mini-game update.")],
     "bar_race": [_target("bar_race_show", "Show the bits race", "Paints the bits race from a mini-game update.")],
+    "viewer_queue": [_target("viewer_queue_show", "Show the viewer queue", "Paints the queue from a viewer queue update.")],
+    "ad_countdown": [_target("ad_countdown_show", "Show the ad countdown",
+                             "Counts down to the next ad, then through the break, from an ad schedule update.")],
+    "live_chart": [
+        _target("chart_add", "Add a point", "Plots the mapped number at the current time."),
+        _target("chart_clear", "Clear the chart", "Removes every point.", accepts="trigger"),
+    ],
+    "cam_frame": [
+        _target(
+            "frame_pulse", "Pulse the frame", "Flashes the frame once, for example when an alert plays.",
+            accepts="trigger",
+            options=[
+                _opt("color", "Flash color", "color", default="", tooltip="Empty uses the block's React color"),
+                _opt("duration_ms", "Length (ms)", "number", default="", min_=100, max_=10000,
+                     tooltip="Empty uses the block's Pulse length"),
+            ],
+        ),
+        _target("frame_glow_on", "Start glowing", "Keeps the frame glowing until Stop glowing, e.g. while a hype train runs.",
+                accepts="trigger"),
+        _target("frame_glow_off", "Stop glowing", "Ends the glow.", accepts="trigger"),
+        _target("frame_heartbeat", "Beat with a heart rate", "Beats at the mapped BPM. 0 or no number stops the beat."),
+        _target("frame_color", "Change the frame color", "Sets the frame color to the mapped text, such as #22c55e."),
+    ],
+    "plinko": [_target("plinko_show", "Show the Plinko board", "Paints the Plinko board and drops balls from a mini-game update.")],
     "song_queue": [
         _target("song_queue_show", "Show the song requests",
                 "Paints the requested song playing and the next requests from a song request update."),
@@ -389,6 +413,11 @@ DEFAULT_TARGET: Dict[str, str] = {
     "trivia": "trivia_show",
     "marble_race": "marble_show",
     "bar_race": "bar_race_show",
+    "plinko": "plinko_show",
+    "live_chart": "chart_add",
+    "viewer_queue": "viewer_queue_show",
+    "ad_countdown": "ad_countdown_show",
+    "cam_frame": "frame_pulse",
     "credits": "credits_roll",
 }
 
@@ -408,15 +437,19 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "trivia": ["minigame_update"],
     "marble_race": ["minigame_update"],
     "bar_race": ["minigame_update"],
+    "plinko": ["minigame_update"],
+    "live_chart": ["heart_rate_update"],
+    "viewer_queue": ["viewer_queue_update"],
+    "ad_countdown": ["ad_schedule_update"],
     "now_playing": ["spotify_data_update"],
     "game_panel": ["game_tracker_game"],
 }
 
 BLOCK_TYPES = (
-    "audio", "bar_race", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
-    "emote_rain", "game_panel", "gradient", "image", "instant_replay", "leaderboard", "list", "marble_race", "marquee", "now_playing",
-    "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "stat_card", "subathon_timer",
-    "text", "timer", "train_meter", "trivia", "video", "wheel",
+    "ad_countdown", "audio", "bar_race", "cam_frame", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
+    "emote_rain", "game_panel", "gradient", "image", "instant_replay", "leaderboard", "list", "live_chart", "marble_race", "marquee", "now_playing",
+    "plinko", "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "stat_card", "subathon_timer",
+    "text", "timer", "train_meter", "trivia", "video", "viewer_queue", "wheel",
 )
 
 
@@ -477,6 +510,10 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
     ],
     "bar_race": [
         _out("finished", "minigame_finished", "finished", "The race ended (winners and the result message).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("game", "Game"), _p("winners", "Winners"), _p("message", "Result message")]),
+    ],
+    "plinko": [
+        _out("finished", "minigame_finished", "finished", "The game ended (winners and the result message).",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("game", "Game"), _p("winners", "Winners"), _p("message", "Result message")]),
     ],
     "qa_card": [

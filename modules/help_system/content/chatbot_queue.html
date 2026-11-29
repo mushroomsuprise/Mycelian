@@ -1,0 +1,25 @@
+<p class="hx-lead">A join list for viewer games. Viewers get in line from chat, and you pick who plays next from Mycelian, an OBS dock, Source Controls or your Stream Deck. Set it up in <span class="hx-path"><span>Chatbot</span><span>Queue</span></span>. It is off until you turn it on.</p>
+
+<h2>In chat</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>!join</code> or <code>!join note</code></td><td>Gets in line while the queue is open. Anything after the command, such as an in-game name or friend code, is saved as a note.</td></tr>
+<tr><td><code>!leave</code></td><td>Leaves the line</td></tr>
+<tr><td><code>!position</code></td><td>Says where they are in line</td></tr>
+<tr><td><code>!next</code></td><td>Mods and you only: picks the next viewers</td></tr>
+</tbody>
+</table></div>
+<p>Each command word can be changed. During a marble race's join time, <code>!join</code> enters the race instead of the queue.</p>
+
+<h2>Running the queue</h2>
+<ul>
+<li><strong>Open the queue</strong> / <strong>Close the queue</strong>: viewers can only join while it's open. Opening and closing are announced in chat (with <strong>Answer in chat</strong> on).</li>
+<li><strong>Pick next</strong> moves the first viewers (<strong>Picked at a time</strong>) to <strong>Playing</strong> and names them in chat. <strong>Pick random</strong> picks anyone in line.</li>
+<li>Move people up or down, remove them, or clear the queue from the list.</li>
+<li><strong>Most people</strong> caps the line (0 for no limit). <strong>Subscribers go first</strong> puts subs, VIPs and mods ahead of everyone else. Turn off <strong>Let picked viewers join again</strong> to give everyone one turn.</li>
+</ul>
+<p>The queue is saved, so it survives a restart of Mycelian.</p>
+
+<h2>On stream and in OBS</h2>
+<p>Add a <strong>Viewer queue</strong> block in <a href="help:spore_studio_widgets">Spore Studio</a> to show who is playing and who is waiting. For quick picks while you play, add the <strong>Viewer queue</strong> dock in OBS: copy its address from <strong>Settings → OBS → OBS docks</strong>. The same picks are in <a href="help:spore_studio_dynamic_controls">Source Controls</a> and on the Stream Deck (<em>Queue: pick next</em>, <em>pick at random</em>, <em>open</em>, <em>close</em>, <em>clear</em>).</p>

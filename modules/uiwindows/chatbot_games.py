@@ -1,6 +1,6 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Games tab of the Chatbot window: start and run Trivia, Marble race and Bits race
+"""Games tab of the Chatbot window: start and run Trivia, Marble race, Bits race and Plinko
 (see :mod:`modules.minigames`), their settings, and the trivia question sets.
 
 Settings save as you change them. The status card refreshes on a light timer while a game
@@ -26,9 +26,9 @@ from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 logger = logging.getLogger(__name__)
 
 TAB = "Games"
-GAME_ICONS = {"trivia": "quiz", "marble_race": "sports_baseball", "bar_race": "leaderboard"}
+GAME_ICONS = {"trivia": "quiz", "marble_race": "sports_baseball", "bar_race": "leaderboard", "plinko": "scatter_plot"}
 PHASE_TEXT = {"joining": "Joining", "question": "Question", "reveal": "Answer", "racing": "Racing",
-              "running": "Running", "results": "Results"}
+              "running": "Running", "landing": "Landing", "results": "Results"}
 
 GAMES_CSS = """
 .mg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -86,6 +86,7 @@ class GamesPanel:
                     self._bar_card(s)
                 with ui.element("div").classes("gp-col"):
                     self._marble_card(s)
+                    self._plinko_card(s)
                     self._announce_card(s)
         self._signature = None
         self._render_status()
@@ -105,7 +106,7 @@ class GamesPanel:
             return
         st = get_minigames().overlay_state()
         signature = (st["kind"], st["phase"], int(st["remaining"]), st["players"], tuple(st["winners"]),
-                     (st.get("trivia") or {}).get("answered"))
+                     (st.get("trivia") or {}).get("answered"), (st.get("plinko") or {}).get("drops_total"))
         if signature == self._signature:
             return
         self._signature = signature
@@ -139,10 +140,17 @@ class GamesPanel:
             return f"Question {t.get('index')} of {t.get('total')} · {t.get('answered', 0)} answered · {left}"
         if st["kind"] == "marble_race":
             return f"{st['players']} marbles · {left}"
+        if st["kind"] == "plinko":
+            balls = (st.get("plinko") or {}).get("drops_total", 0)
+            if st["phase"] == "landing":
+                return f"{balls} balls · the last ones are landing"
+            return f"{st['players']} players · {balls} balls · {left}"
         return f"{st['players']} viewers in · {left}"
 
     @staticmethod
     def _skip_label(st: dict) -> str:
+        if st["kind"] == "plinko" and st["phase"] == "running":
+            return "Stop dropping now"
         return {"joining": "Start the race now", "question": "Reveal the answer", "reveal": "Next question",
                 "running": "End the race now"}.get(st["phase"], "Skip ahead")
 
@@ -245,6 +253,40 @@ class GamesPanel:
                              fmt="%.0f", hint="Per dollar, euro…")
             ui.label("Team viewers who never picked a team join the smallest one when they cheer.").classes("gp-hint")
 
+    def _plinko_card(self, s: Any) -> None:
+        from ..minigames import plinko_slots
+
+        p = s.plinko
+        _head, body = card("Plinko", GAME_ICONS["plinko"])
+        with body:
+            with ui.element("div").classes("mg-grid"):
+                cmd = ui.input("Drop command", value=p.drop_command).props("outlined dense prefix=!").classes("gp-mono")
+                cmd.on("blur", lambda: self._save(lambda st: setattr(st.plinko, "drop_command", cmd.value or "drop")))
+                self._number("Length (s)", p.duration_seconds,
+                             lambda st, v: setattr(st.plinko, "duration_seconds", max(10, int(v))), minimum=10)
+                self._number("Balls per viewer", p.drops_per_viewer,
+                             lambda st, v: setattr(st.plinko, "drops_per_viewer", int(v)), hint="0 = no limit")
+                self._number("Seconds between drops", p.cooldown_seconds,
+                             lambda st, v: setattr(st.plinko, "cooldown_seconds", int(v)), hint="Per viewer")
+                self._number("Bits per bonus ball", p.bits_per_drop,
+                             lambda st, v: setattr(st.plinko, "bits_per_drop", int(v)), hint="0 = bits don't drop balls")
+                self._number("Channel points per bonus ball", p.points_per_drop,
+                             lambda st, v: setattr(st.plinko, "points_per_drop", int(v)),
+                             hint="0 = redemptions don't drop balls")
+                self._number("Rows of pegs", p.rows, lambda st, v: setattr(st.plinko, "rows", int(v)),
+                             minimum=6, hint="6 to 16. Slots = rows + 1", )
+                self._number("Fall time (s)", p.ball_seconds, lambda st, v: setattr(st.plinko, "ball_seconds", max(1.0, v)),
+                             minimum=1, step=0.5, fmt="%.1f")
+            slots = ui.input("Slot points (left to right)", value=p.slot_values).props("outlined dense").classes("w-full gp-mono")
+            slots.tooltip("One number per slot, separated by commas. If the count doesn't match rows + 1, "
+                          "Mycelian uses a standard set (edges pay the most).")
+            slots.on("blur", lambda: self._save(lambda st: setattr(st.plinko, "slot_values", slots.value or ""), rebuild=True))
+            used = ", ".join(str(v) for v in plinko_slots(p))
+            ui.label(f"In use: {used}").classes("gp-hint gp-mono")
+            toggle("Shout out top-slot hits in chat", "When a ball lands in the highest-paying slot", p.announce_big_hits,
+                   lambda v: self._save(lambda st: setattr(st.plinko, "announce_big_hits", v)))
+            ui.label("Bonus balls don't count against a viewer's own balls. Points count when a ball lands.").classes("gp-hint")
+
     def _announce_card(self, s: Any) -> None:
         _head, body = card("Announce and show", "campaign")
         with body:
@@ -252,7 +294,7 @@ class GamesPanel:
                    lambda v: self._save(lambda st: setattr(st, "announce_chat", v)))
             toggle("Show winners on the chat banner", "", s.announce_banner,
                    lambda v: self._save(lambda st: setattr(st, "announce_banner", v)))
-            ui.label("Add a Trivia, Marble race or Bits race block to an overlay in Spore Studio to show the game on stream.").classes("gp-hint")
+            ui.label("Add a Trivia, Marble race, Bits race or Plinko block to an overlay in Spore Studio to show the game on stream.").classes("gp-hint")
             with ui.element("div").classes("gp-btns"):
                 ui.button("Open Spore Studio", icon="auto_awesome", on_click=lambda: open_in_spore_studio("")).props(
                     "outline no-caps dense color=primary")

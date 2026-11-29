@@ -112,3 +112,27 @@ def test_settings_and_trivia_sets_dialog(env):
         assert sets[0]["questions"] == [{"q": "Two plus two?", "choices": ["3", "4"], "answer": 1}]
 
     run_ui(build, check)
+
+
+def test_plinko_card_and_status(env):
+    panel = cgm.GamesPanel()
+
+    def build():
+        panel.build(ui.element("div"))
+
+    async def check(user):
+        await user.should_see("Plinko")
+        await user.should_see("In use: 100, 40, 15, 5, 2, 1, 2, 5, 15, 40, 100")
+        with user.client:
+            panel._save(lambda s: setattr(s.plinko, "rows", 8), rebuild=True)
+        assert env.store["Chatbot/MiniGames/settings"]["plinko"]["rows"] == 8
+        await user.should_see("In use: 100, 25, 10, 5, 1, 5, 10, 25, 100")
+        user.find(kind=ui.button, content="Start plinko").click()
+        assert env.games.kind == "plinko" and env.games.phase == mg.RUNNING
+        env.games.on_chat({"username": "Ann", "user_id": "ann", "message": "!drop"})
+        with user.client:
+            panel._tick()
+        await user.should_see("1 players · 1 balls")
+        await user.should_see("Stop dropping now")
+
+    run_ui(build, check)

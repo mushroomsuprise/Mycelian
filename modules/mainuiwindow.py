@@ -551,6 +551,9 @@ def _schedule_streamdeck_plugin_version_check() -> None:
 
             maybe_notify_streamdeck_plugin_outdated()
             logger.debug("Stream Deck plugin version check completed")
+            from .streamdeck_pairing import write_to_installed_plugin
+
+            write_to_installed_plugin()
         except Exception as e:
             logger.error(
                 "Stream Deck plugin version check failed: %s",

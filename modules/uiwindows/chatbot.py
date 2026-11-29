@@ -50,6 +50,9 @@ from .chatbot_giveaways import GiveawaysPanel
 from .chatbot_games import GamesPanel
 from .chatbot_qa import QaPanel
 from .chatbot_songs import SongsPanel
+from .chatbot_queue import QueuePanel
+from .chatbot_moderation import ModerationPanel
+from .chatbot_ads import AdsPanel
 from .chatbot_polls import PollsPanel
 from .chatbot_predictions import PredictionsPanel
 from ..twitch import get_twitch_api  # noqa: F401 - re-exported
@@ -111,6 +114,9 @@ predictions_container = None
 qa_container = None
 games_container = None
 songs_container = None
+queue_container = None
+moderation_container = None
+ads_container = None
 
 # Global search term (shared across tabs)
 search_terms = {
@@ -140,6 +146,7 @@ def create_chatbot_tab():
     """Create the Chatbot tab UI"""
     global commands_container, events_container, quotes_container, greetings_container
     global giveaways_container, polls_container, predictions_container, qa_container, games_container, songs_container
+    global queue_container, moderation_container, ads_container
 
     from ..help_system.help_render import inject_page_stylesheet, promote_color_importance, scope_selectors
     from .connectors_styles import CONNECTORS_CSS
@@ -160,6 +167,7 @@ def create_chatbot_tab():
             quotes_tab, greetings_tab = sub["Quotes"], sub["Greetings"]
             giveaways_tab, polls_tab, predictions_tab = sub["Giveaways"], sub["Polls"], sub["Predictions"]
             qa_tab, games_tab, songs_tab = sub["Q&A"], sub["Games"], sub["Songs"]
+            queue_tab, moderation_tab, ads_tab = sub["Queue"], sub["Moderation"], sub["Ads"]
 
             set_chatbot_ui_references(chatbot_tabs)
             chatbot_tabs.on_value_change(_on_chatbot_subtab_change)
@@ -242,6 +250,14 @@ def create_chatbot_tab():
                 with ui.tab_panel(songs_tab).classes("w-full h-full flex flex-col min-h-0"):
                     songs_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
 
+                # Queue Tab (viewer queue), Moderation Tab (chat filters), Ads Tab (ad manager)
+                with ui.tab_panel(queue_tab).classes("w-full h-full flex flex-col min-h-0"):
+                    queue_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
+                with ui.tab_panel(moderation_tab).classes("w-full h-full flex flex-col min-h-0"):
+                    moderation_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
+                with ui.tab_panel(ads_tab).classes("w-full h-full flex flex-col min-h-0"):
+                    ads_container = ui.element("div").classes("w-full h-full min-h-0 flex flex-col")
+
             # Load and display chatbot items for all tabs
             load_chatbot_items()
 
@@ -306,6 +322,12 @@ def get_container_for_tab(tab_type: str):
         return games_container
     elif tab_type == "songs":
         return songs_container
+    elif tab_type == "queue":
+        return queue_container
+    elif tab_type == "moderation":
+        return moderation_container
+    elif tab_type == "ads":
+        return ads_container
     else:
         return None
 
@@ -335,7 +357,8 @@ def _build_chatbot_kind(kind: str) -> None:
         panel.build(container)
         return
     panel_classes = {"giveaways": GiveawaysPanel, "polls": PollsPanel, "predictions": PredictionsPanel, "qa": QaPanel,
-                     "games": GamesPanel, "songs": SongsPanel}
+                     "games": GamesPanel, "songs": SongsPanel, "queue": QueuePanel, "moderation": ModerationPanel,
+                     "ads": AdsPanel}
     panel_class = panel_classes.get(kind)
     if panel_class is None:
         return
@@ -361,7 +384,8 @@ def _on_chatbot_subtab_change(e) -> None:
 def load_chatbot_items():
     """Build the Commands panel now; other sub-tabs build when first opened."""
     _built_chatbot_kinds.clear()
-    for kind in ("quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games"):
+    for kind in ("quotes", "greetings", "giveaways", "polls", "predictions", "qa", "games", "songs", "queue",
+                 "moderation", "ads"):
         container = get_container_for_tab(kind)
         if container is not None:
             container.clear()

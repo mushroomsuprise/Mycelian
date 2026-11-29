@@ -715,7 +715,7 @@ def test_connect_full_lifecycle(fake_discord, svc, state):
     assert svc.is_connected()
     client = FakeClient.instances[-1]
     assert client.token == "tok" and client.intents == "default-intents"
-    assert set(client.events) == {"on_ready", "on_disconnect", "on_resumed"}
+    assert set(client.events) == {"on_ready", "on_disconnect", "on_resumed", "on_message", "on_member_join"}
     assert svc._thread.name == "MycelianDiscordBot" and svc._thread.daemon
     assert ("bot_token", "tok") in state.fields
     assert ("connection_status", "Connected") in state.fields
@@ -1048,3 +1048,76 @@ def test_discord_configured_for_monitor(state):
     assert ds.discord_configured_for_monitor() is True
     state.fail.add("discord")
     assert ds.discord_configured_for_monitor() is False
+
+
+# ------------------------------------------------------------------ two-way: triggers and recap
+
+def test_discord_message_fields_skip_bots_and_dms():
+    from types import SimpleNamespace as NS
+
+    from modules import discord_service as ds
+
+    guild = NS(id=1, name="Mycelian")
+    msg = NS(author=NS(id=5, name="mika", display_name="Mika", bot=False), guild=guild,
+             channel=NS(id=9, name="stream-chat"), content="!clip now", id=77)
+    fields = ds.discord_message_fields(msg, own_id=99)
+    assert fields["command"] == "clip" and fields["is_command"] and fields["channel_name"] == "stream-chat"
+    assert fields["guild_name"] == "Mycelian" and fields["message_id"] == "77"
+    assert ds.discord_message_fields(NS(**{**msg.__dict__, "author": NS(id=6, name="b", bot=True)})) is None
+    assert ds.discord_message_fields(msg, own_id=5) is None
+    assert ds.discord_message_fields(NS(**{**msg.__dict__, "guild": None})) is None
+
+
+def test_format_recap_and_duration():
+    from modules import discord_service as ds
+
+    text = ds.format_recap("{duration}: {follows} follows, {bits} bits, {donations} tips, {chatters} people, {title}",
+                           {"follows": 12, "bits": 1500, "donations": 12.5, "unique_users": 40},
+                           duration_s=2 * 3600 + 15 * 60, title="Speedruns")
+    assert text == "2 h 15 min: 12 follows, 1,500 bits, 12.50 tips, 40 people, Speedruns"
+    assert ds.format_recap("{subs}", {}, duration_s=59) == "0"
+    assert ds._duration_text(59) == "0 min"
+
+
+def test_recap_sent_once_when_all_platforms_go_offline(monkeypatch):
+    from modules import discord_service as ds
+
+    sent = []
+    monkeypatch.setattr(ds, "send_to_channels", lambda message, channels: sent.append((message, channels)) or True)
+    monkeypatch.setattr(ds, "stream_stats", lambda start, end: {"follows": 3})
+    data = ds.DiscordData(recap_enabled=True, recap_message="{follows} follows in {duration}",
+                          go_live_channels=[{"guild_id": "1", "channel_id": "2"}])
+    monkeypatch.setattr(ds.state_manager, "get_discord_data", lambda: data)
+    ann = ds.GoLiveAnnouncer()
+    clock = [10_000.0]
+    monkeypatch.setattr(ds.time, "time", lambda: clock[0])
+    ann.note_live("Title")
+    ann.twitch_live = ann.youtube_live = True
+    clock[0] += 3600
+    ann.on_platform_offline("twitch")
+    assert sent == []  # YouTube is still live
+    ann.on_platform_offline("youtube")
+    assert sent == [("3 follows in 1 h 0 min", [{"guild_id": "1", "channel_id": "2"}])]
+    ann.on_platform_offline("youtube")
+    assert len(sent) == 1
+    ann.note_live()
+    clock[0] += 60  # too short for a recap
+    ann.twitch_live = True
+    ann.on_platform_offline("twitch")
+    assert len(sent) == 1
+    data.recap_enabled = False
+    assert ann.send_recap(0, 10_000) is False
+
+
+def test_discord_triggers_match():
+    from modules.connector_core import TriggerType
+    from modules.connector_triggers import create_trigger
+
+    msg = create_trigger(TriggerType.DISCORD_MESSAGE, "t", "n", channel="#Stream-Chat", contains="clip")
+    ev = {"event_type": "discord_message", "channel_name": "stream-chat", "channel_id": "9", "message": "!CLIP it"}
+    assert msg.should_trigger(ev)
+    assert not msg.should_trigger({**ev, "message": "hello"})
+    assert not msg.should_trigger({**ev, "channel_name": "general", "channel_id": "8"})
+    assert create_trigger(TriggerType.DISCORD_MESSAGE, "t", "n", channel="9").should_trigger({**ev, "channel_name": "x"})
+    join = create_trigger(TriggerType.DISCORD_MEMBER_JOIN, "t", "n")
+    assert join.should_trigger({"event_type": "discord_member_join"}) and not join.should_trigger(ev)

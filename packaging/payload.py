@@ -44,6 +44,8 @@ TEMPLATE_STEMS = (
     "be_right_back",
     "stream_ending",
     "stream_health",
+    "queue_dock",
+    "ads_dock",
 )
 
 # Spore Studio sidecars shipped with their built-in templates (needed to open them in

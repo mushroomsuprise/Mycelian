@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mycelian Viewer Queue</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"
+        integrity="sha512-q/dWJ3kcmjBLU4Qc47E4A9kTB4m3wuTY7vkFJDTZKjTs8jhyGQnaUrxa0Ytd0ssMZhbNua9hE+E7Qv1j+DyZwA=="
+        crossorigin="anonymous"></script>
+    <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <script src="/assets/default_assets/template_logger.js"></script>
+    <script>MycelianLog.init({ templateName: 'queue_dock' });</script>
+    <style>
+        /* OBS dock: viewer queue (Chatbot → Queue). Colours come from the app theme. */
+        html, body { height: 100%; }
+        body { margin: 0; padding: 8px; box-sizing: border-box; overflow-y: auto;
+            background: var(--color-bg-base, #0a0a0a); color: var(--color-text-primary, #fff);
+            font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+        .q-head { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; }
+        .q-pill { padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; text-transform: uppercase;
+            letter-spacing: .04em; background: var(--color-bg-surface, #1b1b1b); color: var(--color-text-muted, #999);
+            border: 1px solid var(--color-border-subtle, #333); }
+        .q-pill.is-open { background: var(--color-success, #30a46c); color: #fff; border-color: transparent; }
+        .q-title { flex: 1; color: var(--color-text-secondary, #bbb); }
+        .q-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        button { font: inherit; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+            border: 1px solid var(--color-border-subtle, #333); background: var(--color-bg-surface, #1b1b1b);
+            color: var(--color-text-primary, #fff); }
+        button.primary { background: var(--color-primary, #7c3aed); border-color: transparent; color: #fff; font-weight: 600; }
+        button:disabled { opacity: .5; cursor: default; }
+        button.x { padding: 0 6px; border: none; background: transparent; color: var(--color-text-muted, #999); font-size: 15px; }
+        button.x:hover { color: var(--color-error, #e5484d); }
+        .q-h { margin: 10px 2px 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+            color: var(--color-text-muted, #999); }
+        .q-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px;
+            background: var(--color-bg-surface, #151515); margin-bottom: 4px; }
+        .q-pos { width: 1.8em; color: var(--color-text-muted, #999); font-variant-numeric: tabular-nums; }
+        .q-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .q-note { color: var(--color-text-muted, #999); font-size: 12px; }
+        .q-empty { color: var(--color-text-muted, #999); padding: 4px 2px; }
+    </style>
+</head>
+
+<body>
+    <div class="q-head">
+        <span class="q-pill" id="qState">Closed</span>
+        <span class="q-title" id="qTitle">Connecting to Mycelian…</span>
+    </div>
+    <div class="q-btns">
+        <button class="primary" id="qNext">Pick next</button>
+        <button id="qRandom">Pick random</button>
+        <button id="qOpen">Open</button>
+        <button id="qClear">Clear</button>
+    </div>
+    <div class="q-h">Playing</div>
+    <div id="qPlaying"></div>
+    <div class="q-h">Waiting</div>
+    <div id="qList"></div>
+
+    <script>
+        (function () {
+            var state = {};
+            function el(id) { return document.getElementById(id); }
+            function rows(host, items, removable) {
+                host.innerHTML = '';
+                if (!items.length) {
+                    var e = document.createElement('div');
+                    e.className = 'q-empty';
+                    e.textContent = removable ? 'Nobody is waiting.' : 'Nobody yet. Pick someone from the queue.';
+                    host.appendChild(e);
+                    return;
+                }
+                items.forEach(function (p, i) {
+                    var r = document.createElement('div');
+                    r.className = 'q-row';
+                    var pos = document.createElement('span');
+                    pos.className = 'q-pos';
+                    pos.textContent = removable ? (p.position || i + 1) + '.' : '▶';
+                    var name = document.createElement('span');
+                    name.className = 'q-name';
+                    name.textContent = p.name || '';
+                    if (p.note) {
+                        var note = document.createElement('span');
+                        note.className = 'q-note';
+                        note.textContent = '  ' + p.note;
+                        name.appendChild(note);
+                    }
+                    r.appendChild(pos);
+                    r.appendChild(name);
+                    if (removable) {
+                        var x = document.createElement('button');
+                        x.className = 'x';
+                        x.title = 'Remove ' + p.name;
+                        x.setAttribute('aria-label', 'Remove ' + p.name);
+                        x.textContent = '✕';
+                        x.onclick = function () { control('remove', p.name); };
+                        r.appendChild(x);
+                    }
+                    host.appendChild(r);
+                });
+            }
+            function paint(d) {
+                state = d || {};
+                var entries = state.entries || [];
+                el('qState').textContent = !state.enabled ? 'Off' : (state.open ? 'Open' : 'Closed');
+                el('qState').classList.toggle('is-open', !!state.open);
+                el('qTitle').textContent = !state.enabled ? 'Turn the queue on in Mycelian: Chatbot → Queue' :
+                    entries.length + (entries.length === 1 ? ' person' : ' people') + ' waiting' + (state.max ? ' (max ' + state.max + ')' : '');
+                el('qOpen').textContent = state.open ? 'Close' : 'Open';
+                el('qOpen').disabled = !state.enabled;
+                el('qNext').disabled = el('qRandom').disabled = !entries.length;
+                el('qClear').disabled = !entries.length;
+                rows(el('qPlaying'), state.playing || [], false);
+                rows(el('qList'), entries, true);
+            }
+            var socket = MycelianOverlay.connect('http://' + document.domain + ':' + location.port, {});
+            function control(op, name) { socket.emit('viewer_queue_control', { op: op, name: name || '' }); }
+            el('qNext').onclick = function () { control('next'); };
+            el('qRandom').onclick = function () { control('random'); };
+            el('qOpen').onclick = function () { control(state.open ? 'close' : 'open'); };
+            el('qClear').onclick = function () { if (confirm('Empty the queue?')) { control('clear'); } };
+            socket.on('connect', function () {
+                socket.emit('get_current_theme');
+                socket.emit('viewer_queue_request_state', {});
+            });
+            socket.on('disconnect', function () { el('qTitle').textContent = 'Lost connection to Mycelian. Reconnecting…'; });
+            socket.on('viewer_queue_update', paint);
+            socket.on('theme_update', function (data) {
+                if (!data || !data.css) { return; }
+                var style = document.getElementById('mycelian-theme-vars');
+                if (!style) {
+                    style = document.createElement('style');
+                    style.id = 'mycelian-theme-vars';
+                    document.head.insertBefore(style, document.head.firstChild);
+                }
+                style.textContent = data.css;
+                if (data.theme_type) { document.documentElement.setAttribute('data-theme-type', data.theme_type); }
+            });
+        })();
+    </script>
+</body>
+
+</html>
