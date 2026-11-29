@@ -10,8 +10,9 @@
     <title>Mycelian {{ TemplateTitle }}</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js" crossorigin="anonymous"></script>
     <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <script src="/assets/default_assets/alert_queue.js"></script>
     <script src="/assets/default_assets/template_logger.js"></script>
-    <script>MycelianLog.init({ templateName: 'subcounter' });</script>
+    <script>MycelianLog.init({ templateName: "subcounter" });</script>
     <style id="spore-studio-styles">
         body {
             margin: 0;
@@ -39,7 +40,7 @@
         }
 
         .spore-element[data-spore-hidden="true"] {
-            display: none;
+            display: none !important;
         }
     </style>
     <!-- SPORE_STUDIO:styles-begin -->
@@ -47,8 +48,9 @@
 @font-face { font-family: "spore-el-counter1"; src: url("/assets/default_assets/fonts/{{ counter1_font_family|default("Roboto-Regular.ttf") }}"); }
 @font-face { font-family: "spore-el-text5"; src: url("/assets/default_assets/fonts/{{ text5_font_family|default("Roboto-Regular.ttf") }}"); }
 
+.spore-element[data-spore-hidden="true"] { display: none !important; }
+
 .spore-progress-bar {
-  position: relative;
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -110,15 +112,24 @@
   animation: sporeProgressScroll 0.65s linear infinite;
   pointer-events: none;
 }
+
+.spore-accent {
+  color: var(--spore-accent, inherit); background: var(--spore-accent-bg, transparent);
+  padding: 0 0.25em; border-radius: 0.3em; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+
+#counter1 { color: {{ (counter1_color|default("#ffffff"))|string|replace(";", "")|replace("{", "")|replace("}", "") }}; font-size: {{ (counter1_font_size|default(64))|string|replace(";", "")|replace("{", "")|replace("}", "") }}px; }
+#progress_bar3 { border-color: {{ (progress_bar3_border_color|default("#000000"))|string|replace(";", "")|replace("{", "")|replace("}", "") }}; border-radius: {{ (progress_bar3_border_radius|default(8))|string|replace(";", "")|replace("{", "")|replace("}", "") }}px; border-width: {{ (progress_bar3_border_width|default(0))|string|replace(";", "")|replace("{", "")|replace("}", "") }}px; }
+#text5 { color: {{ (text5_color|default("#ffffff"))|string|replace(";", "")|replace("{", "")|replace("}", "") }}; font-size: {{ (text5_font_size|default(48))|string|replace(";", "")|replace("{", "")|replace("}", "") }}px; }
 </style>
 <!-- SPORE_STUDIO:styles-end -->
 </head>
 <body>
     <div id="sporeRoot" data-mycelian-template="subcounter">
         <!-- SPORE_STUDIO:dom-begin -->
-        <div id="counter1" class="spore-element" style="left: 0px; top: 0px; width: 142px; height: 74px; color: #ffffff; font-family: spore-el-text5; font-size: 64px" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="text" data-spore-text-mode="counter">{{ counter1_format|default("0/75")|safe }}</div>
-        <div id="progress_bar3" class="spore-element spore-progress-bar" style="left: 8px; top: 81px; width: 129px; height: 12px; border-color: #000000; border-radius: 8px; border-width: 0px; label-color: #ffffff; label-font-size: 14; label-format:  ; show-label: True" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="progress_bar" data-spore-counter-id="counter1" data-spore-max-kind="fixed"><div class="spore-progress-track" style="background:{{ progress_bar3_track_color|default("#444444") }};border-radius:8px;overflow:hidden;"><div class="spore-progress-fill" style="width:0%;background:{{ progress_bar3_fill_color|default("#4f7a28") }};border-radius:8px;transition:width {{ progress_bar3_fill_animation_duration_ms|default(500) }}ms {{ progress_bar3_fill_animation_easing|default("ease-out") }};"></div></div></div>
-        <div id="text5" class="spore-element" style="left: 187px; top: 24px; width: 638px; height: 54px; color: #ffffff; font-family: spore-el-text5; font-size: 48px" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="text" data-spore-text-mode="static">{{ text5Text|default("Subs = Gitaroo Man Plat Run")|safe }}</div>
+        <div id="counter1" class="spore-element" style="left: 0px; top: 0px; width: 142px; height: 74px; font-family: spore-el-text5" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="counter" data-spore-text-mode="counter">{{ counter1_format|default("0/75")|safe }}</div>
+        <div id="progress_bar3" class="spore-element spore-progress-bar" style="left: 8px; top: 81px; width: 129px; height: 12px; label-font-size: 14; label-format:  ; show-label: True" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="progress_bar" data-spore-counter-id="counter1" data-spore-max-kind="fixed"><div class="spore-progress-track" style="background:{{ progress_bar3_track_color|default("#444444") }};border-radius:8px;overflow:hidden;"><div class="spore-progress-fill" style="width:0%;background:{{ progress_bar3_fill_color|default("#4f7a28") }};border-radius:8px;transition:width {{ progress_bar3_fill_animation_duration_ms|default(500) }}ms {{ progress_bar3_fill_animation_easing|default("ease-out") }};"></div></div></div>
+        <div id="text5" class="spore-element" style="left: 187px; top: 24px; width: 638px; height: 54px; font-family: spore-el-text5" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="text" data-spore-text-mode="static">{{ text5Text|default("Subs = Gitaroo Man Plat Run")|safe }}</div>
 <!-- SPORE_STUDIO:dom-end -->
     </div>
 
@@ -133,6 +144,27 @@
             scaleOut: { in: 'spore-anim-scalein', out: 'spore-anim-scaleout' },
             none: { in: '', out: '' }
         };
+        /* Elements this alert revealed; a skip hides them again at once. */
+        var sporeShownIds = {};
+        function sporeHideShownNow() {
+            var id;
+            for (id in sporeShownIds) {
+                if (!Object.prototype.hasOwnProperty.call(sporeShownIds, id)) { continue; }
+                var el = document.getElementById(id);
+                if (!el) { continue; }
+                el._sporeVisToken = (el._sporeVisToken || 0) + 1;
+                var k;
+                for (k in SPORE_ANIM_CLASS_MAP) {
+                    if (!Object.prototype.hasOwnProperty.call(SPORE_ANIM_CLASS_MAP, k)) { continue; }
+                    if (SPORE_ANIM_CLASS_MAP[k].in) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].in); }
+                    if (SPORE_ANIM_CLASS_MAP[k].out) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].out); }
+                }
+                el.style.animationDuration = '';
+                el.style.animationTimingFunction = '';
+                el.setAttribute('data-spore-hidden', 'true');
+            }
+            sporeShownIds = {};
+        }
         function sporeAnimClassFor(type, dir) {
             var m = SPORE_ANIM_CLASS_MAP[type] || SPORE_ANIM_CLASS_MAP.none;
             return dir === 'in' ? (m.in || '') : (m.out || '');
@@ -203,6 +235,9 @@
         function sporeShow(id, override) {
             var el = document.getElementById(id);
             if (!el) { return; }
+            if (el.getAttribute('data-spore-hidden') === 'true') { sporeShownIds[id] = true; }
+            /* A show cancels a hide whose fade-out is still running. */
+            el._sporeVisToken = (el._sporeVisToken || 0) + 1;
             el.removeAttribute('data-spore-hidden');
             var cfg = sporeReadAnimConfig(el, override);
             var run = function () { sporeAnimateIn(el, override, null); };
@@ -221,7 +256,12 @@
             } else {
                 au = el.querySelector('audio');
             }
+            /* Already hidden: nothing to fade (audio still gets paused below). */
+            if (!au && el.getAttribute('data-spore-hidden') === 'true') { return; }
+            var token = el._sporeVisToken = (el._sporeVisToken || 0) + 1;
             function applyHidden() {
+                /* A show since this hide (e.g. during an audio fade) cancels it. */
+                if (el._sporeVisToken !== token) { return; }
                 var cfg = sporeReadAnimConfig(el, override);
                 var cls = sporeAnimClassFor(cfg.animOut, 'out');
                 if (!cls || cfg.animOut === 'none') {
@@ -229,7 +269,7 @@
                     return;
                 }
                 sporeAnimateOut(el, override, function () {
-                    el.setAttribute('data-spore-hidden', 'true');
+                    if (el._sporeVisToken === token) { el.setAttribute('data-spore-hidden', 'true'); }
                 });
             }
             if (!au) {
@@ -401,9 +441,30 @@
         }).filter(function (s) { return s !== ''; });
     }
 
+    /* Live alerts name some kinds differently from the editor's alert kinds
+       (Twitch cheers arrive as "cheer", Kick Kicks as "bits", redeems as "points"). */
+    var ALERT_ALIASES = {
+        cheer: 'bit', bits: 'bit', bits_use: 'bit', points: 'point', channel_points: 'point',
+        hype_train_start: 'hype_train', hype_train_progress: 'hype_train', hype_train_end: 'hype_train',
+        tip: 'donation', subscription: 'sub', gift_sub: 'giftsub', giftsubs: 'giftsub', follower: 'follow'
+    };
+
     function alertType(payload) {
         if (!payload || typeof payload !== 'object') { return ''; }
-        return String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+        var raw = String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+        return ALERT_ALIASES[raw] || raw;
+    }
+
+    /* The alert kinds a filter accepts ([] = any): alert_types, else the single alert_type. */
+    function alertKinds(filters) {
+        var out = [];
+        (Array.isArray(filters.alert_types) ? filters.alert_types : []).forEach(function (t) {
+            var k = String(t == null ? '' : t).trim().toLowerCase();
+            if (k && k !== 'any' && out.indexOf(k) < 0) { out.push(k); }
+        });
+        var at = String(filters.alert_type == null ? '' : filters.alert_type).trim().toLowerCase();
+        if (at && at !== 'any' && out.indexOf(at) < 0) { out.push(at); }
+        return out;
     }
 
     function normalizeSubTier(tier) {
@@ -482,9 +543,10 @@
         filters = filters || {};
         payload = payload || {};
         var out = [];
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any') {
-            out.push({ ok: alertType(payload) === String(at).toLowerCase(), check: 'alert type is ' + at });
+        var kinds = alertKinds(filters);
+        if (kinds.length) {
+            out.push({ ok: kinds.indexOf(alertType(payload)) >= 0, check: 'alert type is ' + kinds.join(' or '),
+                       got: alertType(payload) });
         }
         var tier = filters.tier;
         if (tier && String(tier) !== 'any') {
@@ -506,10 +568,8 @@
     function filterPasses(filters, payload, state) {
         filters = filters || {};
         payload = payload || {};
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any' && alertType(payload) !== String(at).toLowerCase()) {
-            return false;
-        }
+        var kinds = alertKinds(filters);
+        if (kinds.length && kinds.indexOf(alertType(payload)) < 0) { return false; }
         var tier = filters.tier;
         if (tier && String(tier) !== 'any' && !tierMatches(tier, payload.tier)) { return false; }
 
@@ -1030,6 +1090,9 @@
     /* One payload -> the item every action receives: value (number result), text, username. */
     function buildItem(feed, payload, valueKind, opts) {
         payload = (payload && typeof payload === 'object') ? payload : { value: payload };
+        /* Formulas see the alert kind as {alert_type}, whatever name the platform used. */
+        var kind = alertType(payload);
+        if (kind && payload.alert_type !== kind) { payload = Object.assign({}, payload, { alert_type: kind }); }
         var v = (feed && feed.value) || {};
         var item = {};
         Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });
@@ -1150,7 +1213,7 @@
 
     var api = {
         get: get, text: text, list: list, alertType: alertType, normalizeSubTier: normalizeSubTier,
-        tierMatches: tierMatches, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
+        tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
         mod: mod, render: render,
         tokenize: tokenize, parse: parse, compile: compile, fields: fields, run: run,
         runNumber: runNumber, runBool: runBool, truthy: truthy, num: num,
@@ -6514,7 +6577,7 @@
         if (!el) { return; }
         feed = SFC.upgradeFeed(feed);
         var item = sporeFeedItem(feed, payload, valueKind);
-        var ctx = Object.assign({}, payload || {}, { value: item.value, text: item.text, username: item.username });
+        var ctx = Object.assign({}, payload || {}, { alert_type: item.alert_type, value: item.value, text: item.text, username: item.username });
         (feed.actions || []).forEach(function (action) {
             var handler = sporeFeedTargets[action && action.target];
             if (!handler) { return; }
@@ -6573,12 +6636,26 @@
         });
     }
 
+    /* A feed on both alert events ("automatic") listens to the one this overlay's alert
+       system gets, so each alert runs it once: queued overlays play next_alert, instant
+       overlays get instant_alert. */
+    function sporeFeedEvents(events) {
+        var list = (events || []).slice();
+        var sys = window.__sporeAlertSystem;
+        if ((sys === 'queue' || sys === 'instant') &&
+                list.indexOf('instant_alert') >= 0 && list.indexOf('next_alert') >= 0) {
+            var drop = sys === 'queue' ? 'instant_alert' : 'next_alert';
+            list = list.filter(function (e) { return e !== drop; });
+        }
+        return list;
+    }
+
     function sporeFeedBind(feed) {
         var src = feed.source || {};
         var hasSocket = typeof socket !== 'undefined' && socket && socket.on;
         if (src.kind === 'event') {
             if (!hasSocket) { return; }
-            (src.events || []).forEach(function (evName) {
+            sporeFeedEvents(src.events).forEach(function (evName) {
                 socket.on(evName, function (data) {
                     data = (data && typeof data === 'object') ? data : { value: data };
                     if (sporeIsReplay(data)) { return; }
@@ -6897,12 +6974,13 @@ function sporeApplyBindings(eventName, payload) {
     } catch (__sporeLog) {}
 }
 
-window.__sporeAlertPayloadKeys = {"alert.amount": "amount", "alert.quantity": "quantity", "alert.tier": "tier", "alert.amt_cheered": "amt_cheered", "alert.cumulative_months": "cumulative_months", "alert.raider_count": "raider_count", "alert.username": "username", "alert.message": "message", "alert.alert_type": "alert_type", "alert.currency": "currency", "alert.queue_seq": "queue_seq", "alert.gift_qty": "gift_qty"};
-window.__sporeChatPayloadKeys = {"chat.username": "username", "chat.message": "message", "chat.userid": "userid", "chat.badges": "badges", "chat.color": "color", "chat.message_text": "message_text"};
+window.__sporeAlertPayloadKeys = {"alert.amount": "amount", "alert.quantity": "quantity", "alert.tier": "tier", "alert.amt_cheered": "amt_cheered", "alert.cumulative_months": "cumulative_months", "alert.raider_count": "raider_count", "alert.username": "username", "alert.message": "message", "alert.alert_type": "alert_type", "alert.currency": "currency", "alert.queue_seq": "queue_seq", "alert.gift_qty": "gift_qty", "alert.recipient": "recipient", "alert.alert_name": "alert_name", "alert.streak_count": "streak_count", "alert.channel_points_awarded": "channel_points_awarded", "alert.level": "level", "alert.total": "total", "alert.duration": "duration", "alert.timestamp": "timestamp"};
+window.__sporeChatPayloadKeys = {"chat.username": "username", "chat.message": "message", "chat.userid": "userid", "chat.badges": "badges", "chat.color": "color", "chat.message_text": "message_text", "chat.message_length": "message"};
 window.__sporeTemplateName = "subcounter";
+window.__sporeAlertSystem = "instant";
 window.__sporeProgressBars = window.__sporeProgressBars || [];
-window.__sporeProgressBars.push({"elementId": "progress_bar3", "counter_id": "counter1", "max_kind": "fixed", "max": {{ progress_bar3_max|default(75)|tojson }}, "max_counter_id": "counter1", "near_goal_threshold": 85, "near_goal_effect": {{ progress_bar3_near_goal_effect|default("shimmer")|tojson }}});
-window.__sporeCounterMeta["counter1"] = Object.assign({"elementId": "counter1", "counter_id": "counter1", "initial_value": 0, "min": 0, "max": 75, "persist": false, "database_path": "subcounter/counters", "database_key": "counter1"}, {"format": {{ counter1_format|default("{value}/{max}")|tojson }}});
+window.__sporeProgressBars.push({"elementId": "progress_bar3", "counter_id": "counter1", "max_kind": "fixed", "max": {{ progress_bar3_max|default(75)|tojson }}, "max_counter_id": "el", "follow_counter_goals": false, "near_goal_threshold": 85, "near_goal_effect": {{ progress_bar3_near_goal_effect|default("shimmer")|tojson }}});
+window.__sporeCounterMeta["counter1"] = Object.assign({"elementId": "counter1", "counter_id": "counter1", "initial_value": 0, "min": 0, "max": 75, "persist": true, "database_path": "subcounter/counters", "database_key": "counter1"}, {"format": {{ counter1_format|default("{value}/{max}")|tojson }}});
 (function () {
     var __ids = ["counter1"];
     var __i = 0;
@@ -6915,48 +6993,6 @@ window.__sporeCounterMeta["counter1"] = Object.assign({"elementId": "counter1", 
         sporeCounterHydrate(__c, __next);
     }
     __next();
-})();
-(function () {
-    var __ev = "instant_alert";
-    var __cid = "counter1";
-    var __op = "increment";
-    var __delta = {"fallback": 0, "kind": "data_source", "source": "sub.gift_sub", "tier_filter": "any", "value": 1};
-    var __filter = {};
-    if (typeof socket !== 'undefined' && socket && socket.on) {
-        socket.on(__ev, function (data) {
-            if (!sporeMatchesFilter(data || {}, __filter)) { return; }
-            window.__sporeLastPayload.event = data || {};
-            sporeCounterAdjust(__cid, __op, __delta, data);
-        });
-    }
-})();
-(function () {
-    var __ev = "instant_alert";
-    var __cid = "counter1";
-    var __op = "increment";
-    var __delta = {"fallback": 0, "kind": "data_source", "source": "sub.new_sub", "tier_filter": "any", "value": 1};
-    var __filter = {};
-    if (typeof socket !== 'undefined' && socket && socket.on) {
-        socket.on(__ev, function (data) {
-            if (!sporeMatchesFilter(data || {}, __filter)) { return; }
-            window.__sporeLastPayload.event = data || {};
-            sporeCounterAdjust(__cid, __op, __delta, data);
-        });
-    }
-})();
-(function () {
-    var __ev = "instant_alert";
-    var __cid = "counter1";
-    var __op = "increment";
-    var __delta = {"fallback": 0, "kind": "data_source", "source": "sub.resub", "tier_filter": "any", "value": 1};
-    var __filter = {};
-    if (typeof socket !== 'undefined' && socket && socket.on) {
-        socket.on(__ev, function (data) {
-            if (!sporeMatchesFilter(data || {}, __filter)) { return; }
-            window.__sporeLastPayload.event = data || {};
-            sporeCounterAdjust(__cid, __op, __delta, data);
-        });
-    }
 })();
 if (typeof socket !== 'undefined' && socket && socket.on) {
     socket.on('connect', function () {
@@ -6984,6 +7020,11 @@ if (typeof socket !== 'undefined' && socket && socket.on) {
         });
     }
 })();
+if (typeof sporePatchSetText === 'function') { sporePatchSetText(); }
+window.__sporeFeedsCompiled = true;
+window.__sporeFeeds = [{"elementId": "counter1", "elementType": "counter", "id": "feed1", "v": 2, "enabled": true, "source": {"kind": "event", "events": ["instant_alert"], "template_output": {"template": "", "event": "", "match": {}}, "value": {"kind": "data_source", "source": ""}, "refresh_ms": 0, "refresh_on": []}, "filters": {"alert_type": "giftsub", "alert_types": ["giftsub"], "tier": "any", "rules": [], "match": "all", "users_allow": "", "users_block": "", "cooldown_ms": 0, "max_per_minute": 0, "dedupe_ms": 0, "skip_first": 0}, "value": {"number": "\u007bgift_qty}", "text": "", "split_field": "", "round": "", "min": "", "max": "", "fallback": ""}, "actions": [{"target": "counter_increment", "options": {}, "amount": "result", "fixed": 1.0, "unit": "", "when": ""}], "timing": {"delay_ms": 0}}, {"elementId": "counter1", "elementType": "counter", "id": "feed2", "v": 2, "enabled": true, "source": {"kind": "event", "events": ["instant_alert"], "template_output": {"template": "", "event": "", "match": {}}, "value": {"kind": "data_source", "source": ""}, "refresh_ms": 0, "refresh_on": []}, "filters": {"alert_type": "sub", "alert_types": ["sub"], "tier": "any", "rules": [], "match": "all", "users_allow": "", "users_block": "", "cooldown_ms": 0, "max_per_minute": 0, "dedupe_ms": 0, "skip_first": 0}, "value": {"number": "", "text": "", "split_field": "", "round": "", "min": "", "max": "", "fallback": ""}, "actions": [{"target": "counter_increment", "options": {}, "amount": "fixed", "fixed": 1.0, "unit": "", "when": ""}], "timing": {"delay_ms": 0}}, {"elementId": "counter1", "elementType": "counter", "id": "feed3", "v": 2, "enabled": true, "source": {"kind": "event", "events": ["instant_alert"], "template_output": {"template": "", "event": "", "match": {}}, "value": {"kind": "data_source", "source": ""}, "refresh_ms": 0, "refresh_on": []}, "filters": {"alert_type": "resub", "alert_types": ["resub"], "tier": "any", "rules": [], "match": "all", "users_allow": "", "users_block": "", "cooldown_ms": 0, "max_per_minute": 0, "dedupe_ms": 0, "skip_first": 0}, "value": {"number": "", "text": "", "split_field": "", "round": "", "min": "", "max": "", "fallback": ""}, "actions": [{"target": "counter_increment", "options": {}, "amount": "fixed", "fixed": 1.0, "unit": "", "when": ""}], "timing": {"delay_ms": 0}}];
+window.__sporeOutputs = [{"element_id": "counter1", "event": "counter_changed", "enabled": true}, {"element_id": "counter1", "event": "goal_reached", "enabled": true}, {"element_id": "progress_bar3", "event": "goal_reached", "enabled": true}];
+if (typeof sporeInitWidgets === 'function') { sporeInitWidgets(); }
 // SPORE_STUDIO:auto-end
 
         (function () {
@@ -7005,24 +7046,47 @@ if (typeof socket !== 'undefined' && socket && socket.on) {
             });
         });
 
+        var sporeLastInstantAlertId = null;
         socket.on('instant_alert', function (data) {
             try {
                 console.log('[subcounter] instant_alert (debug)', data);
+                sporeLastInstantAlertId = (data && data.alert_id) || null;
+                sporeShownIds = {};
                 sporeApplyBindings('instant_alert', data || {});
             } catch (err) {
                 console.error('[subcounter] binding error', err);
             }
         });
+        /* Activity Feed replays: play the visuals again (counters ignore is_replay). */
+        socket.on('instant_alert_replay', function (data) {
+            try {
+                sporeLastInstantAlertId = (data && data.alert_id) || null;
+                sporeShownIds = {};
+                sporeApplyBindings('instant_alert', data || {});
+            } catch (err) {
+                console.error('[subcounter] binding error', err);
+            }
+        });
+        /* Skip of the alert this template is showing: stop its media and visuals now. */
+        socket.on('alerts_skip_alert', function (data) {
+            var target = data && data.alert_id;
+            if (!target || !sporeLastInstantAlertId || target !== sporeLastInstantAlertId) { return; }
+            var root = document.getElementById('sporeRoot');
+            var nodes = root ? root.querySelectorAll('audio, video') : [];
+            for (var i = 0; i < nodes.length; i++) {
+                try { nodes[i].pause(); nodes[i].currentTime = 0; } catch (eStop) {}
+            }
+            sporeHideShownNow();
+            sporeLastInstantAlertId = null;
+        });
 
-        // SPORE_STUDIO:user-begin
         socket.on('template_config_updated', function (data) {
             var name = (data && (data.template_name || data.templateName || data.template)) || '';
             if (name === 'subcounter') location.reload();
         });
-// Place advanced custom JavaScript below. Anything between the
-        // user-begin and user-end markers is preserved across Spore Studio
-        // saves. Use sporeShow(id) / sporeHide(id) / sporeSetText(id,val)
-        // helpers, and listen for additional socket events here if needed.
+
+        // SPORE_STUDIO:user-begin
+
 // SPORE_STUDIO:user-end
     </script>
 </body>

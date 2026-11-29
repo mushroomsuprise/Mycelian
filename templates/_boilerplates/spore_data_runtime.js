@@ -5351,7 +5351,7 @@
         if (!el) { return; }
         feed = SFC.upgradeFeed(feed);
         var item = sporeFeedItem(feed, payload, valueKind);
-        var ctx = Object.assign({}, payload || {}, { value: item.value, text: item.text, username: item.username });
+        var ctx = Object.assign({}, payload || {}, { alert_type: item.alert_type, value: item.value, text: item.text, username: item.username });
         (feed.actions || []).forEach(function (action) {
             var handler = sporeFeedTargets[action && action.target];
             if (!handler) { return; }
@@ -5410,12 +5410,26 @@
         });
     }
 
+    /* A feed on both alert events ("automatic") listens to the one this overlay's alert
+       system gets, so each alert runs it once: queued overlays play next_alert, instant
+       overlays get instant_alert. */
+    function sporeFeedEvents(events) {
+        var list = (events || []).slice();
+        var sys = window.__sporeAlertSystem;
+        if ((sys === 'queue' || sys === 'instant') &&
+                list.indexOf('instant_alert') >= 0 && list.indexOf('next_alert') >= 0) {
+            var drop = sys === 'queue' ? 'instant_alert' : 'next_alert';
+            list = list.filter(function (e) { return e !== drop; });
+        }
+        return list;
+    }
+
     function sporeFeedBind(feed) {
         var src = feed.source || {};
         var hasSocket = typeof socket !== 'undefined' && socket && socket.on;
         if (src.kind === 'event') {
             if (!hasSocket) { return; }
-            (src.events || []).forEach(function (evName) {
+            sporeFeedEvents(src.events).forEach(function (evName) {
                 socket.on(evName, function (data) {
                     data = (data && typeof data === 'object') ? data : { value: data };
                     if (sporeIsReplay(data)) { return; }

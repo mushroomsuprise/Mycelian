@@ -105,13 +105,51 @@ def test_shipped_giveaway_template_is_spore_and_wired():
     for el in sidecar["elements"]:
         valid = set(dfr.target_ids_for(el["type"]))
         for feed in el.get("data_feed") or []:
-            assert feed["target"]["id"] in valid, (el["id"], feed["target"]["id"])
+            assert dfr.is_v2_feed(feed), (el["id"], feed["id"])
+            for action in feed["actions"]:
+                assert action["target"] in valid, (el["id"], action["target"])
+    assert dfr.feed_problems(sidecar) == []
     listened = {ev for el in sidecar["elements"] for f in el.get("data_feed") or [] for ev in f["source"]["events"]}
     assert {"giveaway_start", "giveaway_entry", "giveaway_stop", "giveaway_winner", "giveaway_clear", "giveaway_sync"} <= listened
-    html = (ROOT / "templates/giveaway.html").read_text()
+    html = (ROOT / "templates/giveaway.html").read_text(encoding="utf-8")
     assert "sporeRequestFeedState" in html and "SPORE_STUDIO:dom-begin" in html
     config = json.loads((ROOT / "templates/template_configs/giveaway.json").read_text())
     assert config.get("spore_studio") is True
+
+
+def test_shipped_giveaway_entrant_rows_follow_the_row_template_setting():
+    sidecar = json.loads((ROOT / "templates/_spore/giveaway.spore.json").read_text(encoding="utf-8"))
+    entrants = next(e for e in sidecar["elements"] if e["id"] == "entrants")
+    add = entrants["data_feed"][0]
+    assert add["actions"][0]["target"] == "list_add" and add["source"]["events"] == ["giveaway_entry"]
+    # A non-empty text is what lets codegen swap in the entrants_row_template setting.
+    assert add["value"]["text"] == "{username}"
+    for dead in ("source", "source_event", "text_field", "value_field", "alert_type"):
+        assert dead not in entrants["props"], dead
+    html = (ROOT / "templates/giveaway.html").read_text(encoding="utf-8")
+    assert '"text": {{ entrants_row_template|default("{username}")|tojson }}' in html
+    config = json.loads((ROOT / "templates/template_configs/giveaway.json").read_text(encoding="utf-8"))
+    ids = {e.get("id") for e in config["elements"] if isinstance(e, dict)}
+    assert "entrants_row_template" in ids and "closedText" in ids and "winner_headingText" in ids
+    # Text the feeds always overwrite before it can be seen is not offered as a setting.
+    assert not ids & {"keywordText", "countText", "winner_namesText",
+                      "entrants_source", "entrants_source_event", "entrants_text_field",
+                      "entrants_value_field", "entrants_alert_type"}
+
+
+def test_shipped_giveaway_clear_and_sync_reset_every_part():
+    sidecar = json.loads((ROOT / "templates/_spore/giveaway.spore.json").read_text(encoding="utf-8"))
+    by_id = {e["id"]: e for e in sidecar["elements"]}
+
+    def targets(eid, event):
+        return [a["target"] for f in by_id[eid]["data_feed"] if event in f["source"]["events"] for a in f["actions"]]
+
+    assert "hide" in targets("panel", "giveaway_clear")
+    assert "hide" in targets("winner_panel", "giveaway_clear")
+    assert "hide" in targets("winner_panel", "giveaway_start")
+    assert "list_clear" in targets("entrants", "giveaway_clear")
+    # giveaway_sync can both show and hide the panel, so a reload or a removed entrant matches live state.
+    assert {"show", "hide"} <= set(targets("panel", "giveaway_sync"))
 
 
 def test_shipped_poll_uses_the_new_bars_look():
@@ -121,6 +159,19 @@ def test_shipped_poll_uses_the_new_bars_look():
     html = (ROOT / "templates/poll.html").read_text()
     assert 'data-spore-poll-style="{{ poll1_style|default("bars") }}"' in html
     assert "sporePollIsMine" in html
+
+
+def test_shipped_poll_feeds_are_v2_and_clean():
+    sidecar = json.loads((ROOT / "templates/_spore/poll.spore.json").read_text(encoding="utf-8"))
+    assert dfr.feed_problems(sidecar) == []
+    (el,) = sidecar["elements"]
+    (feed,) = el["data_feed"]
+    assert feed["v"] == 2 and isinstance(feed["actions"], list)
+    assert "mapping" not in feed and "target" not in feed
+    assert feed["source"]["events"] == ["poll_state", "poll_ended"]
+    assert [a["target"] for a in feed["actions"]] == ["repaint"]
+    config = json.loads((ROOT / "templates/template_configs/poll.json").read_text(encoding="utf-8"))
+    assert config["outputs"]["poll1_result"]["event"] == "poll_result"
 
 
 def test_installer_payload_ships_the_spore_sidecars():

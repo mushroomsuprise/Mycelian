@@ -57,7 +57,7 @@
             "type": "color",
             "id": "container1_background_color",
             "label": "container1 background color",
-            "value": "rgba(115,0,255,0.04)",
+            "value": "transparent",
             "description": "Background Color for 'container1'."
         },
         {
@@ -69,7 +69,7 @@
             "id": "bit_counter_format",
             "label": "bit_counter format",
             "value": "{value}",
-            "description": "Display format for counter 'bit_counter'. Use {{value}} for the numeric counter."
+            "description": "Display format for counter 'bit_counter'. Use {value}, {min}, and {max}."
         },
         {
             "type": "color",
@@ -82,14 +82,14 @@
             "type": "text",
             "id": "bit_counter_font_family",
             "label": "bit_counter font family",
-            "value": "Renogare",
+            "value": "Renogare.ttf",
             "description": "Font Family for 'bit_counter'."
         },
         {
             "type": "number",
             "id": "bit_counter_font_size",
             "label": "bit_counter font size",
-            "value": 32,
+            "value": 40,
             "min": 0,
             "max": 4096,
             "description": "Font Size for 'bit_counter' (pixels)."
@@ -327,5 +327,98 @@
                 "type": "counter_control"
             }
         ]
+    },
+    "outputs": {
+        "bit_counter_changed": {
+            "event": "counter_changed",
+            "label": "bit_counter counter changed",
+            "description": "The counter value changed.",
+            "element_id": "bit_counter",
+            "element_type": "counter",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block id",
+                    "type": "string"
+                },
+                {
+                    "key": "counterId",
+                    "label": "Counter id",
+                    "type": "string"
+                },
+                {
+                    "key": "value",
+                    "label": "Value",
+                    "type": "number"
+                },
+                {
+                    "key": "delta",
+                    "label": "Change",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "bit_counter"
+            }
+        },
+        "bit_counter_goal": {
+            "event": "goal_reached",
+            "label": "bit_counter goal reached",
+            "description": "The count reached one of its progressive goals.",
+            "element_id": "bit_counter",
+            "element_type": "counter",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block id",
+                    "type": "string"
+                },
+                {
+                    "key": "counterId",
+                    "label": "Counter id",
+                    "type": "string"
+                },
+                {
+                    "key": "value",
+                    "label": "Value",
+                    "type": "number"
+                },
+                {
+                    "key": "goal",
+                    "label": "Goal reached",
+                    "type": "number"
+                },
+                {
+                    "key": "nextGoal",
+                    "label": "Next goal",
+                    "type": "number"
+                },
+                {
+                    "key": "index",
+                    "label": "Goal index",
+                    "type": "number"
+                },
+                {
+                    "key": "max",
+                    "label": "Goal reached",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "bit_counter"
+            }
+        }
     }
 }

@@ -2103,3 +2103,20 @@ test("queue and ad control actions go to the server", () => {
     assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "ad_manager_control").map((e) => plain(e[1])),
         [{ op: "snooze" }, { op: "run", length: 90 }]);
 });
+
+test("a feed on both alert events runs once per alert: the event this overlay's alert system gets", () => {
+    for (const [system, heard] of [["queue", "next_alert"], ["instant", "instant_alert"]]) {
+        const s = setup({ html: '<span id="e"></span>' });
+        s.win.__sporeAlertSystem = system;
+        const feed = { id: "a", v: 2, enabled: true, elementId: "e", source: { kind: "event", events: ["instant_alert", "next_alert"] },
+            filters: { alert_types: ["bit"] }, value: { number: "{amt_cheered}" }, actions: [{ target: "set_text" }] };
+        s.I.sporeFeedBind(feed);
+        s.socket._recv(heard === "next_alert" ? "instant_alert" : "next_alert", { type: "cheer", amt_cheered: 1 });
+        assert.equal(s.doc.getElementById("e").textContent, "", system + " ignores the other alert event");
+        s.socket._recv(heard, { type: "cheer", amt_cheered: 500 });
+        assert.equal(s.doc.getElementById("e").textContent, "500", system + " hears " + heard + " (a Twitch cheer is a bit alert)");
+    }
+    const s = setup();
+    assert.deepEqual(plain(s.I.sporeFeedEvents(["instant_alert", "next_alert", "x"])), ["instant_alert", "next_alert", "x"], "unknown system keeps both");
+    assert.deepEqual(plain(s.I.sporeFeedEvents(undefined)), []);
+});

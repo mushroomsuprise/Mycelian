@@ -49,9 +49,30 @@
         }).filter(function (s) { return s !== ''; });
     }
 
+    /* Live alerts name some kinds differently from the editor's alert kinds
+       (Twitch cheers arrive as "cheer", Kick Kicks as "bits", redeems as "points"). */
+    var ALERT_ALIASES = {
+        cheer: 'bit', bits: 'bit', bits_use: 'bit', points: 'point', channel_points: 'point',
+        hype_train_start: 'hype_train', hype_train_progress: 'hype_train', hype_train_end: 'hype_train',
+        tip: 'donation', subscription: 'sub', gift_sub: 'giftsub', giftsubs: 'giftsub', follower: 'follow'
+    };
+
     function alertType(payload) {
         if (!payload || typeof payload !== 'object') { return ''; }
-        return String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+        var raw = String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+        return ALERT_ALIASES[raw] || raw;
+    }
+
+    /* The alert kinds a filter accepts ([] = any): alert_types, else the single alert_type. */
+    function alertKinds(filters) {
+        var out = [];
+        (Array.isArray(filters.alert_types) ? filters.alert_types : []).forEach(function (t) {
+            var k = String(t == null ? '' : t).trim().toLowerCase();
+            if (k && k !== 'any' && out.indexOf(k) < 0) { out.push(k); }
+        });
+        var at = String(filters.alert_type == null ? '' : filters.alert_type).trim().toLowerCase();
+        if (at && at !== 'any' && out.indexOf(at) < 0) { out.push(at); }
+        return out;
     }
 
     function normalizeSubTier(tier) {
@@ -130,9 +151,10 @@
         filters = filters || {};
         payload = payload || {};
         var out = [];
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any') {
-            out.push({ ok: alertType(payload) === String(at).toLowerCase(), check: 'alert type is ' + at });
+        var kinds = alertKinds(filters);
+        if (kinds.length) {
+            out.push({ ok: kinds.indexOf(alertType(payload)) >= 0, check: 'alert type is ' + kinds.join(' or '),
+                       got: alertType(payload) });
         }
         var tier = filters.tier;
         if (tier && String(tier) !== 'any') {
@@ -154,10 +176,8 @@
     function filterPasses(filters, payload, state) {
         filters = filters || {};
         payload = payload || {};
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any' && alertType(payload) !== String(at).toLowerCase()) {
-            return false;
-        }
+        var kinds = alertKinds(filters);
+        if (kinds.length && kinds.indexOf(alertType(payload)) < 0) { return false; }
         var tier = filters.tier;
         if (tier && String(tier) !== 'any' && !tierMatches(tier, payload.tier)) { return false; }
 
@@ -678,6 +698,9 @@
     /* One payload -> the item every action receives: value (number result), text, username. */
     function buildItem(feed, payload, valueKind, opts) {
         payload = (payload && typeof payload === 'object') ? payload : { value: payload };
+        /* Formulas see the alert kind as {alert_type}, whatever name the platform used. */
+        var kind = alertType(payload);
+        if (kind && payload.alert_type !== kind) { payload = Object.assign({}, payload, { alert_type: kind }); }
         var v = (feed && feed.value) || {};
         var item = {};
         Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });
@@ -798,7 +821,7 @@
 
     var api = {
         get: get, text: text, list: list, alertType: alertType, normalizeSubTier: normalizeSubTier,
-        tierMatches: tierMatches, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
+        tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
         mod: mod, render: render,
         tokenize: tokenize, parse: parse, compile: compile, fields: fields, run: run,
         runNumber: runNumber, runBool: runBool, truthy: truthy, num: num,

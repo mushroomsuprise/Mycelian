@@ -453,45 +453,5 @@
             "label": "Hype train",
             "alert_type": "hype_train"
         }
-    ],
-    "outputs": {
-        "progress_goal": {
-            "event": "goal_reached",
-            "label": "progress goal reached",
-            "description": "The bar's value reached its goal.",
-            "element_id": "progress",
-            "element_type": "progress_bar",
-            "payload": [
-                {
-                    "key": "template",
-                    "label": "Template name",
-                    "type": "string"
-                },
-                {
-                    "key": "elementId",
-                    "label": "Block id",
-                    "type": "string"
-                },
-                {
-                    "key": "counterId",
-                    "label": "Counter id",
-                    "type": "string"
-                },
-                {
-                    "key": "value",
-                    "label": "Value",
-                    "type": "number"
-                },
-                {
-                    "key": "max",
-                    "label": "Goal",
-                    "type": "number"
-                }
-            ],
-            "generated": true,
-            "match": {
-                "elementId": "progress"
-            }
-        }
-    }
+    ]
 }

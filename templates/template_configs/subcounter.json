@@ -280,5 +280,136 @@
                 "type": "counter_control"
             }
         ]
+    },
+    "outputs": {
+        "counter1_changed": {
+            "event": "counter_changed",
+            "label": "counter1 counter changed",
+            "description": "The counter value changed.",
+            "element_id": "counter1",
+            "element_type": "counter",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block id",
+                    "type": "string"
+                },
+                {
+                    "key": "counterId",
+                    "label": "Counter id",
+                    "type": "string"
+                },
+                {
+                    "key": "value",
+                    "label": "Value",
+                    "type": "number"
+                },
+                {
+                    "key": "delta",
+                    "label": "Change",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "counter1"
+            }
+        },
+        "counter1_goal": {
+            "event": "goal_reached",
+            "label": "counter1 goal reached",
+            "description": "The count reached one of its progressive goals.",
+            "element_id": "counter1",
+            "element_type": "counter",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block id",
+                    "type": "string"
+                },
+                {
+                    "key": "counterId",
+                    "label": "Counter id",
+                    "type": "string"
+                },
+                {
+                    "key": "value",
+                    "label": "Value",
+                    "type": "number"
+                },
+                {
+                    "key": "goal",
+                    "label": "Goal reached",
+                    "type": "number"
+                },
+                {
+                    "key": "nextGoal",
+                    "label": "Next goal",
+                    "type": "number"
+                },
+                {
+                    "key": "index",
+                    "label": "Goal index",
+                    "type": "number"
+                },
+                {
+                    "key": "max",
+                    "label": "Goal reached",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "counter1"
+            }
+        },
+        "progress_bar3_goal": {
+            "event": "goal_reached",
+            "label": "progress_bar3 goal reached",
+            "description": "The bar's value reached its goal.",
+            "element_id": "progress_bar3",
+            "element_type": "progress_bar",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block id",
+                    "type": "string"
+                },
+                {
+                    "key": "counterId",
+                    "label": "Counter id",
+                    "type": "string"
+                },
+                {
+                    "key": "value",
+                    "label": "Value",
+                    "type": "number"
+                },
+                {
+                    "key": "max",
+                    "label": "Goal",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "progress_bar3"
+            }
+        }
     }
 }

@@ -106,8 +106,10 @@ def test_shipped_predictions_template_is_spore_and_wired():
     (el,) = sidecar["elements"]
     assert el["type"] == "prediction" and el["start_hidden"] is True
     (feed,) = el["data_feed"]
-    assert feed["target"]["id"] in dfr.target_ids_for("prediction")
+    assert feed["v"] == 2 and "target" not in feed and "mapping" not in feed
+    assert [a["target"] for a in feed["actions"]] == ["repaint"]
     assert feed["source"]["events"] == ["prediction_state", "prediction_ended"]
+    assert dfr.feed_problems(sidecar) == []
     html = (ROOT / "templates/predictions.html").read_text(encoding="utf-8")
     assert 'data-spore-type="prediction"' in html and "SPORE_STUDIO:dom-begin" in html
     config = json.loads((ROOT / "templates/template_configs/predictions.json").read_text(encoding="utf-8"))
@@ -148,3 +150,11 @@ def test_prediction_settings_stay_out_of_the_inline_style():
                    "refund-text", "color-1", "color-2", "extra-colors"):
         assert leaked not in style, leaked
     assert "padding: 16px" in style
+
+
+def test_shipped_predictions_keeps_settings_out_of_the_inline_style():
+    html = (ROOT / "templates/predictions.html").read_text(encoding="utf-8")
+    style = re.search(r'<div id="prediction1"[^>]*style="([^"]*)"', html).group(1)
+    for leaked in ("show-points", "show-users", "show-ratio", "show-top", "locked-text", "won-text",
+                   "refund-text", "color-1", "color-2", "extra-colors"):
+        assert leaked not in style, leaked

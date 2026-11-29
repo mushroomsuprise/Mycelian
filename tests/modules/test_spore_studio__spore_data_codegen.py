@@ -229,7 +229,9 @@ def test_collectors():
         {"type": "image", "id": "i", "src_mode": "from_counter", "counter_src": {}},
         {"type": "image", "id": "i2", "src_mode": "from_counter", "counter_src": "bad"},
         {"type": "image", "id": "i3"},
-        {"type": "progress_bar", "id": "p", "progress_source": {}},
+        {"type": "progress_bar", "id": "p", "progress_source": {"counter_id": "c"}},
+        {"type": "progress_bar", "id": "p0", "progress_source": {}},  # bound to nothing: skipped
+        {"type": "progress_bar", "id": "pm", "progress_source": {"max_kind": "counter"}},
         {"type": "progress_bar", "id": "p2"},
         {"type": "clock", "id": "k"},
         {"type": "timer", "id": "t"},
@@ -237,7 +239,7 @@ def test_collectors():
     ]
     assert [e["id"] for e, _ in sdc._collect_counters(els)] == ["c"]
     assert [e["id"] for e, _ in sdc._collect_counter_images(els)] == ["i"]
-    assert [e["id"] for e in sdc._collect_progress_bars(els)] == ["p"]
+    assert [e["id"] for e in sdc._collect_progress_bars(els)] == ["p", "pm"]
     assert [e["id"] for e in sdc._collect_clocks(els)] == ["k"]
     assert [e["id"] for e in sdc._collect_timers(els)] == ["t"]
     displays = sdc._collect_displays(els)

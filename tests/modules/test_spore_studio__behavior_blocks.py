@@ -427,3 +427,12 @@ def test_widget_css_keeps_blocks_absolutely_positioned(cls):
     rule = re.search(re.escape(cls) + r"\s*\{([^}]*)\}", css)
     assert rule is not None
     assert "position: relative" not in rule.group(1)
+
+
+def test_widget_css_keeps_css_unicode_escapes():
+    """CSS escapes like '\\25B6' must reach the overlay as written, not as Python escapes."""
+    from modules.spore_studio import behavior_blocks
+
+    css = behavior_blocks.WIDGET_CSS
+    assert "\\266A" in css and "\\25B6" in css and "\\1F3C6" in css
+    assert not any(ord(ch) < 32 and ch not in "\n\t\r" for ch in css)

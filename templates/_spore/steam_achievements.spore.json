@@ -211,12 +211,12 @@
         "fill_animation_duration_ms": true
       },
       "type": "progress_bar",
-      "progress_source": {
-        "counter_id": "",
-        "max": 100,
-        "max_kind": "fixed"
-      },
-      "data_feed": []
+      "data_feed": [],
+      "output_settings": {
+        "goal": {
+          "enabled": false
+        }
+      }
     },
     {
       "animations": {

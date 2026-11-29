@@ -6146,6 +6146,97 @@
    },
    {
     "alert_system": "either",
+    "description": "The counter value changed.",
+    "event": "counter_changed",
+    "label": "bit_counter counter changed (bitcounter)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "delta",
+      "label": "Change",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "bitcounter",
+     "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The count reached one of its progressive goals.",
+    "event": "goal_reached",
+    "label": "bit_counter goal reached (bitcounter)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "goal",
+      "label": "Goal reached",
+      "type": "number"
+     },
+     {
+      "key": "nextGoal",
+      "label": "Next goal",
+      "type": "number"
+     },
+     {
+      "key": "index",
+      "label": "Goal index",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Goal reached",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "bitcounter",
+     "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
     "description": "Winners when the poll ends.",
     "event": "poll_result",
     "label": "poll1 result (poll)",
@@ -6248,66 +6339,6 @@
     ],
     "templates": [
      "roulette"
-    ]
-   },
-   {
-    "alert_system": "either",
-    "description": "The bar's value reached its goal.",
-    "event": "goal_reached",
-    "label": "progress goal reached (steam_achievements)",
-    "origin": "template",
-    "payload": [
-     {
-      "key": "template",
-      "label": "Template name",
-      "type": "string"
-     },
-     {
-      "key": "elementId",
-      "label": "Block id",
-      "type": "string"
-     },
-     {
-      "key": "counterId",
-      "label": "Counter id",
-      "type": "string"
-     },
-     {
-      "key": "value",
-      "label": "Value",
-      "type": "number"
-     },
-     {
-      "key": "max",
-      "label": "Goal",
-      "type": "number"
-     }
-    ],
-    "templates": [
-     "steam_achievements",
-     "subcounter"
-    ]
-   },
-   {
-    "alert_system": "either",
-    "description": "The credits finished rolling (not used when they loop).",
-    "event": "credits_finished",
-    "label": "credits finished (stream_ending)",
-    "origin": "template",
-    "payload": [
-     {
-      "key": "template",
-      "label": "Template name",
-      "type": "string"
-     },
-     {
-      "key": "elementId",
-      "label": "Block id",
-      "type": "string"
-     }
-    ],
-    "templates": [
-     "stream_ending"
     ]
    }
   ],
@@ -6871,7 +6902,7 @@
        "fallback": "",
        "max": "",
        "min": "",
-       "number": "{amount}",
+       "number": "max({amt_cheered}, {amount})",
        "round": "",
        "split_field": "",
        "text": ""
@@ -7006,7 +7037,7 @@
        "number": "",
        "round": "",
        "split_field": "",
-       "text": "{username} \u2022 {amount|number}"
+       "text": "{username} \u2022 {value|number}"
       }
      },
      "id": "recent_cheers",
@@ -7326,7 +7357,7 @@
        "fallback": "",
        "max": "",
        "min": "",
-       "number": "floor({amount} / 100) * 30",
+       "number": "floor(max({amt_cheered}, {amount}) / 100) * 30",
        "round": "",
        "split_field": "",
        "text": ""
@@ -7592,7 +7623,7 @@
        "number": "",
        "round": "",
        "split_field": "",
-       "text": "{username} cheered {amount|number}"
+       "text": "{username} cheered {value|number}"
       }
      },
      "id": "last_cheer",
@@ -13529,6 +13560,105 @@
     "template": "be_right_back"
    },
    {
+    "description": "The counter value changed.",
+    "element_id": "bit_counter",
+    "element_type": "counter",
+    "event": "counter_changed",
+    "generated": true,
+    "id": "bitcounter:bit_counter_changed",
+    "label": "bit_counter counter changed",
+    "match": {
+     "elementId": "bit_counter"
+    },
+    "origin": "declared",
+    "output_id": "bit_counter_changed",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "delta",
+      "label": "Change",
+      "type": "number"
+     }
+    ],
+    "template": "bitcounter"
+   },
+   {
+    "description": "The count reached one of its progressive goals.",
+    "element_id": "bit_counter",
+    "element_type": "counter",
+    "event": "goal_reached",
+    "generated": true,
+    "id": "bitcounter:bit_counter_goal",
+    "label": "bit_counter goal reached",
+    "match": {
+     "elementId": "bit_counter"
+    },
+    "origin": "declared",
+    "output_id": "bit_counter_goal",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "goal",
+      "label": "Goal reached",
+      "type": "number"
+     },
+     {
+      "key": "nextGoal",
+      "label": "Next goal",
+      "type": "number"
+     },
+     {
+      "key": "index",
+      "label": "Goal index",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Goal reached",
+      "type": "number"
+     }
+    ],
+    "template": "bitcounter"
+   },
+   {
     "description": "Winners when the poll ends.",
     "element_id": "poll1",
     "element_type": "poll",
@@ -13685,18 +13815,18 @@
     "template": "starting_soon"
    },
    {
-    "description": "The bar's value reached its goal.",
-    "element_id": "progress",
-    "element_type": "progress_bar",
-    "event": "goal_reached",
+    "description": "The counter value changed.",
+    "element_id": "counter1",
+    "element_type": "counter",
+    "event": "counter_changed",
     "generated": true,
-    "id": "steam_achievements:progress_goal",
-    "label": "progress goal reached",
+    "id": "subcounter:counter1_changed",
+    "label": "counter1 counter changed",
     "match": {
-     "elementId": "progress"
+     "elementId": "counter1"
     },
     "origin": "declared",
-    "output_id": "progress_goal",
+    "output_id": "counter1_changed",
     "payload": [
      {
       "key": "template",
@@ -13719,26 +13849,26 @@
       "type": "number"
      },
      {
-      "key": "max",
-      "label": "Goal",
+      "key": "delta",
+      "label": "Change",
       "type": "number"
      }
     ],
-    "template": "steam_achievements"
+    "template": "subcounter"
    },
    {
-    "description": "The credits finished rolling (not used when they loop).",
-    "element_id": "credits",
-    "element_type": "credits",
-    "event": "credits_finished",
+    "description": "The count reached one of its progressive goals.",
+    "element_id": "counter1",
+    "element_type": "counter",
+    "event": "goal_reached",
     "generated": true,
-    "id": "stream_ending:credits_finished",
-    "label": "credits finished",
+    "id": "subcounter:counter1_goal",
+    "label": "counter1 goal reached",
     "match": {
-     "elementId": "credits"
+     "elementId": "counter1"
     },
     "origin": "declared",
-    "output_id": "credits_finished",
+    "output_id": "counter1_goal",
     "payload": [
      {
       "key": "template",
@@ -13749,9 +13879,39 @@
       "key": "elementId",
       "label": "Block id",
       "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "goal",
+      "label": "Goal reached",
+      "type": "number"
+     },
+     {
+      "key": "nextGoal",
+      "label": "Next goal",
+      "type": "number"
+     },
+     {
+      "key": "index",
+      "label": "Goal index",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Goal reached",
+      "type": "number"
      }
     ],
-    "template": "stream_ending"
+    "template": "subcounter"
    },
    {
     "description": "The bar's value reached its goal.",
@@ -13764,7 +13924,7 @@
     "match": {
      "elementId": "progress_bar3"
     },
-    "origin": "sidecar",
+    "origin": "declared",
     "output_id": "progress_bar3_goal",
     "payload": [
      {
@@ -16595,6 +16755,97 @@
    },
    {
     "alert_system": "either",
+    "description": "The counter value changed.",
+    "event": "counter_changed",
+    "label": "bit_counter counter changed (bitcounter)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "delta",
+      "label": "Change",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "bitcounter",
+     "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The count reached one of its progressive goals.",
+    "event": "goal_reached",
+    "label": "bit_counter goal reached (bitcounter)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "counterId",
+      "label": "Counter id",
+      "type": "string"
+     },
+     {
+      "key": "value",
+      "label": "Value",
+      "type": "number"
+     },
+     {
+      "key": "goal",
+      "label": "Goal reached",
+      "type": "number"
+     },
+     {
+      "key": "nextGoal",
+      "label": "Next goal",
+      "type": "number"
+     },
+     {
+      "key": "index",
+      "label": "Goal index",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Goal reached",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "bitcounter",
+     "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
     "description": "Winners when the poll ends.",
     "event": "poll_result",
     "label": "poll1 result (poll)",
@@ -16697,66 +16948,6 @@
     ],
     "templates": [
      "roulette"
-    ]
-   },
-   {
-    "alert_system": "either",
-    "description": "The bar's value reached its goal.",
-    "event": "goal_reached",
-    "label": "progress goal reached (steam_achievements)",
-    "origin": "template",
-    "payload": [
-     {
-      "key": "template",
-      "label": "Template name",
-      "type": "string"
-     },
-     {
-      "key": "elementId",
-      "label": "Block id",
-      "type": "string"
-     },
-     {
-      "key": "counterId",
-      "label": "Counter id",
-      "type": "string"
-     },
-     {
-      "key": "value",
-      "label": "Value",
-      "type": "number"
-     },
-     {
-      "key": "max",
-      "label": "Goal",
-      "type": "number"
-     }
-    ],
-    "templates": [
-     "steam_achievements",
-     "subcounter"
-    ]
-   },
-   {
-    "alert_system": "either",
-    "description": "The credits finished rolling (not used when they loop).",
-    "event": "credits_finished",
-    "label": "credits finished (stream_ending)",
-    "origin": "template",
-    "payload": [
-     {
-      "key": "template",
-      "label": "Template name",
-      "type": "string"
-     },
-     {
-      "key": "elementId",
-      "label": "Block id",
-      "type": "string"
-     }
-    ],
-    "templates": [
-     "stream_ending"
     ]
    }
   ]

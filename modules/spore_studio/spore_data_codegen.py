@@ -393,6 +393,9 @@ def _collect_progress_bars(
         ps = el.get("progress_source")
         if not isinstance(ps, dict):
             continue
+        # An empty source (the editor's default) binds to no counter; feeds drive such bars.
+        if not str(ps.get("counter_id") or "").strip() and str(ps.get("max_kind") or "fixed") != "counter":
+            continue
         out.append(el)
     return out
 
@@ -491,6 +494,9 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
     lines.append("window.__sporeAlertPayloadKeys = " + _js_value(ALERT_PAYLOAD_KEYS) + ";")
     lines.append("window.__sporeChatPayloadKeys = " + _js_value(CHAT_PAYLOAD_KEYS) + ";")
     lines.append("window.__sporeTemplateName = " + _js_string(template_name) + ";")
+    # Feeds listening to both alert events use the one this overlay's alert system gets.
+    alert_system = "instant" if str(model.get("alert_system") or "queue") == "instant" else "queue"
+    lines.append("window.__sporeAlertSystem = " + _js_string(alert_system) + ";")
 
     counter_images = _collect_counter_images(elements)
     if counter_images:

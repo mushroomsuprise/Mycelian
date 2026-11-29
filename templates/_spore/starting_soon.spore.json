@@ -229,6 +229,7 @@
       "data_feed": [
         {
           "id": "feed1",
+          "v": 2,
           "enabled": true,
           "label": "",
           "source": {
@@ -250,6 +251,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -260,22 +262,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "repaint",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "repaint",
-            "options": {}
           }
         }
       ],

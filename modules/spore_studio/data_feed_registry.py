@@ -1550,7 +1550,7 @@ FEED_RECIPES: Dict[str, List[Dict[str, Any]]] = {
     "subathon_timer": [
         _recipe("gift_time", "Gift subs add time", _ALERTS, alert_types=["giftsub"], number="{gift_qty} * 60",
                 target="subathon_add", unit="s"),
-        _recipe("bits_time", "Bits add time", _ALERTS, alert_types=["bit"], number="floor({amount} / 100) * 30",
+        _recipe("bits_time", "Bits add time", _ALERTS, alert_types=["bit"], number="floor(max({amt_cheered}, {amount}) / 100) * 30",
                 target="subathon_add", unit="s"),
         _recipe("sub_time", "New subs add time", _ALERTS, alert_types=["sub", "resub"],
                 number="pick({tier}, 1:300, 2:600, 3:1500, else:300)", target="subathon_add", unit="s"),
@@ -1562,7 +1562,8 @@ FEED_RECIPES: Dict[str, List[Dict[str, Any]]] = {
                 amount="fixed", fixed=1),
         _recipe("count_subs", "Count subs (gifts count each)", _ALERTS, alert_types=["sub", "resub", "giftsub"],
                 number="if({alert_type} = \"giftsub\", {gift_qty}, 1)", target="counter_increment"),
-        _recipe("count_bits", "Add up bits", _ALERTS, alert_types=["bit"], number="{amount}", target="counter_increment"),
+        _recipe("count_bits", "Add up bits", _ALERTS, alert_types=["bit"], number="max({amt_cheered}, {amount})",
+                target="counter_increment"),
     ],
     "progress_bar": [
         _recipe("goal_twitch", "Follow a Twitch goal", ["twitch_goal_progress", "twitch_goal_sync"],
@@ -1571,13 +1572,13 @@ FEED_RECIPES: Dict[str, List[Dict[str, Any]]] = {
     "list": [
         _recipe("recent_followers", "Recent followers", _ALERTS, alert_types=["follow"], text="{username}",
                 target="list_add"),
-        _recipe("recent_cheers", "Recent cheers", _ALERTS, alert_types=["bit"], text="{username} • {amount|number}",
+        _recipe("recent_cheers", "Recent cheers", _ALERTS, alert_types=["bit"], text="{username} • {value|number}",
                 target="list_add"),
         _recipe("recent_chat", "Recent chat", ["new-message"], text="{username}: {message|truncate:60}", target="list_add"),
     ],
     "text": [
         _recipe("last_follower", "Latest follower", _ALERTS, alert_types=["follow"], text="{username}", target="set_text"),
-        _recipe("last_cheer", "Latest cheer", _ALERTS, alert_types=["bit"], text="{username} cheered {amount|number}",
+        _recipe("last_cheer", "Latest cheer", _ALERTS, alert_types=["bit"], text="{username} cheered {value|number}",
                 target="set_text"),
     ],
     "train_meter": [

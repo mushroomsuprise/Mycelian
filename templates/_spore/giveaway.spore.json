@@ -27,6 +27,7 @@
       "data_feed": [
         {
           "id": "feed1",
+          "v": 2,
           "enabled": true,
           "label": "Entries open",
           "source": {
@@ -48,6 +49,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -58,26 +60,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "show",
-            "options": {}
           }
         },
         {
           "id": "feed2",
+          "v": 2,
           "enabled": true,
           "label": "Overlay loaded mid-giveaway",
           "source": {
@@ -99,6 +107,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [
               {
@@ -120,26 +129,101 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
+          }
+        },
+        {
+          "id": "feed22",
+          "v": 2,
+          "enabled": true,
+          "label": "Nothing running",
+          "source": {
+            "kind": "event",
+            "events": [
+              "giveaway_sync"
+            ],
+            "template_output": {
+              "template": "",
+              "event": "",
+              "match": {}
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            },
+            "refresh_ms": 0,
+            "refresh_on": []
           },
-          "target": {
-            "id": "show",
-            "options": {}
+          "filters": {
+            "alert_type": "any",
+            "alert_types": [],
+            "tier": "any",
+            "rules": [
+              {
+                "field": "accepting",
+                "op": "eq",
+                "value": "false"
+              },
+              {
+                "field": "pool_size",
+                "op": "eq",
+                "value": "0"
+              }
+            ],
+            "match": "all",
+            "users_allow": "",
+            "users_block": "",
+            "cooldown_ms": 0,
+            "max_per_minute": 0,
+            "dedupe_ms": 0,
+            "skip_first": 0
+          },
+          "value": {
+            "number": "",
+            "text": "",
+            "split_field": "",
+            "round": "",
+            "min": "",
+            "max": "",
+            "fallback": ""
+          },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1,
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "timing": {
+            "delay_ms": 0
           }
         },
         {
           "id": "feed3",
+          "v": 2,
           "enabled": true,
           "label": "New giveaway",
           "source": {
@@ -161,6 +245,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -171,22 +256,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "hide",
-            "options": {}
           }
         }
       ],
@@ -227,6 +317,7 @@
       "data_feed": [
         {
           "id": "feed4",
+          "v": 2,
           "enabled": true,
           "label": "Keyword line",
           "source": {
@@ -249,6 +340,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [
               {
@@ -265,22 +357,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "Type [[{keyword}]] to enter!",
+          "value": {
+            "number": "",
+            "text": "Type [[{keyword}]] to enter!",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "set_text",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "set_text",
-            "options": {}
           }
         }
       ],
@@ -294,7 +391,10 @@
         "anim_easing": "ease-out"
       },
       "transforms": [],
-      "parent_id": "panel"
+      "parent_id": "panel",
+      "source_settings_expose": {
+        "text": false
+      }
     },
     {
       "id": "count",
@@ -320,6 +420,7 @@
       "data_feed": [
         {
           "id": "feed5",
+          "v": 2,
           "enabled": true,
           "label": "Entry counter",
           "source": {
@@ -343,6 +444,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -353,26 +455,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "{pool_size|plural:entry,entries}",
+          "value": {
+            "number": "",
+            "text": "{pool_size|plural:entry,entries}",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "set_text",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "set_text",
-            "options": {}
           }
         },
         {
           "id": "feed6",
+          "v": 2,
           "enabled": true,
           "label": "Reset on New giveaway",
           "source": {
@@ -394,6 +502,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -404,26 +513,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "0 entries",
+          "value": {
+            "number": "",
+            "text": "0 entries",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "set_text",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "set_text",
-            "options": {}
           }
         },
         {
           "id": "feed7",
+          "v": 2,
           "enabled": true,
           "label": "Show while open",
           "source": {
@@ -445,6 +560,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -455,26 +571,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "show",
-            "options": {}
           }
         },
         {
           "id": "feed8",
+          "v": 2,
           "enabled": true,
           "label": "Hide when closed",
           "source": {
@@ -496,6 +618,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -506,26 +629,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "hide",
-            "options": {}
           }
         },
         {
           "id": "feed9",
+          "v": 2,
           "enabled": true,
           "label": "Loaded while open",
           "source": {
@@ -547,6 +676,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [
               {
@@ -563,26 +693,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "show",
-            "options": {}
           }
         },
         {
           "id": "feed10",
+          "v": 2,
           "enabled": true,
           "label": "Loaded while closed",
           "source": {
@@ -604,6 +740,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [
               {
@@ -620,22 +757,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "hide",
-            "options": {}
           }
         }
       ],
@@ -649,7 +791,10 @@
         "anim_easing": "ease-out"
       },
       "transforms": [],
-      "parent_id": "panel"
+      "parent_id": "panel",
+      "source_settings_expose": {
+        "text": false
+      }
     },
     {
       "id": "closed",
@@ -675,6 +820,7 @@
       "data_feed": [
         {
           "id": "feed11",
+          "v": 2,
           "enabled": true,
           "label": "Entries closed",
           "source": {
@@ -696,6 +842,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -706,26 +853,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "show",
-            "options": {}
           }
         },
         {
           "id": "feed12",
+          "v": 2,
           "enabled": true,
           "label": "Entries open / cleared",
           "source": {
@@ -748,6 +901,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -758,26 +912,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "hide",
-            "options": {}
           }
         },
         {
           "id": "feed13",
+          "v": 2,
           "enabled": true,
           "label": "Loaded while closed",
           "source": {
@@ -799,6 +959,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [
               {
@@ -815,26 +976,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "show",
-            "options": {}
           }
         },
         {
           "id": "feed14",
+          "v": 2,
           "enabled": true,
           "label": "Loaded while open",
           "source": {
@@ -856,6 +1023,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [
               {
@@ -872,22 +1040,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "hide",
-            "options": {}
           }
         }
       ],
@@ -929,16 +1102,12 @@
         "row_radius": 6,
         "font_size": 16,
         "color": "#e2e8f0",
-        "font_family": "Roboto-Regular.ttf",
-        "source": "giveaway",
-        "source_event": "giveaway_entry",
-        "text_field": "username",
-        "value_field": "value",
-        "alert_type": "any"
+        "font_family": "Roboto-Regular.ttf"
       },
       "data_feed": [
         {
           "id": "feed15",
+          "v": 2,
           "enabled": true,
           "label": "New entrant",
           "source": {
@@ -960,6 +1129,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -970,26 +1140,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "username",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "{username}",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "list_add",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "list_add",
-            "options": {}
           }
         },
         {
           "id": "feed16",
+          "v": 2,
           "enabled": true,
           "label": "Rebuild from the pool",
           "source": {
@@ -1012,6 +1188,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -1022,28 +1199,34 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "list_replace",
+              "options": {
+                "items_field": "pool_entries"
+              },
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "list_replace",
-            "options": {
-              "items_field": "pool_entries"
-            }
           }
         },
         {
           "id": "feed17",
+          "v": 2,
           "enabled": true,
           "label": "New giveaway",
           "source": {
@@ -1065,6 +1248,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -1075,22 +1259,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "list_clear",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "list_clear",
-            "options": {}
           }
         }
       ],
@@ -1125,6 +1314,7 @@
       "data_feed": [
         {
           "id": "feed18",
+          "v": 2,
           "enabled": true,
           "label": "Show the winner",
           "source": {
@@ -1146,6 +1336,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -1156,24 +1347,88 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "show_for",
+              "options": {
+                "seconds": 8
+              },
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
+          }
+        },
+        {
+          "id": "feed23",
+          "v": 2,
+          "enabled": true,
+          "label": "New giveaway / entries reopen",
+          "source": {
+            "kind": "event",
+            "events": [
+              "giveaway_clear",
+              "giveaway_start"
+            ],
+            "template_output": {
+              "template": "",
+              "event": "",
+              "match": {}
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            },
+            "refresh_ms": 0,
+            "refresh_on": []
           },
-          "target": {
-            "id": "show_for",
-            "options": {
-              "seconds": 8
+          "filters": {
+            "alert_type": "any",
+            "alert_types": [],
+            "tier": "any",
+            "rules": [],
+            "match": "all",
+            "users_allow": "",
+            "users_block": "",
+            "cooldown_ms": 0,
+            "max_per_minute": 0,
+            "dedupe_ms": 0,
+            "skip_first": 0
+          },
+          "value": {
+            "number": "",
+            "text": "",
+            "split_field": "",
+            "round": "",
+            "min": "",
+            "max": "",
+            "fallback": ""
+          },
+          "actions": [
+            {
+              "target": "hide",
+              "options": {},
+              "amount": "result",
+              "fixed": 1,
+              "unit": "",
+              "when": ""
             }
+          ],
+          "timing": {
+            "delay_ms": 0
           }
         }
       ],
@@ -1246,6 +1501,7 @@
       "data_feed": [
         {
           "id": "feed19",
+          "v": 2,
           "enabled": true,
           "label": "Winner names",
           "source": {
@@ -1267,6 +1523,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -1277,26 +1534,32 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "{winners|join:\n}",
+          "value": {
+            "number": "",
+            "text": "{winners|join:\n}",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "set_text",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "set_text",
-            "options": {}
           }
         },
         {
           "id": "feed20",
+          "v": 2,
           "enabled": true,
           "label": "Pop in",
           "source": {
@@ -1318,6 +1581,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -1328,25 +1592,30 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "flash_class",
+              "options": {
+                "class_name": "sporePop",
+                "duration_ms": 700
+              },
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "flash_class",
-            "options": {
-              "class_name": "sporePop",
-              "duration_ms": 700
-            }
           }
         }
       ],
@@ -1360,7 +1629,10 @@
         "anim_easing": "ease-out"
       },
       "transforms": [],
-      "parent_id": "winner_panel"
+      "parent_id": "winner_panel",
+      "source_settings_expose": {
+        "text": false
+      }
     },
     {
       "id": "confetti",
@@ -1386,6 +1658,7 @@
       "data_feed": [
         {
           "id": "feed21",
+          "v": 2,
           "enabled": true,
           "label": "Burst on a winner",
           "source": {
@@ -1407,6 +1680,7 @@
           },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -1417,22 +1691,27 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
+          "actions": [
+            {
+              "target": "confetti_burst",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
+            }
+          ],
           "timing": {
             "delay_ms": 0
-          },
-          "target": {
-            "id": "confetti_burst",
-            "options": {}
           }
         }
       ],

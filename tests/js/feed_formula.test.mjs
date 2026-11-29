@@ -68,3 +68,33 @@ test("filterReport explains each check", () => {
         { alert_type: "bit", amount: 50, username: "Ann" });
     assert.deepEqual(report.map((r) => r.ok), [true, false, true]);
 });
+
+test("alert filters accept any of several alert kinds", () => {
+    const f = { alert_type: "any", alert_types: ["sub", "RESUB"] };
+    assert.deepEqual(C.alertKinds(f), ["sub", "resub"]);
+    assert.equal(C.filterPasses(f, { alert_type: "resub" }, {}), true);
+    assert.equal(C.filterPasses(f, { alert_type: "bit" }, {}), false);
+    assert.equal(C.filterPasses({ alert_types: [] }, { alert_type: "bit" }, {}), true);
+    assert.equal(C.filterPasses({ alert_type: "bit", alert_types: [] }, { alert_type: "sub" }, {}), false);
+    const report = C.filterReport(f, { alert_type: "bit" });
+    assert.equal(report[0].ok, false);
+    assert.equal(report[0].check, "alert type is sub or resub");
+});
+
+test("live alert type names match the editor's alert kinds", () => {
+    assert.equal(C.alertType({ type: "cheer" }), "bit");
+    assert.equal(C.alertType({ type: "bits_use" }), "bit");
+    assert.equal(C.alertType({ type: "bits" }), "bit");
+    assert.equal(C.alertType({ type: "points" }), "point");
+    assert.equal(C.alertType({ type: "hype_train_progress" }), "hype_train");
+    assert.equal(C.alertType({ alert_type: "giftsub", type: "x" }), "giftsub");
+    assert.equal(C.filterPasses({ alert_types: ["bit"] }, { type: "cheer", amt_cheered: 100 }, {}), true);
+    assert.equal(C.filterPasses({ alert_types: ["bit"] }, { type: "follow" }, {}), false);
+});
+
+test("formulas see the normalized alert kind as {alert_type}", () => {
+    const feed = { value: { number: 'if({alert_type} = "bit", {amt_cheered}, 1)' } };
+    assert.equal(C.buildItem(feed, { type: "cheer", amt_cheered: 300 }).value, 300);
+    assert.equal(C.buildItem(feed, { type: "follow" }).value, 1);
+    assert.equal(C.buildItem({ value: {} }, { type: "cheer" }).alert_type, "bit");
+});

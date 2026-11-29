@@ -90,13 +90,6 @@
             "label": "Keyword"
         },
         {
-            "type": "text",
-            "id": "keywordText",
-            "label": "keyword text",
-            "value": "Type [[!enter]] to enter!",
-            "description": "Text shown by element 'keyword'."
-        },
-        {
             "type": "color",
             "id": "keyword_color",
             "label": "keyword color",
@@ -129,13 +122,6 @@
         {
             "type": "separator",
             "label": "Entry counter"
-        },
-        {
-            "type": "text",
-            "id": "countText",
-            "label": "count text",
-            "value": "0 entries",
-            "description": "Text shown by element 'count'."
         },
         {
             "type": "color",
@@ -379,13 +365,6 @@
             "min": 0,
             "max": 4096,
             "description": "Font Size for 'winner_heading' (pixels)."
-        },
-        {
-            "type": "text",
-            "id": "winner_namesText",
-            "label": "winner_names text",
-            "value": "",
-            "description": "Text shown by element 'winner_names'."
         },
         {
             "type": "color",

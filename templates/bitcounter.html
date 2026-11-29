@@ -10,8 +10,9 @@
     <title>Mycelian {{ TemplateTitle }}</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js" crossorigin="anonymous"></script>
     <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <script src="/assets/default_assets/alert_queue.js"></script>
     <script src="/assets/default_assets/template_logger.js"></script>
-    <script>MycelianLog.init({ templateName: 'bitcounter' });</script>
+    <script>MycelianLog.init({ templateName: "bitcounter" });</script>
     <style id="spore-studio-styles">
         body {
             margin: 0;
@@ -39,12 +40,14 @@
         }
 
         .spore-element[data-spore-hidden="true"] {
-            display: none;
+            display: none !important;
         }
     </style>
     <!-- SPORE_STUDIO:styles-begin -->
 <style id="spore-studio-styles">
 @font-face { font-family: "spore-el-bit_counter"; src: url("/assets/default_assets/fonts/{{ bit_counter_font_family|default("Renogare.ttf") }}"); }
+
+.spore-element[data-spore-hidden="true"] { display: none !important; }
 
 @keyframes sporeValueFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sporeValueFadeOut { from { opacity: 1; } to { opacity: 0; } }
@@ -152,14 +155,17 @@
   animation: sporeCiRollIn var(--spore-ci-dur, 0.25s) var(--spore-ci-ease, ease-out) both;
   transform-origin: center center;
 }
+
+#container1 { {% set _spore_fill_container1 = (container1_background_color|default("transparent"))|string|replace(";", "")|replace("{", "")|replace("}", "") %}{% if "gradient(" in _spore_fill_container1 %}background-image: {{ _spore_fill_container1 }}{% else %}background-color: {{ _spore_fill_container1 }}{% endif %}; }
+#bit_counter { color: {{ (bit_counter_color|default("#ffffff"))|string|replace(";", "")|replace("{", "")|replace("}", "") }}; font-size: {{ (bit_counter_font_size|default(40))|string|replace(";", "")|replace("{", "")|replace("}", "") }}px; }
 </style>
 <!-- SPORE_STUDIO:styles-end -->
 </head>
 <body>
     <div id="sporeRoot" data-mycelian-template="bitcounter">
         <!-- SPORE_STUDIO:dom-begin -->
-        <div id="container1" class="spore-element" style="left: 0px; top: 0px; width: 300px; height: 50px; background-color: transparent" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="container">
-            <div id="bit_counter" class="spore-element" style="left: 60px; top: 13px; width: 200px; height: 40px; color: #ffffff; font-family: spore-el-bit_counter; font-size: 40px; display: flex; flex-direction: column; justify-content: center" data-spore-hidden="true" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="text" data-spore-text-mode="counter">{{ bit_counter_format|default("0")|safe }}</div>
+        <div id="container1" class="spore-element" style="left: 0px; top: 0px; width: 300px; height: 50px" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="container">
+            <div id="bit_counter" class="spore-element" style="left: 60px; top: 13px; width: 200px; height: 40px; font-family: spore-el-bit_counter; display: flex; flex-direction: column; justify-content: center" data-spore-hidden="true" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="counter" data-spore-text-mode="counter">{{ bit_counter_format|default("0")|safe }}</div>
             <img id="bit_image" class="spore-element" style="left: 0px; top: 0px; width: 50px; height: 50px" data-spore-anim-in="none" data-spore-anim-out="none" data-spore-anim-in-ms="300" data-spore-anim-out-ms="300" data-spore-anim-delay-ms="0" data-spore-anim-easing="ease-out" data-spore-type="image" data-spore-src-mode="counter" data-spore-counter-id="bit_count" src="{{ bit_image_counter_default_src|default("") }}" alt="" /></div>
 <!-- SPORE_STUDIO:dom-end -->
     </div>
@@ -175,6 +181,27 @@
             scaleOut: { in: 'spore-anim-scalein', out: 'spore-anim-scaleout' },
             none: { in: '', out: '' }
         };
+        /* Elements this alert revealed; a skip hides them again at once. */
+        var sporeShownIds = {};
+        function sporeHideShownNow() {
+            var id;
+            for (id in sporeShownIds) {
+                if (!Object.prototype.hasOwnProperty.call(sporeShownIds, id)) { continue; }
+                var el = document.getElementById(id);
+                if (!el) { continue; }
+                el._sporeVisToken = (el._sporeVisToken || 0) + 1;
+                var k;
+                for (k in SPORE_ANIM_CLASS_MAP) {
+                    if (!Object.prototype.hasOwnProperty.call(SPORE_ANIM_CLASS_MAP, k)) { continue; }
+                    if (SPORE_ANIM_CLASS_MAP[k].in) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].in); }
+                    if (SPORE_ANIM_CLASS_MAP[k].out) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].out); }
+                }
+                el.style.animationDuration = '';
+                el.style.animationTimingFunction = '';
+                el.setAttribute('data-spore-hidden', 'true');
+            }
+            sporeShownIds = {};
+        }
         function sporeAnimClassFor(type, dir) {
             var m = SPORE_ANIM_CLASS_MAP[type] || SPORE_ANIM_CLASS_MAP.none;
             return dir === 'in' ? (m.in || '') : (m.out || '');
@@ -245,6 +272,9 @@
         function sporeShow(id, override) {
             var el = document.getElementById(id);
             if (!el) { return; }
+            if (el.getAttribute('data-spore-hidden') === 'true') { sporeShownIds[id] = true; }
+            /* A show cancels a hide whose fade-out is still running. */
+            el._sporeVisToken = (el._sporeVisToken || 0) + 1;
             el.removeAttribute('data-spore-hidden');
             var cfg = sporeReadAnimConfig(el, override);
             var run = function () { sporeAnimateIn(el, override, null); };
@@ -263,7 +293,12 @@
             } else {
                 au = el.querySelector('audio');
             }
+            /* Already hidden: nothing to fade (audio still gets paused below). */
+            if (!au && el.getAttribute('data-spore-hidden') === 'true') { return; }
+            var token = el._sporeVisToken = (el._sporeVisToken || 0) + 1;
             function applyHidden() {
+                /* A show since this hide (e.g. during an audio fade) cancels it. */
+                if (el._sporeVisToken !== token) { return; }
                 var cfg = sporeReadAnimConfig(el, override);
                 var cls = sporeAnimClassFor(cfg.animOut, 'out');
                 if (!cls || cfg.animOut === 'none') {
@@ -271,7 +306,7 @@
                     return;
                 }
                 sporeAnimateOut(el, override, function () {
-                    el.setAttribute('data-spore-hidden', 'true');
+                    if (el._sporeVisToken === token) { el.setAttribute('data-spore-hidden', 'true'); }
                 });
             }
             if (!au) {
@@ -443,9 +478,30 @@
         }).filter(function (s) { return s !== ''; });
     }
 
+    /* Live alerts name some kinds differently from the editor's alert kinds
+       (Twitch cheers arrive as "cheer", Kick Kicks as "bits", redeems as "points"). */
+    var ALERT_ALIASES = {
+        cheer: 'bit', bits: 'bit', bits_use: 'bit', points: 'point', channel_points: 'point',
+        hype_train_start: 'hype_train', hype_train_progress: 'hype_train', hype_train_end: 'hype_train',
+        tip: 'donation', subscription: 'sub', gift_sub: 'giftsub', giftsubs: 'giftsub', follower: 'follow'
+    };
+
     function alertType(payload) {
         if (!payload || typeof payload !== 'object') { return ''; }
-        return String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+        var raw = String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
+        return ALERT_ALIASES[raw] || raw;
+    }
+
+    /* The alert kinds a filter accepts ([] = any): alert_types, else the single alert_type. */
+    function alertKinds(filters) {
+        var out = [];
+        (Array.isArray(filters.alert_types) ? filters.alert_types : []).forEach(function (t) {
+            var k = String(t == null ? '' : t).trim().toLowerCase();
+            if (k && k !== 'any' && out.indexOf(k) < 0) { out.push(k); }
+        });
+        var at = String(filters.alert_type == null ? '' : filters.alert_type).trim().toLowerCase();
+        if (at && at !== 'any' && out.indexOf(at) < 0) { out.push(at); }
+        return out;
     }
 
     function normalizeSubTier(tier) {
@@ -524,9 +580,10 @@
         filters = filters || {};
         payload = payload || {};
         var out = [];
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any') {
-            out.push({ ok: alertType(payload) === String(at).toLowerCase(), check: 'alert type is ' + at });
+        var kinds = alertKinds(filters);
+        if (kinds.length) {
+            out.push({ ok: kinds.indexOf(alertType(payload)) >= 0, check: 'alert type is ' + kinds.join(' or '),
+                       got: alertType(payload) });
         }
         var tier = filters.tier;
         if (tier && String(tier) !== 'any') {
@@ -548,10 +605,8 @@
     function filterPasses(filters, payload, state) {
         filters = filters || {};
         payload = payload || {};
-        var at = filters.alert_type;
-        if (at && String(at).toLowerCase() !== 'any' && alertType(payload) !== String(at).toLowerCase()) {
-            return false;
-        }
+        var kinds = alertKinds(filters);
+        if (kinds.length && kinds.indexOf(alertType(payload)) < 0) { return false; }
         var tier = filters.tier;
         if (tier && String(tier) !== 'any' && !tierMatches(tier, payload.tier)) { return false; }
 
@@ -1072,6 +1127,9 @@
     /* One payload -> the item every action receives: value (number result), text, username. */
     function buildItem(feed, payload, valueKind, opts) {
         payload = (payload && typeof payload === 'object') ? payload : { value: payload };
+        /* Formulas see the alert kind as {alert_type}, whatever name the platform used. */
+        var kind = alertType(payload);
+        if (kind && payload.alert_type !== kind) { payload = Object.assign({}, payload, { alert_type: kind }); }
         var v = (feed && feed.value) || {};
         var item = {};
         Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });
@@ -1192,7 +1250,7 @@
 
     var api = {
         get: get, text: text, list: list, alertType: alertType, normalizeSubTier: normalizeSubTier,
-        tierMatches: tierMatches, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
+        tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
         mod: mod, render: render,
         tokenize: tokenize, parse: parse, compile: compile, fields: fields, run: run,
         runNumber: runNumber, runBool: runBool, truthy: truthy, num: num,
@@ -6556,7 +6614,7 @@
         if (!el) { return; }
         feed = SFC.upgradeFeed(feed);
         var item = sporeFeedItem(feed, payload, valueKind);
-        var ctx = Object.assign({}, payload || {}, { value: item.value, text: item.text, username: item.username });
+        var ctx = Object.assign({}, payload || {}, { alert_type: item.alert_type, value: item.value, text: item.text, username: item.username });
         (feed.actions || []).forEach(function (action) {
             var handler = sporeFeedTargets[action && action.target];
             if (!handler) { return; }
@@ -6615,12 +6673,26 @@
         });
     }
 
+    /* A feed on both alert events ("automatic") listens to the one this overlay's alert
+       system gets, so each alert runs it once: queued overlays play next_alert, instant
+       overlays get instant_alert. */
+    function sporeFeedEvents(events) {
+        var list = (events || []).slice();
+        var sys = window.__sporeAlertSystem;
+        if ((sys === 'queue' || sys === 'instant') &&
+                list.indexOf('instant_alert') >= 0 && list.indexOf('next_alert') >= 0) {
+            var drop = sys === 'queue' ? 'instant_alert' : 'next_alert';
+            list = list.filter(function (e) { return e !== drop; });
+        }
+        return list;
+    }
+
     function sporeFeedBind(feed) {
         var src = feed.source || {};
         var hasSocket = typeof socket !== 'undefined' && socket && socket.on;
         if (src.kind === 'event') {
             if (!hasSocket) { return; }
-            (src.events || []).forEach(function (evName) {
+            sporeFeedEvents(src.events).forEach(function (evName) {
                 socket.on(evName, function (data) {
                     data = (data && typeof data === 'object') ? data : { value: data };
                     if (sporeIsReplay(data)) { return; }
@@ -6939,35 +7011,25 @@ function sporeApplyBindings(eventName, payload) {
     } catch (__sporeLog) {}
 }
 
-window.__sporeAlertPayloadKeys = {"alert.amount": "amount", "alert.quantity": "quantity", "alert.tier": "tier", "alert.amt_cheered": "amt_cheered", "alert.cumulative_months": "cumulative_months", "alert.raider_count": "raider_count", "alert.username": "username", "alert.message": "message", "alert.alert_type": "alert_type", "alert.currency": "currency", "alert.queue_seq": "queue_seq"};
-window.__sporeChatPayloadKeys = {"chat.username": "username", "chat.message": "message", "chat.userid": "userid", "chat.badges": "badges", "chat.color": "color", "chat.message_text": "message_text"};
+window.__sporeAlertPayloadKeys = {"alert.amount": "amount", "alert.quantity": "quantity", "alert.tier": "tier", "alert.amt_cheered": "amt_cheered", "alert.cumulative_months": "cumulative_months", "alert.raider_count": "raider_count", "alert.username": "username", "alert.message": "message", "alert.alert_type": "alert_type", "alert.currency": "currency", "alert.queue_seq": "queue_seq", "alert.gift_qty": "gift_qty", "alert.recipient": "recipient", "alert.alert_name": "alert_name", "alert.streak_count": "streak_count", "alert.channel_points_awarded": "channel_points_awarded", "alert.level": "level", "alert.total": "total", "alert.duration": "duration", "alert.timestamp": "timestamp"};
+window.__sporeChatPayloadKeys = {"chat.username": "username", "chat.message": "message", "chat.userid": "userid", "chat.badges": "badges", "chat.color": "color", "chat.message_text": "message_text", "chat.message_length": "message"};
 window.__sporeTemplateName = "bitcounter";
+window.__sporeAlertSystem = "instant";
 window.__sporeCounterImages = window.__sporeCounterImages || [];
 window.__sporeCounterImages.push({"elementId": "bit_image", "counter_id": "bit_count", "default_src": {{ bit_image_counter_default_src|default("")|tojson }}, "ranges": [{"min": 0, "max": 99, "src": {{ bit_image_range_0_src|default("/assets/bitcounter/cheer1.gif")|tojson }}}, {"min": 100, "max": 999, "src": {{ bit_image_range_1_src|default("/assets/bitcounter/cheer100.gif")|tojson }}}, {"min": 1000, "max": 4999, "src": {{ bit_image_range_2_src|default("/assets/bitcounter/cheer1000.gif")|tojson }}}, {"min": 5000, "max": 9999, "src": {{ bit_image_range_3_src|default("/assets/bitcounter/cheer5000.gif")|tojson }}}, {"min": 10000, "max": 99999, "src": {{ bit_image_range_4_src|default("/assets/bitcounter/cheer10000.gif")|tojson }}}, {"min": 100000, "max": 9999999999, "src": {{ bit_image_range_5_src|default("/assets/bitcounter/cheer100000.gif")|tojson }}}], "range_transition": {"enabled": true, "type": "roll", "duration_ms": 600, "easing": "ease-out"}});
-window.__sporeCounterMeta["bit_count"] = Object.assign({"elementId": "bit_counter", "counter_id": "bit_count", "initial_value": 0, "min": null, "max": null, "persist": false, "database_path": "subcounter/counters", "database_key": "bit_count", "value_animation": {"enabled": true, "type": "tick_up", "duration_ms": 1000, "easing": "ease-out", "pulse": false}}, {"format": {{ bit_counter_format|default("{value}")|tojson }}});
+window.__sporeCounterMeta["bit_count"] = Object.assign({"elementId": "bit_counter", "counter_id": "bit_count", "initial_value": 0, "min": null, "max": null, "persist": true, "database_path": "bitcounter/counters", "database_key": "bit_count", "value_animation": {"enabled": true, "type": "tick_up", "duration_ms": 1000, "easing": "ease-out", "pulse": false}}, {"format": {{ bit_counter_format|default("{value}")|tojson }}});
 (function () {
     var __ids = ["bit_count"];
     var __i = 0;
     function __next() {
-        if (__i >= __ids.length) { return; }
+        if (__i >= __ids.length) {
+            if (typeof sporeUpdateAllProgressBars === 'function') { sporeUpdateAllProgressBars(); }
+            return;
+        }
         var __c = __ids[__i++];
         sporeCounterHydrate(__c, __next);
     }
     __next();
-})();
-(function () {
-    var __ev = "instant_alert";
-    var __cid = "bit_count";
-    var __op = "increment";
-    var __delta = {"kind": "data_source", "source": "alert.amt_cheered", "value": 1};
-    var __filter = {};
-    if (typeof socket !== 'undefined' && socket && socket.on) {
-        socket.on(__ev, function (data) {
-            if (!sporeMatchesFilter(data || {}, __filter)) { return; }
-            window.__sporeLastPayload.event = data || {};
-            sporeCounterAdjust(__cid, __op, __delta, data);
-        });
-    }
 })();
 if (typeof socket !== 'undefined' && socket && socket.on) {
     socket.on('connect', function () {
@@ -6995,6 +7057,11 @@ if (typeof socket !== 'undefined' && socket && socket.on) {
         });
     }
 })();
+if (typeof sporePatchSetText === 'function') { sporePatchSetText(); }
+window.__sporeFeedsCompiled = true;
+window.__sporeFeeds = [{"elementId": "bit_counter", "elementType": "counter", "id": "feed1", "v": 2, "enabled": true, "source": {"kind": "event", "events": ["instant_alert"], "template_output": {"template": "", "event": "", "match": {}}, "value": {"kind": "data_source", "source": ""}, "refresh_ms": 0, "refresh_on": []}, "filters": {"alert_type": "any", "alert_types": ["bit", "cheer", "bits_use", "bits"], "tier": "any", "rules": [], "match": "all", "users_allow": "", "users_block": "", "cooldown_ms": 0, "max_per_minute": 0, "dedupe_ms": 0, "skip_first": 0}, "value": {"number": "max(\u007bamt_cheered}, \u007bamount})", "text": "", "split_field": "", "round": "", "min": "", "max": "", "fallback": ""}, "actions": [{"target": "counter_increment", "options": {}, "amount": "result", "fixed": 1.0, "unit": "", "when": ""}], "timing": {"delay_ms": 0}}];
+window.__sporeOutputs = [{"element_id": "bit_counter", "event": "counter_changed", "enabled": true}, {"element_id": "bit_counter", "event": "goal_reached", "enabled": true}];
+if (typeof sporeInitWidgets === 'function') { sporeInitWidgets(); }
 // SPORE_STUDIO:auto-end
 
         (function () {
@@ -7016,24 +7083,47 @@ if (typeof socket !== 'undefined' && socket && socket.on) {
             });
         });
 
+        var sporeLastInstantAlertId = null;
         socket.on('instant_alert', function (data) {
             try {
                 console.log('[bitcounter] instant_alert (debug)', data);
+                sporeLastInstantAlertId = (data && data.alert_id) || null;
+                sporeShownIds = {};
                 sporeApplyBindings('instant_alert', data || {});
             } catch (err) {
                 console.error('[bitcounter] binding error', err);
             }
         });
+        /* Activity Feed replays: play the visuals again (counters ignore is_replay). */
+        socket.on('instant_alert_replay', function (data) {
+            try {
+                sporeLastInstantAlertId = (data && data.alert_id) || null;
+                sporeShownIds = {};
+                sporeApplyBindings('instant_alert', data || {});
+            } catch (err) {
+                console.error('[bitcounter] binding error', err);
+            }
+        });
+        /* Skip of the alert this template is showing: stop its media and visuals now. */
+        socket.on('alerts_skip_alert', function (data) {
+            var target = data && data.alert_id;
+            if (!target || !sporeLastInstantAlertId || target !== sporeLastInstantAlertId) { return; }
+            var root = document.getElementById('sporeRoot');
+            var nodes = root ? root.querySelectorAll('audio, video') : [];
+            for (var i = 0; i < nodes.length; i++) {
+                try { nodes[i].pause(); nodes[i].currentTime = 0; } catch (eStop) {}
+            }
+            sporeHideShownNow();
+            sporeLastInstantAlertId = null;
+        });
 
-        // SPORE_STUDIO:user-begin
         socket.on('template_config_updated', function (data) {
             var name = (data && (data.template_name || data.templateName || data.template)) || '';
             if (name === 'bitcounter') location.reload();
         });
-// Place advanced custom JavaScript below. Anything between the
-        // user-begin and user-end markers is preserved across Spore Studio
-        // saves. Use sporeShow(id) / sporeHide(id) / sporeSetText(id,val)
-        // helpers, and listen for additional socket events here if needed.
+
+        // SPORE_STUDIO:user-begin
+
 // SPORE_STUDIO:user-end
     </script>
 </body>

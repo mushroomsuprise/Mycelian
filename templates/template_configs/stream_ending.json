@@ -337,30 +337,5 @@
             "label": "Hype train",
             "alert_type": "hype_train"
         }
-    ],
-    "outputs": {
-        "credits_finished": {
-            "event": "credits_finished",
-            "label": "credits finished",
-            "description": "The credits finished rolling (not used when they loop).",
-            "element_id": "credits",
-            "element_type": "credits",
-            "payload": [
-                {
-                    "key": "template",
-                    "label": "Template name",
-                    "type": "string"
-                },
-                {
-                    "key": "elementId",
-                    "label": "Block id",
-                    "type": "string"
-                }
-            ],
-            "generated": true,
-            "match": {
-                "elementId": "credits"
-            }
-        }
-    }
+    ]
 }

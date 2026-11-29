@@ -23,9 +23,31 @@
       "category": "Poll",
       "data_feed": [
         {
+          "id": "feed1",
+          "v": 2,
           "enabled": true,
+          "label": "",
+          "source": {
+            "kind": "event",
+            "events": [
+              "poll_state",
+              "poll_ended"
+            ],
+            "template_output": {
+              "template": "",
+              "event": "",
+              "match": {}
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            },
+            "refresh_ms": 0,
+            "refresh_on": []
+          },
           "filters": {
             "alert_type": "any",
+            "alert_types": [],
             "tier": "any",
             "rules": [],
             "match": "all",
@@ -36,40 +58,25 @@
             "dedupe_ms": 0,
             "skip_first": 0
           },
-          "id": "feed1",
-          "label": "",
-          "mapping": {
-            "text_field": "",
-            "value_field": "",
-            "template": "",
+          "value": {
+            "number": "",
+            "text": "",
             "split_field": "",
-            "prefix": "",
-            "suffix": "",
-            "decimals": "",
+            "round": "",
+            "min": "",
+            "max": "",
             "fallback": ""
           },
-          "source": {
-            "events": [
-              "poll_state",
-              "poll_ended"
-            ],
-            "kind": "event",
-            "refresh_ms": 0,
-            "refresh_on": [],
-            "template_output": {
-              "event": "",
-              "match": {},
-              "template": ""
-            },
-            "value": {
-              "kind": "data_source",
-              "source": ""
+          "actions": [
+            {
+              "target": "repaint",
+              "options": {},
+              "amount": "result",
+              "fixed": 1.0,
+              "unit": "",
+              "when": ""
             }
-          },
-          "target": {
-            "id": "repaint",
-            "options": {}
-          },
+          ],
           "timing": {
             "delay_ms": 0
           }

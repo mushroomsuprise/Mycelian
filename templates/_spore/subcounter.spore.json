@@ -38,49 +38,191 @@
         "initial_value": 0,
         "max": 75,
         "min": 0,
-        "persist": false,
-        "rules": [
-          {
-            "delta": {
-              "fallback": 0,
-              "kind": "data_source",
-              "source": "sub.gift_sub",
-              "tier_filter": "any",
-              "value": 1
-            },
-            "event": "instant_alert",
-            "filter": {},
-            "operation": "increment",
-            "trigger": "event"
-          },
-          {
-            "delta": {
-              "fallback": 0,
-              "kind": "data_source",
-              "source": "sub.new_sub",
-              "tier_filter": "any",
-              "value": 1
-            },
-            "event": "instant_alert",
-            "filter": {},
-            "operation": "increment",
-            "trigger": "event"
-          },
-          {
-            "delta": {
-              "fallback": 0,
-              "kind": "data_source",
-              "source": "sub.resub",
-              "tier_filter": "any",
-              "value": 1
-            },
-            "event": "instant_alert",
-            "filter": {},
-            "operation": "increment",
-            "trigger": "event"
-          }
-        ]
+        "persist": true,
+        "rules": []
       },
+      "data_feed": [
+        {
+          "actions": [
+            {
+              "amount": "result",
+              "fixed": 1.0,
+              "options": {},
+              "target": "counter_increment",
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "enabled": true,
+          "filters": {
+            "alert_type": "giftsub",
+            "alert_types": [
+              "giftsub"
+            ],
+            "cooldown_ms": 0,
+            "dedupe_ms": 0,
+            "match": "all",
+            "max_per_minute": 0,
+            "rules": [],
+            "skip_first": 0,
+            "tier": "any",
+            "users_allow": "",
+            "users_block": ""
+          },
+          "id": "feed1",
+          "label": "Gifted subs (adds the gift quantity)",
+          "source": {
+            "events": [
+              "instant_alert"
+            ],
+            "kind": "event",
+            "refresh_ms": 0,
+            "refresh_on": [],
+            "template_output": {
+              "event": "",
+              "match": {},
+              "template": ""
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            }
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "v": 2,
+          "value": {
+            "fallback": "",
+            "max": "",
+            "min": "",
+            "number": "{gift_qty}",
+            "round": "",
+            "split_field": "",
+            "text": ""
+          }
+        },
+        {
+          "actions": [
+            {
+              "amount": "fixed",
+              "fixed": 1.0,
+              "options": {},
+              "target": "counter_increment",
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "enabled": true,
+          "filters": {
+            "alert_type": "sub",
+            "alert_types": [
+              "sub"
+            ],
+            "cooldown_ms": 0,
+            "dedupe_ms": 0,
+            "match": "all",
+            "max_per_minute": 0,
+            "rules": [],
+            "skip_first": 0,
+            "tier": "any",
+            "users_allow": "",
+            "users_block": ""
+          },
+          "id": "feed2",
+          "label": "New subs",
+          "source": {
+            "events": [
+              "instant_alert"
+            ],
+            "kind": "event",
+            "refresh_ms": 0,
+            "refresh_on": [],
+            "template_output": {
+              "event": "",
+              "match": {},
+              "template": ""
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            }
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "v": 2,
+          "value": {
+            "fallback": "",
+            "max": "",
+            "min": "",
+            "number": "",
+            "round": "",
+            "split_field": "",
+            "text": ""
+          }
+        },
+        {
+          "actions": [
+            {
+              "amount": "fixed",
+              "fixed": 1.0,
+              "options": {},
+              "target": "counter_increment",
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "enabled": true,
+          "filters": {
+            "alert_type": "resub",
+            "alert_types": [
+              "resub"
+            ],
+            "cooldown_ms": 0,
+            "dedupe_ms": 0,
+            "match": "all",
+            "max_per_minute": 0,
+            "rules": [],
+            "skip_first": 0,
+            "tier": "any",
+            "users_allow": "",
+            "users_block": ""
+          },
+          "id": "feed3",
+          "label": "Resubs",
+          "source": {
+            "events": [
+              "instant_alert"
+            ],
+            "kind": "event",
+            "refresh_ms": 0,
+            "refresh_on": [],
+            "template_output": {
+              "event": "",
+              "match": {},
+              "template": ""
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            }
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "v": 2,
+          "value": {
+            "fallback": "",
+            "max": "",
+            "min": "",
+            "number": "",
+            "round": "",
+            "split_field": "",
+            "text": ""
+          }
+        }
+      ],
       "id": "counter1",
       "position": {
         "x": 0,
@@ -107,8 +249,7 @@
         "text_align": true,
         "vertical_align": true
       },
-      "text_mode": "counter",
-      "type": "text",
+      "type": "counter",
       "value_animation": {
         "duration_ms": 500,
         "easing": "ease-out",
@@ -128,6 +269,7 @@
       },
       "bindings": [],
       "category": "Progress Bar",
+      "data_feed": [],
       "id": "progress_bar3",
       "position": {
         "x": 8,
@@ -136,7 +278,6 @@
       "progress_source": {
         "counter_id": "counter1",
         "max": 75,
-        "max_counter_id": "counter1",
         "max_kind": "fixed"
       },
       "props": {
@@ -190,6 +331,7 @@
       },
       "bindings": [],
       "category": "Extra Text",
+      "data_feed": [],
       "id": "text5",
       "position": {
         "x": 187,
@@ -216,7 +358,6 @@
         "text_align": true,
         "vertical_align": true
       },
-      "text_mode": "static",
       "type": "text"
     }
   ],

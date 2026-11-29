@@ -1082,7 +1082,7 @@ WIDGET_CSS = """
 .spore-sq-title { font-size: .65em; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--spore-accent, #1db954); }
 .spore-sq-title:empty, .spore-sq-by:empty, .spore-sq-list:empty { display: none; }
 .spore-sq-now { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spore-song_queue:not(.is-empty) .spore-sq-now::before { content: '\266A  '; color: var(--spore-accent, #1db954); }
+.spore-song_queue:not(.is-empty) .spore-sq-now::before { content: '\\266A  '; color: var(--spore-accent, #1db954); }
 .spore-song_queue.is-empty .spore-sq-now { font-weight: 500; opacity: .75; white-space: normal; }
 .spore-sq-by { font-size: .7em; opacity: .75; }
 .spore-sq-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
@@ -1093,7 +1093,7 @@ WIDGET_CSS = """
 .spore-vq-count { font-size: .65em; font-weight: 700; opacity: .8; font-variant-numeric: tabular-nums; }
 .spore-vq-title:empty, .spore-vq-playing:empty, .spore-vq-foot:empty { display: none; }
 .spore-vq-playing { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spore-vq-playing::before { content: '\25B6  '; color: var(--spore-accent, #38bdf8); }
+.spore-vq-playing::before { content: '\\25B6  '; color: var(--spore-accent, #38bdf8); }
 .spore-vq-list { display: flex; flex-direction: column; gap: 2px; }
 .spore-vq-row { font-size: .75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spore-vq-row b { display: inline-block; min-width: 1.8em; opacity: .7; font-variant-numeric: tabular-nums; }

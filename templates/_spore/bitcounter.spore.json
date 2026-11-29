@@ -30,6 +30,7 @@
       },
       "bindings": [],
       "category": "Container",
+      "data_feed": [],
       "id": "container1",
       "position": {
         "x": 0,
@@ -64,24 +65,77 @@
       "counter": {
         "counter_id": "bit_count",
         "database_key": "bit_count",
-        "database_path": "subcounter/counters",
+        "database_path": "bitcounter/counters",
         "format": "{value}",
         "initial_value": 0,
-        "persist": false,
-        "rules": [
-          {
-            "delta": {
-              "kind": "data_source",
-              "source": "alert.amt_cheered",
-              "value": 1
-            },
-            "event": "instant_alert",
-            "filter": {},
-            "operation": "increment",
-            "trigger": "event"
-          }
-        ]
+        "persist": true,
+        "rules": []
       },
+      "data_feed": [
+        {
+          "actions": [
+            {
+              "amount": "result",
+              "fixed": 1.0,
+              "options": {},
+              "target": "counter_increment",
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "enabled": true,
+          "filters": {
+            "alert_type": "any",
+            "alert_types": [
+              "bit",
+              "cheer",
+              "bits_use",
+              "bits"
+            ],
+            "cooldown_ms": 0,
+            "dedupe_ms": 0,
+            "match": "all",
+            "max_per_minute": 0,
+            "rules": [],
+            "skip_first": 0,
+            "tier": "any",
+            "users_allow": "",
+            "users_block": ""
+          },
+          "id": "feed1",
+          "label": "Add up bits from each cheer",
+          "source": {
+            "events": [
+              "instant_alert"
+            ],
+            "kind": "event",
+            "refresh_ms": 0,
+            "refresh_on": [],
+            "template_output": {
+              "event": "",
+              "match": {},
+              "template": ""
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            }
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "v": 2,
+          "value": {
+            "fallback": "",
+            "max": "",
+            "min": "",
+            "number": "max({amt_cheered}, {amount})",
+            "round": "",
+            "split_field": "",
+            "text": ""
+          }
+        }
+      ],
       "id": "bit_counter",
       "parent_id": "container1",
       "placement": {
@@ -116,8 +170,7 @@
         "vertical_align": true
       },
       "start_hidden": true,
-      "text_mode": "counter",
-      "type": "text",
+      "type": "counter",
       "value_animation": {
         "duration_ms": 1000,
         "easing": "ease-out",
@@ -179,6 +232,7 @@
           }
         ]
       },
+      "data_feed": [],
       "id": "bit_image",
       "parent_id": "container1",
       "placement": {
