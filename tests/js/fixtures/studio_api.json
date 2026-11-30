@@ -3631,14 +3631,18 @@
       "fixed": 1,
       "options": {},
       "target": "subathon_add",
-      "unit": "",
+      "unit": "min",
       "when": ""
      }
     ],
     "enabled": true,
     "filters": {
      "alert_type": "any",
-     "alert_types": [],
+     "alert_types": [
+      "sub",
+      "resub",
+      "giftsub"
+     ],
      "cooldown_ms": 0,
      "dedupe_ms": 0,
      "match": "all",
@@ -3650,7 +3654,7 @@
      "users_block": ""
     },
     "id": "feed1",
-    "label": "",
+    "label": "Subs add time",
     "source": {
      "events": [
       "next_alert",
@@ -3677,7 +3681,7 @@
      "fallback": "",
      "max": "",
      "min": "",
-     "number": "",
+     "number": "if({gift_qty} > 0, {gift_qty}, 1)",
      "round": "",
      "split_field": "",
      "text": ""
@@ -6340,6 +6344,60 @@
     "templates": [
      "roulette"
     ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Time was added (seconds added and time left).",
+    "event": "subathon_time_added",
+    "label": "subathon_timer11 time added (test)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "seconds",
+      "label": "Seconds added",
+      "type": "number"
+     },
+     {
+      "key": "remaining_s",
+      "label": "Seconds left",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "test"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The subathon ran out of time.",
+    "event": "subathon_ended",
+    "label": "subathon_timer11 ended (test)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     }
+    ],
+    "templates": [
+     "test"
+    ]
    }
   ],
   "formatters": [
@@ -7365,6 +7423,73 @@
      },
      "id": "bits_time",
      "label": "Bits add time"
+    },
+    {
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "subathon_add",
+        "unit": "min",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [
+        "sub",
+        "resub",
+        "giftsub"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "any_sub_time",
+      "label": "Any sub adds a minute (gifts count each)",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "if({gift_qty} > 0, {gift_qty}, 1)",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "any_sub_time",
+     "label": "Any sub adds a minute (gifts count each)"
     },
     {
      "feed": {
@@ -13954,6 +14079,70 @@
      }
     ],
     "template": "subcounter"
+   },
+   {
+    "description": "Time was added (seconds added and time left).",
+    "element_id": "subathon_timer11",
+    "element_type": "subathon_timer",
+    "event": "subathon_time_added",
+    "generated": true,
+    "id": "test:subathon_timer11_time_added",
+    "label": "subathon_timer11 time added",
+    "match": {
+     "elementId": "subathon_timer11"
+    },
+    "origin": "declared",
+    "output_id": "subathon_timer11_time_added",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "seconds",
+      "label": "Seconds added",
+      "type": "number"
+     },
+     {
+      "key": "remaining_s",
+      "label": "Seconds left",
+      "type": "number"
+     }
+    ],
+    "template": "test"
+   },
+   {
+    "description": "The subathon ran out of time.",
+    "element_id": "subathon_timer11",
+    "element_type": "subathon_timer",
+    "event": "subathon_ended",
+    "generated": true,
+    "id": "test:subathon_timer11_ended",
+    "label": "subathon_timer11 ended",
+    "match": {
+     "elementId": "subathon_timer11"
+    },
+    "origin": "declared",
+    "output_id": "subathon_timer11_ended",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     }
+    ],
+    "template": "test"
    }
   ]
  },
@@ -16948,6 +17137,60 @@
     ],
     "templates": [
      "roulette"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Time was added (seconds added and time left).",
+    "event": "subathon_time_added",
+    "label": "subathon_timer11 time added (test)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     },
+     {
+      "key": "seconds",
+      "label": "Seconds added",
+      "type": "number"
+     },
+     {
+      "key": "remaining_s",
+      "label": "Seconds left",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "test"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The subathon ran out of time.",
+    "event": "subathon_ended",
+    "label": "subathon_timer11 ended (test)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block id",
+      "type": "string"
+     }
+    ],
+    "templates": [
+     "test"
     ]
    }
   ]

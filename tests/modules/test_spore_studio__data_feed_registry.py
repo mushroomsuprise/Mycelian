@@ -670,3 +670,18 @@ def test_credits_finished_output_only_when_not_looping():
     assert not dfr._output_applies(spec, {"type": "credits", "props": {"loop": True}})
     rows = dfr.runtime_output_table([{"id": "c", "type": "credits", "props": {"loop": True}}])
     assert rows == []
+
+
+def test_subathon_default_feed_adds_a_minute_per_sub_by_quantity():
+    f = dfr.default_feed("subathon_timer")
+    assert f["label"] == "Subs add time"
+    assert f["filters"]["alert_types"] == ["sub", "resub", "giftsub"] and f["filters"]["alert_type"] == "any"
+    assert f["value"]["number"] == "if({gift_qty} > 0, {gift_qty}, 1)"
+    assert f["actions"][0]["target"] == "subathon_add" and f["actions"][0]["unit"] == "min"
+    assert dfr.normalize_feed(f, "subathon_timer") == f
+    assert dfr.feed_problems({"elements": [{"id": "s", "type": "subathon_timer", "data_feed": [f]}]}) == []
+    # the defaults are copies, and other blocks keep the plain default
+    f["filters"]["alert_types"].append("x")
+    assert dfr.default_feed("subathon_timer")["filters"]["alert_types"] == ["sub", "resub", "giftsub"]
+    assert dfr.default_feed("counter")["label"] == "" and dfr.default_feed("counter")["value"]["number"] == ""
+    assert "any_sub_time" in [r["id"] for r in dfr.recipes_for("subathon_timer")]

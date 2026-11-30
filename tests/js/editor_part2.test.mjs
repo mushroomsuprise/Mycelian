@@ -719,11 +719,11 @@ test("recipes: the section picker and the source step fill every step", async ()
     assert.equal(w.value.number, "{gift_qty} * 60");
     assert.deepEqual(plain(w.filters.alert_types), ["giftsub"]);
     assert.equal(w.actions[0].target, "subathon_add");
-    assert.equal(w.label, "Gift subs add time");
+    assert.equal(w.label, "Subs add time", "a new subathon feed has a name already; a recipe keeps it");
     const chip = fdMain(s).querySelectorAll(".ss-chip-btn--recipe").find((b) => b.textContent === "Bits add time");
     chip.click();
     assert.match(s.E.feedDialog.work.value.number, /amount/);
-    assert.equal(s.E.feedDialog.work.label, "Gift subs add time", "a name you already have is kept");
+    assert.equal(s.E.feedDialog.work.label, "Subs add time", "a name you already have is kept");
     fd(s, "save").click();
     assert.equal(t.data_feed.length, 2);
 });
@@ -851,6 +851,9 @@ test("dialog value step: formula, chips, live result, palettes and limits", asyn
     s.E.renderFeedDialog();
     s.E.feedDialog.sampleText = JSON.stringify({ alert_type: "giftsub", gift_qty: 3, tier: "2", username: "ann" });
     s.E.renderFeedDialog();
+    assert.equal(w.value.number, "if({gift_qty} > 0, {gift_qty}, 1)", "a new subathon feed counts any sub by quantity");
+    assert.match(fd(s, "result").textContent, /= 3/);
+    setValue(s.win, fd(s, "formula"), "", ["input"]);
     assert.match(fd(s, "result").textContent, /No formula/);
     setValue(s.win, fd(s, "formula"), "{gift_qty} * 60", ["input"]);
     assert.equal(w.value.number, "{gift_qty} * 60");

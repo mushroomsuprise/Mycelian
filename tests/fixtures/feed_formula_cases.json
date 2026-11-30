@@ -4,6 +4,8 @@
   "cases": [
     {"src": "{gift_qty} * 60 * pick({tier}, 1:1, 2:2, 3:5)", "value": 360},
     {"src": "{gift_qty} × 60 ÷ 2", "value": 90},
+    {"src": "if({gift_qty} > 0, {gift_qty}, if({cumulative_months} > 0, 1, 1))", "value": 3},
+    {"src": "if({missing_qty} > 0, {missing_qty}, if({missing_months} > 0, 1, 1))", "value": 1},
     {"src": "floor({bits} / 100) * 30", "value": 150},
     {"src": "{amt_cheered} / 100", "value": 2.5},
     {"src": "round(10 / 3, 2)", "value": 3.33},

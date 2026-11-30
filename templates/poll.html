@@ -1324,13 +1324,13 @@
         var formula = String(v.number == null ? '' : v.number).trim();
         var value;
         if (formula) {
-            /* A formula whose fields are all missing or empty has no value (e.g. no reading yet). */
-            var used = fields(formula);
-            var allEmpty = used.length > 0 && used.every(function (f) {
-                var raw = get(payload, f);
-                return raw == null || raw === '' || (Array.isArray(raw) && !raw.length);
-            });
-            value = allEmpty ? '' : runNumber(formula, payload, opts);
+            /* A formula that is just one field ("{bpm}") has no value when the event lacks it
+               (e.g. no reading yet). Anything more, like if({gift_qty} > 0, {gift_qty}, 1),
+               runs with missing fields counted as 0. */
+            var bare = /^\{\s*([^{}]+?)\s*\}$/.exec(formula);
+            var raw = bare ? get(payload, bare[1]) : null;
+            var missing = bare && (raw == null || raw === '' || (Array.isArray(raw) && !raw.length));
+            value = missing ? '' : runNumber(formula, payload, opts);
         } else {
             value = (base == null || base === '') ? '' : (isNumeric(base) ? num(base) : base);
         }

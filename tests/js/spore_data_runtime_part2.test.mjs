@@ -2120,3 +2120,34 @@ test("a feed on both alert events runs once per alert: the event this overlay's 
     assert.deepEqual(plain(s.I.sporeFeedEvents(["instant_alert", "next_alert", "x"])), ["instant_alert", "next_alert", "x"], "unknown system keeps both");
     assert.deepEqual(plain(s.I.sporeFeedEvents(undefined)), []);
 });
+
+test("subathon: any sub adds time by quantity, including a nested if with missing fields", () => {
+    for (const number of ["if({gift_qty} > 0, {gift_qty}, 1)", "if({gift_qty} > 0, {gift_qty}, if({cumulative_months} > 0, 1, 1))"]) {
+        const s = subathonSetup('data-spore-subathon-initial="0"');
+        s.win.__sporeAlertSystem = "queue";
+        s.win.sporeInitWidgets();
+        answerGetData(s, null);
+        s.feed = { id: "f", v: 2, enabled: true, elementId: "e", source: { kind: "event", events: ["next_alert", "instant_alert"] },
+            filters: { alert_types: ["sub", "resub", "giftsub"] }, value: { number }, actions: [{ target: "subathon_add", unit: "min" }] };
+        s.I.sporeFeedBind(s.feed);
+        const add = (ev, p) => { s.socket._recv(ev, p); return s.text(); };
+        assert.equal(add("next_alert", { alert_type: "sub", tier: 1 }), "0:01:00", "a new sub has neither field and still adds 1");
+        assert.equal(add("next_alert", { type: "sub", tier: "1000" }), "0:02:00");
+        assert.equal(add("next_alert", { alert_type: "resub", cumulative_months: 7 }), "0:03:00");
+        assert.equal(add("next_alert", { alert_type: "giftsub", gift_qty: 5 }), "0:08:00", "a gift of 5 adds 5");
+        assert.equal(add("next_alert", { alert_type: "giftsub", gift_qty: "3" }), "0:11:00");
+        assert.equal(add("next_alert", { alert_type: "giftsub" }), "0:12:00");
+        assert.equal(add("next_alert", { alert_type: "follow" }), "0:12:00", "other alerts are ignored");
+        assert.equal(add("instant_alert", { type: "sub" }), "0:12:00", "a queued overlay ignores the instant copy");
+    }
+});
+
+test("a formula that is just one missing field gives no value; anything more counts it as 0", () => {
+    const s = setup();
+    const I = (number, payload) => plain(s.win.sporeFeedItem({ v: 2, value: { number }, actions: [] }, payload));
+    assert.equal(I("{bpm}", { bpm: "" }).value, "");
+    assert.equal(I("{ bpm }", {}).value, "");
+    assert.equal(I("{bpm}", { bpm: 80 }).value, 80);
+    assert.equal(I("{bpm} + 1", {}).value, 1);
+    assert.equal(I("if({gift_qty} > 0, {gift_qty}, 1)", {}).value, 1);
+});

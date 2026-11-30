@@ -791,8 +791,32 @@ def default_action(block_type: str = "", target: str = "") -> Dict[str, Any]:
     }
 
 
+# What a new feed on these blocks starts with, beyond the default events and action.
+# Subathon: any sub adds time by quantity (a gift of 5 adds 5), one minute each.
+_ANY_SUB_QTY = "if({gift_qty} > 0, {gift_qty}, 1)"
+DEFAULT_FEED_PARTS: Dict[str, Dict[str, Any]] = {
+    "subathon_timer": {
+        "label": "Subs add time",
+        "filters": {"alert_types": ["sub", "resub", "giftsub"]},
+        "value": {"number": _ANY_SUB_QTY},
+        "action": {"unit": "min"},
+    },
+}
+
+
 def default_feed(block_type: str = "", feed_id: str = "feed1") -> Dict[str, Any]:
     """A new feed in the current (v2) shape."""
+    feed = _plain_default_feed(block_type, feed_id)
+    parts = DEFAULT_FEED_PARTS.get(block_type)
+    if parts:
+        feed["label"] = parts.get("label", "")
+        feed["filters"].update(copy.deepcopy(parts.get("filters", {})))
+        feed["value"].update(copy.deepcopy(parts.get("value", {})))
+        feed["actions"][0].update(copy.deepcopy(parts.get("action", {})))
+    return feed
+
+
+def _plain_default_feed(block_type: str, feed_id: str) -> Dict[str, Any]:
     events = DEFAULT_SOURCE_EVENTS.get(block_type) or list(_ALERT_DEFAULT_EVENTS)
     return {
         "id": feed_id,
@@ -1552,6 +1576,8 @@ FEED_RECIPES: Dict[str, List[Dict[str, Any]]] = {
                 target="subathon_add", unit="s"),
         _recipe("bits_time", "Bits add time", _ALERTS, alert_types=["bit"], number="floor(max({amt_cheered}, {amount}) / 100) * 30",
                 target="subathon_add", unit="s"),
+        _recipe("any_sub_time", "Any sub adds a minute (gifts count each)", _ALERTS,
+                alert_types=["sub", "resub", "giftsub"], number=_ANY_SUB_QTY, target="subathon_add", unit="min"),
         _recipe("sub_time", "New subs add time", _ALERTS, alert_types=["sub", "resub"],
                 number="pick({tier}, 1:300, 2:600, 3:1500, else:300)", target="subathon_add", unit="s"),
         _recipe("tip_time", "Tips add time", _ALERTS, alert_types=["donation"], number="{amount} * 60",

@@ -442,7 +442,7 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Block</th><th>Recipes</th></tr></thead>
 <tbody>
-<tr><td>Subathon timer</td><td>Gift subs add time (<code>{gift_qty} * 60</code>) · Bits add time (30 s per 100 bits) · New subs add time (5, 10 or 25 minutes by tier) · Tips add time (a minute per unit of currency)</td></tr>
+<tr><td>Subathon timer</td><td>Any sub adds a minute, gifts count each (<code>if({gift_qty} &gt; 0, {gift_qty}, 1)</code>, unit minutes; also the default for a new block) · Gift subs add time (<code>{gift_qty} * 60</code>) · Bits add time (30 s per 100 bits) · New subs add time (5, 10 or 25 minutes by tier) · Tips add time (a minute per unit of currency)</td></tr>
 <tr><td>Counter</td><td>Count follows · Count subs (gifts count each) · Add up bits</td></tr>
 <tr><td>Progress bar</td><td>Follow a Twitch goal</td></tr>
 <tr><td>List</td><td>Recent followers · Recent cheers · Recent chat</td></tr>
