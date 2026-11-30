@@ -95,6 +95,12 @@ Future Ideas - Chatbot:
 Security:
     [x] - Stream Deck HTTP routes (/api/streamdeck/*): keep them open to the local network only (as now; internet addresses are already refused, and a Stream Deck on a second PC must keep working), but add protection against websites opened in a browser on the network calling them (e.g. a pairing token the Stream Deck plugin sends, and no wildcard CORS on these routes)
 
+Connectors:
+    [x] - Go through the whole Connectors system and fix bugs, gaps and UI issues (backend, actions, editor, cards, help pages, Stream Deck key)
+    [x] - Add new triggers: Spore Studio template results, giveaways, viewer queue, Q&A, mini-games, song requests, chat polls, Twitch watch streaks/creator goals/subs ending/ad warnings, YouTube live/offline, Spotify song changed, alerts started/finished, variable changed, more OBS events
+    [x] - Add new actions: alert controls, clear banner, giveaway/viewer queue/Q&A/mini-game/song request controls, run an ad, chat modes, VIP/mod, run another connector, turn a connector on/off, delete a variable
+    [x] - Export/import connectors, run history with last error, cards that update live, Ctrl+K test/run/toggle, card drag reorder and "Move to folder"
+
 
 Next Release Notes:
 New Features:
@@ -147,6 +153,22 @@ New Features:
 -Stream Deck keys now need a pairing code, so websites can't press your buttons for you. On the same PC it pairs by itself; for a Stream Deck on another PC, copy the code from Settings > App Settings. Reinstall the Stream Deck plugin after updating
 
 -Spore Studio's Data Feed is redesigned. Each feed is set up in a full-size editor in four steps (Source, Filter, Value, Action), a block can have several feeds and each feed several actions, and values can use formulas like gift subs x 60 seconds. A test panel shows exactly what a feed will do, and recipes set up common feeds in one click. Your existing templates are converted automatically when you update (a backup is kept)
+-Added a bunch of new connector triggers: Spore Studio template results (like a wheel landing, a timer finishing, a goal being reached or a subathon ending), giveaways, the viewer queue, Q&A, mini-games, song requests and chat polls
+-Added more connector triggers for Twitch watch streaks, creator goals, subs ending, upcoming ads and ad breaks ending, YouTube going live or offline, Spotify song changes, alerts starting and finishing, variables changing, and OBS virtual camera, studio mode and replay buffer
+-Added new connector actions to pause, skip, clear and mute alerts, clear the chat banner, and control giveaways, the viewer queue, Q&A, mini-games and song requests
+-Added Twitch connector actions to run an ad, change chat modes (slow, followers only, emote only, sub only, unique messages) and add or remove VIPs and mods. Reconnect Twitch once to use the VIP option
+-Added connector actions to run another connector, turn a connector on or off, and delete a variable
+-Connectors can now be exported to a file and imported, so you can share them. Imported connectors start switched off
+-Connector cards now update by themselves after a connector runs, and show a red dot when the last run had a problem. Each connector also has a History section showing its recent runs
+-You can now test, run, or turn connectors on/off right from the quick search (Ctrl+K)
+-Connector cards can now be dragged to reorder them, and moved into a folder from the card menu
+-OBS stream and recording triggers have a new option to also run while starting or stopping
+-Stream Deck connector keys now show why they didn't work (OFF, GONE, WAIT), and switched-off connectors still show in the Stream Deck list
+-The phone remote now shows switched-off connectors greyed out
+-Testing a connector now works while it's switched off, and tells you exactly why it didn't run (conditions, cooldown, or game not ready)
+-Web request actions now give up after 15 seconds by default (you can change this)
+-Esc now closes the connector editor, and closing it with unsaved changes now gives you a Save option
+-Made webhook connectors more secure
 Bugfixes:
 -Tab switching is much faster, and the app does a lot less unnecessary reloading
 -Spore Studio no longer reloads every time you switch back to its tab
@@ -159,3 +181,29 @@ Bugfixes:
 -Fixed the Giveaway template's row template setting doing nothing, the panel staying up after a sync with nothing running, and the winner card staying up after a clear
 -Fixed the Bit Counter template counting every alert instead of only bits, and it now keeps its total across reloads
 -Fixed the song queue and viewer queue icons showing a broken character
+-Fixed Twitch connectors (follows, bits, raids, channel points, chat, hype trains and going live) sometimes not running until Twitch reconnected
+-Fixed connectors that couldn't be loaded being deleted the next time any connector was saved
+-Fixed one slow connector (like one with a delay or a web request) holding up every other connector
+-Fixed saved variables sometimes being wiped if the database was slow to load at startup
+-Fixed the "Prediction started" trigger running twice
+-Fixed OBS stream and recording triggers running several times for a single start or stop
+-Fixed testing a connector using up its cooldown and counting as a real run
+-Fixed "Change volume" always changing your default speakers instead of the device you picked
+-Fixed key press actions sometimes leaving Ctrl, Alt or Shift stuck down
+-Fixed time out, ban and delete message actions picking the wrong person when the trigger came from Kick or YouTube, or when a viewer's display name is different from their login
+-Fixed Kick chat connectors triggering themselves when replying in Kick chat
+-Fixed chat commands from Kick and Discord not matching the same way as Twitch (upper/lower case)
+-Fixed greeting actions that couldn't be saved, and "Send greeting" sending the wrong greeting
+-Fixed chat message actions saying they worked when the message wasn't actually sent
+-Fixed "Play an alert" showing things like {message} as text, and raids and gift subs always using the lowest alert tier
+-Fixed If and Pick at random blocks inside other blocks running when they shouldn't
+-Fixed viewers being able to sneak saved variables into your stream title through title and category commands
+-Fixed "Any event" connectors also running on hotkeys and Stream Deck presses
+-Fixed floating folder windows jumping back to their default spot after any change
+-Fixed dragging cards inside a folder window pulling them out of the folder
+-Fixed old schedule and hotkey connectors opening empty in the editor
+-Fixed the connector editor asking about unsaved changes you didn't make
+-Fixed Kick and Discord connectors showing generic icons on their cards
+-Fixed duplicated connectors running alongside the original right away. Copies now start switched off with a new webhook key
+-Removed the "Was gifted" option from sub triggers since it was never true. Use the Gift subs trigger instead
+-Updated the connector help pages with Kick, Discord, Games Tracker, heart rate and everything new
