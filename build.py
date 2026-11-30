@@ -110,7 +110,7 @@ BUILD_DATE = "November 26th 2026"
 BUILD_NUMBER = "dev"
 
 # Stream Deck plugin version (manifest.json "Version"; Elgato semver, e.g. 0.2.2.0)
-STREAMDECK_PLUGIN_VERSION = "1.0.0.0"
+STREAMDECK_PLUGIN_VERSION = "1.2.0.0"
 
 # Version file path (set to None if no version file, or provide path like 'version.txt')
 VERSION_FILE = None
