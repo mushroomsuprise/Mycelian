@@ -33,9 +33,9 @@
 </figure>
 
 <ul>
-  <li><strong><a href="help:connector_triggers">Triggers</a></strong>: Twitch, YouTube, tips, OBS, hotkeys, Stream Deck buttons, webhooks, timers, set times, or any event.</li>
+  <li><strong><a href="help:connector_triggers">Triggers</a></strong>: Twitch, YouTube, Kick, tips, OBS, Discord, the Games Tracker, heart rate, Spotify, alerts, Spore Studio template results, chatbot features (giveaways, the viewer queue, Q&amp;A, mini-games, song requests, polls), variables changing, hotkeys, Stream Deck buttons, webhooks, timers, set times, or any event.</li>
   <li><strong><a href="help:connector_conditions">Conditions</a></strong>: filters such as <em>Bits at least (≥) 500</em> or <em>Message first word is !lurk</em>.</li>
-  <li><strong><a href="help:connector_actions">Actions</a></strong>: chat messages, announcements, banners, Discord posts, alerts, overlay controls, OBS, key presses, volume, files, commands, web requests and game hooks.</li>
+  <li><strong><a href="help:connector_actions">Actions</a></strong>: chat messages (Twitch, YouTube and Kick), announcements, banners, Discord posts, alerts and alert controls, overlay controls, OBS, Twitch moderation and chat modes, giveaways, the viewer queue, Q&amp;A, mini-games, song requests, Spotify, key presses, volume, files, commands, web requests, game hooks and the Games Tracker, plus logic: if/otherwise, pick at random, wait until, variables, and running or switching other connectors.</li>
 </ul>
 
 <p>Details of the event flow into the actions as <strong>variables</strong>. <code>{username}</code> in a chat message becomes the name of the person who raided, cheered or typed. The editor lists every variable you can use and shows a live preview with example values.</p>
@@ -52,6 +52,7 @@
       <span class="hm-tab is-active">Connectors</span>
       <span class="hm-tab">Chatbot</span>
       <span class="hm-tab">Spore Studio</span>
+      <span class="hm-tab">Games Tracker</span>
       <span class="hm-tab">Settings</span>
       <span class="hm-tabs-tail"><span class="hx-mi">help_outline</span><span class="hx-mi">notifications</span></span>
     </div>
@@ -61,6 +62,7 @@
         <span class="hm-cx2-search"><span class="hx-mi">search</span>Search name, trigger or action</span>
         <span class="hm-cx2-filters"><span class="hm-cx2-filter is-on">All 3</span><span class="hm-cx2-filter">On 2</span><span class="hm-cx2-filter">Off 1</span></span>
         <span class="hm-btn hm-outline hm-dense hm-icon-only"><span class="hx-mi">refresh</span></span>
+        <span class="hm-btn hm-outline hm-dense hm-icon-only"><span class="hx-mi">file_open</span></span>
         <span class="hm-btn hm-dense"><span class="hx-mi">add</span>New connector</span>
         <span class="hm-marker" data-n="1"></span>
       </div>
@@ -98,9 +100,9 @@
 </figure>
 
 <ol class="hx-annotations">
-  <li data-n="1"><strong>Search</strong> filters by connector name, description, trigger name and action names. <strong>All</strong> / <strong>On</strong> / <strong>Off</strong> narrow the list further and show how many are in each. {{icon:refresh}} reloads the list. <strong>New connector</strong> opens the editor.</li>
+  <li data-n="1"><strong>Search</strong> filters by connector name, description, trigger name and action names, and by service: type <em>kick</em>, <em>twitch</em>, <em>discord</em> or <em>obs</em> to find every connector for it. <strong>All</strong> / <strong>On</strong> / <strong>Off</strong> narrow the list further and show how many are in each. {{icon:refresh}} reloads the list, {{icon:file_open}} imports connectors from a file (see <strong>Sharing connectors</strong> below), and <strong>New connector</strong> opens the editor.</li>
   <li data-n="2">What the connector does: <strong>When</strong> is the trigger, <strong>If</strong> lists the conditions (only shown when there are some), <strong>Then</strong> lists the actions. Long lists end in <em>+N more</em>. The icon at the top of the card shows the trigger's service.</li>
-  <li data-n="3">How many times the connector has run, and how long ago it last ran (hover for the exact time; <em>Never run</em> until the first time). Then {{icon:play_arrow}} <strong>Test</strong>, {{icon:edit}} <strong>Edit</strong> (double-clicking the name also edits) and {{icon:more_horiz}}, which holds <strong>Duplicate</strong> and <strong>Delete</strong>.</li>
+  <li data-n="3">How many times the connector has run, and how long ago it last ran (hover for the exact time; <em>Never run</em> until the first time). This updates by itself a moment after the connector runs. A red dot means the last run had a problem; hover it to see what went wrong (<em>Last run failed (2m ago): Action 2 (…): reason</em>). Then {{icon:play_arrow}} <strong>Test</strong>, {{icon:edit}} <strong>Edit</strong> (double-clicking the name also edits) and {{icon:more_horiz}}, which holds <strong>Duplicate</strong>, <strong>Move to folder…</strong>, <strong>Export…</strong> and <strong>Delete</strong>.</li>
   <li data-n="4">A folder. It lists the connectors inside, with a green dot for each one that is on. Click the list or <strong>Open</strong> to open it in a floating window. The switch turns every connector inside on or off.</li>
 </ol>
 
@@ -185,6 +187,7 @@
             <div class="hm-cxe-stephead"><span class="hm-cxe-key">Then</span><span class="hm-cxe-title">Actions</span><span class="hm-cxe-sub">Run top to bottom</span><span class="hm-cxe-tag">2 actions</span></div>
             <div class="hm-cxe-action is-open">
               <div class="hm-cxe-actionhead">
+                <span class="hx-mi">drag_indicator</span>
                 <span class="hm-cxe-actionn">1</span>
                 <span class="hm-cxe-tile is-action"><span class="hx-mi">chat</span></span>
                 <span class="hm-cxe-actiontext"><span class="hm-cxe-actiontitle">Send chat message</span><span class="hm-cxe-actionsum">Twitch · “Welcome raiders from FriendlyStreamer! All 42 of you, make yourselves at home.”</span></span>
@@ -200,7 +203,7 @@
                   </div>
                   <div class="hm-cxe-f">
                     <span class="hm-cxe-label">Send to</span>
-                    <div class="hm-cxe-pills"><span class="hm-cxe-pill is-on">{{brand:twitch}}Twitch</span><span class="hm-cxe-pill">{{brand:youtube}}YouTube</span></div>
+                    <div class="hm-cxe-pills"><span class="hm-cxe-pill is-on">{{brand:twitch}}Twitch</span><span class="hm-cxe-pill">{{brand:youtube}}YouTube</span><span class="hm-cxe-pill">{{brand:kick}}Kick</span></div>
                   </div>
                 </div>
                 <div class="hm-cxe-row"><span class="hm-cxe-label">Wait</span><span class="hm-cxe-in">0</span><span class="hm-cxe-unit">seconds before this action runs</span><span class="hm-marker" data-n="5"></span></div>
@@ -208,6 +211,7 @@
             </div>
             <div class="hm-cxe-action">
               <div class="hm-cxe-actionhead">
+                <span class="hx-mi">drag_indicator</span>
                 <span class="hm-cxe-actionn">2</span>
                 <span class="hm-cxe-tile is-action"><span class="hm-cxe-obs">{{brand:obs}}</span></span>
                 <span class="hm-cxe-actiontext"><span class="hm-cxe-actiontitle">OBS action</span><span class="hm-cxe-actionsum">OBS — Set program scene · “Raid Welcome”</span></span>
@@ -248,16 +252,17 @@
 </figure>
 
 <ol class="hx-annotations">
-  <li data-n="1">The name (required) and a short description. The <strong>On</strong> switch turns the connector on or off when you save. {{icon:close}} closes the editor.</li>
+  <li data-n="1">The name (required) and a short description. Two connectors can share a name, but the status line warns you, because the Stream Deck and phone remote lists would be hard to tell apart. The <strong>On</strong> switch turns the connector on or off when you save. {{icon:close}} or <kbd>Esc</kbd> closes the editor.</li>
   <li data-n="2">The trigger, with a one-line hint. <strong>Cooldown</strong> ignores new events for that many seconds after the connector runs. <strong>Change</strong> opens the trigger list again; conditions that don't fit the new trigger are removed.</li>
   <li data-n="3">Conditions as rows of <strong>Field</strong>, <strong>Is</strong> and <strong>Value</strong>. The <strong>AND</strong>/<strong>OR</strong> pill joins a row to the one above, <strong>Aa</strong> ignores upper and lower case, and the line underneath says in plain English when the connector runs.</li>
-  <li data-n="4">Each action is a numbered card. The header shows what it does, filled in with example values. On the right: a switch to skip the action without deleting it, {{icon:arrow_upward}} {{icon:arrow_downward}} to reorder, {{icon:content_copy}} duplicate, {{icon:delete}} remove, and {{icon:expand_less}} to fold the card. Click the title to open or fold it.</li>
+  <li data-n="4">Each action is a numbered card. The header shows what it does, filled in with example values. Drag the {{icon:drag_indicator}} handle to move a card. On the right: a switch to skip the action without deleting it, {{icon:arrow_upward}} {{icon:arrow_downward}} to reorder, {{icon:content_copy}} duplicate, {{icon:delete}} remove (with <strong>Undo</strong> for a few seconds), and {{icon:expand_less}} to fold the card. Click the title to open or fold it.</li>
   <li data-n="5">Fields that accept variables have a <code>{ }</code> button, and a preview line shows the text with example values. Every action, the first one too, has <strong>Wait … seconds before this action runs</strong>; a folded card shows it as <em>wait 2 s</em>.</li>
   <li data-n="6"><strong>Variables</strong> lists everything the trigger gives you, with example values. Click one to insert it where your cursor was. The panel is hidden when the window is narrow; use the <code>{ }</code> button instead.</li>
   <li data-n="7">The status says <em>Ready to save</em> or names the first problem, such as <em>Name this connector.</em>, <em>Choose a trigger.</em> or <em>Action 1: Message is empty.</em> <strong>Save &amp; test</strong> saves and runs the connector once with sample data.</li>
 </ol>
 
-<p>If you try to save with something missing, Mycelian shows the first problem and opens the action cards that need attention. If you close the editor with unsaved changes, it asks <em>Close this connector without saving? Your edits will be lost.</em> Choose <strong>Keep editing</strong> or <strong>Discard</strong>.</p>
+<p>If you try to save with something missing, Mycelian shows the first problem and opens the action cards that need attention. If you close the editor (or press <kbd>Esc</kbd>) with unsaved changes, it asks what to do: <strong>Keep editing</strong>, <strong>Discard</strong> or <strong>Save</strong>. Just opening an action card doesn't count as a change.</p>
+<p>Below the actions, an existing connector has a <strong>History</strong> section listing its recent runs since Mycelian started: when, <em>Test</em> or <em>Live</em>, and what happened. It opens by itself when the last run failed. Live runs skipped by conditions or the cooldown aren't listed, so a busy chat trigger doesn't fill it up.</p>
 
 <h2>Managing connectors</h2>
 
@@ -266,34 +271,52 @@
 <tbody>
 <tr><td>Switch</td><td>Turns the connector on or off. Disabled connectors ignore events. Editing keeps the current state.</td></tr>
 <tr><td>{{icon:edit}} Edit</td><td>Opens the same editor with the saved trigger, conditions and actions.</td></tr>
-<tr><td>{{icon:more_horiz}} → Duplicate</td><td>Saves a copy named <em>&lt;name&gt; copy</em> (then <em>copy 2</em>, <em>copy 3</em>…). The copy's trigger count starts at 0.</td></tr>
+<tr><td>{{icon:more_horiz}} → Duplicate</td><td>Saves a copy named <em>&lt;name&gt; copy</em> (then <em>copy 2</em>, <em>copy 3</em>…). The copy starts switched off, so it doesn't run alongside the original until you turn it on, and a webhook copy gets its own new key. Its trigger count starts at 0.</td></tr>
+<tr><td>{{icon:more_horiz}} → Move to folder…</td><td>Pick a folder, or the main grid, and click <strong>Move</strong>. The same as dragging, without the mouse.</td></tr>
+<tr><td>{{icon:more_horiz}} → Export…</td><td>Saves the connector as a file to share. See <strong>Sharing connectors</strong> below.</td></tr>
 <tr><td>{{icon:play_arrow}} Test</td><td>Runs the connector once with sample data. See below.</td></tr>
-<tr><td>{{icon:more_horiz}} → Delete</td><td>Asks <em>Are you sure you want to delete this connector? This action cannot be undone.</em></td></tr>
+<tr><td>{{icon:more_horiz}} → Delete</td><td>Asks <em>Delete “name”? Its trigger, conditions and actions are removed. This can't be undone.</em></td></tr>
 </tbody>
 </table></div>
 
 <h3>Folders</h3>
 
 <ul>
-  <li><strong>Create a folder</strong>: drag one connector card onto another. Both go into a new folder and Mycelian asks you to <strong>Name this folder</strong>.</li>
-  <li><strong>Add to a folder</strong>: drag a card onto the folder tile.</li>
-  <li><strong>Take one out</strong>: open the folder and start dragging the card. A strip appears above the grid that says <em>Drop here to take the connector out of its folder</em>; drop it there.</li>
+  <li><strong>Reorder cards</strong>: drag a card and drop it on the left or right edge of another card. A line shows where it will land. Inside an open folder, every drop reorders.</li>
+  <li><strong>Create a folder</strong>: drag one connector card onto the middle of another. Both go into a new folder and Mycelian asks you to <strong>Name this folder</strong> (<kbd>Enter</kbd> saves).</li>
+  <li><strong>Add to a folder</strong>: drag a card onto the folder tile, or use {{icon:more_horiz}} → <strong>Move to folder…</strong> on the card.</li>
+  <li><strong>Take one out</strong>: open the folder and start dragging the card. A strip appears above the grid that says <em>Drop here to take the connector out of its folder</em>; drop it there. Or use <strong>Move to folder…</strong> and pick the main grid.</li>
+  <li>An open folder window keeps its place and size while you work, even when you turn connectors inside it on or off.</li>
   <li>The switch on the folder turns every connector inside on or off. It shows an in-between state when some are on and some off.</li>
-  <li>{{icon:more_horiz}} on a folder has <strong>Rename folder</strong> and <strong>Delete folder…</strong>, which offers <strong>Delete folder only — keep connectors</strong> or <strong>Delete folder and all connectors inside</strong>.</li>
+  <li>{{icon:more_horiz}} on a folder has <strong>Rename folder</strong>, <strong>Export folder…</strong> and <strong>Delete folder…</strong>, which offers <strong>Delete folder only — keep connectors</strong> or <strong>Delete folder and all connectors inside</strong>. Deleting everything tells you how many connectors were removed.</li>
 </ul>
+
+<h3>Sharing connectors</h3>
+
+<ul>
+  <li><strong>Export</strong>: {{icon:more_horiz}} → <strong>Export…</strong> on a card, or <strong>Export folder…</strong> on a folder, saves a <code>.mycelian-connector</code> file to your Downloads folder. The notice has a <strong>Show in folder</strong> button. Run counts and webhook keys are never included.</li>
+  <li><strong>Import</strong>: click {{icon:file_open}} next to <strong>New connector</strong> and pick the file. A preview lists what's inside. Imported connectors get new names if yours are already taken (<em>Hype (2)</em>), come in <strong>switched off</strong>, and get new webhook keys. A folder export comes back as a folder.</li>
+  <li>If the file has actions that run commands, write files, make web requests or press keys, Mycelian warns you and the button reads <strong>Import anyway</strong>. Only import files from people you trust, and check each connector before turning it on.</li>
+  <li>Connectors with a trigger this version doesn't know are skipped, and unknown actions are left out; the preview says which.</li>
+</ul>
+
+<h3>Quick search</h3>
+
+<p>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> and type a connector's name. Besides opening it in the editor, you get <strong>Test “name”</strong>, <strong>Turn on “name”</strong> / <strong>Turn off “name”</strong>, and for Stream Deck connectors that are on, <strong>Run “name”</strong> (the same as pressing its Stream Deck button). This works even when the Connectors tab hasn't been opened yet.</p>
 
 <h2>Testing a connector</h2>
 
-<p>{{icon:play_arrow}} <strong>Test</strong> on a card, or <strong>Save &amp; test</strong> in the editor, sends the connector a realistic sample event for its trigger: a 100-bit cheer, a raid of 42 viewers, a $5 tip and so on. Conditions are checked as usual, and <strong>the actions really run</strong>: chat messages are posted, OBS switches scenes, commands execute.</p>
+<p>{{icon:play_arrow}} <strong>Test</strong> on a card, or <strong>Save &amp; test</strong> in the editor, sends the connector a realistic sample event for its trigger: a 100-bit cheer, a raid of 42 viewers, a $5 tip and so on. Conditions are checked as usual, and <strong>the actions really run</strong>: chat messages are posted, OBS switches scenes, commands execute. A test works even while the connector is off, ignores the <strong>Cooldown</strong> and doesn't start it, so a real event right after a test still runs. The card's run count updates when the test finishes.</p>
 
 <figure class="hx-figure hx-static">
   <div class="hm">
     <div class="hm-col">
       <div class="hm-toast hm-ok"><span class="hx-mi">check_circle</span>Test ran 2 actions with sample data</div>
       <div class="hm-toast"><span class="hx-mi">info</span><span><strong>Test didn't run</strong><br>The sample event didn't pass the conditions, so nothing ran.</span></div>
+      <div class="hm-toast"><span class="hx-mi">warning_amber</span><span><strong>Test ran, but 1 action didn't work</strong><br>Action 2 (OBS action): OBS didn't respond in time.</span></div>
     </div>
   </div>
-  <figcaption><span>The two results you will usually see after a test.</span></figcaption>
+  <figcaption><span>Results you may see after a test. The count only includes actions that actually ran (not switched-off or skipped ones).</span></figcaption>
 </figure>
 
 <details class="hx-details">
@@ -310,6 +333,9 @@
   <tr><td>YouTube triggers</td><td>e.g. Super Chat $5.00 USD, Membership milestone 6 months, Gifted memberships 5</td></tr>
   <tr><td>Tip / donation</td><td><code>KindViewer</code>, 5 USD, message <code>Keep it up!</code>, from Streamlabs</td></tr>
   <tr><td>OBS triggers</td><td>scene <code>Gameplay</code> (from <code>Starting Soon</code>); streaming or recording started; <code>Mic/Aux</code> muted</td></tr>
+  <tr><td>Kick, Discord, Games, Spotify, alerts, chatbot features and other triggers</td><td>A typical event for that trigger, with the example values shown in the editor's <strong>Variables</strong> panel</td></tr>
+  <tr><td>Heart rate crosses a value</td><td>A reading that crosses your own value in your direction</td></tr>
+  <tr><td>Discord message, Template result, Variable changed, Games triggers</td><td>Use the channel, text, template, result, variable, platform or grade you picked, so the trigger matches</td></tr>
   <tr><td>Hotkey, Stream Deck button, Every few minutes, At a set time</td><td>The connector's own keys, button, interval or time, so the trigger always matches</td></tr>
   <tr><td>Webhook</td><td><code>username</code> TestUser, <code>message</code> Hello from a webhook, <code>amount</code> 5</td></tr>
   <tr><td>Any event</td><td>A Twitch chat event, with sample values from every trigger filled in (for example amount 100)</td></tr>
@@ -321,10 +347,8 @@
   <summary>Test says nothing ran</summary>
   <ul>
     <li>Your conditions do not match the sample values above (for example <em>Bits at least (≥) 500</em> against the sample 100 bits).</li>
-    <li>The connector is off. Test then says <em>Turn the connector on to test it.</em></li>
-    <li>The <strong>Cooldown</strong> from the last run has not finished yet.</li>
-    <li>Every action failed, for example because OBS or the chatbot is not connected. Check the log.</li>
-    <li>The connector has a <strong>Game hook</strong> action and that game hook is off or not attached.</li>
+    <li>The message after <em>Test didn't run</em> says why: the conditions didn't pass, or the game hook this connector uses isn't ready (game closed or hook off).</li>
+    <li>If actions ran but didn't work, for example because OBS or the chatbot is not connected, the message is <em>Test ran, but N actions didn't work</em> and names each action and the reason. The card's red dot and the editor's <strong>History</strong> show the same.</li>
   </ul>
 </details>
 
@@ -335,6 +359,8 @@
   <li>Use conditions to stop a connector firing on every chat line or every tiny cheer, and <strong>Cooldown</strong> to stop it firing again too soon.</li>
   <li>Several connectors can share a trigger. Each one checks its own conditions.</li>
   <li>Connectors with a <strong>Game hook</strong> action are skipped while that game hook is off or not attached.</li>
+  <li>Connectors that wait, make web requests or run commands run beside the others, so one slow connector never holds up the rest.</li>
+  <li>If a saved connector can't be read (for example after going back to an older version), Mycelian keeps it untouched and tells you; it won't run until it can be read again, but it isn't deleted.</li>
 </ul>
 
 <div class="hx-cards">

@@ -23,7 +23,29 @@
           <div class="hm-cxe-popt"><b>Hype Train ended</b><span>A Hype Train ends.</span><em>May not fire</em></div>
           <div class="hm-cxe-popt"><b>Stream went live</b><span>Your Twitch stream starts.</span></div>
           <div class="hm-cxe-popt"><b>Stream ended</b><span>Your Twitch stream ends.</span></div>
+          <div class="hm-cxe-popt"><b>Watch streak shared</b><span>A viewer shares their watch streak in chat.</span></div>
+          <div class="hm-cxe-popt"><b>Ad coming up</b><span>A scheduled ad is about to start.</span></div>
         </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead">{{brand:kick}}Kick</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Chat message</b><span>Someone chats in your Kick channel.</span></div>
+          <div class="hm-cxe-popt"><b>Subscription</b><span>Someone subscribes or resubscribes on Kick.</span></div>
+          <div class="hm-cxe-popt"><b>Host / raid</b><span>Another channel hosts (raids) you on Kick.</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">smart_toy</span>Chatbot</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Giveaway winner picked</b><span>Giveaway winners are drawn.</span></div>
+          <div class="hm-cxe-popt"><b>Viewer joined the queue</b><span>Someone joins the viewer queue (!join).</span></div>
+          <div class="hm-cxe-popt"><b>Mini-game finished</b><span>A mini-game ends and the winner is known.</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">auto_awesome</span>Spore Studio</div>
+        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Template result</b><span>A Spore Studio template reports a result: a wheel stops, a timer finishes, a goal is reached, a subathon ends and more.</span></div></div>
       </div>
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead">{{brand:youtube}}YouTube</div>
@@ -48,7 +70,41 @@
           <div class="hm-cxe-popt"><b>Recording started or stopped</b><span>OBS starts or stops recording.</span></div>
           <div class="hm-cxe-popt"><b>Audio source muted or unmuted</b><span>An OBS audio source is muted or unmuted.</span></div>
           <div class="hm-cxe-popt"><b>Replay saved</b><span>OBS saves the replay buffer.</span></div>
+          <div class="hm-cxe-popt"><b>Virtual camera on or off</b><span>The OBS virtual camera starts or stops.</span></div>
         </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead">{{brand:discord}}Discord</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Discord message</b><span>Someone posts in a Discord channel your bot can read.</span></div>
+          <div class="hm-cxe-popt"><b>Discord member joined</b><span>Someone joins a Discord server your bot is in.</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">sports_esports</span>Games</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Trophy or achievement unlocked</b><span>You earn a PlayStation trophy or a Steam achievement (Games Tracker).</span></div>
+          <div class="hm-cxe-popt"><b>Goal completed</b><span>A game goal is done.</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">monitor_heart</span>Heart rate</div>
+        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Heart rate crosses a value</b><span>Your BPM goes above, or drops below, the value you set.</span></div></div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead">{{brand:spotify}}Spotify</div>
+        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Song changed</b><span>Spotify starts playing a different song.</span></div></div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">notifications_active</span>Alerts</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Alert started</b><span>An alert starts playing on your overlay.</span></div>
+          <div class="hm-cxe-popt"><b>Alert finished</b><span>An alert finishes playing, or is skipped.</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">data_object</span>Variables</div>
+        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Variable changed</b><span>A global variable or counter changes.</span></div></div>
       </div>
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead"><span class="hx-mi">keyboard</span>Controls</div>
@@ -71,7 +127,7 @@
       </div>
     </div>
   </div>
-  <figcaption><span>The trigger list, grouped by service. Typing in <em>Search triggers</em> filters it by name, hint or group.</span></figcaption>
+  <figcaption><span>Part of the trigger list, grouped by service (the real list has every trigger in the reference below). Typing in <em>Search triggers</em> filters it by name, hint or group. Hover a <em>May not fire</em> badge to see why.</span></figcaption>
 </figure>
 
 <p>A new connector opens on this list. Click a trigger to pick it. Once picked, the step shows a trigger card:</p>
@@ -92,11 +148,11 @@
 </figure>
 
 <ol class="hx-annotations">
-  <li data-n="1"><strong>Cooldown</strong>: after the connector runs, new events are ignored for this many seconds. <code>0</code> means no cooldown. It also applies to Test.</li>
+  <li data-n="1"><strong>Cooldown</strong>: after the connector runs, new events are ignored for this many seconds. <code>0</code> means no cooldown. Test ignores the cooldown and doesn't start it, so testing never blocks a real event.</li>
   <li data-n="2"><strong>Change</strong> opens the list again (with <strong>Cancel</strong> to keep the current trigger). Conditions that the new trigger can't check are removed, and Mycelian tells you how many.</li>
 </ol>
 
-<p>Twitch triggers need <a href="help:twitch_setup">Twitch connected</a>, YouTube triggers need <a href="help:guide_youtube">YouTube connected</a>, tips need <a href="help:guide_streamlabs">Streamlabs</a>, <a href="help:guide_streamelements">StreamElements</a> or YouTube, and OBS triggers need <a href="help:obs_websocket">OBS WebSocket</a>. The connector card uses the same trigger names as this list; its icon shows the service, so a Twitch and a YouTube <em>Chat message</em> are told apart by their icons.</p>
+<p>Twitch triggers need <a href="help:twitch_setup">Twitch connected</a>, YouTube triggers need <a href="help:guide_youtube">YouTube connected</a>, Kick triggers need <a href="help:integrations_kick">Kick connected</a>, tips need <a href="help:guide_streamlabs">Streamlabs</a>, <a href="help:guide_streamelements">StreamElements</a> or YouTube, OBS triggers need <a href="help:obs_websocket">OBS WebSocket</a>, Discord triggers need <a href="help:guide_discord">your Discord bot</a>, Games triggers need the <a href="help:games_tracker">Games Tracker</a>, and the heart rate trigger needs <a href="help:heart_rate">Pulsoid or HypeRate</a>. The connector card uses the same trigger names as this list; its icon shows the service, so a Twitch, a YouTube and a Kick <em>Chat message</em> are told apart by their icons.</p>
 
 <h2>Trigger reference</h2>
 
@@ -106,8 +162,15 @@
   <div class="hx-tab-list">
     <button data-tab="twitch" class="is-active">Twitch</button>
     <button data-tab="youtube">YouTube</button>
+    <button data-tab="kick">Kick</button>
     <button data-tab="tips">Tips</button>
     <button data-tab="obs">OBS</button>
+    <button data-tab="discord">Discord</button>
+    <button data-tab="games">Games</button>
+    <button data-tab="heart">Heart rate</button>
+    <button data-tab="spore">Spore Studio</button>
+    <button data-tab="chatbot">Chatbot</button>
+    <button data-tab="more">Spotify, alerts &amp; variables</button>
     <button data-tab="controls">Controls</button>
     <button data-tab="time">Time</button>
     <button data-tab="any">Any event</button>
@@ -117,16 +180,16 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Trigger</th><th>Condition fields</th><th>Variables</th></tr></thead>
     <tbody>
-    <tr><td><strong>Bits cheered</strong></td><td>Bits, Username, Message</td><td><code>{username}</code> <code>{amount}</code> <code>{message}</code> <code>{user_id}</code> <code>{is_anonymous}</code> <code>{bits_type}</code></td></tr>
-    <tr><td><strong>New subscriber</strong></td><td>Tier (1-3), Username, Message, Was gifted</td><td><code>{username}</code> <code>{tier}</code> <code>{message}</code> <code>{months}</code> (always 1) <code>{user_id}</code> <code>{is_gift}</code></td></tr>
-    <tr><td><strong>Resubscription</strong></td><td>Tier (1-3), Total months, Username, Message</td><td><code>{username}</code> <code>{tier}</code> <code>{months}</code> (total) <code>{streak_months}</code> <code>{message}</code> <code>{user_id}</code></td></tr>
+    <tr><td><strong>Bits cheered</strong></td><td>Bits, Username, Message, Anonymous, Bits type (cheer, power_up)</td><td><code>{username}</code> <code>{amount}</code> <code>{message}</code> <code>{user_id}</code> <code>{is_anonymous}</code> <code>{bits_type}</code></td></tr>
+    <tr><td><strong>New subscriber</strong></td><td>Tier (1-3), Username, Message</td><td><code>{username}</code> <code>{tier}</code> <code>{message}</code> <code>{months}</code> (always 1) <code>{user_id}</code></td></tr>
+    <tr><td><strong>Resubscription</strong></td><td>Tier (1-3), Total months, Months in a row, Username, Message</td><td><code>{username}</code> <code>{tier}</code> <code>{months}</code> (total) <code>{streak_months}</code> <code>{message}</code> <code>{user_id}</code></td></tr>
     <tr><td><strong>Gifted subs</strong></td><td>Gifter, Number of gifts, Tier (1-3), Anonymous</td><td><code>{username}</code> (the gifter) <code>{gift_count}</code> <code>{tier}</code> <code>{is_anonymous}</code> <code>{cumulative_total}</code> <code>{user_id}</code></td></tr>
     <tr><td><strong>New follower</strong></td><td>Username</td><td><code>{username}</code> <code>{user_id}</code> <code>{followed_at}</code></td></tr>
     <tr><td><strong>Raid</strong></td><td>Raider, Viewers</td><td><code>{username}</code> (the raider) <code>{viewer_count}</code> <code>{from_user_id}</code> <code>{to_user_id}</code></td></tr>
     <tr><td><strong>Channel points reward</strong></td><td>Reward name, Reward ID, Reward cost, Username, Viewer's text</td><td><code>{reward_name}</code> <code>{reward_id}</code> <code>{reward_cost}</code> <code>{user_input}</code> <code>{username}</code> <code>{user_id}</code></td></tr>
-    <tr><td><strong>Chat message</strong></td><td>Username, Message, Is a moderator, Is a command, Command word, User ID</td><td><code>{username}</code> <code>{message}</code> <code>{command}</code> (word after <code>!</code>) <code>{is_command}</code> <code>{is_moderator}</code> <code>{badges}</code> <code>{emotes}</code> <code>{user_id}</code></td></tr>
-    <tr><td><strong>Hype Train started</strong></td><td>Level, Points so far, Points for next level</td><td><code>{level}</code> <code>{total}</code> <code>{goal}</code> <code>{started_at}</code> <code>{expires_at}</code></td></tr>
-    <tr><td><strong>Hype Train ended</strong></td><td>Level reached, Total points</td><td><code>{level}</code> <code>{total}</code> <code>{started_at}</code> <code>{ended_at}</code> <code>{cooldown_ends_at}</code></td></tr>
+    <tr><td><strong>Chat message</strong></td><td>Username, Message, Is a moderator, Is a command, Command word, User ID, Badges</td><td><code>{username}</code> <code>{message}</code> <code>{command}</code> (word after <code>!</code>, as typed) <code>{is_command}</code> <code>{is_moderator}</code> <code>{badges}</code> <code>{emotes}</code> <code>{user_id}</code> <code>{message_id}</code></td></tr>
+    <tr><td><strong>Hype Train started</strong></td><td>Level, Points so far, Points for next level</td><td><code>{level}</code> <code>{total}</code> <code>{goal}</code> <code>{top_contributors}</code> <code>{started_at}</code> <code>{expires_at}</code></td></tr>
+    <tr><td><strong>Hype Train ended</strong></td><td>Level reached, Total points</td><td><code>{level}</code> <code>{total}</code> <code>{top_contributors}</code> <code>{started_at}</code> <code>{ended_at}</code> <code>{cooldown_ends_at}</code></td></tr>
     <tr><td><strong>Hype Train progress</strong></td><td>Level, Points toward this level, Points needed for this level, Total points so far, Train type, Shared train, Record level</td><td><code>{level}</code> <code>{progress}</code> <code>{goal}</code> <code>{total}</code> <code>{type}</code> <code>{is_shared_train}</code> <code>{all_time_high_level}</code></td></tr>
     <tr><td><strong>Stream went live</strong></td><td>Stream type</td><td><code>{stream_id}</code> <code>{stream_type}</code> <code>{started_at}</code></td></tr>
     <tr><td><strong>Stream ended</strong></td><td>—</td><td>—</td></tr>
@@ -138,13 +201,19 @@
     <tr><td><strong>Ad break started</strong></td><td>Ad length (seconds), Started automatically</td><td><code>{duration_seconds}</code> <code>{is_automatic}</code> <code>{requester}</code></td></tr>
     <tr><td><strong>Title or category changed</strong></td><td>Stream title, Category, Previous category, Category changed, Stream language</td><td><code>{title}</code> <code>{category}</code> <code>{previous_category}</code> <code>{category_changed}</code> <code>{language}</code></td></tr>
     <tr><td><strong>Shoutout received</strong></td><td>Channel that shouted you out, Their viewers</td><td><code>{username}</code> <code>{user_login}</code> <code>{viewer_count}</code></td></tr>
-    <tr><td><strong>Charity donation</strong> *</td><td>Donor, Amount, Currency, Charity</td><td><code>{username}</code> <code>{amount}</code> <code>{currency}</code> <code>{charity_name}</code></td></tr>
+    <tr><td><strong>Charity donation</strong> *</td><td>Donor, Donor's login name, Amount, Currency, Charity</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{amount}</code> <code>{currency}</code> <code>{charity_name}</code></td></tr>
     <tr><td><strong>Charity campaign progress</strong> *</td><td>Raised so far, Goal, Percent of the goal</td><td><code>{current_amount}</code> <code>{target_amount}</code> <code>{percent}</code> <code>{currency}</code> <code>{charity_name}</code></td></tr>
     <tr><td><strong>Shield Mode on or off</strong></td><td>Turned on, Moderator</td><td><code>{active}</code> <code>{moderator}</code></td></tr>
-    <tr><td><strong>Viewer banned or timed out</strong></td><td>Viewer, Moderator, Reason, Permanent ban, Timeout length (seconds)</td><td><code>{username}</code> <code>{moderator}</code> <code>{reason}</code> <code>{is_permanent}</code> <code>{duration_seconds}</code></td></tr>
-    <tr><td><strong>Viewer unbanned</strong></td><td>Viewer, Moderator</td><td><code>{username}</code> <code>{moderator}</code></td></tr>
-    <tr><td><strong>VIP added or removed</strong> *</td><td>Viewer, Added</td><td><code>{username}</code> <code>{added}</code></td></tr>
-    <tr><td><strong>Moderator added or removed</strong> *</td><td>Viewer, Added</td><td><code>{username}</code> <code>{added}</code></td></tr>
+    <tr><td><strong>Viewer banned or timed out</strong></td><td>Viewer, Viewer's login name, Viewer's user ID, Moderator, Reason, Permanent ban, Timeout length (seconds)</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{moderator}</code> <code>{reason}</code> <code>{is_permanent}</code> <code>{duration_seconds}</code></td></tr>
+    <tr><td><strong>Viewer unbanned</strong></td><td>Viewer, Viewer's login name, Viewer's user ID, Moderator</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{moderator}</code></td></tr>
+    <tr><td><strong>VIP added or removed</strong> *</td><td>Viewer, Viewer's login name, Viewer's user ID, Added</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{added}</code></td></tr>
+    <tr><td><strong>Moderator added or removed</strong> *</td><td>Viewer, Viewer's login name, Viewer's user ID, Added</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{added}</code></td></tr>
+    <tr><td><strong>Watch streak shared</strong></td><td>Username, Streams in a row, Channel points they got, Their message</td><td><code>{username}</code> <code>{user_id}</code> <code>{streak_count}</code> <code>{channel_points}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Creator goal progress</strong></td><td>Goal type, Goal description, Now, Target, Percent done, Started or progress (begin / progress)</td><td><code>{goal_type}</code> <code>{description}</code> <code>{current_amount}</code> <code>{target_amount}</code> <code>{percent}</code> <code>{stage}</code></td></tr>
+    <tr><td><strong>Creator goal ended</strong></td><td>Goal type, Goal description, Final amount, Target, Percent done, Goal reached (true/false)</td><td><code>{goal_type}</code> <code>{description}</code> <code>{current_amount}</code> <code>{target_amount}</code> <code>{percent}</code> <code>{is_achieved}</code></td></tr>
+    <tr><td><strong>Subscription ended</strong></td><td>Username, Login name, Tier (1-3)</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{tier}</code></td></tr>
+    <tr><td><strong>Ad coming up</strong></td><td>Seconds until the ad, Ad length (seconds), Snoozes left</td><td><code>{seconds_left}</code> <code>{ad_seconds}</code> <code>{snoozes}</code></td></tr>
+    <tr><td><strong>Ad break ended</strong></td><td>How long the break was (seconds)</td><td><code>{duration_seconds}</code></td></tr>
     </tbody>
     </table></div>
     <ul>
@@ -155,6 +224,9 @@
       <li><strong>Hype Train progress</strong> shows <em>Fires often</em>: it runs on every contribution. Add a condition such as <em>Level is 3</em>, or a cooldown, so it doesn't repeat.</li>
       <li><strong>Poll</strong> triggers fire for Twitch polls, including chatbot polls with <em>Also run it on Twitch</em> on. <strong>Prediction</strong> triggers fire for every prediction, whether started from <a href="help:chatbot_predictions">Chatbot → Predictions</a>, a connector or the Twitch dashboard.</li>
       <li><strong>Ad break started</strong> needs a Twitch sign-in with the ads permission; sign in again in Settings → Twitch if it never fires.</li>
+      <li><strong>Ad coming up</strong> and <strong>Ad break ended</strong> only work while the ad manager is on (<a href="help:chatbot_ads">Chatbot → Ads</a>). <em>Ad coming up</em> fires as early as the ad manager's warning time.</li>
+      <li><strong>New subscriber</strong> is for first-time subs. Subs that someone gifted are on <strong>Gifted subs</strong>, which runs once per gift with the number of subs.</li>
+      <li><strong>Prediction started</strong> runs once per prediction, even when Mycelian started it.</li>
     </ul>
   </div>
 
@@ -168,8 +240,33 @@
     <tr><td><strong>Gifted memberships</strong></td><td>Gifter, Number of gifts, Membership level</td><td><code>{username}</code> (the gifter) <code>{gift_count}</code> <code>{quantity}</code> <code>{member_level}</code></td></tr>
     <tr><td><strong>Super Chat</strong></td><td>Amount, Currency, Username, Message, Amount as shown</td><td><code>{username}</code> <code>{amount}</code> <code>{currency}</code> <code>{display_amount}</code> (e.g. $5.00) <code>{message}</code></td></tr>
     <tr><td><strong>Super Sticker</strong></td><td>Same as Super Chat</td><td>Same as Super Chat</td></tr>
+    <tr><td><strong>Stream went live</strong></td><td>—</td><td>—</td></tr>
+    <tr><td><strong>Stream ended</strong></td><td>—</td><td>—</td></tr>
     </tbody>
     </table></div>
+    <p><strong>Stream went live</strong> fires when Mycelian finds your live stream's chat, so it can come a little after you actually go live.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="kick">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Trigger</th><th>Condition fields</th><th>Variables</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Chat message</strong></td><td>Username, Message, Starts with ! (true/false), Command word (without !), Badges, User ID, Message ID</td><td><code>{username}</code> <code>{message}</code> <code>{is_command}</code> <code>{command}</code> <code>{badges}</code> <code>{user_id}</code> <code>{message_id}</code></td></tr>
+    <tr><td><strong>New follower</strong></td><td>Username</td><td><code>{username}</code></td></tr>
+    <tr><td><strong>Subscription</strong></td><td>Username, Months</td><td><code>{username}</code> <code>{months}</code></td></tr>
+    <tr><td><strong>Gifted subs</strong></td><td>Username, Subs gifted, Who got them</td><td><code>{username}</code> (the gifter) <code>{count}</code> <code>{recipients}</code></td></tr>
+    <tr><td><strong>Host / raid</strong></td><td>Username, Viewers, Message</td><td><code>{username}</code> <code>{viewers}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Kicks gifted</strong></td><td>Username, Kicks, Gift, Message</td><td><code>{username}</code> <code>{amount}</code> <code>{gift_name}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Stream went live</strong></td><td>Title</td><td><code>{title}</code></td></tr>
+    <tr><td><strong>Stream ended</strong></td><td>—</td><td>—</td></tr>
+    </tbody>
+    </table></div>
+    <ul>
+      <li>Every Kick event also has <code>{platform}</code> (<code>kick</code>).</li>
+      <li>Kick doesn't always send follows, and only sends Kicks when it passes them on to Mycelian, so those two can be missed.</li>
+      <li>Messages Mycelian sends to Kick chat don't fire <strong>Chat message</strong>, so a connector that replies in Kick chat can't trigger itself.</li>
+      <li>To reply in Kick chat, pick <strong>Kick</strong> as a target in <strong>Send chat message</strong>. See <a href="help:integrations_kick">Kick</a> for setup.</li>
+    </ul>
   </div>
 
   <div class="hx-tab-panel" data-panel="tips">
@@ -187,22 +284,120 @@
     <thead><tr><th>Trigger</th><th>Condition fields</th><th>Variables</th></tr></thead>
     <tbody>
     <tr><td><strong>Scene changed</strong></td><td>New scene, Previous scene</td><td><code>{scene_name}</code> <code>{previous_scene_name}</code></td></tr>
-    <tr><td><strong>Streaming started or stopped</strong></td><td>Is active, Output state</td><td><code>{output_active}</code> <code>{output_state}</code></td></tr>
-    <tr><td><strong>Recording started or stopped</strong></td><td>Is active, Output state</td><td><code>{output_active}</code> <code>{output_state}</code></td></tr>
+    <tr><td><strong>Streaming started or stopped</strong></td><td>What happened (started, stopped, paused, resumed), Is active, Output state</td><td><code>{state}</code> <code>{output_active}</code> <code>{output_state}</code></td></tr>
+    <tr><td><strong>Recording started or stopped</strong></td><td>What happened (started, stopped, paused, resumed), Is active, Output state</td><td><code>{state}</code> <code>{output_active}</code> <code>{output_state}</code></td></tr>
     <tr><td><strong>Audio source muted or unmuted</strong></td><td>Audio source, Is muted</td><td><code>{input_name}</code> <code>{input_muted}</code></td></tr>
     <tr><td><strong>Replay saved</strong></td><td>File name</td><td><code>{file_path}</code> <code>{file_name}</code></td></tr>
+    <tr><td><strong>Virtual camera on or off</strong></td><td>Is on (true/false), State (started / stopped)</td><td><code>{output_active}</code> <code>{state}</code></td></tr>
+    <tr><td><strong>Studio mode on or off</strong></td><td>Studio mode on (true/false)</td><td><code>{enabled}</code></td></tr>
+    <tr><td><strong>Replay buffer on or off</strong></td><td>Is on (true/false), State (started / stopped)</td><td><code>{output_active}</code> <code>{state}</code></td></tr>
     </tbody>
     </table></div>
-    <h3>Discord</h3>
+    <h3>Starting and stopping</h3>
+    <figure class="hx-figure hx-static">
+      <div class="hm hm-stack">
+        <div class="hm-cxe-settings"><span class="hm-switch"></span><span>Also fire while starting/stopping</span></div>
+        <div class="hm-cxe-note"><span class="hx-mi">info</span><span>Normally this runs once when streaming has started or stopped. Turn this on to also run while OBS is still starting or stopping (use the <b>Output state</b> condition to tell them apart).</span></div>
+      </div>
+      <figcaption><span>The setting under <em>Streaming started or stopped</em> and <em>Recording started or stopped</em>. It is off for new connectors.</span></figcaption>
+    </figure>
+    <p>So each start or stop runs the connector once. For a simple check, use <em>What happened is started</em> (or <em>stopped</em>), or <em>Is active is true</em> / <em>false</em>. <strong>Output state</strong> holds OBS's own words, such as <code>OBS_WEBSOCKET_OUTPUT_STARTED</code>, <code>…_STOPPED</code>, <code>…_PAUSED</code>, and <code>…_STARTING</code> or <code>…_STOPPING</code> while OBS is switching. <strong>Virtual camera</strong> and <strong>Replay buffer</strong> only fire once they have started or stopped.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="discord">
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Trigger</th><th>Settings</th><th>Variables</th></tr></thead>
     <tbody>
-    <tr><td><strong>Discord message</strong></td><td>Channel (name or ID; empty: any), Message contains</td><td><code>{username}</code> <code>{display_name}</code> <code>{message}</code> <code>{command}</code> <code>{channel_name}</code> <code>{guild_name}</code></td></tr>
-    <tr><td><strong>Discord member joined</strong></td><td>—</td><td><code>{username}</code> <code>{display_name}</code> <code>{guild_name}</code> <code>{member_count}</code></td></tr>
+    <tr><td><strong>Discord message</strong></td><td>Channel (name or ID; empty: any), Message contains</td><td><code>{username}</code> <code>{display_name}</code> <code>{message}</code> <code>{is_command}</code> <code>{command}</code> <code>{channel_name}</code> <code>{channel_id}</code> <code>{guild_name}</code> <code>{guild_id}</code> <code>{user_id}</code> <code>{message_id}</code></td></tr>
+    <tr><td><strong>Discord member joined</strong></td><td>—</td><td><code>{username}</code> <code>{display_name}</code> <code>{guild_name}</code> <code>{guild_id}</code> <code>{member_count}</code> <code>{user_id}</code></td></tr>
     </tbody>
     </table></div>
+    <p>Condition fields: <em>Discord message</em> has Username, Message, Is a command, Command word, Channel, Channel ID, Server, Server ID and User ID; <em>Discord member joined</em> has Username, Server, Server ID and Members now. <code>{command}</code> keeps the capitals the person typed, like on Twitch.</p>
     <p>Both need to be turned on in Settings → Discord, with the matching intent allowed for your bot in the Discord Developer Portal (see <a href="help:guide_discord">Discord setup</a>). Messages from bots are ignored.</p>
-    <p>For a simple on/off check, use <em>Is active is true</em> or <em>false</em>. <strong>Output state</strong> holds OBS's own words, such as <code>OBS_WEBSOCKET_OUTPUT_STARTED</code>, <code>…_STOPPED</code>, <code>…_PAUSED</code>, and <code>…_STARTING</code> or <code>…_STOPPING</code> while OBS is switching.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="games">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Trigger</th><th>Settings</th><th>Extra variables</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Trophy or achievement unlocked</strong></td><td>Platform, Grade (Bronze, Silver, Gold, Platinum, Steam achievement)</td><td><code>{unlock_name}</code> <code>{unlock_grade}</code> <code>{unlock_description}</code> <code>{unlock_rarity}</code> <code>{unlock_icon}</code></td></tr>
+    <tr><td><strong>Game completed</strong></td><td>Platform</td><td>—</td></tr>
+    <tr><td><strong>New game started</strong></td><td>Platform</td><td>—</td></tr>
+    <tr><td><strong>Completion milestone</strong></td><td>Platform, Milestone (%; empty: any)</td><td><code>{milestone}</code></td></tr>
+    <tr><td><strong>Goal progress</strong></td><td>Platform, Game, Goal (empty: any)</td><td><code>{goal_name}</code> <code>{goal_type}</code> <code>{goal_current}</code> <code>{goal_target}</code> <code>{goal_progress}</code> <code>{goal_completed}</code> <code>{goals_done}</code> <code>{goals_total}</code> <code>{goals_remaining}</code> <code>{all_goals_done}</code></td></tr>
+    <tr><td><strong>Goal completed</strong></td><td>Platform, Game, Goal</td><td>Same as Goal progress</td></tr>
+    </tbody>
+    </table></div>
+    <p>Every Games trigger also has the game's details: <code>{game_title}</code>, <code>{platform}</code> (<code>psn</code> or <code>steam</code>), <code>{platform_name}</code>, <code>{platform_label}</code> (PS5, PS4, Steam…), <code>{progress}</code> (completion %), <code>{earned}</code>, <code>{total}</code> and <code>{game_id}</code>. Conditions can check the same things, plus the trophy's grade and rarity. They need the <a href="help:games_tracker">Games Tracker</a> set up; only changes after the first sync fire, so your whole library doesn't fire at once.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="heart">
+    <figure class="hx-figure hx-static">
+      <div class="hm hm-stack">
+        <div class="hm-cxe-settings"><span class="hm-cxe-label">When my heart rate</span><span class="hm-cxe-in is-select">goes above</span><span class="hm-cxe-in">120</span><span class="hm-cxe-unit">BPM</span></div>
+        <div class="hm-cxe-note"><span class="hx-mi">info</span><span>Fires once each time you cross the value; it waits until you cross back before it can fire again. Set up the monitor in Settings → Heart Rate.</span></div>
+      </div>
+      <figcaption><span><em>Heart rate crosses a value</em> settings. Pick <em>goes above</em> or <em>drops below</em>.</span></figcaption>
+    </figure>
+    <p>Condition field: <strong>Heart rate (BPM)</strong>. Variables: <code>{bpm}</code> (now), <code>{previous_bpm}</code>, and this session's <code>{min}</code>, <code>{max}</code> and <code>{avg}</code>. <code>{heart_rate.bpm}</code> and the others also work in any connector. Test sends a reading that crosses your own value in your direction. See <a href="help:heart_rate">Heart rate</a> for Pulsoid and HypeRate setup. <strong>Any event</strong> never runs for heart rate readings, because they arrive about once a second.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="spore">
+    <h3>Template result</h3>
+    <figure class="hx-figure hx-static">
+      <div class="hm hm-stack">
+        <div class="hm-cxe-settings"><span class="hm-cxe-label">Template</span><span class="hm-cxe-in is-select">Any template</span><span class="hm-cxe-label">Result</span><span class="hm-cxe-in is-select">Any result</span></div>
+        <div class="hm-cxe-note"><span class="hx-mi">info</span><span>Fires when the template is open in OBS (or a browser) and reports the result. Everything the template sends becomes a variable, and <code>{value}</code> holds the main result (like the wheel's winning slice).</span></div>
+      </div>
+      <figcaption><span>Pick a template and a result, or leave them on <em>Any</em>. The result list follows the template you pick, and you can type a result name of your own.</span></figcaption>
+    </figure>
+    <p>Results include <code>wheel_result</code>, <code>timer_finished</code>, <code>goal_reached</code>, <code>counter_changed</code>, <code>subathon_ended</code>, <code>train_started</code>, <code>credits_finished</code>, <code>minigame_finished</code> and any result your own template reports. Condition fields: Template, Result name and Result (the main value). Variables: <code>{template}</code>, <code>{output}</code>, <code>{value}</code>, <code>{payload}</code> (everything as JSON), and one variable for each field the template sends.</p>
+    <ul>
+      <li>The template has to be open somewhere (an OBS browser source, a container or the preview). If it is open in several places at once, the connector still runs once.</li>
+      <li>When two templates report the same result name and the template doesn't send its own name, the template is empty, so pick <em>Any template</em> for those.</li>
+      <li><strong>Any event</strong> doesn't run for template results.</li>
+    </ul>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="chatbot">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Trigger</th><th>Condition fields</th><th>Variables</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Giveaway started</strong></td><td>Entry keyword</td><td><code>{keyword}</code></td></tr>
+    <tr><td><strong>Giveaway entry</strong></td><td>Username, Entries so far</td><td><code>{username}</code> <code>{entries}</code></td></tr>
+    <tr><td><strong>Giveaway entries closed</strong></td><td>Entries</td><td><code>{entries}</code></td></tr>
+    <tr><td><strong>Giveaway winner picked</strong></td><td>Winner (first one), All winners, Number of winners, Entries</td><td><code>{winner}</code> <code>{winners}</code> <code>{winner_count}</code> <code>{entries}</code></td></tr>
+    <tr><td><strong>Viewer joined the queue</strong></td><td>Username, Note they added, Place in line, People in line, Is a subscriber</td><td><code>{username}</code> <code>{note}</code> <code>{position}</code> <code>{queue_size}</code> <code>{is_sub}</code></td></tr>
+    <tr><td><strong>Viewers picked from the queue</strong></td><td>Viewer picked (first one), Everyone picked, How many were picked, Picked at random, People still in line</td><td><code>{username}</code> <code>{picked}</code> <code>{count}</code> <code>{random}</code> <code>{queue_size}</code></td></tr>
+    <tr><td><strong>Question asked</strong></td><td>Username, Question, Waiting for a mod, Place in the queue</td><td><code>{username}</code> <code>{user_id}</code> <code>{question}</code> <code>{needs_approval}</code> <code>{position}</code></td></tr>
+    <tr><td><strong>Question shown</strong></td><td>Asked by, Question</td><td><code>{username}</code> <code>{question}</code></td></tr>
+    <tr><td><strong>Mini-game started</strong></td><td>Game (trivia, marble_race, plinko, bar_race), Game name</td><td><code>{game}</code> <code>{game_name}</code></td></tr>
+    <tr><td><strong>Mini-game finished</strong></td><td>Game, Game name, Winner (first one), All winners, Result message</td><td><code>{game}</code> <code>{game_name}</code> <code>{winner}</code> <code>{winners}</code> <code>{result}</code></td></tr>
+    <tr><td><strong>Song requested</strong></td><td>Requested by, Song, Artist, Place in the queue</td><td><code>{username}</code> <code>{title}</code> <code>{artist}</code> <code>{position}</code> <code>{url}</code></td></tr>
+    <tr><td><strong>Song request skipped</strong></td><td>Requested by, Song, Artist</td><td><code>{username}</code> <code>{title}</code> <code>{artist}</code></td></tr>
+    <tr><td><strong>Chat poll started</strong></td><td>Poll overlay, Choices, Length (seconds, 0 = until ended)</td><td><code>{template}</code> <code>{options}</code> <code>{duration_seconds}</code></td></tr>
+    <tr><td><strong>Chat poll ended</strong></td><td>Poll overlay, Winning choice, Winner's votes, Total votes, Choices</td><td><code>{template}</code> <code>{winner}</code> <code>{winner_votes}</code> <code>{total_votes}</code> <code>{options}</code></td></tr>
+    </tbody>
+    </table></div>
+    <p>These follow Mycelian's own chatbot features: <a href="help:chatbot_giveaways">Giveaways</a>, the <a href="help:chatbot_queue">viewer queue</a>, <a href="help:chatbot_qa">Q&amp;A</a>, <a href="help:chatbot_games">mini-games</a>, <a href="help:chatbot_songs">song requests</a> and <a href="help:chatbot_polls">polls</a>. They fire however the feature was used: chat commands, the app, an OBS dock, Stream Deck or a connector action.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="more">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Trigger</th><th>Condition fields</th><th>Variables</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Song changed</strong> (Spotify)</td><td>Song, Artist, Album, Requested by (song requests)</td><td><code>{track_name}</code> <code>{artist_name}</code> <code>{album_name}</code> <code>{track_length}</code> <code>{album_image_url}</code> <code>{requested_by}</code> <code>{track_id}</code></td></tr>
+    <tr><td><strong>Alert started</strong></td><td>Alert type (bit, sub, follow, raid…), Alert name, Username, Amount, Message, Is a replay, Is a test alert</td><td><code>{alert_type}</code> <code>{alert_name}</code> <code>{username}</code> <code>{amount}</code> <code>{message}</code> <code>{is_replay}</code> <code>{is_test}</code></td></tr>
+    <tr><td><strong>Alert finished</strong></td><td>Same as Alert started, plus Was skipped</td><td>Same as Alert started, plus <code>{skipped}</code></td></tr>
+    <tr><td><strong>Variable changed</strong></td><td>Variable name, New value, Old value, Was deleted</td><td><code>{variable}</code> <code>{value}</code> <code>{old_value}</code> <code>{deleted}</code></td></tr>
+    </tbody>
+    </table></div>
+    <ul>
+      <li><strong>Song changed</strong> doesn't fire for the first song Mycelian sees after it starts. <code>{requested_by}</code> is filled when the song came from a song request.</li>
+      <li><strong>Alert started</strong> and <strong>finished</strong> also fire for replays and test alerts; add <em>Is a test alert is false</em> to skip tests.</li>
+      <li><strong>Variable changed</strong> has a <strong>Variable</strong> setting (pick one, type a name, or leave it on <em>Any variable</em>). It runs when <strong>Set a variable</strong>, <strong>Change a counter</strong> or <strong>Delete a variable</strong> changes a value. A connector never runs from its own change, and a chain of connectors changing variables stops after 3.</li>
+      <li><strong>Any event</strong> doesn't run for alerts started or finished, or for variable changes.</li>
+    </ul>
   </div>
 
   <div class="hx-tab-panel" data-panel="controls">
@@ -222,12 +417,12 @@
     </figure>
     <ol class="hx-annotations">
       <li data-n="3">Type the combination joined with <code>+</code> (<code>ctrl+shift+f</code>, <code>f12</code>, <code>alt+tab</code>), or click <strong>Record</strong>, hold the modifiers and press the key. <kbd>Esc</kbd> cancels recording. Mycelian tidies what you type: <code>Ctrl + Shift + B</code> becomes <code>ctrl+shift+b</code>, and <code>option</code>, <code>win</code> or <code>command</code> become <code>alt</code> or <code>cmd</code>.</li>
-      <li data-n="4">Another connector already uses this combination. That's allowed: one press runs every connector with that hotkey.</li>
+      <li data-n="4">Another connector, or one of your app hotkeys, already uses this combination. That's allowed: one press runs everything with that hotkey. Connectors that are off show <em>(off)</em>, and <em>both will run</em> only appears when the other one is on. A combination of only modifiers (like <code>ctrl+shift</code>) can't be saved; add a main key.</li>
     </ol>
-    <p>Hotkeys always work globally, while your game or another app has focus. The modifiers must match exactly: <code>ctrl+f</code> does not fire for <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>. Variables: <code>{combo}</code>, <code>{key_code}</code> (the main key) and <code>{modifiers}</code>.</p>
+    <p>Hotkeys always work globally, while your game or another app has focus. The modifiers must match exactly: <code>ctrl+f</code> does not fire for <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>. Variables: <code>{combo}</code>, <code>{key_code}</code> (the main key) and <code>{modifiers}</code>. On Linux with Wayland, global hotkeys only work while an X11 app has focus; Mycelian shows a notice once when it detects Wayland.</p>
 
     <h3>Stream Deck button</h3>
-    <p>The editor shows: <em>In the Stream Deck app, add the Mycelian <strong>Connector</strong> action and pick “your connector's name”</em>, followed by its connector ID. Save the connector first so the plugin can list it. See <a href="help:guide_streamdeck">Connect Stream Deck</a>.</p>
+    <p>The editor shows: <em>In the Stream Deck app, add the Mycelian <strong>Connector</strong> action and pick “your connector's name”</em>, followed by its connector ID. Save the connector and turn it on first so the plugin can list it. The same connector also shows as a button on the <a href="help:phone_remote">phone remote</a>. See <a href="help:guide_streamdeck">Connect Stream Deck</a>.</p>
 
     <h3>Webhook</h3>
     <figure class="hx-figure hx-static">
@@ -239,7 +434,7 @@
           <span class="hm-btn hm-flat hm-dense"><span class="hx-mi">autorenew</span>New key</span>
           <span class="hm-marker" data-n="5"></span>
         </div>
-        <div class="hm-cxe-note"><span class="hx-mi">info</span><span>Send a POST with a JSON body (or a GET with query parameters) to this URL. Each field becomes a variable, so <code>{"amount": 5}</code> gives you <code>{amount}</code>. Keep the key private; the URL only works on this computer's network.</span></div>
+        <div class="hm-cxe-note"><span class="hx-mi">info</span><span>Send a POST with a JSON body (or a GET with query parameters) to this URL. Each field becomes a variable, so <code>{"amount": 5}</code> gives you <code>{amount}</code>. Keep the key private. The URL works for apps and scripts running on this computer; save the connector first so the key is active.</span></div>
       </div>
       <figcaption><span>Webhook settings. Each connector gets its own URL with a secret key.</span></figcaption>
     </figure>
@@ -254,7 +449,8 @@
       <li>Send the key either as the <code>X-Mycelian-Key</code> header or as <code>?key=</code> in the URL. The header keeps it out of logs.</li>
       <li>A simple <code>GET</code> works too: <code>…/webhook/CONNECTOR_ID?key=YOUR_KEY&amp;username=Sam</code>.</li>
       <li>Every field you send becomes a variable (<code>{username}</code>, <code>{amount}</code>, <code>{anything_else}</code>), and <code>{payload}</code> holds everything as JSON. Conditions can check <strong>username</strong>, <strong>message</strong> and <strong>amount</strong>.</li>
-      <li>The reply is <code>{"ok": true}</code>, or an error: wrong or missing key (401), no such connector (404), connector turned off (409).</li>
+      <li>The reply is <code>{"ok": true}</code>, or an error: wrong or missing key, or no such webhook connector (401), connector turned off (409), body bigger than 256 KB (413).</li>
+      <li><strong>Duplicate</strong> on the card gives the copy its own new key, and exported connectors never include the key.</li>
     </ul>
   </div>
 
@@ -281,12 +477,12 @@
       </div>
       <figcaption><span>Runs at 7:30 PM on Mondays, Wednesdays and Fridays. Click a day chip in the editor to turn it on or off.</span></figcaption>
     </figure>
-    <p>The time is required; until it is set the editor says <em>Set the time the schedule runs (HH:MM).</em> Variables: <code>{specific_time}</code> and <code>{days_of_week}</code>.</p>
+    <p>The time is required; until it is set the editor says <em>Set the time the schedule runs (HH:MM).</em> Variables: <code>{specific_time}</code> and <code>{days_of_week}</code>. Connectors made with an older version that used a schedule pattern still open and keep their pattern.</p>
     <p>Timers, set times, hotkeys and Stream Deck buttons have nothing to check, so the <strong>If · Conditions</strong> step says <em>This trigger has nothing to check, so it always runs.</em></p>
   </div>
 
   <div class="hx-tab-panel" data-panel="any">
-    <p><strong>Any event</strong> runs for every event from every service: bits, chat, subs, OBS changes, hotkeys, Stream Deck presses and more. The editor warns:</p>
+    <p><strong>Any event</strong> runs for every event from every service: bits, chat, subs, Kick, Discord, games, OBS changes, chatbot features and more. It doesn't run for timers, set times, hotkeys, Stream Deck buttons and webhooks (those belong to one connector), heart rate readings, template results, alerts starting or finishing, or variable changes. The editor warns:</p>
     <div class="hx-callout hx-warning"><p>Runs for every event from every service, including each chat message. Add a condition on <strong>Event type</strong> to narrow it down.</p></div>
     <p>Its <strong>Field</strong> list has <strong>Event type</strong> plus the fields of every other trigger. An event that doesn't have a field fails a condition on it, except <em>is not</em> and <em>does not contain</em>, which pass. Variables: <code>{event_type}</code> (for example <code>twitch_chat_message</code>), and <code>{username}</code>, <code>{message}</code> and <code>{amount}</code> when the event has them.</p>
   </div>
@@ -296,7 +492,7 @@
 
 <ul>
   <li><strong>Chat commands</strong>: there is no separate command trigger. Use <strong>Chat message</strong> with the condition <em>Message first word is !yourcommand</em>. See <a href="help:connector_conditions">Conditions</a>. For simple replies, <a href="help:chatbot_commands">Chatbot Commands</a> may be easier.</li>
-  <li><strong>Two triggers on one connector</strong>: a connector has one trigger. Make one connector per trigger (<strong>Duplicate</strong> on the card helps), or use <strong>Any event</strong> with <em>Event type is …</em> conditions joined by OR.</li>
+  <li><strong>Two triggers on one connector</strong>: a connector has one trigger. Make one connector per trigger (<strong>Duplicate</strong> on the card helps), or use <strong>Any event</strong> with <em>Event type is …</em> conditions joined by OR. To share the same actions, put them in one connector and have the others use <strong>Run another connector</strong>.</li>
   <li><strong>"10 follows in 5 minutes"</strong> style thresholds do not exist.</li>
 </ul>
 

@@ -357,7 +357,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connector System Introduction',
         category=HelpCategory.CONNECTORS,
         summary='Automate stream reactions: when an event happens, check conditions, run actions',
-        keywords=['connectors', 'automation', 'triggers', 'actions', 'workflow'],
+        keywords=['connectors', 'automation', 'triggers', 'actions', 'workflow', 'export', 'import', 'share', 'history', 'test', 'folder', 'duplicate'],
         related_topics=['connector_triggers', 'connector_conditions', 'connector_actions', 'connector_examples'],
     ),
     'connector_triggers': HelpTopic(
@@ -365,7 +365,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connector Triggers',
         category=HelpCategory.CONNECTORS,
         summary='Available trigger types and how to configure them',
-        keywords=['triggers', 'events', 'twitch', 'chat', 'hotkey', 'obs', 'youtube', 'stream deck', 'webhook', 'timer', 'schedule', 'cooldown'],
+        keywords=['triggers', 'events', 'twitch', 'chat', 'hotkey', 'obs', 'youtube', 'stream deck', 'webhook', 'timer', 'schedule', 'cooldown', 'kick', 'discord', 'heart rate', 'games tracker', 'trophy', 'achievement', 'template result', 'giveaway', 'viewer queue', 'q&a', 'mini-game', 'song request', 'poll', 'watch streak', 'creator goal', 'ad break', 'spotify', 'alert started', 'variable changed'],
         related_topics=['connectors_intro', 'connector_actions'],
     ),
     'connector_actions': HelpTopic(
@@ -373,7 +373,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Connector Actions',
         category=HelpCategory.CONNECTORS,
         summary='Available actions and how to configure them',
-        keywords=['actions', 'responses', 'automation', 'effects', 'controls', 'variables', 'placeholders', 'date format', 'if', 'else', 'random', 'wait until', 'global variable', 'counter', 'obs filter', 'screenshot', 'virtual camera', 'replay buffer', 'studio mode'],
+        keywords=['actions', 'responses', 'automation', 'effects', 'controls', 'variables', 'placeholders', 'date format', 'if', 'else', 'random', 'wait until', 'global variable', 'counter', 'obs filter', 'screenshot', 'virtual camera', 'replay buffer', 'studio mode', 'alert controls', 'banner', 'giveaway', 'viewer queue', 'q&a', 'mini-game', 'song request', 'run ad', 'chat mode', 'slow mode', 'vip', 'mod', 'run another connector', 'volume', 'key press'],
         related_topics=['connectors_intro', 'connector_triggers', 'game_hooks', 'obs_websocket'],
     ),
     'connector_conditions': HelpTopic(

@@ -6,7 +6,8 @@
   <li>Actions run in order, top to bottom, one after another.</li>
   <li>Every action, the first one too, has <strong>Wait … seconds before this action runs</strong>. Waits add up: 2 s on action 2 and 5 s on action 3 means action 3 starts about 7 s after action 1.</li>
   <li>An action whose switch is off is skipped but kept, so you can turn it back on later.</li>
-  <li>If an action fails (for example OBS is not connected), the next actions still run. The failure is written to the log.</li>
+  <li>If an action fails (for example OBS is not connected), the next actions still run. Mycelian tells you which action didn't work and why, and the connector's card and <strong>History</strong> show it too (see <a href="help:connectors_intro">Connector basics</a>).</li>
+  <li>A connector with a wait, a <strong>Wait until</strong>, a <strong>Web request</strong> or a <strong>Run a command</strong> runs beside the others, so it never holds up other connectors.</li>
   <li>Text fields accept variables such as <code>{username}</code> (see <strong>Variables</strong> below).</li>
 </ul>
 
@@ -14,6 +15,7 @@
   <div class="hm hm-stack">
     <div class="hm-cxe-action">
       <div class="hm-cxe-actionhead">
+        <span class="hx-mi">drag_indicator</span>
         <span class="hm-cxe-actionn">1</span>
         <span class="hm-cxe-tile is-action"><span class="hx-mi">chat</span></span>
         <span class="hm-cxe-actiontext"><span class="hm-cxe-actiontitle">Send chat message</span><span class="hm-cxe-actionsum">Twitch · “Thanks TestUser for the 100 bits!”</span></span>
@@ -24,6 +26,7 @@
     </div>
     <div class="hm-cxe-action is-open">
       <div class="hm-cxe-actionhead">
+        <span class="hx-mi">drag_indicator</span>
         <span class="hm-cxe-actionn">2</span>
         <span class="hm-cxe-tile is-action"><span class="hx-mi">featured_video</span></span>
         <span class="hm-cxe-actiontext"><span class="hm-cxe-actiontitle">Show a banner</span><span class="hm-cxe-actionsum">“TestUser cheered 100 bits!” · 10 s</span></span>
@@ -50,7 +53,7 @@
 
 <ol class="hx-annotations">
   <li data-n="1">The card header: number, action name and a one-line summary filled in with example values. When a folded card is missing something, the summary turns orange and says what, e.g. <em>Banner text is empty.</em> Click the name to open or fold the card.</li>
-  <li data-n="2">Run this action (switch), move up, move down, duplicate, remove, and open or fold.</li>
+  <li data-n="2">Run this action (switch), move up, move down, duplicate, remove, and open or fold. You can also drag a card by its {{icon:drag_indicator}} handle: drop it on the top half of another card to put it before, or the bottom half to put it after. After removing an action, a bar says <em>Removed action N.</em> with an <strong>Undo</strong> button for 8 seconds. If moving or removing actions changes what <code>{actionN.…}</code> variables or an <em>If</em> / <em>Pick at random</em> block point at, the editor warns you (<em>… now point at a different action</em>).</li>
   <li data-n="3">The <code>{ }</code> button inserts a variable at the cursor. The preview line under the field shows the text with example values.</li>
   <li data-n="4">The wait before this action runs. A folded card shows it as <em>wait 3 s</em>.</li>
   <li data-n="5"><strong>Add action</strong> opens the list of actions below. The new card opens and the others fold.</li>
@@ -65,7 +68,7 @@
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead"><span class="hx-mi">forum</span>Chat &amp; social</div>
         <div class="hm-cxe-pgrid">
-          <div class="hm-cxe-popt"><b>Send chat message</b><span>Post in Twitch or YouTube chat</span></div>
+          <div class="hm-cxe-popt"><b>Send chat message</b><span>Post in Twitch, YouTube or Kick chat</span></div>
           <div class="hm-cxe-popt"><b>Send announcement</b><span>Highlighted Twitch announcement</span></div>
           <div class="hm-cxe-popt"><b>Send Discord message</b><span>Post to Discord channels</span></div>
           <div class="hm-cxe-popt"><b>Add greeting</b><span>Save a custom greeting for a viewer</span></div>
@@ -94,6 +97,9 @@
           <div class="hm-cxe-popt"><b>Lock prediction bets</b><span>Stop taking bets on the running prediction</span></div>
           <div class="hm-cxe-popt"><b>Pay out prediction</b><span>Pick the winning outcome of the running prediction</span></div>
           <div class="hm-cxe-popt"><b>Cancel prediction</b><span>Cancel the running prediction and refund every bet</span></div>
+          <div class="hm-cxe-popt"><b>Run an ad</b><span>Start an ad break now (you must be live)</span></div>
+          <div class="hm-cxe-popt"><b>Change chat mode</b><span>Turn slow, followers-only, emote-only or sub-only mode on or off</span></div>
+          <div class="hm-cxe-popt"><b>Add or remove VIP / mod</b><span>Make a viewer a VIP or moderator, or take it away</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -103,6 +109,18 @@
           <div class="hm-cxe-popt"><b>Show a banner</b><span>Scroll a message on the banner overlay</span></div>
           <div class="hm-cxe-popt"><b>Control an overlay</b><span>Run an action on a template overlay</span></div>
           <div class="hm-cxe-popt"><b>Send overlay event</b><span>Advanced: emit a custom WebSocket event</span></div>
+          <div class="hm-cxe-popt"><b>Alert controls</b><span>Pause, resume, skip, clear or mute alerts</span></div>
+          <div class="hm-cxe-popt"><b>Clear banner</b><span>Take the chat overlay's banner down</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">smart_toy</span>Chatbot features</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Giveaway</b><span>Start a giveaway, close entries or draw winners</span></div>
+          <div class="hm-cxe-popt"><b>Viewer queue</b><span>Pick the next viewer, open or close the queue, or add someone</span></div>
+          <div class="hm-cxe-popt"><b>Q&amp;A</b><span>Show the next question, hide it, or add a question</span></div>
+          <div class="hm-cxe-popt"><b>Mini-games</b><span>Start, skip ahead in, or stop a chat mini-game</span></div>
+          <div class="hm-cxe-popt"><b>Song requests</b><span>Request a song, skip the playing one, or clear the queue</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -127,7 +145,11 @@
       </div>
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead"><span class="hx-mi">sports_esports</span>Games</div>
-        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Game hook</b><span>Change values in a supported game (FF7)</span></div></div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Game hook</b><span>Change values in a supported game (FF7)</span></div>
+          <div class="hm-cxe-popt"><b>Look up game progress</b><span>Read a tracked game's completion for later actions</span></div>
+          <div class="hm-cxe-popt"><b>Update game goal</b><span>Count a manual goal up or down, or mark it done</span></div>
+        </div>
       </div>
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead"><span class="hx-mi">account_tree</span>Logic &amp; variables</div>
@@ -137,6 +159,9 @@
           <div class="hm-cxe-popt"><b>Wait until</b><span>Pause until a check is true, then carry on</span></div>
           <div class="hm-cxe-popt"><b>Set a variable</b><span>Save a value every connector and chat command can use</span></div>
           <div class="hm-cxe-popt"><b>Change a counter</b><span>Count a global variable up or down</span></div>
+          <div class="hm-cxe-popt"><b>Delete a variable</b><span>Remove a saved global variable</span></div>
+          <div class="hm-cxe-popt"><b>Run another connector</b><span>Run another connector's actions with this event</span></div>
+          <div class="hm-cxe-popt"><b>Turn a connector on or off</b><span>Switch a connector on, off, or the other way</span></div>
         </div>
       </div>
     </div>
@@ -151,6 +176,7 @@
     <button data-tab="chat" class="is-active">Chat &amp; social</button>
     <button data-tab="twitch">Twitch</button>
     <button data-tab="overlay">Alerts &amp; overlays</button>
+    <button data-tab="chatbot">Chatbot features</button>
     <button data-tab="obs">OBS</button>
     <button data-tab="input">Input &amp; audio</button>
     <button data-tab="system">Files &amp; web</button>
@@ -162,12 +188,12 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
     <tbody>
-    <tr><td><strong>Send chat message</strong></td><td><strong>Message</strong> {{icon:data_object}}; <strong>Send to</strong>: Twitch, YouTube or both</td><td>Posts through the chatbot (your bot account if connected, otherwise your main account). New actions send to Twitch.</td></tr>
+    <tr><td><strong>Send chat message</strong></td><td><strong>Message</strong> {{icon:data_object}}; <strong>Send to</strong>: any of Twitch, YouTube and Kick</td><td>Posts through the chatbot (your bot account if connected, otherwise your main account). New actions send to Twitch. If the message ends up empty, or nothing could be sent, the action reports it instead of passing silently.</td></tr>
     <tr><td><strong>Send announcement</strong></td><td><strong>Announcement</strong> {{icon:data_object}}; <strong>Colour</strong>: Channel colour, Blue, Green, Orange, Purple</td><td>A highlighted Twitch chat announcement. The chatbot needs the announcements permission (<code>moderator:manage:announcements</code>).</td></tr>
     <tr><td><strong>Send Discord message</strong></td><td><strong>Message</strong> {{icon:data_object}}; <strong>Channels</strong>: pick a server and a channel, then <strong>Add</strong></td><td>Posts to every listed channel. Without a Discord connection the editor says <em>Connect Discord in Settings to list your servers and channels.</em> See <a href="help:guide_discord">Connect Discord</a>.</td></tr>
-    <tr><td><strong>Add greeting</strong></td><td><strong>Viewer name</strong> (<code>{username}</code>), <strong>Viewer ID</strong> (<code>{user_id}</code>), <strong>Greeting</strong> {{icon:data_object}}, <strong>Greeting turned on</strong></td><td>Saves a greeting for a viewer, e.g. from a channel points reward.</td></tr>
-    <tr><td><strong>Update greeting</strong></td><td><strong>Greeting ID</strong> (<code>{greeting_id}</code>), <strong>New greeting (leave empty to keep)</strong>, <strong>Greeting on/off</strong>: Don't change, Turn on, Turn off</td><td>Changes a saved greeting.</td></tr>
-    <tr><td><strong>Send greeting</strong></td><td><strong>Viewer name</strong>, <strong>Viewer ID</strong>, <strong>Send even if greeted recently</strong> (on by default)</td><td>Posts that viewer's greeting now.</td></tr>
+    <tr><td><strong>Add greeting</strong></td><td><strong>Viewer name</strong> (<code>{username}</code>), <strong>Viewer ID</strong> (<code>{user_id}</code>), <strong>Greeting</strong> {{icon:data_object}}, <strong>Greeting turned on</strong></td><td>Saves a greeting for a viewer, e.g. from a channel points reward. Viewer name and ID are required. Leaves <code>{actionN.greeting_id}</code> for a later <em>Update greeting</em>.</td></tr>
+    <tr><td><strong>Update greeting</strong></td><td><strong>Greeting ID</strong> {{icon:data_object}}, <strong>New greeting (leave empty to keep)</strong>, <strong>Greeting on/off</strong>: Don't change, Turn on, Turn off</td><td>Changes a saved greeting. Use <code>{actionN.greeting_id}</code> from an earlier <em>Add greeting</em>. Fill in a new greeting or pick on/off, or there is nothing to change.</td></tr>
+    <tr><td><strong>Send greeting</strong></td><td><strong>Viewer name</strong>, <strong>Viewer ID</strong>, <strong>Send even if greeted recently</strong> (on by default)</td><td>Posts that viewer's own greeting now, with every variable filled in, in the chat the event came from (Twitch, YouTube or Kick).</td></tr>
     </tbody>
     </table></div>
     <p>Greetings belong to the chatbot. See <a href="help:chatbot_greetings">Chatbot Greetings</a>.</p>
@@ -183,28 +209,47 @@
     <tr><td><strong>Change stream title</strong></td><td><strong>New title</strong> {{icon:data_object}}</td><td>Up to 140 characters. Outputs <code>{actionN.new_title}</code>.</td></tr>
     <tr><td><strong>Change category</strong></td><td><strong>Category</strong> {{icon:data_object}}</td><td>Uses the closest Twitch category match. Outputs <code>{actionN.new_game}</code>.</td></tr>
     <tr><td><strong>Snooze next ad</strong></td><td>—</td><td>Pushes the next scheduled ad back 5 minutes. Outputs <code>{actionN.snooze_count}</code> (snoozes left).</td></tr>
-    <tr><td><strong>Time out a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Seconds</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}}</td><td>Viewer is a name, @name or user ID (default <code>{username}</code>). Seconds: 1 to 1209600 (14 days). Outputs <code>{actionN.target_user}</code> and <code>{actionN.target_user_id}</code>.</td></tr>
+    <tr><td><strong>Time out a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Seconds</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}}</td><td>Viewer is a name, @name or user ID (default <code>{username}</code>; Mycelian then uses the viewer's Twitch ID, so display names in other alphabets work). Seconds: 1 to 1209600 (14 days). Outputs <code>{actionN.target_user}</code> and <code>{actionN.target_user_id}</code>.</td></tr>
     <tr><td><strong>Ban a viewer</strong> / <strong>Unban a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}} (ban only)</td><td>Unban also lifts a timeout. You can't ban yourself. Same outputs as above. For automatic filters, see <a href="help:chatbot_moderation">Chat moderation</a>.</td></tr>
-    <tr><td><strong>Delete a chat message</strong></td><td><strong>Message ID</strong> {{icon:data_object}}</td><td>Default <code>{message_id}</code>: the message from a <strong>Chat message</strong> trigger. Twitch only deletes messages from the last 6 hours.</td></tr>
+    <tr><td><strong>Delete a chat message</strong></td><td><strong>Message ID</strong> {{icon:data_object}}</td><td>Default <code>{message_id}</code>: the message from a Twitch <strong>Chat message</strong> trigger. Twitch only deletes messages from the last 6 hours.</td></tr>
     <tr><td><strong>Create a clip</strong></td><td>Account for my stream delay</td><td>Clips the last 30 seconds while you are live. Outputs <code>{actionN.clip_url}</code>, <code>{actionN.clip_id}</code> and <code>{actionN.edit_url}</code>; for example post the link with a following <em>Send chat message</em>. Needs a sign-in made after this update (Settings → Twitch → Connect).</td></tr>
     <tr><td><strong>Change a channel point reward</strong></td><td>Reward {{icon:data_object}}, Change (Pause, Unpause, Turn on, Turn off, toggles, Set the cost, Set the title, Set the description), New value {{icon:data_object}}</td><td>Twitch only lets Mycelian change rewards created in Mycelian (Alerts → Channel Points); others report <em>Mycelian can't change the reward</em>. Outputs <code>{actionN.reward_title}</code>, <code>{actionN.reward_cost}</code>, <code>{actionN.reward_paused}</code> and <code>{actionN.reward_enabled}</code>.</td></tr>
     <tr><td><strong>Start a poll</strong> / <strong>End a poll</strong></td><td><strong>Poll overlay</strong></td><td>Runs that overlay's poll as set up in <a href="help:chatbot_polls">Chatbot → Polls</a>. Ending a poll that isn't running is skipped, not reported.</td></tr>
     <tr><td><strong>Start a prediction</strong></td><td><strong>Prediction overlay</strong></td><td>Starts that overlay's prediction as set up in <a href="help:chatbot_predictions">Chatbot → Predictions</a>.</td></tr>
     <tr><td><strong>Lock prediction bets</strong> / <strong>Cancel prediction</strong></td><td>—</td><td>Act on the running prediction. Canceling refunds every bet.</td></tr>
     <tr><td><strong>Pay out prediction</strong></td><td><strong>Winning outcome</strong> {{icon:data_object}}</td><td>The outcome's name, or its number (1 is the first outcome).</td></tr>
+    <tr><td><strong>Run an ad</strong></td><td><strong>Length</strong>: 30 seconds to 3 minutes</td><td>Starts an ad break now; you must be live. Outputs <code>{actionN.length}</code> and <code>{actionN.retry_after}</code> (seconds until the next ad can run).</td></tr>
+    <tr><td><strong>Change chat mode</strong></td><td><strong>Mode</strong>: Slow mode, Followers-only, Emote-only, Sub-only, Unique messages only; <strong>Turn it</strong>: On, Off; <strong>Seconds between messages</strong> (slow, 3 to 120) or <strong>Followed for at least</strong> (followers-only, minutes)</td><td>Outputs <code>{actionN.mode}</code> and <code>{actionN.state}</code>.</td></tr>
+    <tr><td><strong>Add or remove VIP / mod</strong></td><td><strong>Role</strong>: VIP, Moderator; <strong>Change</strong>: Give it, Take it away; <strong>Viewer</strong> {{icon:data_object}} (name, @name or user ID)</td><td>Changing VIPs needs Twitch reconnected once after this update (Settings → Twitch). Outputs <code>{actionN.target_user}</code> and <code>{actionN.target_user_id}</code>.</td></tr>
     </tbody>
     </table></div>
     <p>These use your Twitch sign-in (Settings → Twitch). If one fails with <em>your Twitch sign-in doesn't allow this</em>, click <strong>Connect</strong> there to sign in again with the newest permissions.</p>
+    <p><strong>Time out</strong>, <strong>Ban</strong>, <strong>Unban</strong>, <strong>Delete a chat message</strong> and <strong>Add or remove VIP / mod</strong> only work on Twitch viewers. When the viewer or message comes from a Kick or YouTube event, the action stops and says so, instead of acting on a Twitch account with the same name. A Twitch name you type yourself still works.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="overlay">
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
     <tbody>
-    <tr><td><strong>Play an alert</strong></td><td><strong>Alert</strong>: Bits, Subscription, Resubscription, Gifted subs, Watch streak, Donation, Raid, Follow, Channel points reward; <strong>Amount</strong> (<code>{amount}</code>); <strong>Viewer name</strong> (<code>{username}</code>); <strong>Reward name</strong> (channel points only); <strong>Message</strong> (<code>{message}</code>)</td><td>Plays the alert you set up on the Alerts tab for that type, exactly as a real event would. <strong>Amount</strong> picks which alert: bits, months, gifts, viewers or donation amount. If no alert is set up for that amount, nothing plays. See <a href="help:alerts_overview">Alert System Overview</a>.</td></tr>
+    <tr><td><strong>Play an alert</strong></td><td><strong>Alert</strong>: Bits, Subscription, Resubscription, Gifted subs, Watch streak, Donation, Raid, Follow, Channel points reward; <strong>Amount</strong> (<code>{amount}</code>); <strong>Viewer name</strong> (<code>{username}</code>); <strong>Reward name</strong> (channel points only); <strong>Sub tier</strong> (subs and resubs: From the event, Tier 1-3, Prime); <strong>Currency</strong> (donations; empty uses your alert currency); <strong>Message</strong> (<code>{message}</code>)</td><td>Plays the alert you set up on the Alerts tab for that type, exactly as a real event would. <strong>Amount</strong> picks which alert: bits, months, gifts, viewers or donation amount. When the event has no <code>{amount}</code>, its own number is used (raid viewers, gift count or months). Variables the event doesn't have (like <code>{message}</code> on a follow) are left out. If no alert is set up for that amount, nothing plays. See <a href="help:alerts_overview">Alert System Overview</a>.</td></tr>
     <tr><td><strong>Show a banner</strong></td><td><strong>Banner text</strong> {{icon:data_object}}; <strong>Keep showing until replaced</strong>; <strong>Show for</strong> (seconds, default 10)</td><td>Scrolls the text on the banner overlay.</td></tr>
     <tr><td><strong>Control an overlay</strong></td><td><strong>Overlay</strong>, then <strong>Do</strong>, then any settings that overlay action defines</td><td>Runs an action built into an overlay template, such as updating a counter. The lists come from your installed templates. See <a href="help:templates_intro">Template System Overview</a>.</td></tr>
     <tr><td><strong>Send overlay event</strong></td><td><strong>Event name</strong> (e.g. <code>custom_event</code>); <strong>Event data (JSON)</strong> {{icon:data_object}}</td><td>Advanced. Sends a custom event to your overlays over the local WebSocket, with <code>trigger_id</code> and <code>triggered_at</code> added. See <a href="help:template_websocket">WebSocket Events</a>.</td></tr>
+    <tr><td><strong>Alert controls</strong></td><td><strong>Do</strong>: Pause alerts, Resume alerts, Pause / resume, Skip the current alert, Clear the alert queue, Mute alert sounds, Unmute alert sounds, Mute / unmute, Refresh overlays</td><td>The same controls as the tray menu. Skipping when nothing is playing does nothing. Outputs <code>{actionN.result}</code>, <code>{actionN.paused}</code> and <code>{actionN.muted}</code>.</td></tr>
+    <tr><td><strong>Clear banner</strong></td><td>—</td><td>Takes down the banner on the chat overlay, including one set to keep showing.</td></tr>
+    </tbody>
+    </table></div>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="chatbot">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Giveaway</strong></td><td><strong>Do</strong>: Start (open entries), Close entries, Draw winners, Announce the winners again, Clear the giveaway; <strong>Entry keyword (optional)</strong> {{icon:data_object}} when starting</td><td>Works like <a href="help:chatbot_giveaways">Chatbot → Giveaways</a>. An empty keyword keeps the one set there. Draw winners leaves <code>{actionN.winner}</code> and <code>{actionN.winners}</code>.</td></tr>
+    <tr><td><strong>Viewer queue</strong></td><td><strong>Do</strong>: Pick the next viewer, Pick a random viewer, Open the queue, Close the queue, Open / close, Empty the queue, Clear who's playing, Add a viewer, Remove a viewer; <strong>Viewer</strong> {{icon:data_object}} and <strong>Note (optional)</strong> {{icon:data_object}} when adding</td><td>Works like <a href="help:chatbot_queue">Chatbot → Queue</a>, and says why when the queue is full or closed. Picking leaves <code>{actionN.viewer}</code> (and <code>{actionN.picked}</code> for several).</td></tr>
+    <tr><td><strong>Q&amp;A</strong></td><td><strong>Do</strong>: Show the next question, Hide the question, Approve the next question, Clear waiting questions, Add a question; <strong>Asked by</strong> and <strong>Question</strong> {{icon:data_object}} when adding</td><td>Works like <a href="help:chatbot_qa">Chatbot → Q&amp;A</a>. Showing leaves <code>{actionN.question}</code> and <code>{actionN.asker}</code>.</td></tr>
+    <tr><td><strong>Mini-games</strong></td><td><strong>Do</strong>: Start a game, Skip to the next part, Stop the game; <strong>Game</strong>: Trivia, Marble race, Bits race, Plinko</td><td>See <a href="help:chatbot_games">Chatbot → Mini-games</a>. Outputs <code>{actionN.game}</code>.</td></tr>
+    <tr><td><strong>Song requests</strong></td><td><strong>Do</strong>: Request a song, Skip the playing song, Clear waiting songs; <strong>Requested by</strong> and <strong>Song</strong> {{icon:data_object}} when requesting</td><td>Needs Spotify Premium. Your song request rules (length, explicit songs, blocklist, cooldown) still apply. Requesting leaves <code>{actionN.title}</code>, <code>{actionN.artist}</code> and <code>{actionN.url}</code>. See <a href="help:chatbot_songs">Song requests</a>.</td></tr>
     </tbody>
     </table></div>
   </div>
@@ -238,46 +283,58 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th></tr></thead>
     <tbody>
-    <tr><td rowspan="3"><strong>Press keys / click</strong></td><td><strong>Input: Keyboard</strong>. <strong>Mode</strong>: Press and release, Press and hold (<strong>Hold for</strong>), Repeat (<strong>Times</strong>, <strong>Every</strong>). <strong>Keys</strong> {{icon:data_object}} such as <code>ctrl+c</code>, <code>alt+tab</code>, <code>f12</code>, <code>up</code>.</td></tr>
+    <tr><td rowspan="3"><strong>Press keys / click</strong></td><td><strong>Input: Keyboard</strong>. <strong>Mode</strong>: Press and release, Press and hold (<strong>Hold for</strong>), Repeat (<strong>Times</strong>, <strong>Every</strong>), Let go (release held keys). <strong>Keys</strong> {{icon:data_object}} such as <code>ctrl+c</code>, <code>alt+tab</code>, <code>f12</code>, <code>up</code>, <code>pageup</code>. A key name Mycelian doesn't know stops the action before anything is pressed, and held keys are always let go, even if something goes wrong.</td></tr>
     <tr><td><strong>Input: Mouse</strong>. <strong>Mode</strong>: Single click, Press and hold, Several clicks. <strong>Button</strong>: Left, Right or Middle click.</td></tr>
-    <tr><td><strong>Input: Macro (sequence)</strong>. <strong>Steps</strong>: each row is <em>Keys</em>, <em>Click</em> or <em>Wait</em>, with its own delay. <strong>Add step</strong> adds one.</td></tr>
-    <tr><td rowspan="2"><strong>Change volume</strong></td><td><strong>Control: Audio device</strong>. Pick a <strong>Device</strong>, then <strong>Do</strong>: Set volume (<strong>Volume</strong> slider), Set a random volume, Turn up / Turn down (<strong>By</strong> %), Mute, Unmute, Toggle mute.</td></tr>
-    <tr><td><strong>Control: An app</strong>. Pick a running <strong>App</strong>, then <strong>Do</strong>: Set volume, Mute, Unmute, Toggle mute.</td></tr>
+    <tr><td><strong>Input: Macro (sequence)</strong>. <strong>Steps</strong>: each row is <em>Keys</em>, <em>Click</em> (left, right or middle) or <em>Wait</em>, with its own delay. <strong>Add step</strong> adds one. Numbers like <code>1,5</code> mean 1.5 seconds.</td></tr>
+    <tr><td rowspan="2"><strong>Change volume</strong></td><td><strong>Control: Audio device</strong>. Pick a <strong>Device</strong> (<em>Default device</em> follows whatever your computer uses), then <strong>Do</strong>: Set volume (<strong>Volume</strong> slider), Set a random volume, Turn up / Turn down (<strong>By</strong> %), Mute, Unmute, Toggle mute. The device you pick is the one that changes.</td></tr>
+    <tr><td><strong>Control: An app</strong> (Windows only). Pick a running <strong>App</strong>, then <strong>Do</strong>: Set volume, Mute, Unmute, Toggle mute.</td></tr>
     <tr><td><strong>Control Spotify</strong></td><td><strong>Action</strong>: Play / pause, Play, Pause, Next song, Previous song, Set the volume (<strong>Volume (%)</strong>), Add a song to the queue (<strong>Song</strong> {{icon:data_object}}: a name or a Spotify link). Needs Spotify Premium and Spotify playing on a device. Queueing leaves <code>{actionN.title}</code>, <code>{actionN.artist}</code> and <code>{actionN.url}</code>.</td></tr>
     </tbody>
     </table></div>
-    <p>Key presses go to whichever window has focus, so a game can receive them. <strong>Change volume</strong> has <strong>Undo after</strong>: 0 keeps the change; more than 0 restores the old volume after that many seconds. See <a href="help:troubleshooting_audio">Audio Troubleshooting</a> if nothing changes.</p>
+    <p>Key presses go to whichever window has focus, so a game can receive them. <strong>Change volume</strong> has <strong>Undo after</strong>: 0 keeps the change; more than 0 restores the old volume after that many seconds (a second run while it's waiting adds its time to the same countdown). On macOS a microphone's level is its input volume, so Mute sets it to 0 and Unmute puts the old level back, and only the current output device can be changed; pick it as your Mac's output first. See <a href="help:troubleshooting_audio">Audio Troubleshooting</a> if nothing changes.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="system">
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
     <tbody>
-    <tr><td><strong>Web request</strong></td><td><strong>Method</strong>: GET, POST, PUT, PATCH, DELETE; <strong>URL</strong> {{icon:data_object}}; <strong>Headers (JSON)</strong> {{icon:data_object}}; <strong>Body</strong> {{icon:data_object}} (not for GET)</td><td>Calls a URL, for example a webhook or a smart light. A body that is JSON is sent as JSON; anything else as plain text. A reply code under 400 counts as success.</td></tr>
-    <tr><td><strong>Write to a file</strong></td><td><strong>File</strong> {{icon:data_object}} (e.g. <code>logs/events.txt</code>); <strong>Text</strong> {{icon:data_object}}; <strong>Add to the end instead of replacing</strong> (on by default)</td><td>A relative path is inside the Mycelian data folder. Missing folders are created. No line break is added, so press <kbd>Enter</kbd> at the end of <strong>Text</strong> when adding to the end.</td></tr>
-    <tr><td><strong>Run a command</strong></td><td><strong>Command</strong> {{icon:data_object}}; <strong>Run in folder</strong>; <strong>Stop after</strong> (seconds, default 30)</td><td>Runs the command in your system shell. The editor warns: <em>Runs programs on your computer. Only use commands you trust.</em> Variables are inserted as safe, quoted text, so viewers can't sneak in extra commands.</td></tr>
+    <tr><td><strong>Web request</strong></td><td><strong>Method</strong>: GET, POST, PUT, PATCH, DELETE; <strong>URL</strong> {{icon:data_object}}; <strong>Headers (JSON)</strong> {{icon:data_object}}; <strong>Body</strong> {{icon:data_object}} (not for GET); <strong>Give up after</strong> (seconds, default 15)</td><td>Calls a URL, for example a webhook or a smart light. The URL must start with <code>http://</code> or <code>https://</code>; variables in it are made URL-safe, so a message with <code>&amp;</code> or <code>#</code> can't break it. A body that is JSON is sent as JSON; anything else as plain text. A reply code under 400 counts as success.</td></tr>
+    <tr><td><strong>Write to a file</strong></td><td><strong>File</strong> {{icon:data_object}} (e.g. <code>logs/events.txt</code>); <strong>Text</strong> {{icon:data_object}}; <strong>Add to the end instead of replacing</strong> (on by default)</td><td>A relative path is inside the Mycelian folder. Missing folders are created. No line break is added, so press <kbd>Enter</kbd> at the end of <strong>Text</strong> when adding to the end.</td></tr>
+    <tr><td><strong>Run a command</strong></td><td><strong>Command</strong> {{icon:data_object}}; <strong>Run in folder</strong>; <strong>Stop after</strong> (seconds, default 30)</td><td>Runs the command in your system shell. The editor warns: <em>Runs programs on your computer. Only use commands you trust.</em> Variables are inserted as safe, quoted text, so viewers can't sneak in extra commands. An empty <strong>Run in folder</strong> or a relative one is inside the Mycelian folder. <strong>Stop after</strong> can be up to an hour.</td></tr>
     </tbody>
     </table></div>
   </div>
 
   <div class="hx-tab-panel" data-panel="game">
+    <h3>Game hook</h3>
     <p><strong>Game hook</strong> changes a running single-player game, for example adding gil when someone redeems channel points. Pick the <strong>Game</strong> (<em>Final Fantasy VII (2013)</em>) and an <strong>Operation</strong>, then fill in its fields. Their <code>{ }</code> menus add game variables such as <code>{random_character}</code> or <code>{hooks.ff7.party.0.name}</code>.</p>
-    <p>It needs Game Hooks turned on and the game running on Windows; battle-only operations are skipped outside battle. If an enabled Game hook action's hook is off or not attached, the <strong>whole connector</strong> is skipped, not only that action.</p>
+    <p>It needs Game Hooks turned on and the game running on Windows; battle-only operations are skipped outside battle. If an enabled Game hook action's hook is off or not attached, the <strong>whole connector</strong> is skipped, not only that action. A Game hook inside an <em>If</em> or <em>Pick at random</em> block that won't run doesn't count, so you can use <em>If</em> to do something else while the game is closed.</p>
     <p>Supported games, operations and their extra variables are on <a href="help:game_hooks">Game Hooks</a>.</p>
+    <h3>Games Tracker</h3>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Look up game progress</strong></td><td><strong>Game</strong> {{icon:data_object}} (empty: the most recently played game), <strong>Platform</strong>: Any, PlayStation, Steam</td><td>Reads a tracked game's completion so later actions can use it, e.g. <code>{actionN.title}</code>, <code>{actionN.platform}</code>, <code>{actionN.progress}</code> and <code>{actionN.earned}</code>.</td></tr>
+    <tr><td><strong>Update game goal</strong></td><td><strong>Game</strong> {{icon:data_object}}, <strong>Platform</strong>, <strong>Goal</strong> {{icon:data_object}}, <strong>Change</strong>: Count up, Count down, Set the count to, Mark done, Reset to 0; amount</td><td>Changes a manual goal from the <a href="help:games_tracker">Games Tracker</a>, for example a death counter goal from a <code>!death</code> command. Leaves <code>{actionN.goal_name}</code>, <code>{actionN.goal_current}</code> and <code>{actionN.goal_target}</code>.</td></tr>
+    </tbody>
+    </table></div>
   </div>
   <div class="hx-tab-panel" data-panel="logic">
-    <p>Logic actions change which of the <em>following</em> actions run. They count actions by position in the list, and the editor indents the actions they cover: a green edge for <em>when true</em>, amber for <em>otherwise</em>, and the accent colour for <em>Pick at random</em>. Blocks can sit inside each other; count the inner block's actions in the outer one.</p>
+    <p>Logic actions change which of the <em>following</em> actions run. They count actions by position in the list, and the editor indents the actions they cover: a green edge for <em>when true</em>, amber for <em>otherwise</em>, and the accent colour for <em>Pick at random</em>. Blocks can sit inside each other; count the inner block's actions in the outer one. When a block is skipped, the blocks inside it are skipped with it.</p>
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th><th>What it does</th></tr></thead>
     <tbody>
-    <tr><td><strong>If / otherwise</strong></td><td>Value {{icon:data_object}}, Check, Compare with {{icon:data_object}}, When true run the next … actions, Otherwise run the following … actions</td><td>Numbers compare as numbers (so <code>{amount}</code> more than <code>100</code> works), text ignores upper and lower case. Leaves <code>{actionN.result}</code> (true or false)</td></tr>
-    <tr><td><strong>Pick at random</strong></td><td>Choose one of the next … actions, Chances</td><td>Chances such as <code>3, 1, 1</code> make the first three times as likely; empty means equal. Leaves <code>{actionN.picked}</code></td></tr>
-    <tr><td><strong>Wait until</strong></td><td>Value, Check, Compare with, Give up after (1–600 s), Then</td><td>Checks every half second. When time runs out it either runs the rest anyway or stops the connector. A connector that waits runs beside the others, so nothing else is held up</td></tr>
-    <tr><td><strong>Set a variable</strong></td><td>Name, Value {{icon:data_object}}</td><td>Saves a global variable, for example <code>last_raider</code> = <code>{username}</code></td></tr>
-    <tr><td><strong>Change a counter</strong></td><td>Name, Change (Count up, Count down, Reset to 0), By {{icon:data_object}}</td><td>A counter that isn't a number yet starts at 0</td></tr>
+    <tr><td><strong>If / otherwise</strong></td><td>Value {{icon:data_object}}, Check, Compare with {{icon:data_object}}, When true run the next … actions, Otherwise run the following … actions</td><td>Numbers compare as numbers (so <code>{amount}</code> more than <code>100</code> works), text ignores upper and lower case. A variable the event doesn't have counts as empty. With <em>matches pattern</em>, text from variables is matched as plain text. Leaves <code>{actionN.result}</code> (true or false) and <code>{actionN.left}</code> (the value checked)</td></tr>
+    <tr><td><strong>Pick at random</strong></td><td>Choose one of the next … actions, Chances</td><td>Chances such as <code>3, 1, 1</code> (one number per action) make the first three times as likely; empty means equal. Actions that are switched off are never picked. Leaves <code>{actionN.picked}</code> (1, 2, …)</td></tr>
+    <tr><td><strong>Wait until</strong></td><td>Value, Check, Compare with, Give up after (1–600 s), Then</td><td>Checks every half second. When time runs out it either runs the rest anyway or stops the connector. A connector that waits runs beside the others, so nothing else is held up. Editing, turning off or deleting the connector stops a wait that is running. Leaves <code>{actionN.timed_out}</code> and <code>{actionN.value}</code> (the last value checked)</td></tr>
+    <tr><td><strong>Set a variable</strong></td><td>Name, Value {{icon:data_object}}</td><td>Saves a global variable, for example <code>last_raider</code> = <code>{username}</code>. Text that only looks like a number (<code>007</code>, long IDs) is kept exactly as text. Leaves <code>{actionN.name}</code> and <code>{actionN.value}</code></td></tr>
+    <tr><td><strong>Change a counter</strong></td><td>Name, Change (Count up, Count down, Reset to 0), By {{icon:data_object}}</td><td>A counter that isn't a number yet starts at 0. <strong>By</strong> must be a number. Leaves <code>{actionN.name}</code> and <code>{actionN.value}</code> (the new value)</td></tr>
+    <tr><td><strong>Delete a variable</strong></td><td>Name</td><td>Removes a saved <code>{global.name}</code>. Deleting one that doesn't exist does nothing. Leaves <code>{actionN.deleted}</code> (yes/no)</td></tr>
+    <tr><td><strong>Run another connector</strong></td><td>Connector, Only when its own conditions pass, Run it even when it's off</td><td>Runs the other connector's actions straight away with this event's variables, skipping its trigger. It runs alongside this one, so this connector doesn't wait for it. It can't run itself, and up to 3 connectors can run each other in a row. The other connector gets <code>{chained_from}</code> (this connector's name)</td></tr>
+    <tr><td><strong>Turn a connector on or off</strong></td><td>Connector, Turn it: On, Off, The other way (on ↔ off)</td><td>A connector can turn itself off, for example to run only once. Leaves <code>{actionN.enabled}</code> (yes/no)</td></tr>
     </tbody>
     </table></div>
-    <p><strong>Global variables</strong> are kept after restarts and work everywhere as <code>{global.name}</code>: in any connector, in <em>If</em> and <em>Wait until</em> checks, and in <a href="help:chatbot_variables">Chatbot responses</a> (for example <code>Deaths so far: {global.deaths}</code>). Names use letters, digits and <code>_</code>. Saved ones appear in the variable list under <em>Global variables</em>.</p>
+    <p><strong>Global variables</strong> are kept after restarts and work everywhere as <code>{global.name}</code>: in any connector, in <em>If</em> and <em>Wait until</em> checks, and in <a href="help:chatbot_variables">Chatbot responses</a> (for example <code>Deaths so far: {global.deaths}</code>). Names use letters, digits and <code>_</code>, and the editor won't save other names. Saved ones appear in the variable list under <em>Global variables</em>. When one changes, the <strong>Variable changed</strong> trigger can run another connector (see <a href="help:connector_triggers">Triggers</a>).</p>
   </div>
 </div>
 
@@ -332,7 +389,7 @@
 <tr><td><code>{amount:,}</code>, <code>{amount:.2f}</code></td><td>A formatted number: <code>1,234</code> or <code>12.50</code>.</td></tr>
 <tr><td><code>{message.word.2}</code></td><td>The 2nd word of the message.</td></tr>
 <tr><td><code>{message_after_conditions}</code>, <code>{message_after_word.1}</code>, <code>{message_after_from_word.2}</code></td><td>The message with the text matched by your Message conditions removed, its 1st word, or the rest from its 2nd word. See <a href="help:connector_conditions">Conditions</a>.</td></tr>
-<tr><td><code>{action1.item_name}</code>, <code>{action1.target_name}</code>…</td><td>Results of an earlier Game hook or Twitch action (shoutout, raid, marker, title, category, ad snooze). The <code>{ }</code> menu lists them under <em>Earlier actions</em>.</td></tr>
+<tr><td><code>{action1.item_name}</code>, <code>{action2.winner}</code>…</td><td>Results of an earlier action in the same run, by its number. The <code>{ }</code> menu lists them under <em>Earlier actions</em>. Actions that leave results: Game hook, Look up game progress, Update game goal, Add greeting, the Twitch actions (shoutout, raid, marker, title, category, ad snooze, clip, reward, time out, ban, unban, run an ad, chat mode, VIP / mod), Control Spotify (queue), If / otherwise, Pick at random, Wait until, Set a variable, Change a counter, Delete a variable, Run another connector, Turn a connector on or off, Alert controls, Giveaway, Viewer queue, Q&amp;A, Mini-games and Song requests. Each action's results are listed in its row above.</td></tr>
 </tbody>
 </table></div>
 
@@ -342,9 +399,9 @@
 </details>
 
 <ul>
-  <li><strong>Names must match exactly.</strong> A name Mycelian doesn't know is left as written, braces and all, so a typo like <code>{UserName}</code> shows up in chat as <code>{UserName}</code>. The preview line shows this before you save. A known variable with no value, such as an empty cheer message, becomes empty text.</li>
+  <li><strong>Names must match exactly.</strong> A name Mycelian doesn't know is left as written, braces and all, so a typo like <code>{UserName}</code> shows up in chat as <code>{UserName}</code>. The preview line shows this before you save. A known variable with no value, such as an empty cheer message, becomes empty text. In <strong>Play an alert</strong>, <strong>If</strong> and <strong>Wait until</strong>, a variable the event doesn't have counts as empty.</li>
   <li><strong>JSON fields</strong> (<strong>Event data</strong>, <strong>Headers</strong>, <strong>Body</strong>) take variables directly: <code>{"user": "{username}", "amount": {amount}}</code>. Inside quotes the value is made safe for JSON; without quotes a number stays a number. The editor checks the JSON with example values and shows <em>Not valid JSON (…)</em> if something is off.</li>
-  <li><strong>Run a command</strong> quotes every variable it inserts, so chat text can't run extra commands.</li>
+  <li><strong>Run a command</strong> quotes every variable it inserts, so chat text can't run extra commands. <strong>Web request</strong> URLs make every variable URL-safe. <strong>Change stream title</strong>, <strong>Change category</strong> and <strong>Add stream marker</strong> fill in variables once, so a viewer typing <code>{global.something}</code> in chat can't pull in your saved values.</li>
 </ul>
 
 <pre><code>Thanks {username} for the {amount} bits!
@@ -353,7 +410,7 @@ Stream started at {time:%-I:%M %p} on {date:%A}</code></pre>
 
 <h2>Card labels</h2>
 
-<p>The connector card uses the same action names as the editor, with the most useful detail added, for example <span class="hm-cx-abadge">Send chat message → Twitch + YouTube</span>, <span class="hm-cx-abadge">OBS — Set program scene</span>, <span class="hm-cx-abadge">Play an alert: Raid</span>, <span class="hm-cx-abadge">Show a banner (until replaced)</span>, <span class="hm-cx-abadge">Press keys / click: ctrl+b</span>, <span class="hm-cx-abadge">Write to a file: events.txt</span> or <span class="hm-cx-abadge">Web request → example.com</span>. Search on the Connectors tab matches these labels.</p>
+<p>The connector card uses the same action names as the editor, with the most useful detail added, for example <span class="hm-cx-abadge">Send chat message → Twitch + Kick</span>, <span class="hm-cx-abadge">OBS — Set program scene</span>, <span class="hm-cx-abadge">Play an alert: Raid</span>, <span class="hm-cx-abadge">Show a banner (until replaced)</span>, <span class="hm-cx-abadge">Press keys / click: ctrl+b</span>, <span class="hm-cx-abadge">Write to a file: events.txt</span> or <span class="hm-cx-abadge">Web request → example.com</span>. Search on the Connectors tab matches these labels.</p>
 
 <h2>Good practice</h2>
 
@@ -362,6 +419,7 @@ Stream started at {time:%-I:%M %p} on {date:%A}</code></pre>
   <li>Give overlays time: set a wait on an action that depends on a scene or banner from the previous one.</li>
   <li>Keep chat replies short and rare. Add <a href="help:connector_conditions">conditions</a> or a <strong>Cooldown</strong> so a busy chat does not trigger a flood.</li>
   <li>Keep viewer text away from <strong>Press keys / click</strong>, and only run commands you trust.</li>
+  <li>Use the same steps in several connectors? Put them in one connector and call it with <strong>Run another connector</strong>, so you only have one place to edit.</li>
   <li>If actions cause lag, see <a href="help:troubleshooting_performance">Performance Optimization</a>.</li>
 </ul>
 
