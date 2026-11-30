@@ -473,69 +473,25 @@ def _inject_animation_observer() -> None:
 
 
 def _schedule_spore_legacy_widget_notice() -> None:
-    """One summary notice when templates still store a counter or data display as text.
+    """Convert the user's Spore templates to the current data feeds, once per launch.
 
-    Skipped when the same list was already reported and that notice is still in the
-    notification centre, so it doesn't come back at every launch.
+    Templates with old feeds, counter rules or a counter / data display stored as a Text
+    block are backed up and re-saved off the UI thread; one notice lists what changed.
+    Nothing is done (or shown) when every template is current.
     """
 
-    def notify_legacy() -> None:
-        try:
-            from .notification_engine import (
-                get_history,
-                nav_actions_main_tab,
-                nav_spore_template,
-                notify,
-            )
-            from .spore_studio.data_feed_registry import templates_needing_widget_resave
+    def start_upgrade() -> None:
+        def run() -> None:
+            try:
+                from .spore_studio.feed_upgrade import run_startup_upgrade
 
-            rows = []
-            for row in templates_needing_widget_resave():
-                name = str(row.get("template") or "").strip()
-                if name:
-                    kind = "counter" if row.get("mode") == "counter" else "data display"
-                    rows.append((name, kind))
-            if not rows:
-                return
-            rows.sort(key=lambda item: item[0].lower())
-            dedupe_key = "spore:legacy_text_widgets"
-            details = "\n".join(f"{name}: Text {kind}" for name, kind in rows)
-            if any(
-                entry.get("dedupe_key") == dedupe_key and entry.get("details") == details
-                for entry in get_history()
-            ):
-                return
-            names = [name for name, _kind in rows]
-            if len(names) == 1:
-                title = f"\u201c{names[0]}\u201d needs a re-save in Spore Studio"
-                message = (
-                    f"It still shows a {rows[0][1]} as a Text block. Saving it once turns that "
-                    "into its own widget."
-                )
-                actions = nav_spore_template(names[0])
-            else:
-                shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
-                title = f"{len(names)} Spore templates need a re-save"
-                message = (
-                    f"{shown} still show a counter or data display as a Text block. Saving each "
-                    "one once turns it into its own widget."
-                )
-                actions = nav_actions_main_tab("Spore Studio")
-            notify(
-                message,
-                type="warning",
-                source="spore_studio",
-                title=title,
-                hint="Open the template in Spore Studio and click Save.",
-                details=details,
-                actions=actions,
-                dedupe_key=dedupe_key,
-                dedupe_cooldown_sec=3600,
-            )
-        except Exception as e:
-            logger.error("Spore Studio legacy widget notice failed: %s", e, exc_info=True)
+                run_startup_upgrade()
+            except Exception as e:
+                logger.error("Spore Studio feed upgrade failed: %s", e, exc_info=True)
 
-    layout_schedule(2.0, notify_legacy, once=True)
+        threading.Thread(target=run, name="SporeFeedUpgrade", daemon=True).start()
+
+    layout_schedule(2.0, start_upgrade, once=True)
 
 
 def _schedule_streamdeck_plugin_version_check() -> None:

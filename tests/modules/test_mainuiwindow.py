@@ -250,73 +250,48 @@ def test_inject_animation_observer_once(monkeypatch):
     assert heads == [(mw.ANIMATION_OBSERVER_SCRIPT, True)]
 
 
-@pytest.fixture
-def legacy(monkeypatch, sched, notes):
-    from modules import notification_engine as ne
-    from modules.spore_studio import data_feed_registry as dfr
+def test_spore_feed_upgrade_runs_off_the_ui_thread(monkeypatch, sched):
+    from modules.spore_studio import feed_upgrade
 
-    state = SimpleNamespace(rows=[], history=[])
-    monkeypatch.setattr(dfr, "templates_needing_widget_resave", lambda: state.rows)
-    monkeypatch.setattr(ne, "get_history", lambda: state.history)
+    ran = []
+    threads = []
+
+    class FakeThread:
+        def __init__(self, target=None, name=None, daemon=None):
+            threads.append((name, daemon))
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(mw.threading, "Thread", FakeThread)
+    monkeypatch.setattr(feed_upgrade, "run_startup_upgrade", lambda: ran.append(True))
     mw._schedule_spore_legacy_widget_notice()
     ((kind, (delay, cb), kw),) = sched
     assert kind == "layout" and delay == 2.0 and kw == {"once": True}
-    state.run = cb
-    state.notes = notes
-    return state
+    cb()
+    assert ran == [True] and threads == [("SporeFeedUpgrade", True)]
 
 
-def test_legacy_notice_nothing_to_report(legacy):
-    legacy.rows = [{"template": "  ", "mode": "counter"}]
-    legacy.run()
-    assert legacy.notes == []
+def test_spore_feed_upgrade_errors_logged(monkeypatch, sched, caplog):
+    from modules.spore_studio import feed_upgrade
 
+    class FakeThread:
+        def __init__(self, target=None, name=None, daemon=None):
+            self.target = target
 
-def test_legacy_notice_single_template(legacy):
-    legacy.rows = [{"template": "Card", "mode": "counter"}]
-    legacy.run()
-    ((msg, kw),) = legacy.notes
-    assert kw["title"] == "“Card” needs a re-save in Spore Studio"
-    assert "It still shows a counter as a Text block." in msg
-    assert kw["actions"] == [{"kind": "navigate", "main_tab": "Spore Studio", "spore_template": "Card"}]
-    assert kw["details"] == "Card: Text counter" and kw["dedupe_key"] == "spore:legacy_text_widgets"
-
-
-def test_legacy_notice_many_templates(legacy):
-    legacy.rows = [{"template": n, "mode": "data"} for n in ("g", "B", "a", "f", "e", "d", "C")]
-    legacy.run()
-    ((msg, kw),) = legacy.notes
-    assert kw["title"] == "7 Spore templates need a re-save"
-    assert msg.startswith("a, B, C, d, e and 2 more still show")
-    assert kw["actions"] == [{"kind": "navigate", "main_tab": "Spore Studio"}]
-    assert "a: Text data display" in kw["details"]
-
-
-def test_legacy_notice_few_templates_no_more_suffix(legacy):
-    legacy.rows = [{"template": "x"}, {"template": "y"}]
-    legacy.run()
-    assert legacy.notes[0][0].startswith("x, y still show")
-
-
-def test_legacy_notice_skipped_when_already_in_history(legacy):
-    legacy.rows = [{"template": "Card", "mode": "counter"}]
-    legacy.history = [{"dedupe_key": "spore:legacy_text_widgets", "details": "Card: Text counter"}]
-    legacy.run()
-    assert legacy.notes == []
-    legacy.history = [{"dedupe_key": "spore:legacy_text_widgets", "details": "Old: Text counter"}]
-    legacy.run()
-    assert len(legacy.notes) == 1
-
-
-def test_legacy_notice_errors_logged(legacy, monkeypatch, caplog):
-    from modules.spore_studio import data_feed_registry as dfr
+        def start(self):
+            self.target()
 
     def boom():
-        raise RuntimeError("registry")
+        raise RuntimeError("upgrade")
 
-    monkeypatch.setattr(dfr, "templates_needing_widget_resave", boom)
-    legacy.run()
-    assert "legacy widget notice failed" in caplog.text
+    monkeypatch.setattr(mw.threading, "Thread", FakeThread)
+    monkeypatch.setattr(feed_upgrade, "run_startup_upgrade", boom)
+    mw._schedule_spore_legacy_widget_notice()
+    ((_kind, (_delay, cb), _kw),) = sched
+    cb()
+    assert "feed upgrade failed" in caplog.text
 
 
 def test_streamdeck_plugin_check_scheduled_once(monkeypatch, sched, caplog):

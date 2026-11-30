@@ -15,6 +15,11 @@ Spore Studio:
     [x] - Add in an interactive walkthrough. This will basically be a brief walkthrough where the app will disable most of the UI, point to areas of importance and explain what they do, and the user clicks a next button to proceed through. This should be triggerable from a button next to the "RELOAD EDITOR" button.
     [x] - Unify how every block gets data. One Data feed category (source, filters, formatting, timing) for all widgets, plus dynamically discovered template outputs such as the roulette result. Widget-specific options stay in their own section. Codegen writes each widget's results into the template JSON outputs block.
     [x] - Split Counter and Data Display out of the Text widget (optional scroll). Migrate old text modes on the next save, and notify when a template still needs that save. Data feed filters and field lists follow the events that are turned on.
+    [x] - Redesign the Data Feed panel: Source > Filter > Value > Action, several feeds and several actions per feed, formula-based values (e.g. {gift_qty} * 60 added as seconds), a full-size dialog with a test panel, and read-only flow cards in the properties panel. Convert every shipped template and auto-convert user templates at startup (with backups).
+    [ ] - Data feed cards: show "Fired N times this session / last fired" (needs the overlay or preview to report feed runs back to the editor)
+    [ ] - Template codegen: elements that use the same font file share one font alias (the last element's), so per-element Font family settings stop working (seen in giveaway: keyword, count, closed and winner heading)
+    [ ] - Persisted counters: sporeDbGet returns the whole reply when it has no data field, so saved counter docs pick up junk keys (path, request_id, data: null). The counts are right
+    [ ] - List codegen still writes the old data-spore-list-source / -event / -alert-type attributes; remove them with the old list binder
 
 Chat Template:
     [x] - Add ability to display new Twitch GIFs. Create enable/disable toggle and have it disabled by default (keep current behavior when off), and add setting to scale the size.
@@ -140,6 +145,7 @@ New Features:
 -Added Kick! Kick chat can show in the chat overlay (off by default), and subs, gifted subs and hosts play your alerts and show in the Activity Feed with a Kick badge. Chatbot commands work in Kick chat and can reply there, connectors have Kick triggers, and you can add a separate Kick bot account
 -Stream Deck keys now need a pairing code, so websites can't press your buttons for you. On the same PC it pairs by itself; for a Stream Deck on another PC, copy the code from Settings > App Settings. Reinstall the Stream Deck plugin after updating
 
+-Spore Studio's Data Feed is redesigned. Each feed is set up in a full-size editor in four steps (Source, Filter, Value, Action), a block can have several feeds and each feed several actions, and values can use formulas like gift subs x 60 seconds. A test panel shows exactly what a feed will do, and recipes set up common feeds in one click. Your existing templates are converted automatically when you update (a backup is kept)
 Bugfixes:
 -Tab switching is much faster, and the app does a lot less unnecessary reloading
 -Spore Studio no longer reloads every time you switch back to its tab
@@ -148,3 +154,7 @@ Bugfixes:
 -Fixed "Clear alert queue" from Source Controls and Stream Deck not doing anything
 -Cleaned up buttons and dialogs so they look and act the same across the app (no more all caps buttons)
 -Channel Points alert settings are now in the same order as the other alerts
+-Spore Studio alerts filtered to a kind (like Bits) now match real Twitch cheers, Power-ups and Kick Kicks, and a feed listening to alerts no longer runs twice for the same alert
+-Fixed the Giveaway template's row template setting doing nothing, the panel staying up after a sync with nothing running, and the winner card staying up after a clear
+-Fixed the Bit Counter template counting every alert instead of only bits, and it now keeps its total across reloads
+-Fixed the song queue and viewer queue icons showing a broken character

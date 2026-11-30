@@ -7400,9 +7400,16 @@
     }
 
     /* A sample payload for the feed's source: the test event in the dialog and the flow examples. */
+    /* Numbers that make a readable example when the event registry has none. */
+    var FEED_SAMPLE_NUMBERS = { amt_cheered: 500, amount: 10, gift_qty: 3, raider_count: 25, viewers: 25, bpm: 82 };
+
     function feedSamplePayload(feed) {
         var fields = feedPayloadFields(feed);
         var sample = feedSampleData(fields);
+        fields.forEach(function (f) {
+            var nice = FEED_SAMPLE_NUMBERS[f.key];
+            if (nice != null && f.type === "number" && !(f.examples && f.examples.length)) { sample[f.key] = nice; }
+        });
         var kinds = feedAlertKinds(feed);
         if (feedIsAlertSource(feed) || feedHasKey(fields, "alert_type")) {
             if (kinds.length) { sample.alert_type = kinds[0]; }
@@ -7571,7 +7578,7 @@
         }
         var item = SFC.buildItem(feed, row, valueKind);
         out.push({ state: "value", text: "= " + (item.value === "" ? "(no number)" : feedNumberText(item.value)) +
-            (item.text !== "" && String(item.text) !== String(item.value) ? "   “" + item.text + "”" : "") });
+            (item.custom_text && item.text !== "" ? "   “" + item.text + "”" : "") });
         if (Number(feed.timing.delay_ms)) {
             out.push({ state: "info", text: "Waits " + feedNumberText(feed.timing.delay_ms) + " ms" });
         }
