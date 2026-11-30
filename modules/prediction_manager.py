@@ -138,6 +138,10 @@ class PredictionManager:
         self._live: Optional[Dict[str, Any]] = None  # normalised prediction + "template"
         self._last_error: Dict[str, str] = {}
         self._load_failed = False
+        # (stage, prediction id) already sent to connectors. Starting from the
+        # app sends "begin" and Twitch then reports the same begin, which used
+        # to run "Prediction started" connectors twice.
+        self._dispatched: List[Tuple[str, str]] = []
         if persist:
             self._load()
 
@@ -505,7 +509,16 @@ class PredictionManager:
             logger.debug("prediction stats: %s", exc)
 
     def _dispatch(self, kind: str, snapshot: Dict[str, Any]) -> None:
-        """Connector triggers for prediction begin / lock / end."""
+        """Connector triggers for prediction begin / lock / end (once per prediction and stage)."""
+        stage = {"resolved": "end", "canceled": "end"}.get(str(kind), str(kind))
+        pid = str((snapshot or {}).get("prediction_id") or "")
+        if pid and stage in ("begin", "lock", "end"):
+            key = (stage, pid)
+            with self._lock:
+                if key in self._dispatched:
+                    return
+                self._dispatched.append(key)
+                del self._dispatched[:-30]
         try:
             from . import connector_integration
 

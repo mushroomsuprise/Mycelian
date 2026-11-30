@@ -35,7 +35,8 @@ def test_every_trigger_has_variables_fields_and_a_firing_sample():
     assert len(values) == len(set(values))
     assert set(values) == {t.value for t in TriggerType}
     for t in cv.TRIGGERS:
-        assert t["group"] in {"Twitch", "YouTube", "Tips", "OBS", "Games", "Controls", "Time", "Other", "Heart rate", "Discord", "Kick"}
+        assert t["group"] in {"Twitch", "YouTube", "Tips", "OBS", "Games", "Controls", "Time", "Other", "Heart rate", "Discord", "Kick",
+                              "Spore Studio", "Chatbot", "Spotify", "Alerts", "Variables"}
         assert t["fires"] is True and t["label"] and t["hint"]
         value = t["value"]
         assert value in cv.EVENT_VARIABLES and value in cv.CONDITION_FIELDS

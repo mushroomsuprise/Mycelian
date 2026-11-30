@@ -163,3 +163,110 @@ def test_moderation_schemas_and_summaries():
     assert schemas.summarize("twitch_timeout_user", {"user": "Ann", "seconds": "60"}, lambda t: t) == "Time out Ann for 60s"
     assert schemas.summarize("twitch_ban_user", {}, lambda t: t) == "Ban a viewer"
     assert schemas.summarize("twitch_delete_message", {}, lambda t: t) == "Delete the chat message"
+
+
+def test_moderation_refuses_kick_and_youtube_viewers(helix):
+    """{username} from a Kick/YouTube event is someone else on Twitch: don't act on them."""
+    calls, _answers = helix
+    from modules import connector_core as core
+
+    for platform, event_type in (("kick", "kick_chat_message"), ("youtube", "youtube_chat_message")):
+        for kind in ("twitch_timeout_user", "twitch_ban_user", "twitch_delete_message"):
+            slot = {}
+            token = core._action_problem.set(slot)
+            try:
+                ok = asyncio.run(make(kind).execute(
+                    {"action_index": 1, "action_results": {}},
+                    {"username": "Ann", "message_id": "m1", "source": platform, "event_type": event_type}))
+            finally:
+                core._action_problem.reset(token)
+            assert ok is False and "can only" in slot["reason"]
+    assert calls == []
+
+
+def test_moderation_typed_name_still_works_on_kick_event(helix):
+    calls, answers = helix
+    answers.extend([{"data": [{"id": "7", "login": "spammer"}]}, {"data": []}])
+    ok = asyncio.run(make("twitch_ban_user", user="spammer").execute(
+        {"action_index": 1, "action_results": {}}, {"username": "Ann", "source": "kick"}))
+    assert ok and calls[0][2] == {"login": "spammer"}
+
+
+def test_moderation_uses_event_user_id_for_display_names(helix):
+    calls, answers = helix
+    answers.extend([{"data": [{"id": "99", "display_name": "日本語"}]}, {"data": []}])
+    ok = asyncio.run(make("twitch_timeout_user").execute(
+        {"action_index": 1, "action_results": {}},
+        {"username": "日本語", "user_id": "99", "event_type": "twitch_chat_message"}))
+    assert ok and calls[0][2] == {"id": "99"}
+
+
+def test_reward_cost_and_timeout_infinity_are_rejected(helix):
+    _calls, answers = helix
+    answers.append(REWARDS)
+    assert run_action(make("twitch_update_reward", reward="r1", change="cost", value="inf"))[0] is False
+    answers.append({"data": [{"id": "5", "login": "x"}]})
+    assert run_action(make("twitch_timeout_user", user="x", seconds="inf"))[0] is False
+
+
+@pytest.fixture
+def problems():
+    from modules import connector_core as core
+
+    slot = {}
+    token = core._action_problem.set(slot)
+    yield slot
+    core._action_problem.reset(token)
+
+
+def test_run_ad_rounds_length_and_reports(helix, problems):
+    calls, answers = helix
+    answers.append({"data": [{"length": 90, "retry_after": 480}]})
+    ok, out = run_action(make("twitch_run_ad", length="100"))
+    assert ok and out == {"length": "90", "retry_after": "480"}
+    assert calls[0] == ("POST", "/channels/commercial", None, {"broadcaster_id": "42", "length": 90})
+    answers.append(cl.HelixError(400, "not live"))
+    assert run_action(make("twitch_run_ad"))[0] is False and "must be live" in problems["hint"]
+    answers.append(cl.LookupFailure("not_connected", "x"))
+    assert run_action(make("twitch_run_ad"))[0] is False and problems["reason"] == "Twitch isn't connected"
+
+
+def test_chat_mode(helix, problems):
+    calls, answers = helix
+    answers.append({"data": []})
+    ok, out = run_action(make("twitch_chat_mode", mode="slow", state="on", value="500"))
+    assert ok and out == {"mode": "slow", "state": "on"}
+    assert calls[0] == ("PATCH", "/chat/settings", {"broadcaster_id": "42", "moderator_id": "42"},
+                        {"slow_mode": True, "slow_mode_wait_time": 120})
+    answers.append({"data": []})
+    assert run_action(make("twitch_chat_mode", mode="emote", state="off"))[0]
+    assert calls[-1][3] == {"emote_mode": False}
+    assert run_action(make("twitch_chat_mode", mode="followers", value="soon"))[0] is False
+    assert "minutes" in problems["reason"] and len(calls) == 2
+    assert run_action(make("twitch_chat_mode", mode="party"))[0] is False
+    answers.append(cl.HelixError(403, "missing scope"))
+    assert run_action(make("twitch_chat_mode", mode="subscribers"))[0] is False
+    assert "sign" in problems["hint"].lower()
+
+
+def test_set_role_add_remove_and_errors(helix, problems):
+    calls, answers = helix
+    user = {"data": [{"id": "9", "login": "ann", "display_name": "Ann"}]}
+    answers.extend([user, {}])
+    ok, out = run_action(make("twitch_set_role", role="vip", change="add", user="ann"))
+    assert ok and out == {"target_user": "Ann", "target_user_id": "9"}
+    assert calls[-1] == ("POST", "/channels/vips", {"broadcaster_id": "42", "user_id": "9"}, None)
+    answers.extend([user, {}])
+    assert run_action(make("twitch_set_role", role="moderator", change="remove", user="ann"))[0]
+    assert calls[-1][:2] == ("DELETE", "/moderation/moderators")
+    answers.extend([user, cl.HelixError(401, "missing scope channel:manage:vips")])
+    assert run_action(make("twitch_set_role", user="ann"))[0] is False
+    assert problems["hint"] == "Reconnect Twitch once in Settings → Twitch to allow it."
+    answers.extend([user, cl.HelixError(422, "already mod")])
+    assert run_action(make("twitch_set_role", user="ann"))[0] is False and "couldn't be made VIP" in problems["reason"]
+    answers.append({"data": []})
+    assert run_action(make("twitch_set_role", user="ghost"))[0] is False
+    # A Kick viewer's name isn't a Twitch account.
+    ok = asyncio.run(make("twitch_set_role").execute({"action_index": 1, "action_results": {}},
+                                                     {"username": "Ann", "source": "kick", "platform": "kick"}))
+    assert ok is False and "Kick" in problems["reason"]

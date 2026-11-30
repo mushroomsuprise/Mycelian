@@ -1790,6 +1790,7 @@ class YouTubeClient:
                                 "Discord YouTube go-live hook failed",
                                 exc_info=True,
                             )
+                        self._emit_stream_state("youtube_stream_online")
 
                 interval_ms = self._poll_live_chat_once()
                 if interval_ms is _LIVE_CHAT_ENDED:
@@ -1811,6 +1812,7 @@ class YouTubeClient:
                                 "Discord YouTube offline hook failed",
                                 exc_info=True,
                             )
+                        self._emit_stream_state("youtube_stream_offline")
                     self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
                 elif interval_ms is None:
                     self._live_sleep(_LIVE_CHAT_ERROR_BACKOFF_SEC)
@@ -1971,6 +1973,15 @@ class YouTubeClient:
 
     def _alerts_enabled(self) -> bool:
         return bool(getattr(self.youtube_data, "alerts_enabled", True))
+
+    def _emit_stream_state(self, event_type: str) -> None:
+        """Fire "Stream went live" / "Stream ended" for YouTube (only on a real change)."""
+        try:
+            from .connector_integration import emit_event
+
+            emit_event("youtube", event_type, {})
+        except Exception:
+            logger.debug("YouTube %s connector event skipped", event_type, exc_info=True)
 
     def _schedule_connector_event(self, event_data: Dict[str, Any]) -> None:
         try:

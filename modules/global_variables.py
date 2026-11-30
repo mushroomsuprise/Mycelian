@@ -13,8 +13,10 @@ are text or numbers; counters stay numbers.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import threading
+import time
 from typing import Any, Dict, Optional, Union
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,8 @@ MAX_NAME = 64
 MAX_VALUE = 2000
 MAX_VARIABLES = 500
 SAVE_DELAY_S = 1.0
+# After a failed database read, wait this long before reading again.
+RETRY_READ_S = 30.0
 
 Number = Union[int, float]
 _NAME_BAD = re.compile(r"[^a-z0-9_]+")
@@ -34,14 +38,33 @@ def clean_name(name: Any) -> str:
     return text[:MAX_NAME]
 
 
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+
+
 def _number(value: Any) -> Optional[Number]:
+    """The number *value* means, or None to keep it as text.
+
+    Text stays text when turning it into a number would change it: leading
+    zeros ("007"), underscores ("1_000"), "nan"/"inf", or more than 15 digits
+    (IDs such as a Discord user ID would lose digits as a float).
+    """
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return value
+        return value if math.isfinite(value) else None
+    text = str(value).strip() if value is not None else ""
+    if not _PLAIN_NUMBER.fullmatch(text):
+        return None
+    digits = text.lstrip("+-")
+    if len(digits) > 1 and digits[0] == "0" and digits[1].isdigit():
+        return None
+    if sum(ch.isdigit() for ch in digits.split("e")[0].split("E")[0]) > 15:
+        return None
     try:
-        num = float(str(value).strip())
+        num = float(text)
     except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
         return None
     return int(num) if num.is_integer() and abs(num) < 1e15 else num
 
@@ -56,26 +79,49 @@ class GlobalVariables:
         self._lock = threading.RLock()
         self._values: Dict[str, Any] = {}
         self._loaded = False
+        self._retry_at = 0.0
+        # Changes made before the stored values could be read. Only these are
+        # written (one key at a time) so a failed read never replaces the saved
+        # set with just the new values.
+        self._dirty: set = set()
+        self._deleted: set = set()
         self._timer: Optional[threading.Timer] = None
+        self._flush_registered = False
 
     # -- storage ---------------------------------------------------------------------
 
     def _ensure_loaded(self) -> None:
-        if self._loaded:
+        if self._loaded or time.monotonic() < self._retry_at:
             return
-        self._loaded = True
         try:
             from . import database_manager
 
-            data, found = database_manager.get_data_checked(DB_PATH)
+            data, ok = database_manager.get_data_checked(DB_PATH)
         except Exception:
             logger.debug("global variables: load failed", exc_info=True)
+            data, ok = {}, False
+        if not ok:
+            # A failed or timed-out read looks like "no variables". Try again
+            # later and never write the whole set back until a read works.
+            self._retry_at = time.monotonic() + RETRY_READ_S
+            logger.warning("Global variables couldn't be read; changes are kept and saved one by one")
             return
-        if found and isinstance(data, dict):
+        self._loaded = True
+        stored: Dict[str, Any] = {}
+        if isinstance(data, dict):
             for key, value in data.items():
                 name = clean_name(key)
                 if name and isinstance(value, (str, int, float)) and not isinstance(value, bool):
-                    self._values[name] = value
+                    stored[name] = value
+        # Changes made while unreadable win over the stored values.
+        for name in self._deleted:
+            stored.pop(name, None)
+        for name in self._dirty:
+            if name in self._values:
+                stored[name] = self._values[name]
+        self._values = stored
+        self._dirty.clear()
+        self._deleted.clear()
 
     def _schedule_save(self) -> None:
         if self._timer is not None:
@@ -83,17 +129,55 @@ class GlobalVariables:
         self._timer = threading.Timer(SAVE_DELAY_S, self.save_now)
         self._timer.daemon = True
         self._timer.start()
+        if not self._flush_registered:
+            self._flush_registered = True
+            try:
+                from .shutdown import register_shutdown_flush
+
+                register_shutdown_flush("global_variables", self.flush)
+            except Exception:
+                logger.debug("global variables: shutdown flush not registered", exc_info=True)
+
+    def flush(self) -> None:
+        """Save now if a save is waiting (used at shutdown)."""
+        with self._lock:
+            pending = self._timer is not None
+            if self._timer is not None:
+                self._timer.cancel()
+        if pending:
+            self.save_now()
 
     def save_now(self) -> None:
         with self._lock:
             self._timer = None
+            self._ensure_loaded()
+            loaded = self._loaded
             data = dict(self._values)
+            dirty = {k: self._values[k] for k in self._dirty if k in self._values}
+            deleted = set(self._deleted)
         try:
             from . import database_manager
 
-            database_manager.set_data(DB_PATH, data)
+            if loaded:
+                database_manager.set_data(DB_PATH, data)
+                return
+            # Not readable yet: write only what changed, key by key.
+            if dirty:
+                database_manager.update_data(DB_PATH, dirty)
+            for name in deleted:
+                database_manager.delete_data(f"{DB_PATH}/{name}")
         except Exception:
             logger.warning("Couldn't save global variables", exc_info=True)
+
+    def _mark_changed(self, key: str, deleted: bool = False) -> None:
+        if self._loaded:
+            return
+        if deleted:
+            self._dirty.discard(key)
+            self._deleted.add(key)
+        else:
+            self._deleted.discard(key)
+            self._dirty.add(key)
 
     # -- reads -----------------------------------------------------------------------
 
@@ -121,8 +205,12 @@ class GlobalVariables:
             if key not in self._values and len(self._values) >= MAX_VARIABLES:
                 logger.warning("Global variables are full (%d); %r not saved", MAX_VARIABLES, key)
                 return None
+            old = self._values.get(key)
             self._values[key] = stored
+            self._mark_changed(key)
             self._schedule_save()
+        if old is None or old != stored:
+            _emit_changed(key, stored, old)
         return stored
 
     def change(self, name: Any, op: str, amount: Any = 1) -> Optional[Number]:
@@ -132,7 +220,7 @@ class GlobalVariables:
             return None
         step = _number(amount)
         step = 1 if step is None else step
-        with self._lock:
+        with self._lock:  # RLock: set() re-enters, so read and write happen together
             self._ensure_loaded()
             current = _number(self._values.get(key)) or 0
             if op == "reset":
@@ -141,7 +229,7 @@ class GlobalVariables:
                 new = _tidy(current - step)
             else:
                 new = _tidy(current + step)
-        return self.set(key, new)
+            return self.set(key, new)
 
     def delete(self, name: Any) -> bool:
         key = clean_name(name)
@@ -149,9 +237,33 @@ class GlobalVariables:
             self._ensure_loaded()
             if key not in self._values:
                 return False
-            del self._values[key]
+            old = self._values.pop(key)
+            self._mark_changed(key, deleted=True)
             self._schedule_save()
+        _emit_changed(key, "", old, deleted=True)
         return True
+
+
+def _emit_changed(name: str, value: Any, old: Any, deleted: bool = False) -> None:
+    """Fire the "Variable changed" connector trigger.
+
+    A change made by a connector carries that connector's id (it won't run from its
+    own change) and a chain depth; past the limit the event is dropped so connectors
+    that change each other's variables can't loop forever.
+    """
+    try:
+        from .connector_core import chain_fields
+        from .connector_integration import emit_event
+
+        chain = chain_fields()
+        if chain is None:
+            logger.debug("variable_changed for %r dropped: connector chain too deep", name)
+            return
+        fields = {"variable": name, "value": value, "old_value": "" if old is None else old, "deleted": deleted}
+        fields.update(chain)
+        emit_event("variables", "variable_changed", fields)
+    except Exception:
+        logger.debug("variable_changed connector event skipped", exc_info=True)
 
 
 _instance: Optional[GlobalVariables] = None

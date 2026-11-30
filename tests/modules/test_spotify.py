@@ -1312,3 +1312,23 @@ def test_authenticate_rejected_token_still_asks_to_sign_in(client, clock, http_f
     http_fake(Resp(418))  # an answer, just not a good one
     assert client.authenticate() is False
     assert client.spotify_data.connection_status == "Authorization Required"
+
+
+def test_song_changed_trigger_skips_the_first_song_after_start(client, monkeypatch):
+    from modules import connector_integration, song_requests
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    monkeypatch.setattr(song_requests.get_song_requests(), "on_track_changed", lambda track_id: None)
+    client.last_track_id = None
+    client.get_current_playback = lambda: _playback(track_id="t1")
+    client.update_playback_data()
+    assert seen == []  # first song seen this session isn't a change
+    client.update_playback_data()
+    assert seen == []  # same song
+    client.get_current_playback = lambda: _playback(name="Next", artist="Band", track_id="t2")
+    client.update_playback_data()
+    assert seen[-1][0] == "spotify_song_changed"
+    fields = seen[-1][1]
+    assert (fields["track_name"], fields["artist_name"], fields["track_id"]) == ("Next", "Band", "t2")
+    assert fields["track_length"] == "2:00"

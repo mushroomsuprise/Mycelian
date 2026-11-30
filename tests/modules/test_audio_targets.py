@@ -74,13 +74,14 @@ def _set_system(monkeypatch, name):
 )
 def test_get_available_audio_devices_dispatches_by_platform(monkeypatch, system, target):
     _set_system(monkeypatch, system)
-    monkeypatch.setattr(at, target, lambda: {"x": system})
-    assert at.get_available_audio_devices() == {"x": system}
+    monkeypatch.setattr(at, target, lambda: {"x": system, "default": "Default Device"})
+    # "" (the default device) always comes first; the older "default" key is folded into it.
+    assert at.get_available_audio_devices() == {"": "Default device", "x": system}
 
 
 def test_get_available_audio_devices_unknown_platform(monkeypatch):
     _set_system(monkeypatch, "Plan9")
-    assert at.get_available_audio_devices() == {"": "Default Device"}
+    assert at.get_available_audio_devices() == {"": "Default device"}
 
 
 def test_get_available_audio_devices_error_falls_back(monkeypatch):
@@ -90,7 +91,7 @@ def test_get_available_audio_devices_error_falls_back(monkeypatch):
         raise RuntimeError("nope")
 
     monkeypatch.setattr(at, "get_windows_audio_devices", boom)
-    assert at.get_available_audio_devices() == {"": "Default Device"}
+    assert at.get_available_audio_devices() == {"": "Default device"}
 
 
 @pytest.mark.parametrize(

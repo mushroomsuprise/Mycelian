@@ -851,7 +851,8 @@ def discord_message_fields(message: Any, own_id: Any = None) -> Optional[Dict[st
         "user_id": str(getattr(author, "id", "") or ""),
         "message": text,
         "is_command": is_command,
-        "command": text[1:].split()[0].lower() if is_command and len(text) > 1 else "",
+        # Original case, like Twitch chat (conditions choose case-sensitivity).
+        "command": text[1:].split()[0] if is_command and len(text) > 1 else "",
         "channel_id": str(getattr(channel, "id", "") or ""),
         "channel_name": str(getattr(channel, "name", "") or ""),
         "guild_id": str(getattr(guild, "id", "") or ""),

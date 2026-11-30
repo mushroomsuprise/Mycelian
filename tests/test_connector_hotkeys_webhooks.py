@@ -193,8 +193,8 @@ def test_webhook_auth_and_dispatch(webhook_app):
     r = c.post("/api/connectors/webhook/hook?key=s3cret", data={"username": "Form"})
     assert r.status_code == 200 and webhook_app.queued[-1]["username"] == "Form"
     assert c.post("/api/connectors/webhook/nokey?key=").status_code == 401
-    assert c.post("/api/connectors/webhook/missing?key=x").status_code == 404
-    assert c.post("/api/connectors/webhook/bits?key=x").status_code == 400
+    assert c.post("/api/connectors/webhook/missing?key=x").status_code == 401  # same answer as a wrong key
+    assert c.post("/api/connectors/webhook/bits?key=x").status_code == 401
     webhook_app.manager.connectors["hook"].enabled = False
     assert c.post("/api/connectors/webhook/hook?key=s3cret").status_code == 409
 

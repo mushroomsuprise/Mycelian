@@ -25,6 +25,7 @@ SOFTWARE.
 
 import asyncio
 import logging
+import os
 import sys
 import threading
 import time
@@ -81,6 +82,34 @@ def _check_mac_permission() -> None:
             "Open System Settings → Privacy & Security → Accessibility (and Input Monitoring), "
             "turn Mycelian on (or the terminal you start it from), then restart Mycelian.",
         )
+
+def _is_wayland_session() -> bool:
+    """Linux: True in a Wayland desktop session (pynput only sees keys in X11 apps there)."""
+    if not sys.platform.startswith("linux"):
+        return False
+    return (
+        os.environ.get("XDG_SESSION_TYPE", "").strip().lower() == "wayland"
+        or bool(os.environ.get("WAYLAND_DISPLAY"))
+    )
+
+
+def _check_wayland() -> None:
+    if "wayland" not in _notified and _is_wayland_session():
+        logger.warning("Hotkeys: Wayland session; global hotkeys only see keys pressed in X11 apps")
+        _notify_hotkeys(
+            "wayland",
+            "Hotkeys are limited on Wayland",
+            "Your Linux desktop uses Wayland, which only lets Mycelian see key presses in some apps, "
+            "so hotkey connectors may not run while another app is focused.",
+            "Log in with an X11 (\"Xorg\") session for hotkeys that work everywhere, or use Stream Deck "
+            "or the phone remote to run connectors.",
+        )
+
+
+def _check_platform_hotkey_limits() -> None:
+    _check_mac_permission()
+    _check_wayland()
+
 
 _MODIFIER_ORDER = ("ctrl", "alt", "shift", "cmd")
 _MODIFIER_ALIASES = {
@@ -436,7 +465,7 @@ class HotkeyListener:
                         _notify_invalid_hotkey(key_combination, f"{type(e).__name__}: {e}")
                 self._pynput_hotkeys = hotkeys
                 if combos:
-                    _check_mac_permission()
+                    _check_platform_hotkey_limits()
 
             def on_press(key):
                 if self._hotkeys_dirty:

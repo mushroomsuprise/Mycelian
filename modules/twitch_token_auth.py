@@ -36,6 +36,7 @@ OPTIONAL_SCOPES: FrozenSet[AuthScope] = frozenset({
     AuthScope.CHANNEL_READ_CHARITY,
     AuthScope.CHANNEL_READ_VIPS,
     AuthScope.MODERATION_READ,
+    AuthScope.CHANNEL_MANAGE_VIPS,
 })
 
 # Scopes Twitch reported for each validated token (latest few tokens only).

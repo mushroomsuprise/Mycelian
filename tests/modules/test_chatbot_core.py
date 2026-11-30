@@ -511,7 +511,7 @@ def test_normalize_reply_targets():
     assert core._normalize_reply_targets("YouTube") == ["youtube"]
     assert core._normalize_reply_targets(5) == ["twitch"]
     assert core._normalize_reply_targets(["twitch", "TWITCH", "youtube", None]) == ["twitch", "youtube"]
-    assert core._normalize_reply_targets(["discord", "all"]) == ["twitch", "youtube"]
+    assert core._normalize_reply_targets(["discord", "all"]) == ["twitch", "youtube", "kick"]
     assert core._normalize_reply_targets(["junk"]) == ["twitch"]
     assert core._normalize_reply_targets([], allow_empty=True) == []
     assert core._normalize_reply_targets(("youtube",)) == ["youtube"]

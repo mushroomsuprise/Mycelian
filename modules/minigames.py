@@ -40,6 +40,16 @@ _TRIVIA_PATH = "Chatbot/MiniGames/trivia"
 
 GAMES = ("trivia", "marble_race", "bar_race", "plinko")
 GAME_LABELS = {"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race", "plinko": "Plinko"}
+
+
+def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
+    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("minigames", event_type, fields)
+    except Exception:
+        logger.debug("mini-game connector event %s skipped", event_type, exc_info=True)
 IDLE, JOINING, QUESTION, REVEAL, RACING, RUNNING, LANDING, RESULTS = (
     "idle", "joining", "question", "reveal", "racing", "running", "landing", "results")
 PLINKO_ROWS = (6, 16)
@@ -437,6 +447,7 @@ class MiniGames:
                 else:
                     say = "Bits race! Every bit, channel point and sub pushes your bar. Top of the board wins."
         self._changed()
+        _emit_connector("minigame_started", {"game": kind, "game_name": GAME_LABELS.get(kind, kind)})
         self._say(say)
         if kind == "trivia" and self.settings.trivia.post_in_chat:
             self._say(self._question_chat_text())
@@ -750,6 +761,9 @@ class MiniGames:
                 recorder(self.kind, winners)
         except Exception:
             logger.debug("mini-game stats skipped", exc_info=True)
+        _emit_connector("minigame_finished", {"game": self.kind, "game_name": label,
+                                              "winner": winners[0] if winners else "",
+                                              "winners": ", ".join(winners), "result": self.message})
         return self.message
 
     # -- chat and events -------------------------------------------------------------

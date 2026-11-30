@@ -185,7 +185,8 @@ def test_game_lookup_spec_and_outputs():
 # --------------------------------------------------------------------------- placeholders
 
 
-def test_placeholder_context_has_games(library):
+def test_placeholder_context_has_games(library, monkeypatch):
+    monkeypatch.setattr(cp, "_games_cache", (0.0, None))
     ctx = cp.build_connector_placeholder_context({"event_type": "game_unlock"}, {})
     assert ctx["games"]["current"]["title"] == "Elden Ring"
     assert cp.substitute_connector_placeholders("{games.current.title} · {games.games}", ctx) == "Elden Ring · 2"
@@ -196,6 +197,7 @@ def test_placeholder_context_survives_tracker_errors(monkeypatch):
         raise RuntimeError("no tracker")
 
     monkeypatch.setattr(gt_service, "get_service", boom)
+    monkeypatch.setattr(cp, "_games_cache", (0.0, None))
     ctx = cp.build_connector_placeholder_context({"event_type": "timer", "games": "mine"}, {})
     assert ctx["games"] == "mine" and ctx["event_type"] == "timer"
 

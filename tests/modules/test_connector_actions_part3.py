@@ -70,8 +70,18 @@ class FakeGreetings:
     def get_default_greeting(self):
         return self.default
 
-    def get_default_greeting_enabled(self):
+    @property
+    def default_greeting_enabled(self):
         return self.default_enabled
+
+    custom_greeting_enabled = True
+    custom = None  # SimpleNamespace(greeting_text=..., enabled=..., greeting_id=...) or None
+
+    def get_greeting_by_user_id(self, user_id):
+        return self.custom
+
+    def render_greeting(self, text, user_id, username, user_login=""):
+        return text.replace("{username}", username)
 
 
 @pytest.fixture
@@ -81,7 +91,7 @@ def greet(monkeypatch):
     sent = []
     state = {"ok": True}
     fake_module(monkeypatch, "chatbot",
-                dispatch_chatbot_response=lambda m, t: sent.append((m, t)) or state["ok"])
+                send_chatbot_response_now=lambda m, t: sent.append((m, t)) or state["ok"])
     return SimpleNamespace(mgr=mgr, sent=sent, state=state)
 
 
@@ -185,6 +195,33 @@ def test_send_greeting_force_default(greet):
     assert greet.sent == [("Welcome Bob!", ["twitch"])]
     greet.state["ok"] = False
     assert not run(_send().execute(TRIGGER, EVENT))
+
+
+def test_send_greeting_force_resends_custom_greeting(greet):
+    greet.mgr.custom = SimpleNamespace(greeting_text="Yo {username}", enabled=True, greeting_id="g1")
+    assert run(_send().execute(TRIGGER, EVENT))
+    assert greet.sent == [("Yo Bob", ["twitch"])]
+
+
+def test_send_greeting_replies_on_event_platform(greet):
+    greet.mgr.process_result = "Hello Bob"
+    assert run(_send().execute(TRIGGER, dict(EVENT, platform="kick")))
+    assert greet.sent == [("Hello Bob", ["kick"])]
+
+
+def test_add_greeting_exposes_greeting_id(greet):
+    trigger = dict(TRIGGER, action_results={}, action_index=1)
+    a = ca.create_action(ActionType.ADD_GREETING, "a", "n", user_id="{user_id}", username="{username}",
+                         greeting_text="Hi")
+    assert run(a.execute(trigger, {"user_id": "42", "username": "Bob"}))
+    assert trigger["action_results"]["1"] == {"greeting_id": "gid"}
+
+
+def test_add_greeting_without_viewer_reports(greet, slot):
+    a = ca.create_action(ActionType.ADD_GREETING, "a", "n", user_id="{user_id}", username="{username}",
+                         greeting_text="Hi")
+    assert not run(a.execute(TRIGGER, {}))
+    assert slot["reason"] == "this event has no viewer name or ID"
 
 
 @pytest.mark.parametrize("default,enabled,force", [("", True, True), ("Hi", False, True), ("Hi", True, False)])
@@ -407,3 +444,322 @@ def test_create_action_every_type():
 def test_create_action_unknown_type():
     with pytest.raises(ValueError):
         ca.create_action("nope", "a", "n")
+
+
+# --------------------------------------------------------------------------- new actions (Phase 5)
+
+
+def make(kind, **kw):
+    return ca.create_action(ActionType(kind), kind, kind, **kw)
+
+
+def exec_action(action, event=None, trigger=None):
+    results = {}
+    data = {"action_index": 1, "action_results": results, "connector_id": "here", "connector_name": "Here",
+            **(trigger or {})}
+    ok = run(action.execute(data, dict(event or {"username": "Ann", "user_id": "77"})))
+    return ok, results.get("1", {})
+
+
+def test_delete_variable(monkeypatch, slot):
+    from modules import global_variables as gv
+
+    store = {"deaths": 3}
+
+    class Store:
+        def delete(self, name):
+            return store.pop(name, None) is not None
+
+    monkeypatch.setattr(gv, "get_global_variables", lambda: Store())
+    ok, out = exec_action(make("delete_variable", variable="global.deaths"))
+    assert ok and out == {"name": "deaths", "deleted": "yes"} and store == {}
+    ok, out = exec_action(make("delete_variable", variable="deaths"))
+    assert ok and out["deleted"] == "no"
+    assert exec_action(make("delete_variable", variable="  "))[0] is False
+    assert slot["reason"] == "the variable has no name"
+
+
+class FakeManager:
+    def __init__(self, connectors):
+        self.connectors = connectors
+        self.runs = []
+        self.enabled_calls = []
+        self.enable_result = True
+
+    def get_all_connectors(self):
+        return dict(self.connectors)
+
+    def _run_detached(self, connector, event):
+        self.runs.append((connector.connector_id, event, core.current_chained_run()))
+
+    def set_connector_enabled(self, cid, enabled):
+        self.enabled_calls.append((cid, enabled))
+        return self.enable_result
+
+
+@pytest.fixture
+def manager(monkeypatch):
+    from modules import connector_manager as cm
+
+    mgr = FakeManager({
+        "here": SimpleNamespace(connector_id="here", name="Here", enabled=True),
+        "b": SimpleNamespace(connector_id="b", name="Shout out", enabled=True),
+        "off": SimpleNamespace(connector_id="off", name="Sleepy", enabled=False),
+    })
+    monkeypatch.setattr(cm, "get_manager", lambda: mgr)
+    return mgr
+
+
+def test_run_connector_passes_event_and_chain(manager, slot):
+    ok, out = exec_action(make("run_connector", connector="b", check_conditions=True))
+    assert ok and out == {"connector_name": "Shout out"}
+    cid, event, chain = manager.runs[0]
+    assert cid == "b" and event["username"] == "Ann" and event["chained_from"] == "Here"
+    assert chain == core.ChainedRun(depth=1, check_conditions=True, from_connector_id="here")
+    assert core.current_chained_run() is None  # only the started run carries it
+    # By exact name (any case) too.
+    assert exec_action(make("run_connector", connector="shout OUT"))[0]
+
+
+def test_run_connector_refusals(manager, slot):
+    assert exec_action(make("run_connector", connector="here"))[0] is False
+    assert slot["reason"] == "a connector can't run itself"
+    assert exec_action(make("run_connector", connector="gone"))[0] is False
+    assert "doesn't exist" in slot["reason"]
+    assert exec_action(make("run_connector", connector=""))[0] is False
+    assert exec_action(make("run_connector", connector="off"))[0] is False
+    assert slot["reason"] == "“Sleepy” is switched off"
+    assert exec_action(make("run_connector", connector="off", even_if_off=True))[0] is True
+    token = core.set_chained_run(core.ChainedRun(depth=core.MAX_CHAIN_DEPTH))
+    try:
+        assert exec_action(make("run_connector", connector="b"))[0] is False
+        assert "in a row" in slot["reason"]
+    finally:
+        core.reset_chained_run(token)
+    assert len(manager.runs) == 1
+
+
+def test_connector_options_marks_off_and_duplicates(manager):
+    manager.connectors["dup"] = SimpleNamespace(connector_id="dupe12345", name="Here", enabled=True)
+    opts = ca.connector_options()
+    assert opts["off"] == "Sleepy (off)" and opts["dup"].startswith("Here (") and opts["b"] == "Shout out"
+
+
+def test_set_connector_enabled(manager, slot):
+    ok, out = exec_action(make("set_connector_enabled", connector="off", state="on"))
+    assert ok and manager.enabled_calls[-1] == ("off", True) and out["enabled"] == "yes"
+    assert exec_action(make("set_connector_enabled", connector="b", state="toggle"))[0]
+    assert manager.enabled_calls[-1] == ("b", False)
+    manager.enable_result = False
+    assert exec_action(make("set_connector_enabled", connector="b", state="off"))[0] is False
+    assert slot["reason"] == "couldn't turn “Shout out” off"
+    assert exec_action(make("set_connector_enabled", connector="nope"))[0] is False
+
+
+def test_alert_control(monkeypatch, slot):
+    from modules import quick_actions as qa
+
+    calls = []
+    monkeypatch.setattr(qa, "run", lambda aid: (calls.append(aid), (aid != "skip_alert", "No alert is playing"))[1])
+    monkeypatch.setattr(qa, "_set_muted", lambda v: (calls.append(("mute", v)), (True, "ok"))[1])
+    monkeypatch.setattr(qa, "alerts_paused", lambda: True)
+    monkeypatch.setattr(qa, "alerts_muted", lambda: False)
+    ok, out = exec_action(make("alert_control", operation="pause"))
+    assert ok and calls[-1] == "pause_alerts" and out["paused"] == "yes"
+    assert exec_action(make("alert_control", operation="toggle_mute"))[0] and calls[-1] == ("mute", True)
+    assert exec_action(make("alert_control", operation="unmute"))[0] and calls[-1] == ("mute", False)
+    # Nothing playing to skip: skipped quietly, not reported.
+    assert exec_action(make("alert_control", operation="skip"))[0] is False and slot.get("skipped") is True
+    assert exec_action(make("alert_control", operation="explode"))[0] is False
+
+
+def test_clear_banner(monkeypatch, slot):
+    from modules import chat_banner
+
+    sent = []
+    monkeypatch.setattr(chat_banner, "emit_chat_banner", lambda **kw: (sent.append(kw), True)[1])
+    assert exec_action(make("clear_banner"))[0] and sent[0]["action"] == "clear"
+    monkeypatch.setattr(chat_banner, "emit_chat_banner", lambda **kw: False)
+    assert exec_action(make("clear_banner"))[0] is False and "couldn't be cleared" in slot["reason"]
+
+
+class FakeGiveaway:
+    def __init__(self):
+        self.calls = []
+        self.keyword = ""
+
+    def set_config_field(self, key, value):
+        self.calls.append(("set", key, value))
+        self.keyword = value
+
+    def start_giveaway(self):
+        self.calls.append("start")
+        return (True, "") if self.keyword else (False, "Set an entry keyword before starting.")
+
+    def get_status(self):
+        return {"keyword": self.keyword}
+
+    def stop_accepting(self):
+        self.calls.append("stop")
+
+    def draw_winners(self):
+        return (True, "", ["Ann", "Bo"]) if self.keyword else (False, "Pool is empty.", [])
+
+    def announce_last_draw(self):
+        return False, "No winners to announce yet."
+
+    def clear_giveaway(self):
+        self.calls.append("clear")
+
+    def get_pool_size(self):
+        return 4
+
+
+def test_giveaway_control(monkeypatch, slot):
+    gm = FakeGiveaway()
+    fake_module(monkeypatch, "giveaway_manager", get_giveaway_manager=lambda: gm)
+    assert exec_action(make("giveaway_control", operation="start"))[0] is False
+    assert "keyword" in slot["hint"]
+    ok, out = exec_action(make("giveaway_control", operation="start", keyword="!{username} extra"))
+    assert ok and gm.calls[-2] == ("set", "keyword", "!Ann") and out["keyword"] == "!Ann"
+    ok, out = exec_action(make("giveaway_control", operation="draw"))
+    assert ok and out["winner"] == "Ann" and out["winners"] == "Ann, Bo"
+    assert exec_action(make("giveaway_control", operation="announce"))[0] is False
+    assert exec_action(make("giveaway_control", operation="stop_entries"))[0] and "stop" in gm.calls
+    assert exec_action(make("giveaway_control", operation="clear"))[0] and gm.calls[-1] == "clear"
+    gm.keyword = ""
+    assert exec_action(make("giveaway_control", operation="draw"))[0] is False
+    assert slot["reason"].startswith("no winner was drawn")
+
+
+class FakeQueue:
+    def __init__(self):
+        self.calls = []
+        self.picked = ["Ann"]
+        self.join_result = (True, "joined")
+
+    def control(self, op, value=None):
+        self.calls.append(op)
+        if op in ("next", "random"):
+            return {"ok": bool(self.picked), "picked": self.picked}
+        return {"ok": True}
+
+    def join(self, key, name, note=""):
+        self.calls.append(("join", key, name, note))
+        return self.join_result
+
+    def position_of(self, key):
+        return 3
+
+    def remove_name(self, name):
+        return name == "Ann"
+
+
+def test_viewer_queue_control(monkeypatch, slot):
+    vq = FakeQueue()
+    fake_module(monkeypatch, "viewer_queue", get_viewer_queue=lambda: vq)
+    ok, out = exec_action(make("viewer_queue_control", operation="next"))
+    assert ok and out["viewer"] == "Ann"
+    vq.picked = []
+    assert exec_action(make("viewer_queue_control", operation="random"))[0] is False
+    assert slot["reason"] == "the viewer queue is empty"
+    ok, out = exec_action(make("viewer_queue_control", operation="add", note="gt"))
+    assert ok and vq.calls[-1] == ("join", "77", "Ann", "gt") and out["position"] == "3"
+    vq.join_result = (False, "full")
+    assert exec_action(make("viewer_queue_control", operation="add"))[0] is False
+    assert slot["reason"] == "the queue is full"
+    assert exec_action(make("viewer_queue_control", operation="remove"))[0]
+    assert exec_action(make("viewer_queue_control", operation="remove", user="Zed"))[0] is False
+    assert exec_action(make("viewer_queue_control", operation="open"))[0] and vq.calls[-1] == "open"
+
+
+class FakeQa:
+    def __init__(self):
+        self.calls = []
+        self.waiting = {"text": "Why?", "username": "Bo"}
+
+    def submit(self, name, uid, text):
+        self.calls.append(("submit", name, uid, text))
+        return text != "spam", "queued"
+
+    def next(self):
+        return self.waiting
+
+    def approve_next(self):
+        return False
+
+    def control(self, op):
+        self.calls.append(op)
+        return {"ok": True}
+
+
+def test_qa_control(monkeypatch, slot):
+    q = FakeQa()
+    fake_module(monkeypatch, "qa_queue", get_qa_queue=lambda: q)
+    ok, out = exec_action(make("qa_control", operation="ask", question="{message}"),
+                          {"username": "Ann", "user_id": "77", "message": "How old?"})
+    assert ok and q.calls[-1] == ("submit", "Ann", "77", "How old?") and out["asker"] == "Ann"
+    assert exec_action(make("qa_control", operation="ask", question="spam"))[0] is False
+    ok, out = exec_action(make("qa_control", operation="next"))
+    assert ok and out == {"question": "Why?", "asker": "Bo"}
+    q.waiting = None
+    assert exec_action(make("qa_control", operation="next"))[0] is False
+    assert exec_action(make("qa_control", operation="approve_next"))[0] is False
+    assert exec_action(make("qa_control", operation="hide"))[0] and q.calls[-1] == "hide"
+
+
+class FakeGames:
+    def __init__(self):
+        self.active = False
+        self.calls = []
+
+    def start(self, game):
+        self.calls.append(game)
+        return (game != "plinko", "busy")
+
+    def control(self, op):
+        self.calls.append(op)
+        return {"ok": True}
+
+
+def test_minigame_control(monkeypatch, slot):
+    games = FakeGames()
+    fake_module(monkeypatch, "minigames", GAMES=("trivia", "marble_race", "bar_race", "plinko"),
+                get_minigames=lambda: games)
+    ok, out = exec_action(make("minigame_control", operation="start", game="trivia"))
+    assert ok and out["game"] == "trivia"
+    assert exec_action(make("minigame_control", operation="start", game="plinko"))[0] is False
+    assert exec_action(make("minigame_control", operation="start", game="chess"))[0] is False
+    # Nothing running: stop/skip have nothing to do (skipped, not a failure).
+    assert exec_action(make("minigame_control", operation="stop"))[0] is False and slot.get("skipped")
+    games.active = True
+    assert exec_action(make("minigame_control", operation="skip"))[0] and games.calls[-1] == "skip"
+
+
+class FakeSongs:
+    def __init__(self):
+        self.items = []
+
+    def request(self, name, uid, query):
+        if query == "bad":
+            return False, "that song can't be requested."
+        self.items.append({"username": name, "title": "Song", "artist": "Band", "url": "u"})
+        return True, "added"
+
+    def skip(self):
+        return False, "Spotify isn't set up."
+
+    def clear(self):
+        return 2
+
+
+def test_song_request_control(monkeypatch, slot):
+    songs = FakeSongs()
+    fake_module(monkeypatch, "song_requests", get_song_requests=lambda: songs)
+    ok, out = exec_action(make("song_request_control", operation="add", song="band - song"))
+    assert ok and out["title"] == "Song" and out["artist"] == "Band"
+    assert exec_action(make("song_request_control", operation="add", song="bad"))[0] is False
+    assert slot["hint"] == "that song can't be requested."
+    assert exec_action(make("song_request_control", operation="skip"))[0] is False
+    ok, out = exec_action(make("song_request_control", operation="clear_queue"))
+    assert ok and out["removed"] == "2"

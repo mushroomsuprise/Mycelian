@@ -94,10 +94,18 @@ test("parseServerConfig splits host and port", { skip }, () => {
 
 test("parseServerConfig falls back to defaults on extra colons and warns", { skip }, () => {
     const { exports: m, logs } = load("lib/server-config");
-    assert.deepEqual({ ...m.parseServerConfig("http://host:5000") }, { host: "127.0.0.1", port: 5000 });
+    assert.deepEqual({ ...m.parseServerConfig("a:b:5000") }, { host: "127.0.0.1", port: 5000 });
     assert.equal(logs.length, 1);
     assert.equal(logs[0][0], "warn");
-    assert.match(logs[0][1], /Invalid server URL format: http:\/\/host:5000/);
+    assert.match(logs[0][1], /Invalid server URL format: a:b:5000/);
+});
+
+test("parseServerConfig accepts full URLs (scheme and path are ignored)", { skip }, () => {
+    const { exports: m, logs } = load("lib/server-config");
+    assert.deepEqual({ ...m.parseServerConfig("http://192.168.1.5:6000/") }, { host: "192.168.1.5", port: 6000 });
+    assert.deepEqual({ ...m.parseServerConfig(" HTTPS://pc.local ") }, { host: "pc.local", port: 5000 });
+    assert.deepEqual({ ...m.parseServerConfig("") }, { host: "127.0.0.1", port: 5000 });
+    assert.equal(logs.length, 0);
 });
 
 test("parseServerConfig falls back to port 5000 when the port is not a number", { skip }, () => {
@@ -213,7 +221,7 @@ test("connector: title shows NOT SET without a connector and the (wrapped) name 
     await action.onWillAppear(ev(a, { connectorId: "c1" }));
     await action.onWillAppear(ev(a, { connectorId: "c1", connectorName: "Short" }));
     await action.onDidReceiveSettings(ev(a, { connectorId: "c1", connectorName: "A very long connector name" }));
-    assert.deepEqual(a.titles, ["NOT SET", "Connector", "Short", "A very long ...\nconnector na"]);
+    assert.deepEqual(a.titles, ["NOT SET", "Connector", "Short", "A very long\nconnector n…"]);
 });
 
 test("connector: updateButtonTitle reads settings from the action when none are given", { skip }, async () => {
@@ -231,14 +239,19 @@ test("connector: updateButtonTitle reads settings from the action when none are 
 test("connector: key press without an id says NOT SET and makes no request", { skip }, async () => {
     const { action, fetch } = connector();
     const a = fakeAction();
+    a.alerts = 0;
+    a.showAlert = () => { a.alerts++; return Promise.resolve(); };
     await action.onKeyDown(ev(a, {}));
     assert.deepEqual(a.titles, ["NOT SET"]);
+    assert.equal(a.alerts, 1);
     assert.equal(fetch.calls.length, 0);
 });
 
-test("connector: key press posts the id, shows a tick, then restores the title", { skip }, async () => {
-    const { action, fetch, clock } = connector([["/api/streamdeck/trigger_connector", { success: true }]]);
+test("connector: key press posts the id and shows Stream Deck's OK mark", { skip }, async () => {
+    const { action, fetch } = connector([["/api/streamdeck/trigger_connector", { success: true }]]);
     const a = fakeAction();
+    a.oks = 0;
+    a.showOk = () => { a.oks++; return Promise.resolve(); };
     const settings = { connectorId: "abc", connectorName: "A connector name that is long", serverUrl: "10.0.0.2:6000" };
     await action.onKeyDown(ev(a, settings));
     assert.equal(fetch.calls.length, 1);
@@ -246,36 +259,78 @@ test("connector: key press posts the id, shows a tick, then restores the title",
     assert.equal(fetch.calls[0].method, "POST");
     assert.deepEqual(JSON.parse(fetch.calls[0].body), { connectorId: "abc" });
     assert.equal(fetch.calls[0].init.headers["Content-Type"], "application/json");
-    assert.deepEqual(a.titles, ["A connector ...\n✓"]);
-    clock.tick(149);
-    await flush();
-    assert.equal(a.titles.length, 1);
-    clock.tick(1);
-    await flush();
-    assert.deepEqual(a.titles, ["A connector ...\n✓", "A connector ...\nname that is"]);
+    assert.deepEqual(a.titles, ["A connector\nname that i…"]);
+    assert.equal(a.oks, 1);
 });
 
-test("connector: short default name gets a tick", { skip }, async () => {
+test("connector: short default name works without showOk", { skip }, async () => {
     const { action } = connector([["trigger_connector", { success: true }]]);
     const a = fakeAction();
     await action.onKeyDown(ev(a, { connectorId: "abc" }));
-    assert.deepEqual(a.titles, ["Connector\n✓"]);
+    assert.deepEqual(a.titles, ["Connector"]);
 });
 
-for (const [label, reply] of [
-    ["HTTP error", { status: 500, body: { success: false } }],
-    ["success false", { success: false, message: "nope" }],
-    ["success false without message", { success: false }],
-    ["network failure", new Error("ECONNREFUSED")],
+for (const [label, reply, title] of [
+    ["HTTP error", { status: 500, body: { success: false } }, "Connector\nERROR"],
+    ["success false", { success: false, message: "nope" }, "Connector\nERROR"],
+    ["success false without message", { success: false }, "Connector\nERROR"],
+    ["not JSON", { status: 502, text: "<html>" }, "Connector\nERROR"],
+    ["switched off", { status: 400, body: { success: false, reason: "disabled" } }, "Connector\nOFF"],
+    ["deleted", { status: 404, body: { success: false, reason: "not_found" } }, "Connector\nGONE"],
+    ["404 without reason", { status: 404, body: {} }, "Connector\nGONE"],
+    ["not ready", { status: 503, body: { success: false, reason: "not_ready" } }, "Connector\nWAIT"],
+    ["wrong trigger", { status: 400, body: { success: false, reason: "wrong_trigger" } }, "Connector\nNOT SD"],
+    ["network failure", new Error("ECONNREFUSED"), "Connector\nERROR"],
 ]) {
-    test("connector: " + label + " shows ERROR", { skip }, async () => {
-        const { action, logs } = connector([["trigger_connector", reply]]);
+    test("connector: " + label + " shows " + title.split("\n")[1] + ", alerts, then restores the name", { skip }, async () => {
+        const { action, logs, clock } = connector([["trigger_connector", reply]]);
         const a = fakeAction();
+        a.alerts = 0;
+        a.showAlert = () => { a.alerts++; return Promise.resolve(); };
         await action.onKeyDown(ev(a, { connectorId: "abc" }));
-        assert.deepEqual(a.titles, ["ERROR"]);
+        assert.deepEqual(a.titles, [title]);
+        assert.equal(a.alerts, 1);
         assert.ok(logs.some(([k, msg]) => k === "error" && /Failed to trigger connector/.test(msg)));
+        clock.tick(2500);
+        await flush();
+        assert.deepEqual(a.titles, [title, "Connector"]);
     });
 }
+
+test("connector: a 401 asks for the pairing code", { skip }, async () => {
+    const { action } = connector([["trigger_connector", { status: 401, body: {} }]]);
+    const a = fakeAction();
+    await action.onKeyDown(ev(a, { connectorId: "abc" }));
+    assert.deepEqual(a.titles, ["PAIR\nCODE?"]);
+});
+
+test("connector: appearing picks up a rename or a deleted connector", { skip }, async () => {
+    const list = { success: true, connectors: [{ connector_id: "abc", name: "New name", enabled: false }] };
+    const { action, fetch } = connector([["get_connectors", list]]);
+    const a = fakeAction();
+    a.saved = [];
+    a.setSettings = (s) => { a.saved.push(s); return Promise.resolve(); };
+    await action.onWillAppear(ev(a, { connectorId: "abc", connectorName: "Old name" }));
+    assert.ok(fetch.calls[0].url.endsWith("/api/streamdeck/get_connectors?include_off=1"));
+    assert.deepEqual(a.titles, ["Old name", "New name"]);
+    assert.equal(a.saved[0].connectorName, "New name");
+    fetch.routes.length = 0;
+    fetch.on("get_connectors", { success: true, connectors: [] });
+    await action.onWillAppear(ev(a, { connectorId: "abc", connectorName: "Old name" }));
+    assert.equal(a.titles.at(-1), "Old name\nGONE");
+    fetch.routes.length = 0;
+    fetch.on("get_connectors", new Error("offline"));
+    await action.onWillAppear(ev(a, { connectorId: "abc", connectorName: "Old name" }));
+    assert.equal(a.titles.at(-1), "Old name", "offline: keeps the saved name");
+});
+
+test("connector: connectorTitle wraps on a space and ends long names with an ellipsis", { skip }, () => {
+    const { exports: m } = load("actions/connector-action");
+    assert.equal(m.connectorTitle(""), "Connector");
+    assert.equal(m.connectorTitle("Twelve chars"), "Twelve chars");
+    assert.equal(m.connectorTitle("Supercalifragilistic"), "Supercalifra\ngilistic");
+    assert.equal(m.connectorTitle("Raid shoutout and scene"), "Raid\nshoutout an…");
+});
 
 /* ---------------------------------------------------------------- template action */
 

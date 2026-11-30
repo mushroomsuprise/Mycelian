@@ -23,6 +23,16 @@ from typing import Any, Callable, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
+
+def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
+    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
+    try:
+        from .connector_integration import emit_twitch_event
+
+        emit_twitch_event(event_type, fields)
+    except Exception:
+        logger.debug("ad manager connector event %s skipped", event_type, exc_info=True)
+
 DB_PATH = "Chatbot/AdManager"
 IDLE, WARNING, BREAK = "idle", "warning", "break"
 RUN_LENGTHS = (30, 60, 90, 120, 150, 180)
@@ -66,6 +76,7 @@ class AdManager:
         self.snoozes: Optional[int] = None
         self.live = False
         self.break_ends_at = 0.0
+        self._break_started_at = 0.0
         self._warned_for: Optional[float] = None
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
@@ -150,11 +161,15 @@ class AdManager:
         say = ""
         banner = ""
         changed = False
+        events: list = []
         with self._lock:
             s = self.settings
             if self.state == BREAK and now >= self.break_ends_at:
                 self.state, changed = IDLE, True
                 say = s.end_message
+                events.append(("twitch_ad_break_end",
+                               {"duration_seconds": int(round(self.break_ends_at - self._break_started_at))
+                                if self._break_started_at else 0}))
             if self.state != BREAK:
                 left = (self.next_ad_at - now) if self.next_ad_at else None
                 warn = max(5, int(s.warn_seconds or 60))
@@ -165,6 +180,11 @@ class AdManager:
                     self._warned_for = self.next_ad_at
                     say = _fill(s.warn_message, int(round(left)))
                     banner = say if s.banner else ""
+                    events.append(("twitch_ad_warning", {"seconds_left": int(round(left)),
+                                                         "ad_seconds": int(self.ad_seconds or 0),
+                                                         "snoozes": self.snoozes if self.snoozes is not None else 0}))
+        for event_type, payload in events:
+            _emit_connector(event_type, payload)
         if say:
             self._say(say)
         if banner:
@@ -180,6 +200,7 @@ class AdManager:
         now = self._clock()
         with self._lock:
             self.state = BREAK
+            self._break_started_at = now
             self.break_ends_at = now + max(5, int(duration_seconds or self.ad_seconds or 30))
             self._warned_for = self.next_ad_at
             start = _fill(self.settings.start_message, int(self.break_ends_at - now))

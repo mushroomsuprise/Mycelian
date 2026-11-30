@@ -27,6 +27,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import subprocess
 import threading
 from dataclasses import dataclass, field, fields
@@ -41,10 +42,13 @@ from .connector_core import (
 )
 from .connector_placeholders import (
     build_connector_placeholder_context,
+    has_unresolved_placeholders,
+    strip_unresolved_placeholders,
     substitute_connector_placeholders,
     substitute_connector_placeholders_mapping,
     substitute_json_placeholders,
     substitute_shell_placeholders,
+    substitute_url_placeholders,
 )
 
 logger = logging.getLogger(__name__)
@@ -151,15 +155,13 @@ class TemplateControlAction(BaseAction):
                 report_action_problem("the overlay server isn't running", "Check that the overlay server is running (see the status footer at the bottom of the window).")
                 return False
 
-            # Prepare control data with event context
-            control_data = self.control_data.copy()
-            control_data.update(
-                {
-                    "trigger_id": trigger_data.get("trigger_id"),
-                    "event_type": event_data.get("event_type"),
-                    "timestamp": trigger_data.get("triggered_at"),
-                }
-            )
+            # Event context first; the user's own fields win when the names clash.
+            control_data = {
+                "trigger_id": trigger_data.get("trigger_id"),
+                "event_type": event_data.get("event_type"),
+                "timestamp": trigger_data.get("triggered_at"),
+            }
+            control_data.update(self.control_data or {})
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
             control_data = substitute_connector_placeholders_mapping(
@@ -184,6 +186,7 @@ class TemplateControlAction(BaseAction):
 
         except Exception as e:
             logger.error(f"Error executing template control action: {e}", exc_info=True)
+            report_action_problem(f"the overlay message couldn't be sent ({type(e).__name__})")
             return False
 
     def validate_parameters(self) -> bool:
@@ -256,6 +259,7 @@ class WebSocketEmitAction(BaseAction):
 
         except Exception as e:
             logger.error(f"Error executing WebSocket emit action: {e}", exc_info=True)
+            report_action_problem(f"the overlay event couldn't be sent ({type(e).__name__})")
             return False
 
     def validate_parameters(self) -> bool:
@@ -335,6 +339,27 @@ def _point_alert_by_name(name: str):
                 if not alert.twitch_reward_id:
                     alert.twitch_reward_id = data.get("twitch_reward_id") or alert_id
                 return alert
+    return None
+
+
+# Event fields that carry the "amount" for each alert type, most specific first.
+_ALERT_AMOUNT_FIELDS = {
+    "bit": ("amount", "bits"),
+    "sub": ("months", "cumulative_months"),
+    "resub": ("months", "cumulative_months"),
+    "giftsub": ("gift_count", "count", "quantity", "amount"),
+    "streak": ("streak_months", "streak", "months"),
+    "raid": ("viewer_count", "viewers", "amount"),
+    "donation": ("amount",),
+}
+
+
+def _event_alert_amount(alert_type: str, event_data: Dict[str, Any]) -> Any:
+    """The event's own amount for *alert_type* (raid viewers, gift count, months ...)."""
+    for key in _ALERT_AMOUNT_FIELDS.get(alert_type, ()):
+        value = event_data.get(key)
+        if value not in (None, ""):
+            return value
     return None
 
 
@@ -428,6 +453,12 @@ class TriggerAlertAction(BaseAction):
             data = substitute_connector_placeholders_mapping(
                 dict(self.alert_data or {}), ctx
             )
+            # A {token} this event doesn't have (e.g. {message} on a follow) means "no value".
+            for key, value in list(data.items()):
+                if isinstance(value, str):
+                    data[key] = strip_unresolved_placeholders(value).strip() if has_unresolved_placeholders(value) else value
+            if data.get("amount") in (None, ""):
+                data["amount"] = _event_alert_amount(alert_type, event_data)
             raw_amount = data.get("amount")
             amount = (
                 _alert_number(raw_amount, 0.0)
@@ -518,6 +549,7 @@ class TriggerAlertAction(BaseAction):
 
         except Exception as e:
             logger.error(f"Error executing trigger alert action: {e}", exc_info=True)
+            report_action_problem(f"the alert couldn't be queued ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -551,13 +583,23 @@ class SendChatMessageAction(BaseAction):
     ) -> bool:
         """Execute send chat message action"""
         try:
-            from .chatbot import dispatch_chatbot_response
+            from . import chatbot
 
             # Replace placeholders (include hooks.ff7 e.g. after Query inventory)
             ctx = build_connector_placeholder_context(event_data, trigger_data)
             message = substitute_connector_placeholders(self.message, ctx)
+            if not str(message or "").strip():
+                report_action_problem(
+                    "the message was empty after filling in its variables",
+                    "Check the message text in this action.",
+                )
+                return False
 
-            success = dispatch_chatbot_response(message, self.reply_targets)
+            # The blocking send runs on a worker thread so we learn whether it worked
+            # (the queued send used on event loops always looked like a success).
+            success = await asyncio.to_thread(
+                chatbot.send_chatbot_response_now, message, list(self.reply_targets)
+            )
             if success:
                 logger.info(
                     "Sent chat message to %s: %s",
@@ -569,12 +611,19 @@ class SendChatMessageAction(BaseAction):
                 "Failed to send chat message to any of %s",
                 self.reply_targets,
             )
+            names = " or ".join({"twitch": "Twitch", "youtube": "YouTube", "kick": "Kick"}.get(t, t)
+                                for t in self.reply_targets)
+            report_action_problem(
+                f"the message couldn't be sent to {names}",
+                "Check that the chatbot account is connected for that platform (Settings → Twitch, YouTube or Kick).",
+            )
             return False
 
         except Exception as e:
             logger.error(
                 f"Error executing send chat message action: {e}", exc_info=True
             )
+            report_action_problem(f"the message couldn't be sent ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -613,6 +662,12 @@ class DisplayBannerAction(BaseAction):
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
             message = substitute_connector_placeholders(self.message, ctx)
+            if not str(message or "").strip():
+                report_action_problem(
+                    "the banner text was empty after filling in its variables",
+                    "Check the banner text in this action.",
+                )
+                return False
             success = emit_chat_banner(
                 message,
                 duration=self.duration,
@@ -627,6 +682,7 @@ class DisplayBannerAction(BaseAction):
             return False
         except Exception as e:
             logger.error(f"Error executing display banner action: {e}", exc_info=True)
+            report_action_problem(f"the banner couldn't be shown ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -665,7 +721,11 @@ class SendAnnouncementAction(BaseAction):
             if color not in self._VALID_COLORS:
                 color = "primary"
 
-            success = chatbot.send_chatbot_announcement(message, color)
+            if not str(message or "").strip():
+                report_action_problem("the announcement was empty after filling in its variables")
+                return False
+            # Waits up to 10 s for Twitch: keep it off the connector loop.
+            success = await asyncio.to_thread(chatbot.send_chatbot_announcement, message, color)
             if success:
                 logger.info("Sent chat announcement via chatbot (color=%s)", color)
                 return True
@@ -679,6 +739,7 @@ class SendAnnouncementAction(BaseAction):
             logger.error(
                 f"Error executing send announcement action: {e}", exc_info=True
             )
+            report_action_problem(f"the announcement couldn't be sent ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -719,7 +780,11 @@ class SendDiscordMessageAction(BaseAction):
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
             message = substitute_connector_placeholders(self.message, ctx)
-            success = discord_service.send_to_channels(message, self.channels)
+            if not str(message or "").strip():
+                report_action_problem("the message was empty after filling in its variables")
+                return False
+            # Waits up to 30 s for Discord: keep it off the connector loop.
+            success = await asyncio.to_thread(discord_service.send_to_channels, message, self.channels)
             if success:
                 logger.info(
                     "Sent Discord message to %d channel(s)",
@@ -736,6 +801,7 @@ class SendDiscordMessageAction(BaseAction):
             logger.error(
                 "Error executing send Discord message action: %s", e, exc_info=True
             )
+            report_action_problem(f"the Discord message couldn't be sent ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -758,6 +824,7 @@ class ApiCallAction(BaseAction):
     headers: Union[Dict[str, str], str] = None
     # dict / list (sent as JSON), JSON text, or any other text (sent as-is)
     body: Union[Dict[str, Any], List[Any], str] = None
+    timeout_seconds: float = 15.0  # give up on a slow server (aiohttp's own default is 5 minutes)
 
     def __post_init__(self):
         self.action_type = ActionType.API_CALL
@@ -766,6 +833,8 @@ class ApiCallAction(BaseAction):
         if self.body is None:
             self.body = {}
         self.method = str(self.method or "GET").strip().upper() or "GET"
+        timeout = _float_or(self.timeout_seconds, 15.0)
+        self.timeout_seconds = timeout if 0 < timeout <= 600 else 15.0
 
     async def execute(
         self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]
@@ -775,7 +844,15 @@ class ApiCallAction(BaseAction):
             import aiohttp
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
-            url = substitute_connector_placeholders(self.url, ctx)
+            # Values are percent-encoded so viewer text can't add parameters or cut the URL.
+            url = substitute_url_placeholders(self.url, ctx).strip()
+            if not url.lower().startswith(("http://", "https://")):
+                report_action_problem(
+                    "the URL doesn't start with http:// or https://",
+                    "Check the URL in this action.",
+                    url[:300],
+                )
+                return False
             headers = resolve_json_field(self.headers, ctx, "API call headers")
             if not isinstance(headers, dict):
                 logger.error("API call headers must be a JSON object; ignoring them")
@@ -789,7 +866,8 @@ class ApiCallAction(BaseAction):
             elif body:
                 request_kwargs["json"] = body
 
-            async with aiohttp.ClientSession() as session:
+            timeout = aiohttp.ClientTimeout(total=float(self.timeout_seconds))
+            async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.request(
                     method=self.method,
                     url=url,
@@ -812,6 +890,13 @@ class ApiCallAction(BaseAction):
                         )
                         return False
 
+        except asyncio.TimeoutError:
+            logger.error("API call timed out after %ss: %s %s", self.timeout_seconds, self.method, self.url)
+            report_action_problem(
+                f"the server didn't answer within {self.timeout_seconds:g} seconds",
+                "Check that the server is up, or raise “Give up after” in this action.",
+            )
+            return False
         except Exception as e:
             logger.error(f"Error executing API call action: {e}", exc_info=True)
             report_action_problem(
@@ -909,8 +994,9 @@ class ExecuteCommandAction(BaseAction):
     def __post_init__(self):
         self.action_type = ActionType.EXECUTE_COMMAND
         timeout = _float_or(self.timeout_seconds, 30.0)
-        if timeout <= 0:
+        if not timeout > 0:
             timeout = 30.0
+        timeout = min(timeout, 3600.0)
         self.timeout_seconds = int(timeout) if float(timeout).is_integer() else timeout
 
     async def execute(
@@ -921,11 +1007,19 @@ class ExecuteCommandAction(BaseAction):
             ctx = build_connector_placeholder_context(event_data, trigger_data)
             # Every substituted value is shell-quoted; literal text is not.
             command = substitute_shell_placeholders(self.command, ctx)
-            working_dir = (
-                substitute_connector_placeholders(self.working_directory, ctx)
-                if self.working_directory
-                else None
-            )
+            working_dir = None
+            if str(self.working_directory or "").strip():
+                # Relative folders are inside the Mycelian folder, like Write to a file.
+                working_dir = resolve_write_file_path(
+                    substitute_connector_placeholders(self.working_directory, ctx)
+                )
+                if not os.path.isdir(working_dir):
+                    report_action_problem(
+                        "the “Run in folder” folder doesn't exist",
+                        "Check the folder in this action.",
+                        working_dir,
+                    )
+                    return False
 
             # Execute command off the connector asyncio loop
             result = await asyncio.to_thread(
@@ -960,6 +1054,7 @@ class ExecuteCommandAction(BaseAction):
             return False
         except Exception as e:
             logger.error(f"Error executing command action: {e}", exc_info=True)
+            report_action_problem(f"the command couldn't be started ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -968,6 +1063,32 @@ class ExecuteCommandAction(BaseAction):
             logger.error("Execute command action missing command")
             return False
         return True
+
+
+class UnknownKeyError(ValueError):
+    """A key name in a key press action isn't a key pynput knows."""
+
+    def __init__(self, name: str):
+        super().__init__(f"Unknown key: {name}")
+        self.name = name
+
+
+def _release_quietly(controller, key) -> None:
+    try:
+        controller.release(key)
+    except Exception:
+        logger.debug("Could not release %r", key, exc_info=True)
+
+
+def _macro_seconds(value: Any) -> Optional[float]:
+    """Seconds from a macro step value ("0.5", "1,5", 2); None when it isn't a number."""
+    try:
+        number = float(str(value).strip().replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+    if number != number or number < 0 or number == float("inf"):
+        return None
+    return min(number, 3600.0)
 
 
 @dataclass
@@ -1026,6 +1147,7 @@ class KeyPressAction(BaseAction):
 
         except Exception as e:
             logger.error(f"Error executing key press action: {e}", exc_info=True)
+            report_action_problem(f"the key press failed ({e})", details=f"{type(e).__name__}: {e}")
             return False
 
     async def _execute_keyboard_action(
@@ -1051,8 +1173,15 @@ class KeyPressAction(BaseAction):
                 )
 
             return True
+        except UnknownKeyError as e:
+            report_action_problem(
+                f"“{e.name}” isn't a key Mycelian knows",
+                "Use names like ctrl, shift, alt, f1–f24, page_up, home, up, space or a single letter.",
+            )
+            return False
         except Exception as e:
             logger.error(f"Error executing keyboard action: {e}", exc_info=True)
+            report_action_problem(f"the key press failed ({e})", details=f"{type(e).__name__}: {e}")
             return False
 
     async def _execute_mouse_action(self, controller) -> bool:
@@ -1069,6 +1198,7 @@ class KeyPressAction(BaseAction):
                 button = Button.middle
             else:
                 logger.warning(f"Unknown mouse button: {self.key_sequence}")
+                report_action_problem(f"“{self.key_sequence}” isn't a mouse button", "Pick a button again in the connector.")
                 return False
 
             if self.action_mode == "repeat":
@@ -1078,8 +1208,10 @@ class KeyPressAction(BaseAction):
                         await asyncio.sleep(self.repeat_interval)
             elif self.action_mode == "hold":
                 controller.press(button)
-                await asyncio.sleep(self.hold_duration)
-                controller.release(button)
+                try:
+                    await asyncio.sleep(self.hold_duration)
+                finally:
+                    controller.release(button)
             elif self.action_mode == "press":
                 controller.click(button)
             elif self.action_mode == "release":
@@ -1088,6 +1220,7 @@ class KeyPressAction(BaseAction):
             return True
         except Exception as e:
             logger.error(f"Error executing mouse action: {e}", exc_info=True)
+            report_action_problem(f"the mouse click failed ({e})", details=f"{type(e).__name__}: {e}")
             return False
 
     async def _execute_macro(
@@ -1100,14 +1233,12 @@ class KeyPressAction(BaseAction):
             # Parse macro sequence
             macro_steps = json.loads(self.macro_sequence) if self.macro_sequence else []
 
-            for step in macro_steps:
+            for number, step in enumerate(macro_steps, start=1):
+                if not isinstance(step, dict):
+                    continue
                 step_type = step.get("type", "key")
                 action = step.get("action", "press")
-                target = step.get("target", "")
-                delay = step.get("delay", 0.1)
-
-                # Replace placeholders in target
-                target = self._replace_placeholders(target, event_data)
+                target = self._replace_placeholders(str(step.get("target", "") or ""), event_data)
 
                 if step_type == "key":
                     await self._press_key_sequence(
@@ -1116,20 +1247,39 @@ class KeyPressAction(BaseAction):
                 elif step_type == "mouse":
                     from pynput.mouse import Button
 
-                    # Simple mouse click for macro
-                    if target.lower() in ["left_click", "left"]:
-                        mouse_controller.click(Button.left)
-                    elif target.lower() in ["right_click", "right"]:
-                        mouse_controller.click(Button.right)
+                    button = {
+                        "left_click": Button.left, "left": Button.left,
+                        "right_click": Button.right, "right": Button.right,
+                        "middle_click": Button.middle, "middle": Button.middle,
+                    }.get(target.lower())
+                    if button is not None:
+                        mouse_controller.click(button)
                 elif step_type == "delay":
-                    await asyncio.sleep(float(target))
+                    # A wait step waits for its own time only (no extra step delay).
+                    wait = _macro_seconds(target)
+                    if wait is None:
+                        report_action_problem(
+                            f"step {number} waits for “{target}”, which isn't a number of seconds",
+                            "Use a number such as 0.5 or 2.",
+                        )
+                        return False
+                    await asyncio.sleep(wait)
+                    continue
 
-                if delay > 0:
+                delay = _macro_seconds(step.get("delay", 0.1))
+                if delay:
                     await asyncio.sleep(delay)
 
             return True
+        except UnknownKeyError as e:
+            report_action_problem(
+                f"“{e.name}” isn't a key Mycelian knows",
+                "Use names like ctrl, shift, alt, f1–f24, page_up, home, up, space or a single letter.",
+            )
+            return False
         except Exception as e:
             logger.error(f"Error executing macro: {e}", exc_info=True)
+            report_action_problem(f"the macro stopped part-way ({e})", details=f"{type(e).__name__}: {e}")
             return False
 
     async def _press_key_sequence(
@@ -1138,34 +1288,32 @@ class KeyPressAction(BaseAction):
         """Press a key sequence like 'ctrl+c' or 'alt+tab'"""
         from pynput.keyboard import Key, KeyCode  # noqa: F401
 
-        # Parse key sequence
+        # Parse first: an unknown name raises before anything is pressed.
         keys = self._parse_key_sequence(key_sequence)
 
-        if not release_only:
-            # Press all keys
-            for key in keys:
-                controller.press(key)
-
-        # Release all keys (in reverse order)
-        for key in reversed(keys):
-            controller.release(key)
+        if release_only:
+            for key in reversed(keys):
+                _release_quietly(controller, key)
+            return
+        await self._hold_keys(controller, keys, 0.0)
 
     async def _hold_key_sequence(self, controller, key_sequence: str, duration: float):
         """Hold a key sequence for a specified duration"""
-        from pynput.keyboard import Key, KeyCode  # noqa: F401
+        await self._hold_keys(controller, self._parse_key_sequence(key_sequence), duration)
 
-        keys = self._parse_key_sequence(key_sequence)
-
-        # Press all keys
-        for key in keys:
-            controller.press(key)
-
-        # Hold
-        await asyncio.sleep(duration)
-
-        # Release all keys
-        for key in reversed(keys):
-            controller.release(key)
+    async def _hold_keys(self, controller, keys: list, duration: float) -> None:
+        """Press *keys* in order, wait, then release them; always releases what was pressed
+        (even when a press fails or the connector is stopped), so Ctrl/Alt/Shift never stick."""
+        pressed = []
+        try:
+            for key in keys:
+                controller.press(key)
+                pressed.append(key)
+            if duration > 0:
+                await asyncio.sleep(duration)
+        finally:
+            for key in reversed(pressed):
+                _release_quietly(controller, key)
 
     def _parse_key_sequence(self, key_sequence: str) -> list:
         """Parse key sequence string into pynput Key objects"""
@@ -1208,6 +1356,17 @@ class KeyPressAction(BaseAction):
             "end": Key.end,
             "page_up": Key.page_up,
             "page_down": Key.page_down,
+            "pageup": Key.page_up,
+            "pagedown": Key.page_down,
+            "pgup": Key.page_up,
+            "pgdn": Key.page_down,
+            "del": Key.delete,
+            "option": Key.alt,
+            "opt": Key.alt,
+            "command": Key.cmd,
+            "meta": Key.cmd,
+            "capslock": getattr(Key, "caps_lock", None),
+            "caps_lock": getattr(Key, "caps_lock", None),
             "f1": Key.f1,
             "f2": Key.f2,
             "f3": Key.f3,
@@ -1225,17 +1384,20 @@ class KeyPressAction(BaseAction):
         keys = []
         for key_name in key_sequence.lower().split("+"):
             key_name = key_name.strip()
-            if key_name in key_map:
+            if key_map.get(key_name) is not None:
                 keys.append(key_map[key_name])
             elif len(key_name) == 1:
                 # Single character
                 keys.append(KeyCode.from_char(key_name))
-            else:
-                # Try to handle as character anyway
-                try:
-                    keys.append(KeyCode.from_char(key_name))
-                except (ValueError, TypeError):
+            elif key_name:
+                # Any other pynput key name (insert, f13, media_play_pause, num_lock ...).
+                attr = key_name.replace("-", "_")
+                members = getattr(Key, "__members__", None)
+                named = members.get(attr) if members is not None else getattr(Key, attr, None)
+                if named is None or attr.startswith("_"):
                     logger.warning(f"Unknown key: {key_name}")
+                    raise UnknownKeyError(key_name)
+                keys.append(named)
 
         return keys
 
@@ -1245,33 +1407,51 @@ class KeyPressAction(BaseAction):
 
 @dataclass
 class AudioChangeEntry:
-    """Entry for tracking active audio changes in the global registry"""
+    """A temporary volume change waiting to be undone (one per device or app)."""
 
-    original_values: Dict[str, Any]  # Baseline values before any changes
-    current_values: Dict[str, Any]  # Currently applied values
-    remaining_duration: float  # Time left in seconds
+    original_values: Dict[str, Any]  # values before the first temporary change
+    current_values: Dict[str, Any]  # values applied now
+    restore_at: float = 0.0  # time.monotonic() when the original values come back
     restoration_task: Optional[asyncio.Task] = None
-    task_id: str = ""
-    last_update: float = 0.0  # Timestamp of last change
+    last_update: float = 0.0
 
-    def update_remaining_duration(self, new_duration: float):
-        """Update remaining duration (add to existing if stacking)"""
-        import time
+    def extend(self, duration: float, now: float) -> None:
+        """Stacking: another change adds its time to what is left (30 s, then 30 s more at t=20 → t=60)."""
+        self.restore_at = max(self.restore_at, now) + max(0.0, duration)
+        self.last_update = now
 
-        self.remaining_duration += new_duration
-        self.last_update = time.time()
+    def reset(self, duration: float, now: float) -> None:
+        """A random volume restarts the timer instead of adding to it."""
+        self.restore_at = now + max(0.0, duration)
+        self.last_update = now
 
-    def reset_duration(self, new_duration: float):
-        """Reset duration (for random actions)"""
-        import time
 
-        self.remaining_duration = new_duration
-        self.last_update = time.time()
+def compute_audio_values(mode: str, current: Dict[str, Any], level: float, step: float) -> Dict[str, Any]:
+    """New {"volume", "muted"} after *mode*; only the keys that change are included."""
+    volume = float(current.get("volume", 50.0))
+    if mode in ("set", "set_random"):
+        return {"volume": max(0.0, min(100.0, float(level)))}
+    if mode == "increase":
+        return {"volume": min(100.0, volume + float(step))}
+    if mode == "decrease":
+        return {"volume": max(0.0, volume - float(step))}
+    if mode == "mute":
+        return {"muted": True}
+    if mode == "unmute":
+        return {"muted": False}
+    if mode == "toggle_mute":
+        return {"muted": not bool(current.get("muted", False))}
+    return {}
 
 
 @dataclass
 class AudioControlAction(BaseAction):
-    """Action to control system audio (volume, microphone, etc.)"""
+    """Set, change or mute a device's or (Windows) an app's volume, optionally undone later.
+
+    ``target_device`` is a key from ``audio_targets.get_available_audio_devices``
+    ("" = the default output); ``device_name`` is an older fallback. The platform
+    work lives in ``audio_targets`` and runs on its own thread.
+    """
 
     control_type: str = "device"  # "device", "application"
     action_mode: str = "set"  # "set", "set_random", "increase", "decrease", "mute", "unmute", "toggle_mute"
@@ -1282,10 +1462,8 @@ class AudioControlAction(BaseAction):
     device_name: str = ""  # Specific audio device name (optional)
     duration: float = 0.0  # Duration in seconds (0 = permanent change)
 
-    # Class variable to track active restoration tasks
+    # Pending restores (also stopped by the connector manager on shutdown).
     _active_restoration_tasks: Dict[str, asyncio.Task] = None
-
-    # Global registry for tracking active audio changes by source
     _audio_change_registry: Dict[str, AudioChangeEntry] = None
     _registry_lock = threading.Lock()
 
@@ -1300,1629 +1478,176 @@ class AudioControlAction(BaseAction):
     def cancel_all_restoration_tasks(cls):
         """Cancel all active restoration tasks"""
         with cls._registry_lock:
+            for task_id, task in (cls._active_restoration_tasks or {}).items():
+                if not task.done():
+                    task.cancel()
+                    logger.info(f"Cancelled restoration task: {task_id}")
             if cls._active_restoration_tasks:
-                for task_id, task in cls._active_restoration_tasks.items():
-                    if not task.done():
-                        task.cancel()
-                        logger.info(f"Cancelled restoration task: {task_id}")
                 cls._active_restoration_tasks.clear()
 
     @classmethod
     def cleanup_audio_change_registry(cls):
         """Clean up the audio change registry"""
         with cls._registry_lock:
+            for source_key, entry in (cls._audio_change_registry or {}).items():
+                if entry.restoration_task and not entry.restoration_task.done():
+                    entry.restoration_task.cancel()
+                    logger.info(f"Cancelled restoration task for {source_key}")
             if cls._audio_change_registry:
-                # Cancel any active restoration tasks in the registry
-                for source_key, entry in cls._audio_change_registry.items():
-                    if entry.restoration_task and not entry.restoration_task.done():
-                        entry.restoration_task.cancel()
-                        logger.info(f"Cancelled restoration task for {source_key}")
                 cls._audio_change_registry.clear()
 
-    def add_restoration_task(self, task_id: str, task: asyncio.Task):
-        """Add a restoration task to the active tasks"""
-        with AudioControlAction._registry_lock:
-            if AudioControlAction._active_restoration_tasks is None:
-                AudioControlAction._active_restoration_tasks = {}
-            AudioControlAction._active_restoration_tasks[task_id] = task
-
-    def remove_restoration_task(self, task_id: str):
-        """Remove a restoration task from the active tasks"""
-        with AudioControlAction._registry_lock:
-            if AudioControlAction._active_restoration_tasks:
-                AudioControlAction._active_restoration_tasks.pop(task_id, None)
-
-    def get_audio_source_key(
-        self, target_app: str, target_device: str, device_name: str
-    ) -> str:
+    def get_audio_source_key(self, target_app: str, target_device: str, device_name: str) -> str:
         """Generate a unique key for the audio source"""
         if self.control_type == "application":
-            return f"app:{target_app}"
-        else:  # device
-            return f"device:{target_device or device_name or 'default'}"
+            return f"app:{str(target_app).casefold()}"
+        return f"device:{target_device or device_name or 'default'}"
 
-    async def get_or_create_registry_entry(
-        self, source_key: str, target_app: str, target_device: str, device_name: str
-    ) -> AudioChangeEntry:
-        """Get existing registry entry or create a new one"""
-        with AudioControlAction._registry_lock:
-            if source_key in AudioControlAction._audio_change_registry:
-                return AudioControlAction._audio_change_registry[source_key]
+    # -- platform calls (blocking work runs on the audio thread) ----------------
 
-        # Create new entry with baseline values (I/O outside the lock)
-        original_values = {}
-        success = False
+    async def _read(self, target: str) -> Dict[str, Any]:
+        from . import audio_targets as at
 
-        if self.control_type == "device":
-            success = await self._get_current_device_values(
-                target_device or device_name, original_values
-            )
-        elif self.control_type == "application":
-            success = await self._get_current_app_values(
-                target_app, original_values
-            )
+        fn = at.read_app if self.control_type == "application" else at.read_device
+        return await at.run_audio_call(fn, target)
 
-        if success:
-            entry = AudioChangeEntry(
-                original_values=original_values.copy(),
-                current_values=original_values.copy(),
-                remaining_duration=0.0,
-            )
-            with AudioControlAction._registry_lock:
-                # Another task may have created the entry while we fetched baseline
-                if source_key in AudioControlAction._audio_change_registry:
-                    return AudioControlAction._audio_change_registry[source_key]
-                AudioControlAction._audio_change_registry[source_key] = entry
-                return entry
-        else:
-            logger.warning(f"Failed to get baseline values for {source_key}")
-            return None
+    async def _write(self, target: str, values: Dict[str, Any]) -> None:
+        from . import audio_targets as at
 
-    def update_registry_entry(
-        self,
-        source_key: str,
-        new_values: Dict[str, Any],
-        duration: float,
-        is_random: bool = False,
-    ):
-        """Update registry entry with new values and duration"""
-        with AudioControlAction._registry_lock:
-            entry = AudioControlAction._audio_change_registry.get(source_key)
-            if not entry:
-                return
-
-            # Update current values
-            entry.current_values.update(new_values)
-
-            if is_random:
-                # For random actions, reset the duration
-                entry.reset_duration(duration)
-            else:
-                # For other actions, add to remaining duration
-                entry.update_remaining_duration(duration)
+        fn = at.write_app if self.control_type == "application" else at.write_device
+        await at.run_audio_call(fn, target, values.get("volume"), values.get("muted"))
 
     async def execute(
         self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]
     ) -> bool:
         """Execute audio control action"""
+        from .audio_targets import AudioTargetError
+
         try:
-            logger.info(
-                f"Executing audio control action: {self.control_type} - {self.action_mode}"
-            )
-
             ctx = build_connector_placeholder_context(event_data, trigger_data)
-            target_app = self._replace_placeholders(self.target_application, ctx)
-            target_device = self._replace_placeholders(self.target_device, ctx)
-            device_name = self._replace_placeholders(self.device_name, ctx)
+            target_app = self._replace_placeholders(self.target_application, ctx).strip()
+            target_device = self._replace_placeholders(self.target_device, ctx).strip()
+            device_name = self._replace_placeholders(self.device_name, ctx).strip()
+            if self.control_type not in ("device", "application"):
+                report_action_problem("its audio type isn't supported", "Open the connector and choose a device again.")
+                return False
+            if self.control_type == "application" and not target_app:
+                report_action_problem("no app is chosen", "Pick an app in the connector.")
+                return False
+            target = target_app if self.control_type == "application" else (target_device or device_name)
+            source_key = self.get_audio_source_key(target_app, target_device, device_name)
 
-            # Generate source key for registry
-            source_key = self.get_audio_source_key(
-                target_app, target_device, device_name
-            )
-
-            # Handle random volume generation
             is_random = self.action_mode == "set_random"
-            if is_random:
-                import random
+            level = random.uniform(0, 100) if is_random else float(self.volume_level or 0)
 
-                self.volume_level = random.uniform(0, 100)
-                logger.info(f"Random volume set to: {self.volume_level:.1f}%")
+            current = await self._read(target)
+            new_values = compute_audio_values(self.action_mode, current, level, float(self.volume_step or 0))
+            if not new_values:
+                report_action_problem(f"“{self.action_mode}” isn't a volume change it knows")
+                return False
 
-            # Handle duration-based changes with stacking
-            if self.duration > 0:
-                logger.info(f"Temporary audio change for {self.duration} seconds")
-                return await self._execute_with_stacking(
-                    target_app, target_device, device_name, source_key, is_random
-                )
-            else:
-                # Permanent change - clear any existing duration tracking
-                with AudioControlAction._registry_lock:
-                    if source_key in AudioControlAction._audio_change_registry:
-                        entry = AudioControlAction._audio_change_registry[source_key]
-                        if entry.restoration_task and not entry.restoration_task.done():
-                            entry.restoration_task.cancel()
-                            logger.info(
-                                f"Cancelled existing restoration task for {source_key}"
-                            )
-                        AudioControlAction._audio_change_registry.pop(source_key, None)
+            duration = float(self.duration or 0)
+            if duration <= 0:
+                self._forget(source_key)  # a permanent change replaces any pending undo
+                await self._write(target, new_values)
+                return True
 
-                # Apply permanent change
-                if self.control_type == "device":
-                    return await self._control_device(target_device or device_name)
-                elif self.control_type == "application":
-                    return await self._control_application_volume(target_app)
-                else:
-                    logger.error(f"Unknown audio control type: {self.control_type}")
-                    return False
+            await self._write(target, new_values)
+            self._remember(source_key, target, current, new_values, duration, is_random)
+            return True
 
+        except AudioTargetError as e:
+            logger.warning("Audio control failed: %s (%s)", e.reason, e.details)
+            report_action_problem(e.reason, e.hint, e.details)
+            return False
         except Exception as e:
             logger.error(f"Error executing audio control action: {e}", exc_info=True)
+            report_action_problem(f"the volume couldn't be changed ({type(e).__name__})", details=str(e))
             return False
 
-    async def _execute_with_stacking(
+    # -- temporary changes -------------------------------------------------------
+
+    def _forget(self, source_key: str) -> None:
+        with AudioControlAction._registry_lock:
+            entry = AudioControlAction._audio_change_registry.pop(source_key, None)
+            task = AudioControlAction._active_restoration_tasks.pop(source_key, None)
+        for pending in (entry.restoration_task if entry else None, task):
+            if pending is not None and not pending.done():
+                pending.cancel()
+
+    def _remember(
         self,
-        target_app: str,
-        target_device: str,
-        device_name: str,
         source_key: str,
+        target: str,
+        before: Dict[str, Any],
+        applied: Dict[str, Any],
+        duration: float,
         is_random: bool,
-    ) -> bool:
-        """Execute audio control with duration stacking and random reset logic"""
-        try:
-            # Get or create registry entry
-            entry = await self.get_or_create_registry_entry(
-                source_key, target_app, target_device, device_name
-            )
-            if not entry:
-                logger.error(f"Failed to create/get registry entry for {source_key}")
-                return False
+    ) -> None:
+        """Track a change that was applied; the first one keeps the baseline to restore."""
+        import time as _time
 
-            # Calculate new values that would result from this action
-            new_values = await self._calculate_new_values(
-                target_app, target_device, device_name
-            )
-            if new_values is None:
-                logger.error("Failed to calculate new audio values")
-                return False
-
-            # Handle random vs stacking logic
+        now = _time.monotonic()
+        with AudioControlAction._registry_lock:
+            entry = AudioControlAction._audio_change_registry.get(source_key)
+            if entry is None:
+                entry = AudioChangeEntry(original_values=dict(before), current_values=dict(before))
+                AudioControlAction._audio_change_registry[source_key] = entry
+            entry.current_values.update(applied)
             if is_random:
-                # For random actions: immediately apply new values and reset duration
-                logger.info(
-                    f"Random action: immediately applying new values for {source_key}"
-                )
-
-                # Cancel existing restoration task if any
-                if entry.restoration_task and not entry.restoration_task.done():
-                    entry.restoration_task.cancel()
-                    logger.info(
-                        f"Cancelled existing restoration task for random action on {source_key}"
-                    )
-
-                # Apply the new random values immediately
-                success = await self._apply_calculated_values(
-                    new_values, target_app, target_device, device_name
-                )
-                if not success:
-                    logger.error("Failed to apply random audio values")
-                    return False
-
-                # Reset duration and schedule new restoration
-                entry.reset_duration(self.duration)
-                entry.current_values.update(new_values)
-
+                entry.reset(duration, now)
             else:
-                # For non-random actions: stack duration, update values if needed
-                logger.info(f"Stacking action: extending duration for {source_key}")
+                entry.extend(duration, now)
+            if entry.restoration_task is None or entry.restoration_task.done():
+                task = asyncio.get_running_loop().create_task(self._restore_when_due(source_key, target))
+                entry.restoration_task = task
+                AudioControlAction._active_restoration_tasks[source_key] = task
 
-                # Check if we need to apply new values (if different from current)
-                values_changed = self._values_differ(entry.current_values, new_values)
+    async def _restore_when_due(self, source_key: str, target: str) -> None:
+        """Wait until the entry's restore time (it can move later), then put the original back."""
+        import time as _time
 
-                if values_changed:
-                    # Apply new values
-                    success = await self._apply_calculated_values(
-                        new_values, target_app, target_device, device_name
-                    )
-                    if not success:
-                        logger.error("Failed to apply stacked audio values")
-                        return False
+        from .audio_targets import AudioTargetError
 
-                    entry.current_values.update(new_values)
-                    logger.info(
-                        f"Applied new values for stacked action on {source_key}"
-                    )
-
-                # Update duration (stacking logic)
-                entry.update_remaining_duration(self.duration)
-
-            # Schedule or update restoration task
-            await self._schedule_restoration_task(
-                entry, source_key, target_app, target_device, device_name
-            )
-
-            logger.info(
-                f"Audio change applied for {source_key}, "
-                f"remaining duration: {entry.remaining_duration:.1f}s"
-            )
-            return True
-
-        except Exception as e:
-            logger.error(f"Error executing stacking audio control: {e}", exc_info=True)
-            return False
-
-    async def _calculate_new_values(
-        self, target_app: str, target_device: str, device_name: str
-    ) -> Dict[str, Any]:
-        """Calculate what the new values would be after applying this action"""
         try:
-            # Get current values
-            current_values = {}
-            success = False
-
-            if self.control_type == "device":
-                success = await self._get_current_device_values(
-                    target_device or device_name, current_values
-                )
-            elif self.control_type == "application":
-                success = await self._get_current_app_values(target_app, current_values)
-
-            if not success:
-                return None
-
-            # Calculate new values based on action mode
-            new_values = current_values.copy()
-
-            if self.action_mode == "set" or self.action_mode == "set_random":
-                new_values["volume"] = self.volume_level
-            elif self.action_mode == "increase":
-                new_values["volume"] = min(
-                    100.0, current_values.get("volume", 50) + self.volume_step
-                )
-            elif self.action_mode == "decrease":
-                new_values["volume"] = max(
-                    0.0, current_values.get("volume", 50) - self.volume_step
-                )
-            elif self.action_mode == "mute":
-                new_values["muted"] = True
-            elif self.action_mode == "unmute":
-                new_values["muted"] = False
-            elif self.action_mode == "toggle_mute":
-                new_values["muted"] = not current_values.get("muted", False)
-
-            return new_values
-
-        except Exception as e:
-            logger.error(f"Error calculating new values: {e}", exc_info=True)
-            return None
-
-    async def _apply_calculated_values(
-        self,
-        values: Dict[str, Any],
-        target_app: str,
-        target_device: str,
-        device_name: str,
-    ) -> bool:
-        """Apply the calculated values to the audio system"""
-        try:
-            if self.control_type == "device":
-                return await self._apply_device_values(
-                    values, target_device or device_name
-                )
-            elif self.control_type == "application":
-                return await self._apply_app_values(values, target_app)
-            return False
-
-        except Exception as e:
-            logger.error(f"Error applying calculated values: {e}", exc_info=True)
-            return False
-
-    async def _apply_device_values(
-        self, values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Apply values to a device"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._apply_windows_device_values(
-                    values, device_identifier
-                )
-            elif system == "darwin":
-                return await self._apply_macos_device_values(values, device_identifier)
-            elif system == "linux":
-                return await self._apply_linux_device_values(values, device_identifier)
-            return False
-
-        except Exception as e:
-            logger.error(f"Error applying device values: {e}", exc_info=True)
-            return False
-
-    async def _apply_app_values(self, values: Dict[str, Any], app_name: str) -> bool:
-        """Apply values to an application"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._apply_windows_app_values(values, app_name)
-            return False
-
-        except Exception as e:
-            logger.error(f"Error applying app values: {e}", exc_info=True)
-            return False
-
-    def _values_differ(
-        self, old_values: Dict[str, Any], new_values: Dict[str, Any]
-    ) -> bool:
-        """Check if values have changed"""
-        for key in ["volume", "muted"]:
-            if key in old_values and key in new_values:
-                if old_values[key] != new_values[key]:
-                    return True
-        return False
-
-    async def _schedule_restoration_task(
-        self,
-        entry: AudioChangeEntry,
-        source_key: str,
-        target_app: str,
-        target_device: str,
-        device_name: str,
-    ):
-        """Schedule or update the restoration task for this entry"""
-        try:
-            try:
-                loop = asyncio.get_running_loop()
-            except RuntimeError:
-                logger.warning(
-                    "Skipping audio restoration: no running event loop"
-                )
-                return
-            from .connector_manager import get_connector_loop
-
-            connector_loop = get_connector_loop()
-            if connector_loop is None or loop is not connector_loop:
-                logger.warning(
-                    "Skipping audio restoration: not on connector loop"
-                )
-                return
-
-            # Cancel existing task if any
-            if entry.restoration_task and not entry.restoration_task.done():
-                entry.restoration_task.cancel()
-
-            # Create new task ID
-            task_id = f"restore_{source_key}_{int(loop.time())}"
-            entry.task_id = task_id
-
-            # Schedule restoration on the connector loop
-            restoration_task = loop.create_task(
-                self._restore_with_stacking(
-                    entry, source_key, target_app, target_device, device_name, task_id
-                )
-            )
-            entry.restoration_task = restoration_task
-            self.add_restoration_task(task_id, restoration_task)
-
-            logger.info(
-                f"Scheduled restoration task {task_id} for {source_key} in {entry.remaining_duration}s"
-            )
-
-        except Exception as e:
-            logger.error(f"Error scheduling restoration task: {e}", exc_info=True)
-
-    async def _restore_with_stacking(
-        self,
-        entry: AudioChangeEntry,
-        source_key: str,
-        target_app: str,
-        target_device: str,
-        device_name: str,
-        task_id: str,
-    ):
-        """Restore audio values with proper stacking cleanup"""
-        try:
-            # Wait for the duration
-            await asyncio.sleep(entry.remaining_duration)
-
-            logger.info(f"Restoring original audio values for {source_key}")
-
-            # Restore original values
-            if self.control_type == "device":
-                success = await self._restore_device_values(
-                    entry.original_values, target_device or device_name
-                )
-            elif self.control_type == "application":
-                success = await self._restore_app_values(
-                    entry.original_values, target_app
-                )
-
-            if success:
-                logger.info(f"Successfully restored audio values for {source_key}")
-                # Remove from registry
+            while True:
                 with AudioControlAction._registry_lock:
-                    AudioControlAction._audio_change_registry.pop(source_key, None)
-            else:
-                logger.error(f"Failed to restore audio values for {source_key}")
-
-        except asyncio.CancelledError:
-            logger.info(f"Restoration task {task_id} was cancelled")
-        except Exception as e:
-            logger.error(
-                f"Error restoring audio values for {task_id}: {e}", exc_info=True
-            )
-        finally:
-            # Always cleanup
-            self.remove_restoration_task(task_id)
-            # Remove from registry if this was the last task
+                    entry = AudioControlAction._audio_change_registry.get(source_key)
+                    wait = (entry.restore_at - _time.monotonic()) if entry else None
+                if entry is None:
+                    return
+                if wait <= 0:
+                    break
+                await asyncio.sleep(min(wait, 60.0))
             with AudioControlAction._registry_lock:
-                if source_key in AudioControlAction._audio_change_registry:
-                    registry_entry = AudioControlAction._audio_change_registry[source_key]
-                    if registry_entry.task_id == task_id:
-                        AudioControlAction._audio_change_registry.pop(source_key, None)
-
-    async def _execute_with_duration(
-        self, target_app: str, target_device: str, device_name: str
-    ) -> bool:
-        """Execute audio control with duration and automatic restoration"""
-        try:
-            # Store original values before making changes
-            original_values = await self._store_original_values(
-                target_app, target_device, device_name
-            )
-
-            if original_values is None:
-                logger.error("Failed to store original audio values")
-                return False
-
-            # Apply the change
-            success = False
-            if self.control_type == "device":
-                success = await self._control_device(target_device or device_name)
-            elif self.control_type == "application":
-                success = await self._control_application_volume(target_app)
-
-            if not success:
-                logger.error("Failed to apply audio change")
-                return False
-
-            # Schedule restoration
-            task_id = f"{self.action_id}_{int(asyncio.get_running_loop().time())}"
-            restoration_task = asyncio.create_task(
-                self._restore_audio_values_with_cleanup(
-                    original_values, target_app, target_device, device_name, task_id
-                )
-            )
-            self.add_restoration_task(task_id, restoration_task)
-
-            logger.info(
-                f"Audio change applied, will restore in {self.duration} seconds"
-            )
-            return True
-
-        except Exception as e:
-            logger.error(
-                f"Error executing duration-based audio control: {e}", exc_info=True
-            )
-            return False
-
-    async def _store_original_values(
-        self, target_app: str, target_device: str, device_name: str
-    ) -> Dict[str, Any]:
-        """Store original audio values before making changes"""
-        try:
-            original_values = {}
-
-            if self.control_type == "device":
-                # Store current device volume and mute state
-                if await self._get_current_device_values(
-                    target_device or device_name, original_values
-                ):
-                    return original_values
-            elif self.control_type == "application":
-                # Store current application volume and mute state
-                if await self._get_current_app_values(target_app, original_values):
-                    return original_values
-
-            return None
-
-        except Exception as e:
-            logger.error(f"Error storing original audio values: {e}", exc_info=True)
-            return None
-
-    async def _restore_audio_values(
-        self,
-        original_values: Dict[str, Any],
-        target_app: str,
-        target_device: str,
-        device_name: str,
-    ):
-        """Restore audio values after duration expires"""
-        try:
-            await asyncio.sleep(self.duration)
-
-            logger.info("Restoring original audio values")
-
-            if self.control_type == "device":
-                await self._restore_device_values(
-                    original_values, target_device or device_name
-                )
-            elif self.control_type == "application":
-                await self._restore_app_values(original_values, target_app)
-
-            logger.info("Audio values restored successfully")
-
-        except Exception as e:
-            logger.error(f"Error restoring audio values: {e}", exc_info=True)
-
-    async def _restore_audio_values_with_cleanup(
-        self,
-        original_values: Dict[str, Any],
-        target_app: str,
-        target_device: str,
-        device_name: str,
-        task_id: str,
-    ):
-        """Restore audio values with cleanup tracking"""
-        try:
-            await asyncio.sleep(self.duration)
-
-            logger.info(f"Restoring original audio values for task {task_id}")
-
-            if self.control_type == "device":
-                await self._restore_device_values(
-                    original_values, target_device or device_name
-                )
-            elif self.control_type == "application":
-                await self._restore_app_values(original_values, target_app)
-
-            logger.info(f"Audio values restored successfully for task {task_id}")
-
+                entry = AudioControlAction._audio_change_registry.pop(source_key, None)
+                AudioControlAction._active_restoration_tasks.pop(source_key, None)
+            if entry is None:
+                return
+            restore = {k: v for k, v in entry.original_values.items() if k in ("volume", "muted")}
+            await self._write(target, restore)
+            logger.info("Restored audio for %s", source_key)
         except asyncio.CancelledError:
-            logger.info(f"Restoration task {task_id} was cancelled")
-        except Exception as e:
-            logger.error(
-                f"Error restoring audio values for task {task_id}: {e}", exc_info=True
-            )
-        finally:
-            # Always remove the task from tracking
-            self.remove_restoration_task(task_id)
-
-    async def _get_current_device_values(
-        self, device_identifier: str, values_dict: Dict[str, Any]
-    ) -> bool:
-        """Get current device volume and mute values"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._get_windows_device_values(
-                    device_identifier, values_dict
-                )
-            elif system == "darwin":  # macOS
-                return await self._get_macos_device_values(
-                    device_identifier, values_dict
-                )
-            elif system == "linux":
-                return await self._get_linux_device_values(
-                    device_identifier, values_dict
-                )
-            else:
-                logger.warning(f"Getting device values not supported on {system}")
-                return False
-
-        except Exception as e:
-            logger.error(f"Error getting current device values: {e}", exc_info=True)
-            return False
-
-    async def _get_current_app_values(
-        self, app_name: str, values_dict: Dict[str, Any]
-    ) -> bool:
-        """Get current application volume and mute values"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._get_windows_app_values(app_name, values_dict)
-            else:
-                logger.warning(
-                    f"Application-specific audio values not supported on {system}"
-                )
-                return False
-
-        except Exception as e:
-            logger.error(f"Error getting current app values: {e}", exc_info=True)
-            return False
-
-    async def _restore_device_values(
-        self, original_values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Restore device volume and mute values"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._restore_windows_device_values(
-                    original_values, device_identifier
-                )
-            elif system == "darwin":  # macOS
-                return await self._restore_macos_device_values(
-                    original_values, device_identifier
-                )
-            elif system == "linux":
-                return await self._restore_linux_device_values(
-                    original_values, device_identifier
-                )
-            else:
-                logger.warning(f"Restoring device values not supported on {system}")
-                return False
-
-        except Exception as e:
-            logger.error(f"Error restoring device values: {e}", exc_info=True)
-            return False
-
-    async def _restore_app_values(
-        self, original_values: Dict[str, Any], app_name: str
-    ) -> bool:
-        """Restore application volume and mute values"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._restore_windows_app_values(original_values, app_name)
-            else:
-                logger.warning(f"Restoring app values not supported on {system}")
-                return False
-
-        except Exception as e:
-            logger.error(f"Error restoring app values: {e}", exc_info=True)
-            return False
-
-    async def _get_windows_device_values(
-        self, device_identifier: str, values_dict: Dict[str, Any]
-    ) -> bool:
-        """Get current Windows device values"""
-        try:
-            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-            from comtypes import CLSCTX_ALL
-
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = interface.QueryInterface(IAudioEndpointVolume)
-
-            values_dict["volume"] = volume.GetMasterVolumeLevelScalar() * 100.0
-            values_dict["muted"] = volume.GetMute()
-            return True
-
-        except Exception as e:
-            logger.error(f"Error getting Windows device values: {e}")
-            return False
-
-    async def _get_macos_device_values(
-        self, device_identifier: str, values_dict: Dict[str, Any]
-    ) -> bool:
-        """Get current macOS device values"""
-        try:
-            import subprocess
-
-            # Get current volume
-            get_vol_cmd = "osascript -e 'output volume of (get volume settings)'"
-            result = await asyncio.to_thread(
-                subprocess.run,
-                get_vol_cmd, shell=True, capture_output=True, text=True
-            )
-            if result.returncode == 0:
-                values_dict["volume"] = float(result.stdout.strip())
-            else:
-                values_dict["volume"] = 50.0  # fallback
-
-            # Get current mute state
-            get_mute_cmd = "osascript -e 'output muted of (get volume settings)'"
-            result = await asyncio.to_thread(
-                subprocess.run,
-                get_mute_cmd, shell=True, capture_output=True, text=True
-            )
-            values_dict["muted"] = result.stdout.strip().lower() == "true"
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error getting macOS device values: {e}")
-            return False
-
-    async def _get_linux_device_values(
-        self, device_identifier: str, values_dict: Dict[str, Any]
-    ) -> bool:
-        """Get current Linux device values"""
-        try:
-            import pulsectl
-
-            with pulsectl.Pulse("get-device-values") as pulse:
-                sinks = pulse.sink_list()
-                if sinks:
-                    sink = sinks[0]  # Use first sink
-                    values_dict["volume"] = sink.volume.value_flat * 100.0
-                    values_dict["muted"] = sink.mute
-                    return True
-
-            return False
-
-        except Exception as e:
-            logger.error(f"Error getting Linux device values: {e}")
-            return False
-
-    async def _get_windows_app_values(
-        self, app_name: str, values_dict: Dict[str, Any]
-    ) -> bool:
-        """Get current Windows application values"""
-        try:
-            from pycaw.pycaw import AudioUtilities, ISimpleAudioVolume
-
-            sessions = AudioUtilities.GetAllSessions()
-
-            for session in sessions:
-                if (
-                    session.Process
-                    and session.Process.name().lower() == app_name.lower()
-                ):
-                    volume = session._ctl.QueryInterface(ISimpleAudioVolume)
-                    values_dict["volume"] = volume.GetMasterVolume() * 100.0
-                    values_dict["muted"] = volume.GetMute()
-                    return True
-
-            return False
-
-        except Exception as e:
-            logger.error(f"Error getting Windows app values: {e}")
-            return False
-
-    async def _restore_windows_device_values(
-        self, original_values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Restore Windows device values"""
-        try:
-            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-            from comtypes import CLSCTX_ALL
-
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = interface.QueryInterface(IAudioEndpointVolume)
-
-            # Restore volume
-            if "volume" in original_values:
-                volume.SetMasterVolumeLevelScalar(
-                    original_values["volume"] / 100.0, None
-                )
-
-            # Restore mute state
-            if "muted" in original_values:
-                volume.SetMute(original_values["muted"], None)
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error restoring Windows device values: {e}")
-            return False
-
-    async def _restore_macos_device_values(
-        self, original_values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Restore macOS device values"""
-        try:
-            import subprocess
-
-            # Restore volume
-            if "volume" in original_values:
-                cmd = f"osascript -e 'set volume output volume {int(original_values['volume'])}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            # Restore mute state
-            if "muted" in original_values:
-                mute_state = "true" if original_values["muted"] else "false"
-                cmd = f"osascript -e 'set volume output muted {mute_state}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error restoring macOS device values: {e}")
-            return False
-
-    async def _restore_linux_device_values(
-        self, original_values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Restore Linux device values"""
-        try:
-            import pulsectl
-
-            with pulsectl.Pulse("restore-device-values") as pulse:
-                sinks = pulse.sink_list()
-                if sinks:
-                    sink = sinks[0]  # Use first sink
-
-                    # Restore volume
-                    if "volume" in original_values:
-                        pulse.volume_set_all_chans(
-                            sink, original_values["volume"] / 100.0
-                        )
-
-                    # Restore mute state
-                    if "muted" in original_values:
-                        pulse.mute(sink, original_values["muted"])
-
-                    return True
-
-            return False
-
-        except Exception as e:
-            logger.error(f"Error restoring Linux device values: {e}")
-            return False
-
-    async def _restore_windows_app_values(
-        self, original_values: Dict[str, Any], app_name: str
-    ) -> bool:
-        """Restore Windows application values"""
-        try:
-            from pycaw.pycaw import AudioUtilities, ISimpleAudioVolume
-
-            sessions = AudioUtilities.GetAllSessions()
-
-            for session in sessions:
-                if (
-                    session.Process
-                    and session.Process.name().lower() == app_name.lower()
-                ):
-                    volume = session._ctl.QueryInterface(ISimpleAudioVolume)
-
-                    # Restore volume
-                    if "volume" in original_values:
-                        volume.SetMasterVolume(original_values["volume"] / 100.0, None)
-
-                    # Restore mute state
-                    if "muted" in original_values:
-                        volume.SetMute(original_values["muted"], None)
-
-                    return True
-
-            return False
-
-        except Exception as e:
-            logger.error(f"Error restoring Windows app values: {e}")
-            return False
-
-    async def _apply_windows_device_values(
-        self, values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Apply values to a Windows device"""
-        try:
-            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-            from comtypes import CLSCTX_ALL
-
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = interface.QueryInterface(IAudioEndpointVolume)
-
-            # Apply volume
-            if "volume" in values:
-                volume.SetMasterVolumeLevelScalar(values["volume"] / 100.0, None)
-
-            # Apply mute state
-            if "muted" in values:
-                volume.SetMute(values["muted"], None)
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error applying Windows device values: {e}")
-            return False
-
-    async def _apply_macos_device_values(
-        self, values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Apply values to a macOS device"""
-        try:
-            import subprocess
-
-            # Apply volume
-            if "volume" in values:
-                cmd = f"osascript -e 'set volume output volume {int(values['volume'])}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            # Apply mute state
-            if "muted" in values:
-                mute_state = "true" if values["muted"] else "false"
-                cmd = f"osascript -e 'set volume output muted {mute_state}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error applying macOS device values: {e}")
-            return False
-
-    async def _apply_linux_device_values(
-        self, values: Dict[str, Any], device_identifier: str
-    ) -> bool:
-        """Apply values to a Linux device"""
-        try:
-            import pulsectl
-
-            with pulsectl.Pulse("apply-device-values") as pulse:
-                sinks = pulse.sink_list()
-                if sinks:
-                    sink = sinks[0]  # Use first sink
-
-                    # Apply volume
-                    if "volume" in values:
-                        pulse.volume_set_all_chans(sink, values["volume"] / 100.0)
-
-                    # Apply mute state
-                    if "muted" in values:
-                        pulse.mute(sink, values["muted"])
-
-                    return True
-
-            return False
-
-        except Exception as e:
-            logger.error(f"Error applying Linux device values: {e}")
-            return False
-
-    async def _apply_windows_app_values(
-        self, values: Dict[str, Any], app_name: str
-    ) -> bool:
-        """Apply values to a Windows application"""
-        try:
-            from pycaw.pycaw import AudioUtilities, ISimpleAudioVolume
-
-            sessions = AudioUtilities.GetAllSessions()
-
-            for session in sessions:
-                if (
-                    session.Process
-                    and session.Process.name().lower() == app_name.lower()
-                ):
-                    volume = session._ctl.QueryInterface(ISimpleAudioVolume)
-
-                    # Apply volume
-                    if "volume" in values:
-                        volume.SetMasterVolume(values["volume"] / 100.0, None)
-
-                    # Apply mute state
-                    if "muted" in values:
-                        volume.SetMute(values["muted"], None)
-
-                    return True
-
-            return False
-
-        except Exception as e:
-            logger.error(f"Error applying Windows app values: {e}")
-            return False
-
-    async def _control_device(self, device_identifier: str) -> bool:
-        """Control a specific audio device"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._control_windows_device(device_identifier)
-            elif system == "darwin":  # macOS
-                return await self._control_macos_device(device_identifier)
-            elif system == "linux":
-                return await self._control_linux_device(device_identifier)
-            else:
-                logger.error(
-                    f"Unsupported operating system for device control: {system}"
-                )
-                return False
-
-        except Exception as e:
-            logger.error(f"Error controlling device: {e}", exc_info=True)
-            return False
-
-    async def _control_windows_device(self, device_identifier: str) -> bool:
-        """Control Windows audio device"""
-        try:
-            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-            from comtypes import CLSCTX_ALL
-
-            # For now, always use default device since specific device selection
-            # requires more complex audio endpoint enumeration
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = interface.QueryInterface(IAudioEndpointVolume)
-
-            if self.action_mode == "set":
-                volume.SetMasterVolumeLevelScalar(self.volume_level / 100.0, None)
-            elif self.action_mode == "set_random":
-                volume.SetMasterVolumeLevelScalar(self.volume_level / 100.0, None)
-            elif self.action_mode == "increase":
-                current_volume = volume.GetMasterVolumeLevelScalar()
-                new_volume = min(1.0, current_volume + (self.volume_step / 100.0))
-                volume.SetMasterVolumeLevelScalar(new_volume, None)
-            elif self.action_mode == "decrease":
-                current_volume = volume.GetMasterVolumeLevelScalar()
-                new_volume = max(0.0, current_volume - (self.volume_step / 100.0))
-                volume.SetMasterVolumeLevelScalar(new_volume, None)
-            elif self.action_mode == "mute":
-                volume.SetMute(1, None)
-            elif self.action_mode == "unmute":
-                volume.SetMute(0, None)
-            elif self.action_mode == "toggle_mute":
-                current_mute = volume.GetMute()
-                volume.SetMute(0 if current_mute else 1, None)
-
-            return True
-
-        except ImportError:
-            logger.error("pycaw library not available for Windows device control")
-            logger.warning(
-                "Audio control may require administrator privileges on Windows"
-            )
-            report_action_problem(
-                "audio control isn't available on this system",
-                "Reinstall Mycelian; the Windows audio component (pycaw) is missing. "
-                "Audio control may also need Mycelian to run as administrator.",
-            )
-            return False
-        except Exception as e:
-            error_msg = str(e).lower()
-            if (
-                "access" in error_msg
-                or "denied" in error_msg
-                or "permission" in error_msg
-            ):
-                logger.warning(
-                    "Audio control failed - may require administrator privileges"
-                )
-                logger.warning(
-                    "Try running the application as administrator for full audio control"
-                )
-                report_action_problem(
-                    "Windows didn't allow the audio change",
-                    "Try running Mycelian as administrator for full audio control.",
-                    f"{type(e).__name__}: {e}",
-                )
-            else:
-                logger.error(f"Error controlling Windows device: {e}", exc_info=True)
-            return False
-
-    async def _control_macos_device(self, device_identifier: str) -> bool:
-        """Control macOS audio device"""
-        try:
-            import subprocess
-
-            # For macOS, we'll use osascript to control audio
-            # Note: macOS has limited support for device-specific control
-            if self.action_mode == "set":
-                cmd = (
-                    f"osascript -e 'set volume output volume {int(self.volume_level)}'"
-                )
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "set_random":
-                cmd = (
-                    f"osascript -e 'set volume output volume {int(self.volume_level)}'"
-                )
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "increase":
-                get_vol_cmd = "osascript -e 'output volume of (get volume settings)'"
-                result = await asyncio.to_thread(
-                subprocess.run,
-                    get_vol_cmd, shell=True, capture_output=True, text=True
-                )
-                current_vol = int(result.stdout.strip())
-                new_vol = min(100, current_vol + int(self.volume_step))
-                cmd = f"osascript -e 'set volume output volume {new_vol}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "decrease":
-                get_vol_cmd = "osascript -e 'output volume of (get volume settings)'"
-                result = await asyncio.to_thread(
-                subprocess.run,
-                    get_vol_cmd, shell=True, capture_output=True, text=True
-                )
-                current_vol = int(result.stdout.strip())
-                new_vol = max(0, current_vol - int(self.volume_step))
-                cmd = f"osascript -e 'set volume output volume {new_vol}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "mute":
-                cmd = "osascript -e 'set volume output muted true'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "unmute":
-                cmd = "osascript -e 'set volume output muted false'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "toggle_mute":
-                get_mute_cmd = "osascript -e 'output muted of (get volume settings)'"
-                result = await asyncio.to_thread(
-                subprocess.run,
-                    get_mute_cmd, shell=True, capture_output=True, text=True
-                )
-                is_muted = result.stdout.strip().lower() == "true"
-                cmd = f"osascript -e 'set volume output muted {not is_muted}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            return True
-
-        except Exception as e:
-            error_msg = str(e).lower()
-            if "permission" in error_msg or "denied" in error_msg:
-                logger.warning(
-                    "Audio control failed - microphone permissions may be required"
-                )
-                logger.warning(
-                    "Check System Preferences > Security & Privacy > Microphone"
-                )
-                report_action_problem(
-                    "macOS didn't allow the audio change",
-                    "Allow Mycelian in System Settings → Privacy & Security → Microphone, then try again.",
-                    f"{type(e).__name__}: {e}",
-                )
-            else:
-                logger.error(f"Error controlling macOS device: {e}", exc_info=True)
-            return False
-
-    async def _control_linux_device(self, device_identifier: str) -> bool:
-        """Control Linux audio device"""
-        try:
-            import pulsectl
-
-            with pulsectl.Pulse("mycelian-device-control") as pulse:
-                # Parse device identifier
-                if device_identifier and device_identifier.startswith("sink:"):
-                    try:
-                        sink_index = int(device_identifier.split(":")[1])
-                        sink = pulse.sink_list()[sink_index]
-                    except (IndexError, ValueError):
-                        # Default to first sink
-                        sinks = pulse.sink_list()
-                        sink = sinks[0] if sinks else None
-                elif device_identifier and device_identifier.startswith("source:"):
-                    try:
-                        source_index = int(device_identifier.split(":")[1])
-                        source = pulse.source_list()[source_index]
-                        sink = source  # For input devices, we still control volume
-                    except (IndexError, ValueError):
-                        # Default to first sink
-                        sinks = pulse.sink_list()
-                        sink = sinks[0] if sinks else None
-                else:
-                    # Default to first sink
-                    sinks = pulse.sink_list()
-                    sink = sinks[0] if sinks else None
-
-                if not sink:
-                    logger.error("No audio device found")
-                    return False
-
-                if self.action_mode == "set":
-                    pulse.volume_set_all_chans(sink, self.volume_level / 100.0)
-                elif self.action_mode == "set_random":
-                    pulse.volume_set_all_chans(sink, self.volume_level / 100.0)
-                elif self.action_mode == "increase":
-                    current_vol = sink.volume.value_flat
-                    new_vol = min(1.0, current_vol + (self.volume_step / 100.0))
-                    pulse.volume_set_all_chans(sink, new_vol)
-                elif self.action_mode == "decrease":
-                    current_vol = sink.volume.value_flat
-                    new_vol = max(0.0, current_vol - (self.volume_step / 100.0))
-                    pulse.volume_set_all_chans(sink, new_vol)
-                elif self.action_mode == "mute":
-                    pulse.mute(sink, True)
-                elif self.action_mode == "unmute":
-                    pulse.mute(sink, False)
-                elif self.action_mode == "toggle_mute":
-                    pulse.mute(sink, not sink.mute)
-
-            return True
-
-        except ImportError:
-            logger.error("pulsectl library not available for Linux device control")
-            logger.warning("Audio control may require user to be in 'audio' group")
-            report_action_problem(
-                "audio control isn't available on this system",
-                "Install PulseAudio/PipeWire support (pulsectl) and make sure your user is in the "
-                "'audio' group: sudo usermod -a -G audio $USER, then log out and back in.",
-            )
-            return False
-        except Exception as e:
-            error_msg = str(e).lower()
-            if (
-                "permission" in error_msg
-                or "denied" in error_msg
-                or "access" in error_msg
-            ):
-                logger.warning("Audio control failed - user may not be in audio group")
-                logger.warning("Try: sudo usermod -a -G audio $USER")
-                report_action_problem(
-                    "Linux didn't allow the audio change",
-                    "Add your user to the 'audio' group: sudo usermod -a -G audio $USER, then log out and back in.",
-                    f"{type(e).__name__}: {e}",
-                )
-            else:
-                logger.error(f"Error controlling Linux device: {e}", exc_info=True)
-            return False
-
-    async def _control_system_volume(self) -> bool:
-        """Control system volume"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._control_windows_volume()
-            elif system == "darwin":  # macOS
-                return await self._control_macos_volume()
-            elif system == "linux":
-                return await self._control_linux_volume()
-            else:
-                logger.error(
-                    f"Unsupported operating system for audio control: {system}"
-                )
-                return False
-
-        except Exception as e:
-            logger.error(f"Error controlling system volume: {e}", exc_info=True)
-            return False
-
-    async def _control_microphone(self) -> bool:
-        """Control microphone mute/unmute"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._control_windows_microphone()
-            elif system == "darwin":  # macOS
-                return await self._control_macos_microphone()
-            elif system == "linux":
-                return await self._control_linux_microphone()
-            else:
-                logger.error(
-                    f"Unsupported operating system for microphone control: {system}"
-                )
-                return False
-
-        except Exception as e:
-            logger.error(f"Error controlling microphone: {e}", exc_info=True)
-            return False
-
-    async def _control_application_volume(self, app_name: str) -> bool:
-        """Control application-specific volume"""
-        try:
-            import platform
-
-            system = platform.system().lower()
-
-            if system == "windows":
-                return await self._control_windows_app_volume(app_name)
-            else:
-                logger.warning(f"Application volume control not supported on {system}")
-                return False
-
-        except Exception as e:
-            logger.error(f"Error controlling application volume: {e}", exc_info=True)
-            return False
-
-    async def _control_windows_volume(self) -> bool:
-        """Control Windows system volume using pycaw"""
-        try:
-            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-            from comtypes import CLSCTX_ALL
-
-            # Get default audio device
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = interface.QueryInterface(IAudioEndpointVolume)
-
-            if self.action_mode == "set":
-                # Set volume to specific level (0.0 to 1.0)
-                volume.SetMasterVolumeLevelScalar(self.volume_level / 100.0, None)
-            elif self.action_mode == "set_random":
-                # Set volume to random level (0.0 to 1.0)
-                volume.SetMasterVolumeLevelScalar(self.volume_level / 100.0, None)
-            elif self.action_mode == "increase":
-                current_volume = volume.GetMasterVolumeLevelScalar()
-                new_volume = min(1.0, current_volume + (self.volume_step / 100.0))
-                volume.SetMasterVolumeLevelScalar(new_volume, None)
-            elif self.action_mode == "decrease":
-                current_volume = volume.GetMasterVolumeLevelScalar()
-                new_volume = max(0.0, current_volume - (self.volume_step / 100.0))
-                volume.SetMasterVolumeLevelScalar(new_volume, None)
-            elif self.action_mode == "mute":
-                volume.SetMute(1, None)
-            elif self.action_mode == "unmute":
-                volume.SetMute(0, None)
-            elif self.action_mode == "toggle_mute":
-                current_mute = volume.GetMute()
-                volume.SetMute(0 if current_mute else 1, None)
-
-            return True
-
-        except ImportError:
-            logger.error("pycaw library not available for Windows audio control")
-            return False
-        except Exception as e:
-            logger.error(f"Error controlling Windows volume: {e}", exc_info=True)
-            return False
-
-    async def _control_windows_microphone(self) -> bool:
-        """Control Windows microphone using pycaw"""
-        try:
-            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-            from comtypes import CLSCTX_ALL
-
-            # Get default microphone device
-            devices = AudioUtilities.GetMicrophone()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = interface.QueryInterface(IAudioEndpointVolume)
-
-            if self.action_mode == "mute":
-                volume.SetMute(1, None)
-            elif self.action_mode == "unmute":
-                volume.SetMute(0, None)
-            elif self.action_mode == "toggle_mute":
-                current_mute = volume.GetMute()
-                volume.SetMute(0 if current_mute else 1, None)
-            elif self.action_mode == "set":
-                volume.SetMasterVolumeLevelScalar(self.volume_level / 100.0, None)
-            elif self.action_mode == "set_random":
-                volume.SetMasterVolumeLevelScalar(self.volume_level / 100.0, None)
-
-            return True
-
-        except ImportError:
-            logger.error("pycaw library not available for Windows microphone control")
-            return False
-        except Exception as e:
-            logger.error(f"Error controlling Windows microphone: {e}", exc_info=True)
-            return False
-
-    async def _control_windows_app_volume(self, app_name: str) -> bool:
-        """Control Windows application volume using pycaw"""
-        try:
-            from pycaw.pycaw import AudioUtilities, ISimpleAudioVolume
-
-            # Get all audio sessions
-            sessions = AudioUtilities.GetAllSessions()
-
-            for session in sessions:
-                if (
-                    session.Process
-                    and session.Process.name().lower() == app_name.lower()
-                ):
-                    volume = session._ctl.QueryInterface(ISimpleAudioVolume)
-
-                    if self.action_mode == "set":
-                        volume.SetMasterVolume(self.volume_level / 100.0, None)
-                    elif self.action_mode == "set_random":
-                        volume.SetMasterVolume(self.volume_level / 100.0, None)
-                    elif self.action_mode == "mute":
-                        volume.SetMute(1, None)
-                    elif self.action_mode == "unmute":
-                        volume.SetMute(0, None)
-                    elif self.action_mode == "toggle_mute":
-                        current_mute = volume.GetMute()
-                        volume.SetMute(0 if current_mute else 1, None)
-
-                    return True
-
-            logger.warning(f"Application '{app_name}' not found in audio sessions")
-            return False
-
-        except ImportError:
-            logger.error(
-                "pycaw library not available for Windows application volume control"
-            )
-            return False
-        except Exception as e:
-            logger.error(
-                f"Error controlling Windows application volume: {e}", exc_info=True
-            )
-            return False
-
-    async def _control_macos_volume(self) -> bool:
-        """Control macOS system volume using osascript"""
-        try:
-            import subprocess
-
-            if self.action_mode == "set":
-                # Set volume (0-100)
-                cmd = (
-                    f"osascript -e 'set volume output volume {int(self.volume_level)}'"
-                )
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "set_random":
-                # Set random volume (0-100)
-                cmd = (
-                    f"osascript -e 'set volume output volume {int(self.volume_level)}'"
-                )
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "increase":
-                # Get current volume and increase
-                get_vol_cmd = "osascript -e 'output volume of (get volume settings)'"
-                result = await asyncio.to_thread(
-                subprocess.run,
-                    get_vol_cmd, shell=True, capture_output=True, text=True
-                )
-                current_vol = int(result.stdout.strip())
-                new_vol = min(100, current_vol + int(self.volume_step))
-                cmd = f"osascript -e 'set volume output volume {new_vol}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "decrease":
-                # Get current volume and decrease
-                get_vol_cmd = "osascript -e 'output volume of (get volume settings)'"
-                result = await asyncio.to_thread(
-                subprocess.run,
-                    get_vol_cmd, shell=True, capture_output=True, text=True
-                )
-                current_vol = int(result.stdout.strip())
-                new_vol = max(0, current_vol - int(self.volume_step))
-                cmd = f"osascript -e 'set volume output volume {new_vol}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "mute":
-                cmd = "osascript -e 'set volume output muted true'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "unmute":
-                cmd = "osascript -e 'set volume output muted false'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "toggle_mute":
-                # Get current mute state and toggle
-                get_mute_cmd = "osascript -e 'output muted of (get volume settings)'"
-                result = await asyncio.to_thread(
-                subprocess.run,
-                    get_mute_cmd, shell=True, capture_output=True, text=True
-                )
-                is_muted = result.stdout.strip().lower() == "true"
-                cmd = f"osascript -e 'set volume output muted {not is_muted}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error controlling macOS volume: {e}", exc_info=True)
-            return False
-
-    async def _control_macos_microphone(self) -> bool:
-        """Control macOS microphone using osascript"""
-        try:
-            import subprocess
-
-            if self.action_mode in ["mute", "unmute", "toggle_mute"]:
-                if self.action_mode == "mute":
-                    cmd = "osascript -e 'set volume input volume 0'"
-                elif self.action_mode == "unmute":
-                    cmd = "osascript -e 'set volume input volume 50'"  # Set to 50% when unmuting
-                elif self.action_mode == "toggle_mute":
-                    # Get current input volume to determine if muted
-                    get_vol_cmd = "osascript -e 'input volume of (get volume settings)'"
-                    result = await asyncio.to_thread(
-                subprocess.run,
-                        get_vol_cmd, shell=True, capture_output=True, text=True
-                    )
-                    current_vol = int(result.stdout.strip())
-                    if current_vol == 0:
-                        cmd = "osascript -e 'set volume input volume 50'"  # Unmute
-                    else:
-                        cmd = "osascript -e 'set volume input volume 0'"  # Mute
-
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "set":
-                cmd = f"osascript -e 'set volume input volume {int(self.volume_level)}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-            elif self.action_mode == "set_random":
-                cmd = f"osascript -e 'set volume input volume {int(self.volume_level)}'"
-                await asyncio.to_thread(subprocess.run, cmd, shell=True, check=True)
-
-            return True
-
-        except Exception as e:
-            logger.error(f"Error controlling macOS microphone: {e}", exc_info=True)
-            return False
-
-    async def _control_linux_volume(self) -> bool:
-        """Control Linux system volume using pulsectl"""
-        try:
-            import pulsectl
-
-            with pulsectl.Pulse("mycelian-audio-control") as pulse:
-                # Get default sink (speakers)
-                sinks = pulse.sink_list()
-                if not sinks:
-                    logger.error("No audio sinks found")
-                    return False
-
-                default_sink = sinks[0]  # Use first sink as default
-
-                if self.action_mode == "set":
-                    # Set volume (0.0 to 1.0)
-                    pulse.volume_set_all_chans(default_sink, self.volume_level / 100.0)
-                elif self.action_mode == "set_random":
-                    # Set random volume (0.0 to 1.0)
-                    pulse.volume_set_all_chans(default_sink, self.volume_level / 100.0)
-                elif self.action_mode == "increase":
-                    current_vol = default_sink.volume.value_flat
-                    new_vol = min(1.0, current_vol + (self.volume_step / 100.0))
-                    pulse.volume_set_all_chans(default_sink, new_vol)
-                elif self.action_mode == "decrease":
-                    current_vol = default_sink.volume.value_flat
-                    new_vol = max(0.0, current_vol - (self.volume_step / 100.0))
-                    pulse.volume_set_all_chans(default_sink, new_vol)
-                elif self.action_mode == "mute":
-                    pulse.mute(default_sink, True)
-                elif self.action_mode == "unmute":
-                    pulse.mute(default_sink, False)
-                elif self.action_mode == "toggle_mute":
-                    pulse.mute(default_sink, not default_sink.mute)
-
-            return True
-
-        except ImportError:
-            logger.error("pulsectl library not available for Linux audio control")
-            return False
-        except Exception as e:
-            logger.error(f"Error controlling Linux volume: {e}", exc_info=True)
-            return False
-
-    async def _control_linux_microphone(self) -> bool:
-        """Control Linux microphone using pulsectl"""
-        try:
-            import pulsectl
-
-            with pulsectl.Pulse("mycelian-mic-control") as pulse:
-                # Get default source (microphone)
-                sources = pulse.source_list()
-                if not sources:
-                    logger.error("No audio sources found")
-                    return False
-
-                # Find the first non-monitor source (actual microphone)
-                mic_source = None
-                for source in sources:
-                    if not source.name.endswith(".monitor"):
-                        mic_source = source
-                        break
-
-                if not mic_source:
-                    logger.error("No microphone source found")
-                    return False
-
-                if self.action_mode == "mute":
-                    pulse.mute(mic_source, True)
-                elif self.action_mode == "unmute":
-                    pulse.mute(mic_source, False)
-                elif self.action_mode == "toggle_mute":
-                    pulse.mute(mic_source, not mic_source.mute)
-                elif self.action_mode == "set":
-                    pulse.volume_set_all_chans(mic_source, self.volume_level / 100.0)
-                elif self.action_mode == "set_random":
-                    pulse.volume_set_all_chans(mic_source, self.volume_level / 100.0)
-
-            return True
-
-        except ImportError:
-            logger.error("pulsectl library not available for Linux microphone control")
-            return False
-        except Exception as e:
-            logger.error(f"Error controlling Linux microphone: {e}", exc_info=True)
-            return False
+            raise
+        except AudioTargetError as e:
+            logger.warning("Couldn't restore audio for %s: %s (%s)", source_key, e.reason, e.details)
+        except Exception:
+            logger.error("Couldn't restore audio for %s", source_key, exc_info=True)
 
     def _replace_placeholders(self, text: str, event_data: Dict[str, Any]) -> str:
         return substitute_connector_placeholders(text or "", event_data)
+
+
+def _event_platform(event_data: Dict[str, Any]) -> str:
+    """"twitch", "youtube" or "kick" for the event that started the connector ("" when none)."""
+    for key in ("platform", "source"):
+        value = str(event_data.get(key) or "").strip().lower()
+        if value in ("twitch", "youtube", "kick"):
+            return value
+    event_type = str(event_data.get("event_type") or "")
+    for platform in ("twitch", "youtube", "kick"):
+        if event_type.startswith(platform + "_"):
+            return platform
+    return ""
 
 
 @dataclass
@@ -2947,17 +1672,22 @@ class AddGreetingAction(BaseAction):
             from . import chatbot_manager
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
-            user_id = substitute_connector_placeholders(self.user_id, ctx)
-            username = substitute_connector_placeholders(self.username, ctx)
+            user_id = substitute_connector_placeholders(self.user_id, ctx).strip()
+            username = substitute_connector_placeholders(self.username, ctx).strip()
             greeting_text = substitute_connector_placeholders(
                 self.greeting_text, ctx
             )
+            if not user_id or not username or has_unresolved_placeholders(user_id + username):
+                report_action_problem(
+                    "this event has no viewer name or ID",
+                    "Use a trigger with a viewer (such as Chat message), or type the name and ID.",
+                )
+                return False
 
-            # Get chatbot manager
             manager = chatbot_manager.get_manager()
-
-            # Add the greeting
-            success, error_msg, greeting_id = manager.add_greeting(
+            # The manager saves to disk: keep that off the connector loop.
+            success, error_msg, greeting_id = await asyncio.to_thread(
+                manager.add_greeting,
                 user_id=user_id,
                 username=username,
                 greeting_text=greeting_text,
@@ -2966,20 +1696,23 @@ class AddGreetingAction(BaseAction):
 
             if success:
                 logger.info(f"Added greeting for user {username} (ID: {user_id})")
+                _store_outputs(trigger_data, {"greeting_id": greeting_id or ""})
                 return True
+            logger.error(f"Failed to add greeting: {error_msg}")
+            if "already has a greeting" in str(error_msg or ""):
+                existing = manager.get_greeting_by_user_id(user_id)
+                _store_outputs(trigger_data, {"greeting_id": getattr(existing, "greeting_id", "") or ""})
+                mark_action_skipped()  # nothing to do for a viewer who has one
             else:
-                logger.error(f"Failed to add greeting: {error_msg}")
-                if "already has a greeting" in str(error_msg or ""):
-                    mark_action_skipped()  # nothing to do for a viewer who has one
-                else:
-                    report_action_problem(
-                        str(error_msg or "the greeting couldn't be added").rstrip(".").lower(),
-                        "Check the user and greeting fields in this action.",
-                    )
-                return False
+                report_action_problem(
+                    str(error_msg or "the greeting couldn't be added").rstrip(".").lower(),
+                    "Check the user and greeting fields in this action.",
+                )
+            return False
 
         except Exception as e:
             logger.error(f"Error executing add greeting action: {e}", exc_info=True)
+            report_action_problem(f"the greeting couldn't be added ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -3018,18 +1751,22 @@ class UpdateGreetingAction(BaseAction):
             from . import chatbot_manager
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
-            greeting_id = substitute_connector_placeholders(self.greeting_id, ctx)
+            greeting_id = substitute_connector_placeholders(self.greeting_id, ctx).strip()
             greeting_text = (
                 substitute_connector_placeholders(self.greeting_text, ctx)
                 if self.greeting_text
                 else None
             )
+            if not greeting_id or has_unresolved_placeholders(greeting_id):
+                report_action_problem(
+                    "no greeting ID was given",
+                    "Use {actionN.greeting_id} from an earlier Add greeting action.",
+                )
+                return False
 
-            # Get chatbot manager
             manager = chatbot_manager.get_manager()
-
-            # Update the greeting
-            success = manager.update_greeting(
+            success = await asyncio.to_thread(
+                manager.update_greeting,
                 greeting_id=greeting_id,
                 greeting_text=greeting_text,
                 enabled=self.greeting_enabled,
@@ -3038,12 +1775,16 @@ class UpdateGreetingAction(BaseAction):
             if success:
                 logger.info(f"Updated greeting {greeting_id}")
                 return True
-            else:
-                logger.error(f"Failed to update greeting {greeting_id}")
-                return False
+            logger.error(f"Failed to update greeting {greeting_id}")
+            report_action_problem(
+                f"there's no saved greeting with ID “{greeting_id}”",
+                "Check the greeting ID (Chatbot → Greetings), or use {actionN.greeting_id} from Add greeting.",
+            )
+            return False
 
         except Exception as e:
             logger.error(f"Error executing update greeting action: {e}", exc_info=True)
+            report_action_problem(f"the greeting couldn't be updated ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -3062,7 +1803,12 @@ class UpdateGreetingAction(BaseAction):
 
 @dataclass
 class SendGreetingAction(BaseAction):
-    """Action to send a greeting to a user (even if already sent)"""
+    """Post a viewer's greeting in the chat the event came from.
+
+    Normally the usual rules apply (once per reset interval). With ``force_send`` a
+    viewer who was already greeted gets their own greeting again (or the greeting
+    for everyone else when they have none).
+    """
 
     user_id: str = ""
     username: str = ""
@@ -3071,67 +1817,65 @@ class SendGreetingAction(BaseAction):
     def __post_init__(self):
         self.action_type = ActionType.SEND_GREETING
 
+    @staticmethod
+    def _forced_text(manager: Any, user_id: str, username: str) -> str:
+        greeting = manager.get_greeting_by_user_id(user_id)
+        if greeting is not None and getattr(manager, "custom_greeting_enabled", True) and getattr(greeting, "enabled", True):
+            return manager.render_greeting(greeting.greeting_text, user_id, username)
+        default = manager.get_default_greeting()
+        if default and getattr(manager, "default_greeting_enabled", False):
+            return manager.render_greeting(default, user_id, username)
+        return ""
+
     async def execute(
         self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]
     ) -> bool:
         """Execute send greeting action"""
         try:
-            from . import chatbot_manager
+            from . import chatbot, chatbot_manager
 
             ctx = build_connector_placeholder_context(event_data, trigger_data)
-            user_id = substitute_connector_placeholders(self.user_id, ctx)
-            username = substitute_connector_placeholders(self.username, ctx)
+            user_id = substitute_connector_placeholders(self.user_id, ctx).strip()
+            username = substitute_connector_placeholders(self.username, ctx).strip()
+            if not user_id or not username or has_unresolved_placeholders(user_id + username):
+                report_action_problem(
+                    "this event has no viewer name or ID",
+                    "Use a trigger with a viewer (such as Chat message), or type the name and ID.",
+                )
+                return False
 
-            # Get chatbot manager
             manager = chatbot_manager.get_manager()
-
-            # Process the greeting
-            greeting_message = manager.process_greeting(
+            greeting_message = await asyncio.to_thread(
+                manager.process_greeting,
                 user_id=user_id,
                 username=username,
                 current_time=trigger_data.get("triggered_at"),
             )
-
-            if greeting_message:
-                from .chatbot import dispatch_chatbot_response
-
-                success = dispatch_chatbot_response(greeting_message, ["twitch"])
-                if success:
-                    logger.info("Sent greeting to %s: %s", username, greeting_message)
-                    return True
-                logger.error("Failed to send greeting to %s", username)
-                return False
-            else:
-                if self.force_send:
-                    # Try to send default greeting even if user was already greeted
-                    default_greeting = manager.get_default_greeting()
-                    if default_greeting and manager.get_default_greeting_enabled():
-                        greeting_message = default_greeting.replace(
-                            "{username}", username
-                        )
-
-                        from .chatbot import dispatch_chatbot_response
-
-                        success = dispatch_chatbot_response(
-                            greeting_message, ["twitch"]
-                        )
-                        if success:
-                            logger.info(
-                                "Force-sent default greeting to %s: %s",
-                                username,
-                                greeting_message,
-                            )
-                            return True
-                        logger.error(
-                            "Failed to force-send greeting to %s", username
-                        )
-                        return False
-
+            forced = False
+            if not greeting_message and self.force_send:
+                greeting_message = self._forced_text(manager, user_id, username)
+                forced = True
+            if not greeting_message:
                 logger.info(f"No greeting to send for user {username}")
                 return True  # Not an error, just no greeting to send
 
+            targets = [_event_platform(event_data) or "twitch"]
+            success = await asyncio.to_thread(
+                chatbot.send_chatbot_response_now, greeting_message, targets
+            )
+            if success:
+                logger.info("%s greeting to %s: %s", "Force-sent" if forced else "Sent", username, greeting_message)
+                return True
+            logger.error("Failed to send greeting to %s", username)
+            report_action_problem(
+                f"the greeting couldn't be sent to {targets[0].title() if targets[0] != 'youtube' else 'YouTube'} chat",
+                "Check that the chatbot account is connected for that platform.",
+            )
+            return False
+
         except Exception as e:
             logger.error(f"Error executing send greeting action: {e}", exc_info=True)
+            report_action_problem(f"the greeting couldn't be sent ({type(e).__name__})", details=str(e))
             return False
 
     def validate_parameters(self) -> bool:
@@ -3232,6 +1976,7 @@ class GameHookAction(BaseAction):
             return False
         except Exception as e:
             logger.error("Game hook action error: %s", e, exc_info=True)
+            report_action_problem(f"the game hook couldn't run ({type(e).__name__})", details=str(e))
             return False
 
 
@@ -3241,6 +1986,8 @@ class ObsControlAction(BaseAction):
 
     operation: str = ""
     obs_arguments: Dict[str, Any] = field(default_factory=dict)
+
+    _JSON_ARGS = frozenset({"settings"})
 
     def __post_init__(self) -> None:
         self.action_type = ActionType.OBS_CONTROL
@@ -3257,7 +2004,10 @@ class ObsControlAction(BaseAction):
         out: Dict[str, Any] = {}
         for k, v in obs_arguments.items():
             if isinstance(v, str):
-                out[k] = substitute_connector_placeholders(v, ctx)
+                # JSON arguments (filter settings) get JSON-aware substitution, so a
+                # value with quotes or line breaks keeps the JSON valid.
+                sub = substitute_json_placeholders if k in cls._JSON_ARGS else substitute_connector_placeholders
+                out[k] = sub(v, ctx)
             else:
                 out[k] = v
         return out
@@ -3311,6 +2061,7 @@ class ObsControlAction(BaseAction):
             return False
         except Exception as e:
             logger.error("OBS action error: %s", e, exc_info=True)
+            report_action_problem(f"the OBS request couldn't be sent ({type(e).__name__})", details=str(e))
             return False
 
 
@@ -3397,6 +2148,27 @@ _LOOKUP_REASONS = {
 }
 
 
+# Fields that name the event's viewer, and where that viewer's Twitch ID is.
+_VIEWER_TOKENS = {"{username}", "{user_name}", "{display_name}", "{user_login}", "@{username}"}
+
+
+def _event_twitch_user_id(template: str, event_data: Dict[str, Any]) -> str:
+    """The event viewer's Twitch ID when *template* just names that viewer (``{username}``).
+
+    Display names can differ from logins (e.g. CJK names), so the ID is the reliable way
+    to find the account. Empty for other text or non-Twitch events.
+    """
+    if str(template or "").strip() not in _VIEWER_TOKENS:
+        return ""
+    if _event_platform(event_data) not in ("twitch", ""):
+        return ""
+    for key in ("user_id", "from_user_id", "from_broadcaster_user_id"):
+        value = str(event_data.get(key) or "").strip()
+        if value.isdigit():
+            return value
+    return ""
+
+
 class _TwitchLookupAction(BaseAction):
     """Runs one curated chatbot lookup (Helix call) with text from this action."""
 
@@ -3404,10 +2176,15 @@ class _TwitchLookupAction(BaseAction):
     what = "Twitch request"
 
     def _lookup_config(self, text: str) -> Dict[str, Any]:
-        return {"text": text}
+        # text_rendered: placeholders are already filled in here; the lookup must not
+        # render it again (that would expand {global.*} typed by a viewer).
+        return {"text": text, "text_rendered": True}
 
     def _text(self) -> str:
         return ""
+
+    def _target_config(self, text: str) -> Dict[str, Any]:
+        return {"target": {"from": "text", "text": text, "rendered": True}}
 
     def _check(self, out: Dict[str, Any]) -> Optional[str]:
         """Extra failure check on a lookup that reported ok (returns a reason)."""
@@ -3422,7 +2199,11 @@ class _TwitchLookupAction(BaseAction):
                 report_action_problem(f"the {self.what} needs text and it came out empty",
                                       "Fill in the field, or check the variables it uses.")
                 return False
-            out = await chatbot_lookups.run_lookup(self.lookup_id, self._lookup_config(text), {}, kind="event")
+            config = self._lookup_config(text)
+            user_id = _event_twitch_user_id(self._text(), event_data)
+            if user_id and isinstance(config.get("target"), dict):
+                config["target"]["user_id"] = user_id
+            out = await chatbot_lookups.run_lookup(self.lookup_id, config, {}, kind="event")
             out = dict(out or {})
             _store_outputs(trigger_data, out)
             if not out.get("lookup_ok"):
@@ -3457,7 +2238,7 @@ class TwitchShoutoutAction(_TwitchLookupAction):
         return self.target
 
     def _lookup_config(self, text: str) -> Dict[str, Any]:
-        return {"target": {"from": "text", "text": text}}
+        return self._target_config(text)
 
     def _check(self, out: Dict[str, Any]) -> Optional[str]:
         if str(out.get("shoutout_sent") or "").lower() == "no":
@@ -3481,7 +2262,7 @@ class TwitchRaidAction(_TwitchLookupAction):
         return self.target
 
     def _lookup_config(self, text: str) -> Dict[str, Any]:
-        return {"target": {"from": "text", "text": text}}
+        return self._target_config(text)
 
 
 @dataclass
@@ -3893,7 +2674,7 @@ class TwitchUpdateRewardAction(BaseAction):
         if change == "cost":
             try:
                 cost = int(float(value))
-            except ValueError:
+            except (ValueError, OverflowError):
                 return None, f"the new cost “{value}” isn't a number"
             if cost < 1:
                 return None, "the cost must be at least 1"
@@ -3959,6 +2740,23 @@ async def _resolve_twitch_user(name: str) -> Tuple[str, str]:
     return str(rows[0].get("id") or ""), str(rows[0].get("display_name") or rows[0].get("login") or raw)
 
 
+def _not_a_twitch_viewer(template: str, event_data: Dict[str, Any], what: str) -> bool:
+    """True (and explains why) when *template* takes the viewer from a Kick or YouTube event.
+
+    Those names and message IDs belong to another platform; using them on Twitch would
+    act on a different person (or nothing). A typed name is still allowed.
+    """
+    platform = _event_platform(event_data)
+    if platform in ("kick", "youtube") and "{" in str(template or ""):
+        name = "Kick" if platform == "kick" else "YouTube"
+        report_action_problem(
+            f"this event came from {name}, and this action can only {what} on Twitch",
+            "Use it with Twitch triggers, or type a Twitch name instead of a variable.",
+        )
+        return True
+    return False
+
+
 @dataclass
 class TwitchModerateUserAction(BaseAction):
     """Time out, ban or unban a viewer (as the broadcaster)."""
@@ -3978,12 +2776,16 @@ class TwitchModerateUserAction(BaseAction):
         from . import chatbot_lookups as cl
 
         verb = self._VERBS[self.action_type]
+        if _not_a_twitch_viewer(self.user, event_data, f"{verb} them"):
+            return False
         name = _render_text(self.user, trigger_data, event_data)
         if not name.strip():
             report_action_problem(f"no viewer to {verb}", "Type a name, or a variable such as {username}.")
             return False
         try:
-            user_id, shown = await _resolve_twitch_user(name)
+            # {username} is often a display name; the event's user ID finds the right account.
+            event_id = _event_twitch_user_id(self.user, event_data)
+            user_id, shown = await _resolve_twitch_user(event_id or name)
             if not user_id:
                 report_action_problem(f"couldn't find “{shown}” on Twitch to {verb}", "Check the name.")
                 return False
@@ -4003,7 +2805,7 @@ class TwitchModerateUserAction(BaseAction):
                     raw = _render_text(str(self.seconds or "600"), trigger_data, event_data)
                     try:
                         secs = int(float(raw))
-                    except ValueError:
+                    except (ValueError, OverflowError):
                         report_action_problem(f"“{raw}” isn't a number of seconds", "Use 1 to 1209600 (14 days).")
                         return False
                     body["duration"] = max(1, min(1209600, secs))
@@ -4034,6 +2836,8 @@ class TwitchDeleteMessageAction(BaseAction):
     async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
         from . import chatbot_lookups as cl
 
+        if _not_a_twitch_viewer(self.message_id, event_data, "delete their message"):
+            return False
         msg_id = _render_text(self.message_id, trigger_data, event_data).strip()
         if not msg_id or "{" in msg_id:
             report_action_problem("no chat message to delete",
@@ -4109,10 +2913,41 @@ def logic_compare(left: Any, operator: str, right: Any) -> bool:
     return TriggerCondition(field="value", operator=op, value=right, case_sensitive=False).evaluate({"value": left})
 
 
-def _skip_slots(trigger_data: Dict[str, Any], first: int, count: int) -> None:
+def _flow_actions(trigger_data: Dict[str, Any]) -> Optional[Sequence[Any]]:
+    """The connector's action list (1-based slots), when the runner provides it."""
     flow = trigger_data.get("flow")
-    if isinstance(flow, dict) and count > 0:
-        flow.setdefault("skip", set()).update(range(first, first + count))
+    actions = flow.get("actions") if isinstance(flow, dict) else None
+    return actions if isinstance(actions, (list, tuple)) else None
+
+
+def _block_spans(action: Any) -> int:
+    """How many slots after *action* an If / Pick at random block covers (0 for others)."""
+    kind = getattr(getattr(action, "action_type", None), "value", "")
+    if kind == "logic_if":
+        return _int_in(getattr(action, "then_count", 1), 0, MAX_BLOCK, 1) + _int_in(
+            getattr(action, "else_count", 0), 0, MAX_BLOCK, 0
+        )
+    if kind == "logic_random":
+        return _int_in(getattr(action, "count", 2), 1, MAX_BLOCK, 2)
+    return 0
+
+
+def _skip_slots(trigger_data: Dict[str, Any], first: int, count: int) -> None:
+    """Skip *count* slots from *first*. A skipped If / Pick at random never runs, so the
+    actions in its own blocks are skipped with it (otherwise they would always run)."""
+    flow = trigger_data.get("flow")
+    if not isinstance(flow, dict) or count <= 0:
+        return
+    skip = flow.setdefault("skip", set())
+    actions = _flow_actions(trigger_data)
+    slot, end = first, first + count
+    while slot < end:
+        skip.add(slot)
+        if actions is not None and 1 <= slot <= len(actions):
+            action = actions[slot - 1]
+            if getattr(action, "enabled", True):
+                end = max(end, slot + 1 + _block_spans(action))
+        slot += 1
 
 
 def _slot(trigger_data: Dict[str, Any]) -> int:
@@ -4120,6 +2955,32 @@ def _slot(trigger_data: Dict[str, Any]) -> int:
         return int(trigger_data.get("action_index") or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def _render_check(
+    left: str, operator: str, right: str, trigger_data: Dict[str, Any], event_data: Dict[str, Any]
+) -> Tuple[str, str]:
+    """Both sides of an If / Wait until check, rendered with one context.
+
+    A variable this event doesn't have counts as empty (not its literal ``{name}``), and
+    values placed into a "matches pattern" check are matched as plain text.
+    """
+    from .connector_placeholders import substitute_regex_placeholders
+
+    ctx = build_connector_placeholder_context(event_data, trigger_data)
+    left_text = substitute_connector_placeholders(str(left or ""), ctx)
+    if operator == "regex_match":
+        right_text = substitute_regex_placeholders(str(right or ""), ctx)
+    else:
+        right_text = substitute_connector_placeholders(str(right or ""), ctx)
+    out = []
+    for index, text in enumerate((left_text, right_text)):
+        # A pattern keeps its braces ({2,3} and {2} are repeat counts).
+        if not (index == 1 and operator == "regex_match") and has_unresolved_placeholders(text):
+            logger.debug("Check value %r has a variable this event doesn't have; treating it as empty", text)
+            text = strip_unresolved_placeholders(text)
+        out.append(str(text or "").strip())
+    return out[0], out[1]
 
 
 @dataclass
@@ -4136,8 +2997,7 @@ class LogicIfAction(BaseAction):
         self.action_type = ActionType.LOGIC_IF
 
     async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
-        left = _render_text(self.left, trigger_data, event_data)
-        right = _render_text(self.right, trigger_data, event_data)
+        left, right = _render_check(self.left, self.operator, self.right, trigger_data, event_data)
         result = logic_compare(left, self.operator, right)
         then_n = _int_in(self.then_count, 0, MAX_BLOCK, 1)
         else_n = _int_in(self.else_count, 0, MAX_BLOCK, 0)
@@ -4160,28 +3020,37 @@ class LogicRandomAction(BaseAction):
     def __post_init__(self):
         self.action_type = ActionType.LOGIC_RANDOM
 
-    def pick(self, rng: Any = None) -> int:
-        import random as _random
-
+    def pick(self, rng: Any = None, allowed: Optional[Sequence[int]] = None) -> int:
+        """Index (0-based) of the action to run; *allowed* limits it to those indexes."""
         n = _int_in(self.count, 1, MAX_BLOCK, 2)
         raw = [p.strip() for p in str(self.weights or "").replace(";", ",").split(",") if p.strip()]
         weights: List[float] = []
         for i in range(n):
             try:
-                weights.append(max(0.0, float(raw[i])) if i < len(raw) else 1.0)
+                value = float(raw[i]) if i < len(raw) else 1.0
+                weights.append(value if value == value and 0 <= value < float("inf") else 1.0)
             except ValueError:
                 weights.append(1.0)
-        if sum(weights) <= 0:
-            weights = [1.0] * n
-        return (rng or _random).choices(range(n), weights=weights, k=1)[0]
+        candidates = [i for i in range(n) if allowed is None or i in allowed]
+        if not candidates:
+            candidates = list(range(n))
+        chosen_weights = [weights[i] for i in candidates]
+        if sum(chosen_weights) <= 0:
+            chosen_weights = [1.0] * len(candidates)
+        return (rng or random).choices(candidates, weights=chosen_weights, k=1)[0]
 
     async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
         n = _int_in(self.count, 1, MAX_BLOCK, 2)
-        chosen = self.pick()
         here = _slot(trigger_data)
-        flow = trigger_data.get("flow")
-        if isinstance(flow, dict):
-            flow.setdefault("skip", set()).update(here + 1 + i for i in range(n) if i != chosen)
+        actions = _flow_actions(trigger_data)
+        allowed = None
+        if actions is not None:
+            # A switched-off action can't win the draw (it would run nothing).
+            allowed = [i for i in range(n) if 0 <= here + i < len(actions) and getattr(actions[here + i], "enabled", True)]
+        chosen = self.pick(allowed=allowed)
+        for i in range(n):
+            if i != chosen:
+                _skip_slots(trigger_data, here + 1 + i, 1)
         _store_outputs(trigger_data, {"picked": str(chosen + 1)})
         return True
 
@@ -4207,8 +3076,7 @@ class WaitUntilAction(BaseAction):
         step = max(0.05, _float_or(self.check_every_s, 0.5))
         deadline = _time.monotonic() + timeout
         while True:
-            left = _render_text(self.left, trigger_data, event_data)
-            right = _render_text(self.right, trigger_data, event_data)
+            left, right = _render_check(self.left, self.operator, self.right, trigger_data, event_data)
             if logic_compare(left, self.operator, right):
                 _store_outputs(trigger_data, {"timed_out": "false", "value": left})
                 return True
@@ -4244,13 +3112,14 @@ class SetVariableAction(BaseAction):
             return False
         stored = get_global_variables().set(name, _render_text(self.value, trigger_data, event_data))
         if stored is None:
-            report_action_problem("the variable couldn't be saved", "There are too many global variables; delete some.")
+            report_action_problem("the variable couldn't be saved", _VARIABLES_FULL_HINT)
             return False
         _store_outputs(trigger_data, {"name": name, "value": stored})
         return True
 
 
 COUNTER_OPERATIONS = ("add", "subtract", "reset")
+_VARIABLES_FULL_HINT = "You've reached the limit on global variables. Reuse an existing name, or remove ones you no longer need."
 
 
 @dataclass
@@ -4272,11 +3141,669 @@ class ChangeCounterAction(BaseAction):
             report_action_problem("the counter has no name", "Type a name such as deaths (letters, digits and _).")
             return False
         op = self.operation if self.operation in COUNTER_OPERATIONS else "add"
-        value = get_global_variables().change(name, op, _render_text(self.amount, trigger_data, event_data))
+        amount = _render_text(self.amount, trigger_data, event_data) if op != "reset" else "0"
+        if op != "reset":
+            amount = amount.strip() or "1"
+            try:
+                number = float(amount.replace(",", ""))
+                if number != number or number in (float("inf"), float("-inf")):
+                    raise ValueError(amount)
+            except ValueError:
+                report_action_problem(f"“{amount}” isn't a number to count by", "Use a number such as 1, or a variable that holds one.")
+                return False
+            amount = amount.replace(",", "")
+        value = get_global_variables().change(name, op, amount)
         if value is None:
-            report_action_problem("the counter couldn't be saved", "There are too many global variables; delete some.")
+            report_action_problem("the counter couldn't be saved", _VARIABLES_FULL_HINT)
             return False
         _store_outputs(trigger_data, {"name": name, "value": value})
+        return True
+
+
+@dataclass
+class DeleteVariableAction(BaseAction):
+    """Remove a global variable ({global.name})."""
+
+    variable: str = ""
+
+    def __post_init__(self):
+        self.action_type = ActionType.DELETE_VARIABLE
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .global_variables import clean_name, get_global_variables
+
+        name = clean_name(_render_text(self.variable, trigger_data, event_data).removeprefix("global."))
+        if not name:
+            report_action_problem("the variable has no name", "Type the name of the variable to delete, such as deaths.")
+            return False
+        existed = get_global_variables().delete(name)
+        # Deleting one that doesn't exist leaves things as wanted, so it isn't a failure.
+        _store_outputs(trigger_data, {"name": name, "deleted": "yes" if existed else "no"})
+        return True
+
+
+# --- Connectors running or switching other connectors ------------------------------
+
+
+def connector_options() -> Dict[str, str]:
+    """Saved connectors (ID → name) for the editor's connector pickers."""
+    try:
+        from .connector_manager import get_manager
+
+        items = get_manager().get_all_connectors()
+    except Exception:
+        return {}
+    names: Dict[str, int] = {}
+    for c in items.values():
+        names[c.name] = names.get(c.name, 0) + 1
+    out: Dict[str, str] = {}
+    for cid, c in sorted(items.items(), key=lambda kv: str(kv[1].name).lower()):
+        label = str(c.name or cid)
+        if names.get(c.name, 0) > 1:
+            label = f"{label} ({cid[:6]})"
+        if not c.enabled:
+            label += " (off)"
+        out[cid] = label
+    return out
+
+
+def _find_connector(connector_ref: str) -> Tuple[str, Any]:
+    """(connector ID, connector) for an ID or an exact name (any case); ("", None) when missing."""
+    from .connector_manager import get_manager
+
+    ref = str(connector_ref or "").strip()
+    if not ref:
+        return "", None
+    items = get_manager().get_all_connectors()
+    if ref in items:
+        return ref, items[ref]
+    wanted = ref.casefold()
+    for cid, c in items.items():
+        if str(c.name or "").casefold() == wanted:
+            return cid, c
+    return "", None
+
+
+@dataclass
+class RunConnectorAction(BaseAction):
+    """Run another connector's actions with this event (its own trigger is skipped)."""
+
+    connector: str = ""          # connector ID (or its exact name)
+    check_conditions: bool = False  # only run when that connector's own conditions pass
+    even_if_off: bool = False
+
+    def __post_init__(self):
+        self.action_type = ActionType.RUN_CONNECTOR
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .connector_core import (
+            MAX_CHAIN_DEPTH,
+            ChainedRun,
+            current_chained_run,
+            reset_chained_run,
+            set_chained_run,
+        )
+        from .connector_manager import get_manager
+
+        if not str(self.connector or "").strip():
+            report_action_problem("no connector was chosen to run", "Pick the connector to run.")
+            return False
+        cid, target = _find_connector(self.connector)
+        if target is None:
+            report_action_problem("the connector to run doesn't exist any more", "Pick another connector.")
+            return False
+        here = str(trigger_data.get("connector_id") or "")
+        if cid == here:
+            report_action_problem("a connector can't run itself", "Pick a different connector.")
+            return False
+        parent = current_chained_run()
+        depth = (parent.depth if parent else 0) + 1
+        if depth > MAX_CHAIN_DEPTH:
+            report_action_problem(
+                f"connectors ran each other more than {MAX_CHAIN_DEPTH} times in a row",
+                "Check for connectors that run each other in a loop.",
+            )
+            return False
+        if not target.enabled and not self.even_if_off:
+            report_action_problem(f"“{target.name}” is switched off",
+                                  "Turn it on, or tick “Run it even when it's off”.")
+            return False
+        event = dict(event_data)
+        event["chained_from"] = str(trigger_data.get("connector_name") or "")
+        token = set_chained_run(ChainedRun(depth=depth, check_conditions=bool(self.check_conditions),
+                                           from_connector_id=here))
+        try:
+            # Beside the queue (like a delay), so a long connector doesn't hold this one or others up.
+            get_manager()._run_detached(target, event)
+        except RuntimeError:
+            report_action_problem("connectors aren't running", "Restart Mycelian if this keeps happening.")
+            return False
+        finally:
+            reset_chained_run(token)
+        _store_outputs(trigger_data, {"connector_name": target.name})
+        return True
+
+
+CONNECTOR_SWITCH_STATES = ("on", "off", "toggle")
+
+
+@dataclass
+class SetConnectorEnabledAction(BaseAction):
+    """Turn a connector on or off (or flip it)."""
+
+    connector: str = ""
+    state: str = "off"  # on | off | toggle
+
+    def __post_init__(self):
+        self.action_type = ActionType.SET_CONNECTOR_ENABLED
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .connector_manager import get_manager
+
+        if not str(self.connector or "").strip():
+            report_action_problem("no connector was chosen", "Pick the connector to turn on or off.")
+            return False
+        cid, target = _find_connector(self.connector)
+        if target is None:
+            report_action_problem("that connector doesn't exist any more", "Pick another connector.")
+            return False
+        state = self.state if self.state in CONNECTOR_SWITCH_STATES else "off"
+        enabled = (not target.enabled) if state == "toggle" else state == "on"
+        # Saving writes the database: keep it off the connector loop.
+        ok = await asyncio.to_thread(get_manager().set_connector_enabled, cid, enabled)
+        if not ok:
+            report_action_problem(f"couldn't turn “{target.name}” {'on' if enabled else 'off'}",
+                                  "Try again from the Connectors tab.")
+            return False
+        _store_outputs(trigger_data, {"connector_name": target.name, "enabled": "yes" if enabled else "no"})
+        return True
+
+
+# --- Alerts and the chat banner ----------------------------------------------------
+
+ALERT_CONTROL_OPS = ("pause", "resume", "toggle_pause", "skip", "clear_queue", "mute", "unmute", "toggle_mute",
+                     "refresh_overlays")
+
+
+@dataclass
+class AlertControlAction(BaseAction):
+    """Pause, resume, skip, clear or mute alerts (same as the tray menu and app hotkeys)."""
+
+    operation: str = "pause"
+
+    def __post_init__(self):
+        self.action_type = ActionType.ALERT_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import quick_actions as qa
+
+        op = self.operation if self.operation in ALERT_CONTROL_OPS else ""
+        if not op:
+            report_action_problem(f"“{self.operation}” isn't an alert control", "Pick what to do with alerts.")
+            return False
+
+        def run() -> Tuple[bool, str]:
+            if op in ("mute", "unmute", "toggle_mute"):
+                value = (not qa.alerts_muted()) if op == "toggle_mute" else op == "mute"
+                return qa._set_muted(value)
+            ids = {"pause": "pause_alerts", "resume": "resume_alerts", "toggle_pause": "toggle_pause",
+                   "skip": "skip_alert", "clear_queue": "clear_queue", "refresh_overlays": "refresh_overlays"}
+            return qa.run(ids[op])
+
+        try:
+            ok, message = await asyncio.to_thread(run)
+        except Exception as exc:
+            report_action_problem("the alert control failed", "Check that Mycelian's overlay server is running.", str(exc))
+            return False
+        if not ok:
+            if op == "skip":
+                # Nothing playing: nothing to skip, which isn't worth a warning.
+                mark_action_skipped()
+            else:
+                report_action_problem(str(message or "the alert control didn't work").rstrip(".").lower(),
+                                      "Check that Mycelian's overlay server is running.")
+            return False
+        _store_outputs(trigger_data, {"result": message, "paused": "yes" if qa.alerts_paused() else "no",
+                                      "muted": "yes" if qa.alerts_muted() else "no"})
+        return True
+
+
+@dataclass
+class ClearBannerAction(BaseAction):
+    """Take the chat overlay's banner down."""
+
+    def __post_init__(self):
+        self.action_type = ActionType.CLEAR_BANNER
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .chat_banner import emit_chat_banner
+
+        if not await asyncio.to_thread(emit_chat_banner, action="clear", source="connector"):
+            report_action_problem("the banner couldn't be cleared", "Check that Mycelian's overlay server is running.")
+            return False
+        return True
+
+
+# --- Chatbot features ----------------------------------------------------------------
+
+
+def _viewer_key(user: str, event_data: Dict[str, Any], template: str) -> str:
+    """The viewer's queue key: their user ID when the field just names the event's viewer."""
+    if str(template or "").strip() in _VIEWER_TOKENS:
+        uid = str(event_data.get("user_id") or "").strip()
+        if uid:
+            return uid.lower()
+    return user.strip().lstrip("@").lower()
+
+
+GIVEAWAY_OPS = ("start", "stop_entries", "draw", "announce", "clear")
+
+
+@dataclass
+class GiveawayControlAction(BaseAction):
+    """Start a giveaway, close entries, draw winners, announce again or clear it."""
+
+    operation: str = "draw"
+    keyword: str = ""  # start only: a new entry keyword (empty keeps the saved one)
+
+    def __post_init__(self):
+        self.action_type = ActionType.GIVEAWAY_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .giveaway_manager import get_giveaway_manager
+
+        gm = get_giveaway_manager()
+        op = self.operation if self.operation in GIVEAWAY_OPS else ""
+        if op == "start":
+            keyword = _render_text(self.keyword, trigger_data, event_data).strip()
+            if keyword:
+                await asyncio.to_thread(gm.set_config_field, "keyword", keyword.split()[0][:50])
+            ok, message = await asyncio.to_thread(gm.start_giveaway)
+            if not ok:
+                report_action_problem("the giveaway couldn't start", message or "Set an entry keyword in Chatbot → Giveaways.")
+                return False
+            _store_outputs(trigger_data, {"keyword": gm.get_status().get("keyword", "")})
+            return True
+        if op == "stop_entries":
+            await asyncio.to_thread(gm.stop_accepting)
+            _store_outputs(trigger_data, {"entries": str(gm.get_pool_size())})
+            return True
+        if op == "draw":
+            ok, message, winners = await asyncio.to_thread(gm.draw_winners)
+            if not ok:
+                report_action_problem(f"no winner was drawn ({str(message or 'no entries').rstrip('.').lower()})",
+                                      "Viewers enter by typing the keyword in chat while the giveaway is open.")
+                return False
+            _store_outputs(trigger_data, {"winner": winners[0] if winners else "", "winners": ", ".join(winners),
+                                          "entries": str(gm.get_pool_size())})
+            return True
+        if op == "announce":
+            ok, message = await asyncio.to_thread(gm.announce_last_draw)
+            if not ok:
+                report_action_problem(str(message or "nothing to announce").rstrip(".").lower(),
+                                      "Draw winners first, and check the chatbot is connected.")
+                return False
+            return True
+        if op == "clear":
+            await asyncio.to_thread(gm.clear_giveaway)
+            return True
+        report_action_problem(f"“{self.operation}” isn't a giveaway action", "Pick what to do with the giveaway.")
+        return False
+
+
+VIEWER_QUEUE_OPS = ("next", "random", "open", "close", "toggle", "clear", "clear_playing", "add", "remove")
+
+
+@dataclass
+class ViewerQueueControlAction(BaseAction):
+    """Pick the next viewer(s), open/close or clear the queue, or add/remove a viewer."""
+
+    operation: str = "next"
+    user: str = "{username}"  # add / remove
+    note: str = ""            # add: shown next to their name
+
+    def __post_init__(self):
+        self.action_type = ActionType.VIEWER_QUEUE_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .viewer_queue import get_viewer_queue
+
+        vq = get_viewer_queue()
+        op = self.operation if self.operation in VIEWER_QUEUE_OPS else ""
+        if not op:
+            report_action_problem(f"“{self.operation}” isn't a queue action", "Pick what to do with the viewer queue.")
+            return False
+        if op in ("add", "remove"):
+            name = _render_text(self.user, trigger_data, event_data).strip().lstrip("@")
+            if not name:
+                report_action_problem(f"no viewer to {op}", "Fill in the viewer, for example {username}.")
+                return False
+            if op == "remove":
+                if not await asyncio.to_thread(vq.remove_name, name):
+                    report_action_problem(f"{name} isn't in the queue", "Nothing to remove.")
+                    return False
+                _store_outputs(trigger_data, {"viewer": name})
+                return True
+            key = _viewer_key(name, event_data, self.user)
+            note = _render_text(self.note, trigger_data, event_data)
+            ok, why = await asyncio.to_thread(vq.join, key, name, note)
+            if not ok:
+                reasons = {"closed": ("the queue is closed or turned off", "Open it first (Chatbot → Queue)."),
+                           "already": (f"{name} is already in the queue", "Nothing to add."),
+                           "full": ("the queue is full", "Raise the size limit in Chatbot → Queue."),
+                           "played": (f"{name} already played this round", "Allow rejoining in Chatbot → Queue.")}
+                reason, hint = reasons.get(why, (f"{name} couldn't be added", ""))
+                report_action_problem(reason, hint)
+                return False
+            _store_outputs(trigger_data, {"viewer": name, "position": str(vq.position_of(key))})
+            return True
+        result = await asyncio.to_thread(vq.control, op)
+        if op in ("next", "random"):
+            picked = list(result.get("picked") or [])
+            if not picked:
+                report_action_problem("the viewer queue is empty", "Nobody to pick yet.")
+                return False
+            _store_outputs(trigger_data, {"picked": ", ".join(picked), "viewer": picked[0]})
+            return True
+        if not result.get("ok"):
+            report_action_problem("the viewer queue didn't change", str(result.get("message") or ""))
+            return False
+        return True
+
+
+QA_OPS = ("next", "hide", "approve_next", "clear_queue", "ask")
+
+
+@dataclass
+class QaControlAction(BaseAction):
+    """Show the next question, hide it, approve the next one, clear the queue, or add a question."""
+
+    operation: str = "next"
+    question: str = "{message_after_conditions}"  # ask only
+    user: str = "{username}"                       # ask only
+
+    def __post_init__(self):
+        self.action_type = ActionType.QA_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .qa_queue import get_qa_queue
+
+        q = get_qa_queue()
+        op = self.operation if self.operation in QA_OPS else ""
+        if op == "ask":
+            text = _render_text(self.question, trigger_data, event_data)
+            name = _render_text(self.user, trigger_data, event_data).lstrip("@") or "someone"
+            if not text:
+                report_action_problem("the question came out empty", "Fill in the question, for example {message_after_conditions}.")
+                return False
+            uid = str(event_data.get("user_id") or "") if str(self.user or "").strip() in _VIEWER_TOKENS else ""
+            ok, _reply = await asyncio.to_thread(q.submit, name, uid, text)
+            if not ok:
+                report_action_problem("the question wasn't added",
+                                      "The viewer may be on cooldown or have too many questions waiting (Chatbot → Q&A).")
+                return False
+            _store_outputs(trigger_data, {"question": text, "asker": name})
+            return True
+        if op == "next":
+            shown = await asyncio.to_thread(q.next)
+            if not shown:
+                report_action_problem("there are no questions waiting", "Approve questions in Chatbot → Q&A first.")
+                return False
+            _store_outputs(trigger_data, {"question": str(shown.get("text") or ""), "asker": str(shown.get("username") or "")})
+            return True
+        if op == "approve_next":
+            if not await asyncio.to_thread(q.approve_next):
+                report_action_problem("there are no questions waiting for approval", "Nothing to approve.")
+                return False
+            return True
+        if op in ("hide", "clear_queue"):
+            await asyncio.to_thread(q.control, op)
+            return True
+        report_action_problem(f"“{self.operation}” isn't a Q&A action", "Pick what to do with Q&A.")
+        return False
+
+
+MINIGAME_OPS = ("start", "stop", "skip")
+
+
+@dataclass
+class MinigameControlAction(BaseAction):
+    """Start a mini-game (trivia, marble race, bits race, Plinko), skip ahead or stop it."""
+
+    operation: str = "start"
+    game: str = "trivia"
+
+    def __post_init__(self):
+        self.action_type = ActionType.MINIGAME_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .minigames import GAMES, get_minigames
+
+        mg = get_minigames()
+        op = self.operation if self.operation in MINIGAME_OPS else ""
+        if op == "start":
+            game = str(self.game or "")
+            if game not in GAMES:
+                report_action_problem(f"“{game}” isn't a mini-game", "Pick a game.")
+                return False
+            ok, message = await asyncio.to_thread(mg.start, game)
+            if not ok:
+                report_action_problem("the mini-game didn't start", str(message or ""))
+                return False
+            _store_outputs(trigger_data, {"game": game})
+            return True
+        if op in ("stop", "skip"):
+            if not mg.active:
+                mark_action_skipped()
+                return False
+            await asyncio.to_thread(mg.control, op)
+            return True
+        report_action_problem(f"“{self.operation}” isn't a mini-game action", "Pick start, skip or stop.")
+        return False
+
+
+SONG_REQUEST_OPS = ("add", "skip", "clear_queue")
+
+
+@dataclass
+class SongRequestControlAction(BaseAction):
+    """Request a song for a viewer, skip the playing request, or clear the waiting ones."""
+
+    operation: str = "add"
+    song: str = "{message_after_conditions}"  # add only
+    user: str = "{username}"                   # add only
+
+    def __post_init__(self):
+        self.action_type = ActionType.SONG_REQUEST_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .song_requests import get_song_requests
+
+        sr = get_song_requests()
+        op = self.operation if self.operation in SONG_REQUEST_OPS else ""
+        if op == "add":
+            query = _render_text(self.song, trigger_data, event_data)
+            name = _render_text(self.user, trigger_data, event_data).lstrip("@") or "someone"
+            if not query:
+                report_action_problem("the song came out empty", "Fill in a song name or Spotify link, e.g. {message_after_conditions}.")
+                return False
+            uid = str(event_data.get("user_id") or "") if str(self.user or "").strip() in _VIEWER_TOKENS else ""
+            # Searching Spotify is a web request: off the connector loop.
+            ok, reply = await asyncio.to_thread(sr.request, name, uid, query)
+            if not ok:
+                report_action_problem("the song wasn't added", str(reply or "The viewer may be on cooldown (Chatbot → Song requests)."))
+                return False
+            latest = next((i for i in reversed(list(getattr(sr, "items", None) or []))
+                           if isinstance(i, dict) and i.get("username") == name), {})
+            _store_outputs(trigger_data, {"title": str(latest.get("title") or ""), "artist": str(latest.get("artist") or ""),
+                                          "url": str(latest.get("url") or ""), "reply": str(reply or "")})
+            return True
+        if op == "skip":
+            ok, message = await asyncio.to_thread(sr.skip)
+            if not ok:
+                report_action_problem("the song couldn't be skipped", str(message or "Check Spotify in Settings → Spotify."))
+                return False
+            return True
+        if op == "clear_queue":
+            removed = await asyncio.to_thread(sr.clear)
+            _store_outputs(trigger_data, {"removed": str(removed)})
+            return True
+        report_action_problem(f"“{self.operation}” isn't a song request action", "Pick add, skip or clear.")
+        return False
+
+
+# --- More Twitch -------------------------------------------------------------------
+
+AD_LENGTHS = (30, 60, 90, 120, 150, 180)
+
+
+@dataclass
+class TwitchRunAdAction(BaseAction):
+    """Start an ad break now (you must be live)."""
+
+    length: int = 60
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_RUN_AD
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        secs = min(AD_LENGTHS, key=lambda v: abs(v - _int_in(self.length, 1, 600, 60)))
+        try:
+            _s, data = await cl.helix_request("POST", f"{_HELIX}/channels/commercial", None,
+                                              json_data={"broadcaster_id": cl.broadcaster_id(), "length": secs})
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            if getattr(exc, "status", 0) in (400, 429):
+                report_action_problem("Twitch didn't start the ad",
+                                      "You must be live, and ads can't run again right after one.", str(exc))
+                return False
+            _helix_problem("Starting the ad failed", exc)
+            return False
+        rows = cl._rows(data)
+        row = rows[0] if rows else {}
+        _store_outputs(trigger_data, {"length": str(row.get("length") or secs),
+                                      "retry_after": str(row.get("retry_after") or "")})
+        return True
+
+
+# Twitch chat settings: mode → (on/off field, optional number field, allowed range, unit)
+CHAT_MODES: Dict[str, Tuple[str, str, int, int]] = {
+    "slow": ("slow_mode", "slow_mode_wait_time", 3, 120),
+    "followers": ("follower_mode", "follower_mode_duration", 0, 129600),
+    "emote": ("emote_mode", "", 0, 0),
+    "subscribers": ("subscriber_mode", "", 0, 0),
+    "unique": ("unique_chat_mode", "", 0, 0),
+}
+
+
+@dataclass
+class TwitchChatModeAction(BaseAction):
+    """Turn slow, followers-only, emote-only, sub-only or unique-chat mode on or off."""
+
+    mode: str = "slow"
+    state: str = "on"     # on | off
+    value: str = "30"     # slow: seconds between messages; followers: minutes followed
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_CHAT_MODE
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        if self.mode not in CHAT_MODES:
+            report_action_problem(f"“{self.mode}” isn't a chat mode", "Pick a chat mode.")
+            return False
+        flag, number_key, low, high = CHAT_MODES[self.mode]
+        on = str(self.state or "on") != "off"
+        body: Dict[str, Any] = {flag: on}
+        if on and number_key:
+            raw = _render_text(str(self.value or ""), trigger_data, event_data)
+            if raw:
+                try:
+                    number = int(float(raw))
+                except (ValueError, OverflowError):
+                    unit = "seconds" if self.mode == "slow" else "minutes"
+                    report_action_problem(f"“{raw}” isn't a number of {unit}", f"Use {low} to {high}.")
+                    return False
+                body[number_key] = max(low, min(high, number))
+        bid = cl.broadcaster_id()
+        try:
+            await cl.helix_request("PATCH", f"{_HELIX}/chat/settings",
+                                   {"broadcaster_id": bid, "moderator_id": bid}, json_data=body)
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            _helix_problem("Changing the chat mode failed", exc)
+            return False
+        _store_outputs(trigger_data, {"mode": self.mode, "state": "on" if on else "off"})
+        return True
+
+
+TWITCH_ROLES = {"vip": ("/channels/vips", "VIP"), "moderator": ("/moderation/moderators", "moderator")}
+
+
+@dataclass
+class TwitchSetRoleAction(BaseAction):
+    """Make a viewer a VIP or moderator, or take it away."""
+
+    role: str = "vip"       # vip | moderator
+    change: str = "add"     # add | remove
+    user: str = "{username}"
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_SET_ROLE
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl
+
+        if self.role not in TWITCH_ROLES:
+            report_action_problem(f"“{self.role}” isn't a role", "Pick VIP or moderator.")
+            return False
+        path, label = TWITCH_ROLES[self.role]
+        adding = self.change != "remove"
+        verb = f"make them {label}" if adding else f"remove their {label}"
+        if _not_a_twitch_viewer(self.user, event_data, verb):
+            return False
+        name = _render_text(self.user, trigger_data, event_data)
+        if not name.strip():
+            report_action_problem("no viewer was named", "Type a name, or a variable such as {username}.")
+            return False
+        try:
+            event_id = _event_twitch_user_id(self.user, event_data)
+            user_id, shown = await _resolve_twitch_user(event_id or name)
+            if not user_id:
+                report_action_problem(f"couldn't find “{shown}” on Twitch", "Check the name.")
+                return False
+            bid = cl.broadcaster_id()
+            if user_id == bid:
+                report_action_problem("that's your own channel", "Check the name or variable.")
+                return False
+            await cl.helix_request("POST" if adding else "DELETE", f"{_HELIX}{path}",
+                                   {"broadcaster_id": bid, "user_id": user_id})
+        except cl.LookupFailure:
+            report_action_problem("Twitch isn't connected", _TWITCH_SIGN_IN_HINT)
+            return False
+        except cl.HelixError as exc:
+            status = getattr(exc, "status", 0)
+            if status in (401, 403):
+                report_action_problem(f"your Twitch sign-in doesn't allow changing {label}s yet",
+                                      "Reconnect Twitch once in Settings → Twitch to allow it.", str(exc))
+                return False
+            if status in (400, 422, 409):
+                if adding:
+                    reason = f"{shown} couldn't be made {label} (already {label}, a moderator, banned, or no free VIP slots)"
+                else:
+                    reason = f"{shown} isn't a {label}"
+                report_action_problem(reason, "Check the viewer on Twitch.", str(exc))
+                return False
+            _helix_problem(f"Changing {label} failed", exc)
+            return False
+        _store_outputs(trigger_data, {"target_user": shown, "target_user_id": user_id})
         return True
 
 
@@ -4329,6 +3856,19 @@ def create_action(
         ActionType.WAIT_UNTIL: WaitUntilAction,
         ActionType.SET_VARIABLE: SetVariableAction,
         ActionType.CHANGE_COUNTER: ChangeCounterAction,
+        ActionType.DELETE_VARIABLE: DeleteVariableAction,
+        ActionType.RUN_CONNECTOR: RunConnectorAction,
+        ActionType.SET_CONNECTOR_ENABLED: SetConnectorEnabledAction,
+        ActionType.ALERT_CONTROL: AlertControlAction,
+        ActionType.CLEAR_BANNER: ClearBannerAction,
+        ActionType.GIVEAWAY_CONTROL: GiveawayControlAction,
+        ActionType.VIEWER_QUEUE_CONTROL: ViewerQueueControlAction,
+        ActionType.QA_CONTROL: QaControlAction,
+        ActionType.MINIGAME_CONTROL: MinigameControlAction,
+        ActionType.SONG_REQUEST_CONTROL: SongRequestControlAction,
+        ActionType.TWITCH_RUN_AD: TwitchRunAdAction,
+        ActionType.TWITCH_CHAT_MODE: TwitchChatModeAction,
+        ActionType.TWITCH_SET_ROLE: TwitchSetRoleAction,
     }
 
     action_class = action_classes.get(action_type)

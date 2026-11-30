@@ -3923,24 +3923,32 @@ class WebEngine:
 
         @self.app.route("/api/streamdeck/get_connectors", methods=["GET"])
         def streamdeck_get_connectors():
-            """List enabled connectors with Stream Deck trigger for plugin dropdown."""
+            """List connectors with the Stream Deck trigger for the plugin dropdown.
+
+            Only the ones that are on, unless ``?include_off=1`` (the settings page uses
+            that so a key keeps showing its connector while it is switched off).
+            """
             try:
                 from .connector_core import TriggerType
                 from .connector_manager import get_manager
 
+                include_off = str(request.args.get("include_off") or "").lower() in ("1", "true", "yes")
                 manager = get_manager()
                 connectors = manager.get_connectors_by_trigger_type(
                     TriggerType.STREAMDECK
                 )
-                payload = [
-                    {
+                payload = []
+                for c in connectors:
+                    if not c.enabled and not include_off:
+                        continue
+                    row = {
                         "connector_id": c.connector_id,
                         "name": c.name,
                         "description": c.description or "",
                     }
-                    for c in connectors
-                    if c.enabled
-                ]
+                    if include_off:
+                        row["enabled"] = bool(c.enabled)
+                    payload.append(row)
                 payload.sort(key=lambda item: item["name"].lower())
                 return (
                     {
@@ -4048,6 +4056,7 @@ class WebEngine:
                         {
                             "success": False,
                             "message": "connectorId is required",
+                            "reason": "missing_id",
                         },
                         400,
                         {"Content-Type": "application/json"},
@@ -4060,6 +4069,7 @@ class WebEngine:
                         {
                             "success": False,
                             "message": "Connector not found",
+                            "reason": "not_found",
                         },
                         404,
                         {"Content-Type": "application/json"},
@@ -4069,6 +4079,7 @@ class WebEngine:
                         {
                             "success": False,
                             "message": "Connector is disabled",
+                            "reason": "disabled",
                         },
                         400,
                         {"Content-Type": "application/json"},
@@ -4081,6 +4092,7 @@ class WebEngine:
                         {
                             "success": False,
                             "message": "Connector is not a Stream Deck trigger",
+                            "reason": "wrong_trigger",
                         },
                         400,
                         {"Content-Type": "application/json"},
@@ -4100,6 +4112,7 @@ class WebEngine:
                                 "Connector system is not ready yet. "
                                 "Wait for Mycelian to finish starting, then try again."
                             ),
+                            "reason": "not_ready",
                         },
                         503,
                         {"Content-Type": "application/json"},
@@ -12072,6 +12085,12 @@ class WebEngine:
                     envelope = {"template": template, "event": event, "data": payload}
                     self.socketio.emit("template_output", envelope)
                     self.socketio.emit(event, payload, skip_sid=request.sid)
+                    try:
+                        from .connector_integration import emit_template_output
+
+                        emit_template_output(template, event, payload)
+                    except Exception:
+                        logger.debug("Template result connector event skipped", exc_info=True)
                 except Exception as e:
                     logger.error("Template output relay error for %s: %s", event, e)
 

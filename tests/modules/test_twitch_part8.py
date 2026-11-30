@@ -355,3 +355,11 @@ def test_on_sub_gift_anonymous_and_errors(api, pipe, monkeypatch):
     pipe.bot.process_event.side_effect = RuntimeError("bot")
     run(api.on_sub_gift(_gift_event(1, user_id=None)))
     assert waits[1][1]["gifter_id"] is None
+
+
+def test_subscription_end_fires_connector_trigger(api, pipe, monkeypatch):
+    seen = []
+    monkeypatch.setattr(tw, "_emit_connector_event", lambda et, fields: seen.append((et, fields)), raising=False)
+    run(api.on_subscription_end(SimpleNamespace(event=SimpleNamespace(user_id=4, user_login="lap", user_name="Lap",
+                                                                      tier="2000"))))
+    assert seen == [("twitch_sub_ended", {"username": "Lap", "user_login": "lap", "user_id": "4", "tier": 2})]

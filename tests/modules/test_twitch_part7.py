@@ -519,3 +519,15 @@ def test_on_follow_instant_alert_error(api, pipe, monkeypatch):
     monkeypatch.setattr(tw, "_send_twitch_instant_alert", MagicMock(side_effect=RuntimeError("x")))
     run(api.on_follow(_follow()))
     assert len(pipe.queued) == 1
+
+
+def test_watch_streak_fires_connector_trigger(api, pipe, monkeypatch):
+    seen = []
+    monkeypatch.setattr(tw, "_emit_connector_event", lambda et, fields: seen.append((et, fields)))
+    monkeypatch.setattr(alertutils, "fetch_streak_alert", lambda n: None)
+    ev = _notice("watch_streak", watch_streak={"streak_count": 5, "channel_points_awarded": 350},
+                 message={"text": "yay"})
+    run(api.on_chat_notification(ev))
+    et, fields = seen[-1]
+    assert et == "twitch_watch_streak"
+    assert (fields["username"], fields["streak_count"], fields["channel_points"], fields["message"]) == ("Bob", 5, 350, "yay")

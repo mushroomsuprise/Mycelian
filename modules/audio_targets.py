@@ -3,29 +3,40 @@
 """Audio devices and running apps for the connector "Change volume" action, per platform."""
 
 import logging
-from typing import Any, Dict
+import sys
+import threading
+from typing import Any, Callable, Dict, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
 
+DEFAULT_DEVICE_KEYS = ("", "default")
+
+
 def get_available_audio_devices() -> Dict[str, str]:
-    """Get available audio devices on the current system"""
+    """Audio devices on this system, always starting with ``""`` = the default output.
+
+    Keys: ``playback:``/``recording:{endpoint id}`` (Windows), ``output:``/``input:{name}``
+    (macOS), ``sink:``/``source:{index}`` (Linux). ``""`` (and the older ``"default"``)
+    mean the current default output device.
+    """
+    found: Dict[str, str] = {}
     try:
         import platform
 
         system = platform.system().lower()
 
         if system == "windows":
-            return get_windows_audio_devices()
+            found = get_windows_audio_devices()
         elif system == "darwin":  # macOS
-            return get_macos_audio_devices()
+            found = get_macos_audio_devices()
         elif system == "linux":
-            return get_linux_audio_devices()
-        else:
-            return {"": "Default Device"}
+            found = get_linux_audio_devices()
     except Exception as e:
         logger.error(f"Error getting audio devices: {e}")
-        return {"": "Default Device"}
+    devices = {"": "Default device"}
+    devices.update({k: v for k, v in (found or {}).items() if k not in DEFAULT_DEVICE_KEYS})
+    return devices
 
 
 def get_available_applications() -> Dict[str, str]:
@@ -306,6 +317,340 @@ def get_linux_audio_devices() -> Dict[str, str]:
     except Exception as e:
         logger.error(f"Error getting Linux audio devices: {e}")
         return {"default": "Default Device (enumeration failed)"}
+
+
+# ---------------------------------------------------------------------------
+#  Reading and changing a device or app volume ("Change volume" connector action)
+# ---------------------------------------------------------------------------
+#
+# Values are {"volume": 0-100 float, "muted": bool}. Every call is blocking (COM,
+# osascript, PulseAudio); callers run them through ``run_audio_call`` so they never
+# block the connector loop and Windows COM is set up once on its own thread.
+
+
+class AudioTargetError(Exception):
+    """The volume change can't be done; ``reason``/``hint`` are plain language."""
+
+    def __init__(self, reason: str, hint: str = "", details: str = ""):
+        super().__init__(reason)
+        self.reason = reason
+        self.hint = hint
+        self.details = details
+
+
+_AUDIO_EXECUTOR = None
+_AUDIO_EXECUTOR_LOCK = threading.Lock()
+
+
+def _audio_thread_init() -> None:
+    if sys.platform == "win32":
+        try:
+            import comtypes
+
+            comtypes.CoInitialize()
+        except Exception:
+            logger.debug("COM initialisation for audio failed", exc_info=True)
+
+
+def _audio_executor():
+    global _AUDIO_EXECUTOR
+    with _AUDIO_EXECUTOR_LOCK:
+        if _AUDIO_EXECUTOR is None:
+            from concurrent.futures import ThreadPoolExecutor
+
+            _AUDIO_EXECUTOR = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="MycelianAudio", initializer=_audio_thread_init
+            )
+        return _AUDIO_EXECUTOR
+
+
+async def run_audio_call(fn: Callable[..., Any], *args: Any) -> Any:
+    """Run a blocking audio call on the single audio thread (COM-ready on Windows)."""
+    import asyncio
+
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_audio_executor(), lambda: fn(*args))
+
+
+def parse_device_target(target: str) -> Tuple[str, str]:
+    """("default" | "playback" | "recording" | "output" | "input" | "sink" | "source", id)."""
+    text = str(target or "").strip()
+    if text.lower() in DEFAULT_DEVICE_KEYS:
+        return "default", ""
+    kind, sep, ident = text.partition(":")
+    if sep and kind.lower() in ("playback", "recording", "output", "input", "sink", "source"):
+        return kind.lower(), ident
+    return "named", text  # an older saved device name
+
+
+def _clamp_volume(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 50.0
+    if number != number:
+        return 50.0
+    return max(0.0, min(100.0, number))
+
+
+def read_device(target: str) -> Dict[str, Any]:
+    """Current volume and mute state of *target* (see ``parse_device_target``)."""
+    system = sys.platform
+    if system == "win32":
+        return _win_read(_win_endpoint(target))
+    if system == "darwin":
+        return _mac_read(target)
+    if system.startswith("linux"):
+        return _pulse_call(target, None, None)
+    raise AudioTargetError("volume control isn't supported on this system")
+
+
+def write_device(target: str, volume: Optional[float] = None, muted: Optional[bool] = None) -> None:
+    """Set the volume (0-100) and/or mute state of *target*; None leaves it as it is."""
+    system = sys.platform
+    if system == "win32":
+        _win_write(_win_endpoint(target), volume, muted)
+    elif system == "darwin":
+        _mac_write(target, volume, muted)
+    elif system.startswith("linux"):
+        _pulse_call(target, volume, muted)
+    else:
+        raise AudioTargetError("volume control isn't supported on this system")
+
+
+def read_app(app_name: str) -> Dict[str, Any]:
+    ctl = _win_app_volume(app_name)
+    return {"volume": _clamp_volume(ctl.GetMasterVolume() * 100.0), "muted": bool(ctl.GetMute())}
+
+
+def write_app(app_name: str, volume: Optional[float] = None, muted: Optional[bool] = None) -> None:
+    ctl = _win_app_volume(app_name)
+    if volume is not None:
+        ctl.SetMasterVolume(_clamp_volume(volume) / 100.0, None)
+    if muted is not None:
+        ctl.SetMute(1 if muted else 0, None)
+
+
+# -- Windows (pycaw) -------------------------------------------------------------
+
+
+def _win_import():
+    try:
+        from comtypes import CLSCTX_ALL
+        from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+    except ImportError as e:
+        raise AudioTargetError(
+            "the Windows audio component is missing", "Reinstall Mycelian.", f"{type(e).__name__}: {e}"
+        ) from e
+    return AudioUtilities, IAudioEndpointVolume, CLSCTX_ALL
+
+
+def _win_endpoint_volume(device: Any) -> Any:
+    """IAudioEndpointVolume for a pycaw AudioDevice or raw IMMDevice."""
+    _utils, IAudioEndpointVolume, CLSCTX_ALL = _win_import()
+    ready = getattr(device, "EndpointVolume", None)
+    if ready is not None:
+        return ready
+    raw = getattr(device, "_dev", device)
+    interface = raw.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+    return interface.QueryInterface(IAudioEndpointVolume)
+
+
+def _win_endpoint(target: str) -> Any:
+    AudioUtilities, _iface, _ctx = _win_import()
+    kind, ident = parse_device_target(target)
+    if kind == "default" or (kind == "playback" and not ident):
+        return _win_endpoint_volume(AudioUtilities.GetSpeakers())
+    if kind == "recording" and not ident:
+        return _win_endpoint_volume(AudioUtilities.GetMicrophone())
+    wanted = ident.casefold()
+    for device in AudioUtilities.GetAllDevices() or []:
+        try:
+            dev_id = str(getattr(device, "id", "") or "")
+            name = str(getattr(device, "FriendlyName", "") or "")
+        except Exception:
+            continue
+        if dev_id.casefold() == wanted or (kind == "named" and name.casefold() == wanted):
+            return _win_endpoint_volume(device)
+    raise AudioTargetError(
+        "the chosen audio device wasn't found (it may be unplugged)",
+        "Plug it back in, or pick the device again in the connector.",
+        f"target={target!r}",
+    )
+
+
+def _win_read(volume: Any) -> Dict[str, Any]:
+    return {"volume": _clamp_volume(volume.GetMasterVolumeLevelScalar() * 100.0), "muted": bool(volume.GetMute())}
+
+
+def _win_write(volume: Any, level: Optional[float], muted: Optional[bool]) -> None:
+    if level is not None:
+        volume.SetMasterVolumeLevelScalar(_clamp_volume(level) / 100.0, None)
+    if muted is not None:
+        volume.SetMute(1 if muted else 0, None)
+
+
+def _win_app_volume(app_name: str) -> Any:
+    if sys.platform != "win32":
+        raise AudioTargetError(
+            "changing one app's volume only works on Windows",
+            "Change an audio device's volume instead.",
+        )
+    try:
+        from pycaw.pycaw import AudioUtilities, ISimpleAudioVolume
+    except ImportError as e:
+        raise AudioTargetError("the Windows audio component is missing", "Reinstall Mycelian.") from e
+    wanted = str(app_name or "").strip().casefold()
+    for session in AudioUtilities.GetAllSessions() or []:
+        try:
+            process = session.Process
+            if process is not None and process.name().casefold() == wanted:
+                ready = getattr(session, "SimpleAudioVolume", None)
+                return ready if ready is not None else session._ctl.QueryInterface(ISimpleAudioVolume)
+        except Exception:
+            continue
+    raise AudioTargetError(
+        f"“{app_name}” isn't playing any sound right now",
+        "Start the app (and some sound in it), then try again.",
+    )
+
+
+# -- macOS (osascript) -----------------------------------------------------------
+
+_MAC_INPUT_BEFORE_MUTE: Dict[str, float] = {}
+
+
+def _osascript(script: str) -> str:
+    import subprocess
+
+    try:
+        result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise AudioTargetError("macOS didn't respond to the volume change", details=str(e)) from e
+    if result.returncode != 0:
+        err = (result.stderr or "").strip()
+        if "not allowed" in err.lower() or "denied" in err.lower():
+            raise AudioTargetError(
+                "macOS didn't allow the audio change",
+                "Allow Mycelian in System Settings → Privacy & Security → Automation, then try again.",
+                err,
+            )
+        raise AudioTargetError("macOS couldn't change the volume", details=err)
+    return result.stdout.strip()
+
+
+def _mac_settings() -> Dict[str, str]:
+    # "output volume:50, input volume:75, alert volume:100, output muted:false"
+    out = {}
+    for part in _osascript("get volume settings").split(","):
+        key, _sep, value = part.strip().partition(":")
+        out[key.strip()] = value.strip()
+    return out
+
+
+def _mac_side(target: str) -> str:
+    """"output" or "input"; only the current default device of each can be changed."""
+    kind, ident = parse_device_target(target)
+    if kind == "default":
+        return "output"
+    side = "input" if kind in ("input", "recording", "source") else "output"
+    if kind in ("output", "input") and ident:
+        label = get_macos_audio_devices().get(f"{side}:{ident}", "")
+        if label and not label.endswith("(Default)"):
+            raise AudioTargetError(
+                f"macOS can only change the volume of the current {side} device, and “{ident}” isn't it",
+                f"Make “{ident}” the {side} device in System Settings → Sound, or pick the default device.",
+            )
+    return side
+
+
+def _mac_read(target: str) -> Dict[str, Any]:
+    side = _mac_side(target)
+    settings = _mac_settings()
+    if side == "input":
+        volume = _clamp_volume(settings.get("input volume", 0))
+        return {"volume": volume, "muted": volume == 0}
+    return {
+        "volume": _clamp_volume(settings.get("output volume", 0)),
+        "muted": settings.get("output muted", "false").lower() == "true",
+    }
+
+
+def _mac_write(target: str, volume: Optional[float], muted: Optional[bool]) -> None:
+    side = _mac_side(target)
+    if side == "input":
+        # macOS has no microphone mute here: muting sets the input volume to 0 and
+        # unmuting puts back the level it had before.
+        if muted is True:
+            current = _clamp_volume(_mac_settings().get("input volume", 0))
+            if current > 0:
+                _MAC_INPUT_BEFORE_MUTE["input"] = current
+            volume = 0.0
+        elif muted is False and volume is None:
+            current = _clamp_volume(_mac_settings().get("input volume", 0))
+            if current == 0:
+                volume = _MAC_INPUT_BEFORE_MUTE.pop("input", 50.0)
+        if volume is not None:
+            _osascript(f"set volume input volume {int(round(_clamp_volume(volume)))}")
+        return
+    if volume is not None:
+        _osascript(f"set volume output volume {int(round(_clamp_volume(volume)))}")
+    if muted is not None:
+        _osascript(f"set volume output muted {'true' if muted else 'false'}")
+
+
+# -- Linux (PulseAudio / PipeWire via pulsectl) ----------------------------------
+
+
+def _pulse_call(target: str, volume: Optional[float], muted: Optional[bool]) -> Dict[str, Any]:
+    """Read (and, when given, change) a sink or source; returns its values before the change."""
+    try:
+        import pulsectl
+    except ImportError as e:
+        raise AudioTargetError(
+            "the Linux audio component is missing",
+            "Install PulseAudio or PipeWire's pulse server, then reinstall Mycelian.",
+            f"{type(e).__name__}: {e}",
+        ) from e
+    kind, ident = parse_device_target(target)
+    try:
+        with pulsectl.Pulse("mycelian-volume") as pulse:
+            device = _pulse_device(pulse, kind, ident)
+            before = {"volume": _clamp_volume(device.volume.value_flat * 100.0), "muted": bool(device.mute)}
+            if volume is not None:
+                pulse.volume_set_all_chans(device, _clamp_volume(volume) / 100.0)
+            if muted is not None:
+                pulse.mute(device, bool(muted))
+            return before
+    except AudioTargetError:
+        raise
+    except Exception as e:
+        raise AudioTargetError(
+            "the sound server didn't accept the change", "Check that PulseAudio or PipeWire is running.", str(e)
+        ) from e
+
+
+def _pulse_device(pulse: Any, kind: str, ident: str) -> Any:
+    sources = kind in ("source", "input", "recording")
+    devices = list(pulse.source_list() if sources else pulse.sink_list())
+    if kind == "default" or not ident:
+        info = pulse.server_info()
+        wanted_name = info.default_source_name if sources else info.default_sink_name
+        for device in devices:
+            if device.name == wanted_name:
+                return device
+        if devices:
+            return devices[0]
+    else:
+        for device in devices:
+            # Device keys hold PulseAudio's index (not the position in the list).
+            if str(device.index) == ident or device.name == ident or (device.description or "") == ident:
+                return device
+    raise AudioTargetError(
+        "the chosen audio device wasn't found (it may be unplugged)",
+        "Plug it back in, or pick the device again in the connector.",
+        f"{kind}:{ident}",
+    )
 
 
 def get_windows_applications() -> Dict[str, str]:

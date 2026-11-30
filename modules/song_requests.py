@@ -34,6 +34,16 @@ _HISTORY_KEEP = 50
 _UPCOMING_SHOWN = 5
 
 QUEUED, PLAYING, PLAYED, SKIPPED, REMOVED = "queued", "playing", "played", "skipped", "removed"
+
+
+def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
+    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("song_requests", event_type, fields)
+    except Exception:
+        logger.debug("song request connector event %s skipped", event_type, exc_info=True)
 OPS = ("skip", "clear_queue")
 
 
@@ -288,6 +298,8 @@ class SongRequests:
             position = len(self._by_status(QUEUED))
         self._changed()
         logger.info("Song request from %s: %s - %s", username, track["artist"], track["title"])
+        _emit_connector("song_request_added", {"username": username, "title": track["title"], "artist": track["artist"],
+                                               "position": position, "url": track["url"]})
         return True, _fmt(s.reply_added, {"username": username, "title": track["title"], "artist": track["artist"],
                                           "position": position, "url": track["url"]})
 
@@ -318,10 +330,15 @@ class SongRequests:
         if ok:
             with self._lock:
                 cur = self.current()
+                skipped = dict(cur) if cur is not None else None
                 if cur is not None:
                     cur["status"] = SKIPPED
                     self._save_queue()
             self._changed()
+            if skipped:
+                _emit_connector("song_request_skipped", {"username": skipped.get("username", ""),
+                                                         "title": skipped.get("title", ""),
+                                                         "artist": skipped.get("artist", "")})
         return ok, message
 
     def on_track_changed(self, track_id: str) -> None:

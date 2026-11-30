@@ -1095,6 +1095,9 @@ def test_get_connectors(client, connectors, monkeypatch):
     assert body["count"] == 2
     assert body["connectors"] == [{"connector_id": "c2", "name": "Alpha", "description": "first"},
                                   {"connector_id": "c1", "name": "beta", "description": ""}]
+    # The settings page asks for switched-off ones too, so a key keeps its connector.
+    body = _json(client.get("/api/streamdeck/get_connectors?include_off=1"))
+    assert [(c["connector_id"], c["enabled"]) for c in body["connectors"]] == [("c2", True), ("c1", True), ("c3", False)]
     monkeypatch.setattr(connectors, "get_manager", mock.Mock(side_effect=RuntimeError("db")))
     res = client.get("/api/streamdeck/get_connectors")
     assert res.status_code == 500 and _json(res)["connectors"] == []
@@ -1107,6 +1110,9 @@ def test_trigger_connector(client, connectors, monkeypatch):
     assert client.post(url, json={}).status_code == 400
     assert client.post(url, json={"connectorId": "zz"}).status_code == 404
     assert _json(client.post(url, json={"connectorId": "c3"}))["message"] == "Connector is disabled"
+    assert _json(client.post(url, json={"connectorId": "c3"}))["reason"] == "disabled"
+    assert _json(client.post(url, json={"connectorId": "zz"}))["reason"] == "not_found"
+    assert _json(client.post(url, json={"connectorId": "c4"}))["reason"] == "wrong_trigger"
     assert "not a Stream Deck" in _json(client.post(url, json={"connectorId": "c4"}))["message"]
     assert client.post(url, json={"connector_id": "c5"}).status_code == 400
     body = _json(client.post(url, json={"connector_id": "c1"}))

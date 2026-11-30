@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from . import database_manager
 from .connector_actions import create_action
 from .connector_core import ActionType, Connector, EventData, TriggerType
-from .connector_triggers import create_trigger
+from .connector_triggers import create_trigger, trigger_class_events
 from .hotkey_listener import get_listener
 from .statistics_manager import get_statistics_manager
 from .notification_engine import nav_actions_main_tab, notify, notify_critical
@@ -41,10 +41,60 @@ from .notification_engine import nav_actions_main_tab, notify, notify_critical
 logger = logging.getLogger(__name__)
 
 
-def _waits(connector: Connector) -> bool:
-    """True when the connector has an enabled "Wait until" action."""
-    return any(getattr(a, "enabled", False) and getattr(a, "action_type", None) == ActionType.WAIT_UNTIL
-               for a in getattr(connector, "actions", None) or [])
+# Actions that can take seconds or minutes (waiting, web requests, programs).
+_LONG_ACTION_TYPES = frozenset({ActionType.WAIT_UNTIL, ActionType.API_CALL, ActionType.EXECUTE_COMMAND})
+# Most events a backed-up queue holds before the oldest are dropped.
+MAX_QUEUED_EVENTS = 1000
+
+
+def _runs_long(connector: Connector) -> bool:
+    """True when the connector may take a while: a delay, Wait until, web request or command.
+
+    Such connectors run beside the event queue so other connectors (and later
+    events) don't wait for them.
+    """
+    for a in getattr(connector, "actions", None) or []:
+        if not getattr(a, "enabled", False):
+            continue
+        if getattr(a, "action_type", None) in _LONG_ACTION_TYPES:
+            return True
+        try:
+            if float(getattr(a, "delay_seconds", 0) or 0) > 0:
+                return True
+        except (TypeError, ValueError):
+            pass
+    return False
+
+
+# Kept for callers/tests that still use the old name.
+_waits = _runs_long
+
+_TEST_REASON_TEXT = {
+    "conditions": "The sample event didn't pass the conditions, so nothing ran.",
+    "game_hook": "The game hook this connector uses isn't ready (game closed or hook off), so nothing ran.",
+    "no_trigger": "This connector has no trigger.",
+}
+
+
+def _record_run(
+    connector_id: str, info: Dict[str, Any], *, triggered: bool, test: bool, error: str = ""
+) -> None:
+    """Add a run to the connector's History (see connector_run_history). Never raises."""
+    try:
+        from .connector_run_history import get_run_history
+
+        get_run_history().record(
+            connector_id,
+            test=test,
+            triggered=triggered,
+            reason=str(info.get("reason") or ""),
+            failures=list(info.get("failures") or []),
+            actions_run=int(info.get("actions_run", 0) or 0),
+            error=error,
+        )
+    except Exception:
+        logger.debug("Couldn't record connector run", exc_info=True)
+
 
 # Class name -> event_type. None means the trigger sees every event (AnyTrigger).
 _TRIGGER_EVENT_BY_CLASS = {
@@ -112,6 +162,9 @@ _TRIGGER_EVENT_BY_CLASS = {
     "GameGoalCompletedTrigger": "game_goal_completed",
     "AnyTrigger": None,
 }
+# Generated single-event triggers (Kick, chatbot features, …) and the filtered
+# template-result / variable triggers.
+_TRIGGER_EVENT_BY_CLASS.update(trigger_class_events())
 
 
 _SUB_TIER_TRIGGERS = frozenset({"twitch_sub", "twitch_resub", "twitch_giftsub", "any"})
@@ -167,6 +220,20 @@ class ConnectorManager:
         self._load_failed = False
         self._save_blocked = False
         self.last_save_ok = True  # result of the last save_connectors()
+        # Stored connectors that couldn't be read (unknown trigger, damaged data,
+        # newer version). They are written back unchanged on every save so a
+        # later edit to another connector never deletes them.
+        self._unreadable_raw: Dict[str, Any] = {}
+        self._last_deserialize_error = ""
+        # Runs going on beside the queue, per connector (cancelled on stop,
+        # turn-off, edit and delete), and how many runs of each connector are
+        # in progress (a timer doesn't start a new run while one is going).
+        self._detached_runs: Dict[str, set] = {}
+        self._running: Dict[str, int] = {}
+        # Scheduler memory survives a pipeline rebuild, so a schedule doesn't
+        # fire twice in one minute and timers keep their rhythm.
+        self._last_schedule_fire: Dict[str, str] = {}
+        self._timer_next: Dict[str, Any] = {}
 
         # Statistics
         self.stats = {
@@ -191,6 +258,11 @@ class ConnectorManager:
         # Event processing runs only on the dedicated connector thread
         # (see start_connector_thread); do not attach tasks to NiceGUI's loop.
         self.processing_task = None
+        # Started again after stop(): stop() dropped the queue, so rebuild it
+        # on the connector loop (thread-safe) or events would be dropped.
+        loop = self.connector_loop
+        if loop is not None and loop.is_running() and self.event_queue is None:
+            loop.call_soon_threadsafe(self.ensure_processing_task)
 
     def _reset_event_pipeline(self, loop: asyncio.AbstractEventLoop) -> None:
         """Bind a fresh queue + single processing task to the connector loop."""
@@ -200,7 +272,7 @@ class ConnectorManager:
         old_sched = self._scheduler_task
         if old_sched is not None and not old_sched.done():
             old_sched.cancel()
-        self.event_queue = asyncio.Queue()
+        self.event_queue = asyncio.Queue(maxsize=MAX_QUEUED_EVENTS)
         self.processing_task = loop.create_task(self._process_events())
         self._scheduler_task = loop.create_task(self._connector_scheduler_loop())
         self._loop_mismatch_errors = 0
@@ -322,11 +394,34 @@ class ConnectorManager:
             return False
 
         def _put() -> None:
-            if self.event_queue is not None:
-                self.event_queue.put_nowait(event_data)
+            self._put_event_nowait(event_data)
 
         loop.call_soon_threadsafe(_put)
         return True
+
+    def _put_event_nowait(self, event_data: Dict[str, Any]) -> None:
+        """Queue an event; when the queue is full the oldest event is dropped."""
+        queue = self.event_queue
+        if queue is None:
+            return
+        try:
+            queue.put_nowait(event_data)
+            return
+        except asyncio.QueueFull:
+            pass
+        try:
+            dropped = queue.get_nowait()
+            queue.task_done()
+            logger.warning(
+                "Connector event queue is full; dropped the oldest event (%s)",
+                (dropped or {}).get("event_type", "unknown") if isinstance(dropped, dict) else "unknown",
+            )
+        except asyncio.QueueEmpty:
+            pass
+        try:
+            queue.put_nowait(event_data)
+        except asyncio.QueueFull:
+            logger.warning("Connector event queue is full; dropped %s", event_data.get("event_type", "unknown"))
 
     async def process_event(self, event_data: Dict[str, Any]) -> bool:
         """Process an event through all enabled connectors"""
@@ -338,7 +433,7 @@ class ConnectorManager:
             self.ensure_processing_task()
             if self.event_queue is None:
                 return False
-            await self.event_queue.put(event_data)
+            self._put_event_nowait(event_data)
             return True
         return self._schedule_event_on_connector_loop(event_data)
 
@@ -365,6 +460,7 @@ class ConnectorManager:
                 pass
         self._scheduler_task = None
         self.event_queue = None
+        self.cancel_detached_runs()
 
         # Cancel any active audio restoration tasks and clean up registry
         try:
@@ -386,7 +482,7 @@ class ConnectorManager:
             self.ensure_processing_task()
             if self.event_queue is None:
                 return
-            await self.event_queue.put(event_data)
+            self._put_event_nowait(event_data)
             logger.debug(
                 f"Added event to queue: {event_data.get('event_type', 'unknown')}"
             )
@@ -455,19 +551,94 @@ class ConnectorManager:
 
         logger.info("Event processing stopped")
 
+    def is_connector_running(self, connector_id: str) -> bool:
+        """True while a run of this connector is in progress."""
+        return self._running.get(connector_id, 0) > 0
+
+    async def _run_connector(self, connector: Connector, event_data: Dict[str, Any]) -> bool:
+        """One live run of *connector*; counts it while running and in statistics when it fires."""
+        cid = str(getattr(connector, "connector_id", "") or id(connector))
+        self._running[cid] = self._running.get(cid, 0) + 1
+        info: Dict[str, Any] = {}
+        try:
+            if isinstance(connector, Connector):
+                triggered = await connector.process_event(event_data, run_info=info)
+            else:  # stand-ins (tests, plugins) with the plain signature
+                triggered = await connector.process_event(event_data)
+        except Exception as e:
+            _record_run(cid, info, triggered=False, test=False, error=f"It stopped with an error: {e}")
+            raise
+        finally:
+            left = self._running.get(cid, 1) - 1
+            if left > 0:
+                self._running[cid] = left
+            else:
+                self._running.pop(cid, None)
+        self.stats["actions_executed"] += int(info.get("actions_run", 0) or 0)
+        if triggered:
+            self.stats["triggers_fired"] += 1
+        _record_run(cid, info, triggered=bool(triggered), test=False)
+        return triggered
+
+    def _track_connector_trigger(self, connector_name: str, username: Any) -> None:
+        try:
+            get_statistics_manager().increment_connector_triggers(
+                1, username=username, connector_name=connector_name
+            )
+        except Exception as e:
+            logger.error(f"Error tracking connector trigger statistics: {e}")
+
     def _run_detached(self, connector: Connector, event_data: Dict[str, Any]) -> None:
         async def run() -> None:
             try:
-                if await connector.process_event(event_data):
-                    self.stats["triggers_fired"] += 1
+                if await self._run_connector(connector, event_data):
+                    self._track_connector_trigger(connector.name, event_data.get("username"))
+            except asyncio.CancelledError:
+                logger.info("Stopped a running connector '%s'", connector.name)
             except Exception as e:
                 logger.error("Error processing event in connector '%s': %s", connector.name, e, exc_info=True)
                 self.stats["errors"] += 1
 
-        tasks = self.__dict__.setdefault("_detached_runs", set())
+        tasks = self._detached_runs.setdefault(connector.connector_id, set())
         task = asyncio.get_running_loop().create_task(run())
         tasks.add(task)
-        task.add_done_callback(tasks.discard)
+
+        def _done(t: "asyncio.Task[None]", cid: str = connector.connector_id) -> None:
+            group = self._detached_runs.get(cid)
+            if group is not None:
+                group.discard(t)
+                if not group:
+                    self._detached_runs.pop(cid, None)
+
+        task.add_done_callback(_done)
+
+    def cancel_detached_runs(self, connector_id: Optional[str] = None) -> int:
+        """Stop runs going on beside the queue (all, or one connector's). Thread-safe."""
+        groups = (
+            [self._detached_runs.get(connector_id, set())]
+            if connector_id is not None
+            else list(self._detached_runs.values())
+        )
+        tasks = [t for group in groups for t in list(group) if not t.done()]
+        if not tasks:
+            return 0
+        loop = self.connector_loop
+        for task in tasks:
+            try:
+                task_loop = task.get_loop()
+            except Exception:
+                task_loop = loop
+            if task_loop is not None and task_loop.is_running():
+                try:
+                    if asyncio.get_running_loop() is task_loop:
+                        task.cancel()
+                        continue
+                except RuntimeError:
+                    pass
+                task_loop.call_soon_threadsafe(task.cancel)
+            else:
+                task.cancel()
+        return len(tasks)
 
     async def _process_single_event(self, event_data: Dict[str, Any]):
         """Process a single event through all connectors"""
@@ -493,16 +664,16 @@ class ConnectorManager:
                 continue
             if not _connector_listens_for(connector, event_type):
                 continue
-            if _waits(connector):
-                # A "Wait until" can take minutes: run it beside the queue so other
-                # connectors (and later events) don't wait for it.
+            if _runs_long(connector):
+                # A delay, "Wait until", web request or command can take a while:
+                # run it beside the queue so other connectors (and later events)
+                # don't wait for it.
                 self._run_detached(connector, event_data)
                 continue
 
             try:
-                triggered = await connector.process_event(event_data)
+                triggered = await self._run_connector(connector, event_data)
                 if triggered:
-                    self.stats["triggers_fired"] += 1
                     triggered_connectors += 1
                     triggered_connector_names.append(connector.name)
                     # Note: action execution count is tracked in the connector
@@ -516,23 +687,13 @@ class ConnectorManager:
 
         # Track statistics for triggered connectors
         if triggered_connectors > 0:
-            try:
-                stats_manager = get_statistics_manager()
-                username = event_data.get("username")
-
-                # Track each individual connector that was triggered
-                for connector_name in triggered_connector_names:
-                    stats_manager.increment_connector_triggers(
-                        1,  # One trigger per connector
-                        username=username,
-                        connector_name=connector_name,
-                    )
-
-                logger.debug(
-                    f"Tracked {triggered_connectors} connector trigger(s) for event: {event_type}"
-                )
-            except Exception as e:
-                logger.error(f"Error tracking connector trigger statistics: {e}")
+            username = event_data.get("username")
+            # Track each individual connector that was triggered
+            for connector_name in triggered_connector_names:
+                self._track_connector_trigger(connector_name, username)
+            logger.debug(
+                f"Tracked {triggered_connectors} connector trigger(s) for event: {event_type}"
+            )
 
     def load_connectors(self):
         """Load connectors from database"""
@@ -547,39 +708,67 @@ class ConnectorManager:
                     )
 
                 self.connectors.clear()
+                if ok:
+                    self._unreadable_raw = {}
 
                 skipped = []
+                partial = []
                 for connector_id, connector_data in connectors_data.items():
+                    error = ""
+                    connector = None
+                    self._last_deserialize_error = ""
                     try:
                         connector = self._deserialize_connector(connector_data)
-                        if connector:
-                            self.connectors[connector_id] = connector
-
-                            # Register hotkey if it's a hotkey trigger and enabled
-                            if connector.enabled:
-                                self._register_connector_hotkey(connector)
-
-                            logger.debug(f"Loaded connector: {connector.name}")
+                        if connector is None:
+                            error = self._last_deserialize_error or "the stored data couldn't be read"
                     except Exception as e:
                         logger.error(
                             f"Error loading connector {connector_id}: {e}",
                             exc_info=True,
                         )
-                        name = (
-                            connector_data.get("name") if isinstance(connector_data, dict) else None
-                        ) or connector_id
-                        skipped.append((str(name), f"{connector_id}: {type(e).__name__}: {e}"))
+                        error = f"{type(e).__name__}: {e}"
+                    if connector is not None:
+                        self.connectors[connector_id] = connector
+                        if (connector.metadata or {}).get("_unreadable_actions"):
+                            partial.append(connector.name)
+
+                        # Register hotkey if it's a hotkey trigger and enabled
+                        if connector.enabled:
+                            self._register_connector_hotkey(connector)
+
+                        logger.debug(f"Loaded connector: {connector.name}")
+                        continue
+                    # Kept as stored so saving other connectors doesn't erase it.
+                    self._unreadable_raw[connector_id] = connector_data
+                    name = (
+                        connector_data.get("name") if isinstance(connector_data, dict) else None
+                    ) or connector_id
+                    skipped.append((str(name), f"{connector_id}: {error}"))
+
+                if partial:
+                    names = ", ".join(f"“{name}”" for name in partial[:3])
+                    more = f" and {len(partial) - 3} more" if len(partial) > 3 else ""
+                    notify(
+                        f"{names}{more} have actions this version can't read. Those actions are "
+                        "skipped but kept, so they come back if you update Mycelian.",
+                        type="warning",
+                        source="connectors",
+                        title="Some connector actions were skipped",
+                        actions=nav_actions_main_tab("Connectors"),
+                        dedupe_key="connector:actions_skipped",
+                        dedupe_cooldown_sec=3600,
+                    )
 
                 if skipped:
                     names = ", ".join(f"“{name}”" for name, _ in skipped[:3])
                     more = f" and {len(skipped) - 3} more" if len(skipped) > 3 else ""
                     notify(
                         f"{names}{more} couldn't be read and won't run. "
-                        "Saving any connector removes them from the database.",
+                        "They are kept as they are, so nothing is lost.",
                         type="warning",
                         source="connectors",
                         title="Some connectors couldn't be loaded",
-                        hint="Recreate them in the Connectors tab. Copy the details to see what failed.",
+                        hint="Update Mycelian, or recreate them in the Connectors tab. Copy the details to see what failed.",
                         details="\n".join(detail for _, detail in skipped),
                         actions=nav_actions_main_tab("Connectors"),
                         dedupe_key="connector:load_skipped",
@@ -631,11 +820,13 @@ class ConnectorManager:
                     logger.error(
                         f"Error loading connector {connector_id}: {e}", exc_info=True
                     )
-                    continue
+                    connector = None
                 if connector:
                     merged[connector_id] = connector
                     if connector.enabled:
                         self._register_connector_hotkey(connector)
+                else:
+                    self._unreadable_raw[connector_id] = connector_data
             for connector_id, connector in self.connectors.items():
                 merged.setdefault(connector_id, connector)
             self.connectors.clear()
@@ -684,6 +875,9 @@ class ConnectorManager:
                             f"Error serializing connector {connector_id}: {e}",
                             exc_info=True,
                         )
+                # Connectors this version couldn't read go back exactly as stored.
+                for connector_id, raw in self._unreadable_raw.items():
+                    connectors_data.setdefault(connector_id, raw)
 
                 # Save to database
                 # Reported here with connector context, not by the database layer.
@@ -787,6 +981,7 @@ class ConnectorManager:
                     ):
                         connector.trigger.last_triggered = old_trigger.last_triggered
                 self._unregister_connector_hotkey(old_connector)
+                self.cancel_detached_runs(connector_id)
                 self.connectors[connector_id] = connector
                 if connector.enabled:
                     self._register_connector_hotkey(connector)
@@ -812,6 +1007,13 @@ class ConnectorManager:
 
                 # Unregister hotkey if it's a hotkey trigger
                 self._unregister_connector_hotkey(connector)
+                self.cancel_detached_runs(connector_id)
+                try:
+                    from .connector_run_history import get_run_history
+
+                    get_run_history().forget(connector_id)
+                except Exception:
+                    logger.debug("Couldn't clear run history", exc_info=True)
 
                 logger.info(f"Removed connector: {connector.name}")
 
@@ -868,11 +1070,13 @@ class ConnectorManager:
     def get_statistics(self) -> Dict[str, Any]:
         """Get connector manager statistics"""
         uptime = time.time() - self.stats["started_at"]
+        with self._lock:
+            connectors = list(self.connectors.values())
         return {
             **self.stats,
             "uptime_seconds": uptime,
-            "connector_count": len(self.connectors),
-            "enabled_connectors": sum(1 for c in self.connectors.values() if c.enabled),
+            "connector_count": len(connectors),
+            "enabled_connectors": sum(1 for c in connectors if c.enabled),
         }
 
     def _validate_connector(self, connector: Connector) -> bool:
@@ -911,7 +1115,20 @@ class ConnectorManager:
         return self._deserialize_connector(data)
 
     def _serialize_connector(self, connector: Connector) -> Dict[str, Any]:
-        """Serialize a connector to dictionary"""
+        """Serialize a connector to dictionary.
+
+        Actions this version couldn't read (kept in ``metadata["_unreadable_actions"]``)
+        are written back at their old positions, unchanged.
+        """
+        metadata = dict(connector.metadata or {})
+        unreadable = metadata.pop("_unreadable_actions", None) or []
+        actions = [self._serialize_action(action) for action in connector.actions]
+        for item in sorted(
+            (i for i in unreadable if isinstance(i, dict) and "data" in i),
+            key=lambda i: int(i.get("index", 0) or 0),
+        ):
+            pos = max(0, min(int(item.get("index", len(actions)) or 0), len(actions)))
+            actions.insert(pos, item["data"])
         return {
             "connector_id": connector.connector_id,
             "name": connector.name,
@@ -920,27 +1137,43 @@ class ConnectorManager:
             "created_at": connector.created_at,
             "last_triggered": connector.last_triggered,
             "trigger_count": connector.trigger_count,
-            "metadata": connector.metadata,
+            "metadata": metadata,
             "trigger": self._serialize_trigger(connector.trigger)
             if connector.trigger
             else None,
-            "actions": [self._serialize_action(action) for action in connector.actions],
+            "actions": actions,
         }
 
     def _deserialize_connector(self, data: Dict[str, Any]) -> Optional[Connector]:
-        """Deserialize a connector from dictionary"""
+        """Deserialize a connector from dictionary.
+
+        Returns None when the connector can't be used (no id/name, or a stored
+        trigger this version can't read); ``_last_deserialize_error`` says why.
+        Unreadable actions are skipped but kept in metadata so a save writes
+        them back unchanged.
+        """
         try:
             # Deserialize trigger
             trigger = None
             if data.get("trigger"):
                 trigger = self._deserialize_trigger(data["trigger"])
+                if trigger is None:
+                    raw_type = data["trigger"].get("trigger_type") if isinstance(data["trigger"], dict) else None
+                    raise ValueError(f"trigger {raw_type!r} couldn't be read")
 
             # Deserialize actions
             actions = []
-            for action_data in data.get("actions", []):
+            unreadable = []
+            for index, action_data in enumerate(data.get("actions", []) or []):
                 action = self._deserialize_action(action_data)
                 if action:
                     actions.append(action)
+                else:
+                    unreadable.append({"index": index, "data": action_data})
+            metadata = dict(data.get("metadata", {}) or {})
+            metadata.pop("_unreadable_actions", None)
+            if unreadable:
+                metadata["_unreadable_actions"] = unreadable
 
             return Connector(
                 connector_id=data["connector_id"],
@@ -952,10 +1185,11 @@ class ConnectorManager:
                 created_at=data.get("created_at", time.time()),
                 last_triggered=data.get("last_triggered", 0),
                 trigger_count=data.get("trigger_count", 0),
-                metadata=data.get("metadata", {}),
+                metadata=metadata,
             )
         except Exception as e:
             logger.error(f"Error deserializing connector: {e}", exc_info=True)
+            self._last_deserialize_error = f"{type(e).__name__}: {e}"
             return None
 
     def _serialize_trigger(self, trigger) -> Dict[str, Any]:
@@ -1171,6 +1405,8 @@ class ConnectorManager:
             )
 
     def _sync_hotkey_for_connector_enabled(self, connector: Connector) -> None:
+        if not connector.enabled:
+            self.cancel_detached_runs(connector.connector_id)
         if (
             connector.trigger
             and connector.trigger.trigger_type == TriggerType.HOTKEY
@@ -1259,16 +1495,31 @@ class ConnectorManager:
 
         async def _run_test() -> Dict[str, Any]:
             # The editor shows the outcome; no per-action pop-ups for a test.
-            result = await connector.process_event(test_event_data, report_failures=False)
+            # A test ignores the on/off switch and the cooldown and leaves the
+            # cooldown, run count and last-run time as they were.
+            info: Dict[str, Any] = {}
+            try:
+                result = await connector.process_event(
+                    test_event_data, report_failures=False, test=True, run_info=info
+                )
+            except Exception as e:
+                _record_run(connector_id, info, triggered=False, test=True,
+                            error=f"It stopped with an error: {e}")
+                raise
+            _record_run(connector_id, info, triggered=bool(result), test=True)
+            reason = str(info.get("reason") or "")
             return {
                 "success": True,
                 "triggered": result,
-                "failures": list(getattr(connector, "last_action_failures", []) or []),
+                "failures": list(info.get("failures") or []),
                 "connector_name": connector.name,
                 "trigger_type": connector.trigger.trigger_type.value
                 if connector.trigger
                 else None,
-                "action_count": len(connector.actions),
+                # Actions that actually ran (skipped and switched-off ones aren't counted).
+                "action_count": int(info.get("actions_run", 0) or 0),
+                "reason": reason,
+                "reason_text": _TEST_REASON_TEXT.get(reason, ""),
             }
 
         try:
@@ -1301,8 +1552,6 @@ class ConnectorManager:
         """
         from datetime import datetime
 
-        last_schedule_fire: Dict[str, str] = {}
-        timer_next: Dict[str, Any] = {}
         while True:
             await asyncio.sleep(1.0)
             if not self.is_running:
@@ -1312,8 +1561,13 @@ class ConnectorManager:
                     connectors = list(self.connectors.items())
                 for event_data in self._scheduler_due_events(
                     connectors, datetime.now(), time.monotonic(),
-                    last_schedule_fire, timer_next,
+                    self._last_schedule_fire, self._timer_next,
                 ):
+                    # A timer doesn't start another run while the last one is going.
+                    if event_data.get("event_type") == "timer" and self.is_connector_running(
+                        str(event_data.get("target_connector_id") or "")
+                    ):
+                        continue
                     await self.add_event(event_data)
             except asyncio.CancelledError:
                 raise

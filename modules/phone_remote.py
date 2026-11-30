@@ -261,16 +261,30 @@ class PhoneRemote:
     # -- what the page shows / does ---------------------------------------------------------
 
     @staticmethod
-    def connectors() -> List[Dict[str, str]]:
+    def connectors() -> List[Dict[str, Any]]:
+        """Stream Deck connectors for the phone: switched-off ones too (shown greyed, not runnable)."""
         try:
             from .connector_core import TriggerType
             from .connector_manager import get_manager
 
-            rows = [{"id": c.connector_id, "name": c.name}
-                    for c in get_manager().get_connectors_by_trigger_type(TriggerType.STREAMDECK) if c.enabled]
+            found = list(get_manager().get_connectors_by_trigger_type(TriggerType.STREAMDECK))
         except Exception:
             return []
-        return sorted(rows, key=lambda r: r["name"].lower())
+        # Two connectors with the same name would look identical on the phone: add the
+        # description (or a short ID) so each button can be told apart.
+        counts: Dict[str, int] = {}
+        for c in found:
+            key = (c.name or "").strip().lower()
+            counts[key] = counts.get(key, 0) + 1
+        rows = []
+        for c in found:
+            name = (c.name or "").strip() or "Connector"
+            if counts.get((c.name or "").strip().lower(), 0) > 1:
+                extra = (getattr(c, "description", "") or "").strip()[:24] or f"#{str(c.connector_id)[:4]}"
+                name = f"{name} ({extra})"
+            rows.append({"id": c.connector_id, "name": name, "enabled": bool(c.enabled)})
+        # Switched-on connectors first, then by name.
+        return sorted(rows, key=lambda r: (not r["enabled"], r["name"].lower()))
 
     def state(self) -> Dict[str, Any]:
         from . import quick_actions
@@ -312,8 +326,11 @@ class PhoneRemote:
         return quick_actions.run(action_id)
 
     def run_connector(self, connector_id: str) -> Tuple[bool, str]:
-        if connector_id not in {c["id"] for c in self.connectors()}:
+        row = next((c for c in self.connectors() if c["id"] == connector_id), None)
+        if row is None:
             return False, "That connector isn't available"
+        if row.get("enabled") is False:
+            return False, "That connector is switched off"
         try:
             from .streamdeck_plugin_utils import enqueue_streamdeck_connector_event
 

@@ -86,7 +86,7 @@ def test_shoutout_renders_the_target_and_shares_outputs(lookups):
     action = ca.create_action(ActionType.TWITCH_SHOUTOUT, "a", "SO")
     ok, slot, results = run(action, index=2)
     assert ok and slot == {}
-    assert lookups.calls == [("shoutout", {"target": {"from": "text", "text": "Raider"}}, {}, "event")]
+    assert lookups.calls == [("shoutout", {"target": {"from": "text", "text": "Raider", "rendered": True}}, {}, "event")]
     assert results == {"2": {"shoutout_sent": "yes", "target_name": "Raider", "target_url": "https://twitch.tv/raider"}}
 
 
@@ -97,16 +97,38 @@ def test_shoutout_not_sent_is_a_failure(lookups):
 
 
 @pytest.mark.parametrize("action_type,kwargs,lookup_id,config", [
-    (ActionType.TWITCH_RAID, {"target": "{username}"}, "raid", {"target": {"from": "text", "text": "Raider"}}),
-    (ActionType.TWITCH_STREAM_MARKER, {"description": "{username} raided"}, "stream_marker", {"text": "Raider raided"}),
-    (ActionType.TWITCH_STREAM_MARKER, {}, "stream_marker", {"text": ""}),
-    (ActionType.TWITCH_SET_TITLE, {"title": "Thanks {username}!"}, "set_title", {"text": "Thanks Raider!"}),
-    (ActionType.TWITCH_SET_GAME, {"game": "Celeste"}, "set_game", {"text": "Celeste"}),
-    (ActionType.TWITCH_SNOOZE_AD, {}, "snooze_ad", {"text": ""}),
+    (ActionType.TWITCH_RAID, {"target": "{username}"}, "raid",
+     {"target": {"from": "text", "text": "Raider", "rendered": True}}),
+    (ActionType.TWITCH_STREAM_MARKER, {"description": "{username} raided"}, "stream_marker",
+     {"text": "Raider raided", "text_rendered": True}),
+    (ActionType.TWITCH_STREAM_MARKER, {}, "stream_marker", {"text": "", "text_rendered": True}),
+    (ActionType.TWITCH_SET_TITLE, {"title": "Thanks {username}!"}, "set_title",
+     {"text": "Thanks Raider!", "text_rendered": True}),
+    (ActionType.TWITCH_SET_GAME, {"game": "Celeste"}, "set_game", {"text": "Celeste", "text_rendered": True}),
+    (ActionType.TWITCH_SNOOZE_AD, {}, "snooze_ad", {"text": "", "text_rendered": True}),
 ])
 def test_lookup_actions_call_their_lookup(lookups, action_type, kwargs, lookup_id, config):
     ok, _slot, _ = run(ca.create_action(action_type, "a", "x", **kwargs))
     assert ok and lookups.calls[-1][:2] == (lookup_id, config)
+
+
+def test_shoutout_after_raid_uses_the_raiders_id(lookups):
+    """Display names can differ from logins; the event's Twitch ID finds the right channel."""
+    lookups.answers["shoutout"] = {"lookup_ok": True, "shoutout_sent": "yes"}
+    event = {"username": "日本語", "from_user_id": "777", "event_type": "twitch_raid"}
+    ok, _slot, _ = run(ca.create_action(ActionType.TWITCH_SHOUTOUT, "a", "SO"), event=event)
+    assert ok and lookups.calls[-1][1] == {"target": {"from": "text", "text": "日本語", "rendered": True,
+                                                       "user_id": "777"}}
+
+
+def test_title_text_is_not_rendered_twice():
+    """A viewer typing {global.x} into a !title command must not expand it in the lookup."""
+    from modules import chatbot_lookups as cl
+
+    assert cl._text_arg({"text": "{global.secret}", "text_rendered": True}, {"global": {"secret": "s"}}, {}) == \
+        "{global.secret}"
+    assert cl._target_login_or_id({"target": {"from": "text", "text": "{username}", "rendered": True}},
+                                  {"username": "bob"}, "event") == ("{username}", "")
 
 
 def test_lookup_action_failures(lookups):

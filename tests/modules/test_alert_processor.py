@@ -866,3 +866,30 @@ def test_interrupt_skips_a_lower_priority_alert(eng, monkeypatch):
     monkeypatch.setattr(ap, "_current_alert", {"type": "raid"})  # same priority: no interrupt
     ap.enqueue_alert(_alert("r2", alert_type="raid"))
     assert skips == ["priority_interrupt"]
+
+
+def test_process_alert_fires_started_and_finished_triggers(eng, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+
+    def on_emit(data):
+        aps.get_session().note_complete("sid1", "alerts")
+
+    eng.web_engine_instance = FakeOverlay(on_emit=on_emit)
+    ap.process_alert(_alert("BITS", alert_type="bit", amt_cheered=250, message="hi"))
+    assert [et for et, _ in seen] == ["alert_started", "alert_finished"]
+    started = seen[0][1]
+    assert started["alert_type"] == "bit" and started["amount"] == 250 and started["username"] == "Ann"
+    assert seen[1][1]["skipped"] is False
+
+
+def test_skipped_alert_reports_skipped(eng, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    eng.web_engine_instance = FakeOverlay(on_emit=lambda data: aps.get_session().force_finish("skip"))
+    ap.process_alert(_alert("SK"))
+    assert seen[-1][0] == "alert_finished" and seen[-1][1]["skipped"] is True

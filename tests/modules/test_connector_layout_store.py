@@ -101,6 +101,16 @@ def test_load_layout_and_failed_read(db):
     db.read_ok = False
     assert ls.load_layout() == ls.default_layout()
     assert ls._layout_read_failed is True
+    # A later good read clears it, so the next save replaces instead of merging.
+    db.read_ok = True
+    ls.load_layout()
+    assert ls._layout_read_failed is False
+
+
+def test_merge_into_new_folder_keeps_the_slot_when_dragging_down():
+    lay = layout([C("a"), C("b"), C("c")])
+    out, fid = ls.merge_into_new_folder(lay, "a", "b")
+    assert out["root_items"] == [{"kind": "folder", "id": fid}, C("c")]
 
 
 # --------------------------------------------------------------------------- save

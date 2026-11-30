@@ -168,11 +168,75 @@ def _connector_items() -> List[PaletteItem]:
 
         return run
 
-    return [
-        PaletteItem(getattr(conn, "name", "") or "Untitled connector", "Connector", "hub", edit(cid),
-                    keywords=f"automation {getattr(conn, 'description', '') or ''}", rank=4)
-        for cid, conn in connector_manager.get_manager().get_all_connectors().items()
+    items: List[PaletteItem] = []
+    for cid, conn in connector_manager.get_manager().get_all_connectors().items():
+        name = getattr(conn, "name", "") or "Untitled connector"
+        desc = getattr(conn, "description", "") or ""
+        items.append(PaletteItem(name, "Connector", "hub", edit(cid), keywords=f"automation {desc}", rank=4))
+        items.extend(connector_action_items(cid, conn))
+    return items
+
+
+def connector_action_items(cid: str, conn: Any) -> List[PaletteItem]:
+    """Test / Turn on-off (and Run, for Stream Deck connectors) for one connector.
+
+    Ranked after the plain "open in editor" result, so typing a name shows the editor
+    first and the actions right under it.
+    """
+    from .connector_core import TriggerType
+
+    name = getattr(conn, "name", "") or "Untitled connector"
+    enabled = bool(getattr(conn, "enabled", False))
+    trigger = getattr(conn, "trigger", None)
+    kw = f"connector automation {name}"
+    items = [
+        PaletteItem(f"Test “{name}”", "Connector actions", "play_arrow", lambda: _test_connector(cid),
+                    keywords=f"{kw} try sample run", hint="Runs once with sample data", rank=5),
+        PaletteItem(f"Turn {'off' if enabled else 'on'} “{name}”", "Connector actions",
+                    "toggle_off" if enabled else "toggle_on", lambda: _toggle_connector(cid, not enabled),
+                    keywords=f"{kw} enable disable switch", rank=5),
     ]
+    if enabled and getattr(trigger, "trigger_type", None) == TriggerType.STREAMDECK:
+        items.insert(0, PaletteItem(f"Run “{name}”", "Connector actions", "bolt", lambda: _run_connector(cid),
+                                    keywords=f"{kw} press fire go stream deck", hint="Same as pressing its Stream Deck key",
+                                    rank=5))
+    return items
+
+
+def _test_connector(cid: str) -> None:
+    from .uiwindows.connectors import test_connector
+
+    test_connector(cid)
+
+
+def _toggle_connector(cid: str, enabled: bool) -> None:
+    from .uiwindows import connectors as tab
+
+    if tab.connectors_container is not None:  # tab built: also updates the card
+        tab.toggle_connector(cid, enabled)
+        return
+    from . import connector_manager
+    from .notification_engine import notify
+
+    manager = connector_manager.get_manager()
+    conn = manager.get_connector(cid)
+    if conn is None:
+        notify("That connector no longer exists.", type="info", source="connectors")
+        return
+    if manager.set_connector_enabled(cid, enabled) and manager.last_save_ok:
+        notify(f"“{conn.name}” turned {'on' if enabled else 'off'}", type="success", source="connectors")
+
+
+def _run_connector(cid: str) -> None:
+    import time
+
+    from .notification_engine import notify
+    from .streamdeck_plugin_utils import enqueue_streamdeck_connector_event
+
+    ok = enqueue_streamdeck_connector_event({"event_type": "streamdeck", "connector_id": cid,
+                                             "source": "command_palette", "timestamp": time.time()})
+    if not ok:
+        notify("Connectors aren't running yet. Try again in a moment.", type="info", source="connectors")
 
 
 def _template_items() -> List[PaletteItem]:

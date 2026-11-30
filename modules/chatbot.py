@@ -2099,6 +2099,8 @@ def dispatch_chatbot_response(
     discord_channels: list of {guild_id, channel_id, ...} dicts (optional).
     Returns True if any selected target succeeds.
     """
+    if not str(message or "").strip():
+        return False  # nothing to send; don't report a queued success
     if _running_asyncio_loop():
         enqueue_chatbot_dispatch(
             message,
@@ -2113,6 +2115,15 @@ def dispatch_chatbot_response(
         reply_to_message_id=reply_to_message_id,
         discord_channels=discord_channels,
     )
+
+
+def send_chatbot_response_now(message: str, reply_targets=None) -> bool:
+    """Send to the chosen chats and wait for the result (call from a worker thread).
+
+    Connector actions use this through ``asyncio.to_thread`` so a failed send is
+    reported, unlike :func:`dispatch_chatbot_response`, which queues on event loops.
+    """
+    return _dispatch_chatbot_response_blocking(message, reply_targets)
 
 
 def _dispatch_chatbot_response_blocking(

@@ -71,6 +71,22 @@ def test_build_context_merges_and_maps_action_results(monkeypatch):
     assert ctx["hooks"] == {"ff7": {"gil": 5}} and isinstance(ctx["date"], dt.datetime)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_games_cache(monkeypatch):
+    monkeypatch.setattr(cp, "_games_cache", (0.0, None))
+
+
+def test_games_summary_is_cached_briefly(monkeypatch):
+    from modules.game_tracker import service as gt_service
+
+    calls = []
+    monkeypatch.setattr(gt_service, "get_service",
+                        lambda: SimpleNamespace(summary=lambda: calls.append(1) or {"trophies": 3}))
+    assert cp.build_connector_placeholder_context({}, {})["games"] == {"trophies": 3}
+    cp.build_connector_placeholder_context({}, {})
+    assert len(calls) == 1
+
+
 def test_build_context_without_hooks(monkeypatch):
     fake_game_hooks(monkeypatch, registry={"registered_hook_ids": lambda: []})
     fake_hooks_service(monkeypatch, {})
@@ -355,3 +371,34 @@ def test_substitute_mapping_recursive():
     assert cp.substitute_connector_placeholders_mapping(data, ctx) == {
         "a": "Bob", "b": ["x Bob", {"c": "Bob"}, 3], "d": 4, "e": "no braces"}
     assert data["a"] == "{u}"
+
+
+# --------------------------------------------------------------------------- url / regex / unresolved
+
+
+def test_substitute_url_placeholders():
+    ctx = {"message": "a&b=1 #x/y", "base": "https://h.com/p?k=1"}
+    assert cp.substitute_url_placeholders("https://x/{message}?m={message}", ctx) == \
+        "https://x/a%26b%3D1%20%23x/y?m=a%26b%3D1%20%23x%2Fy"
+    assert cp.substitute_url_placeholders("{base}&m={message}", ctx) == "https://h.com/p?k=1&m=a%26b%3D1%20%23x%2Fy"
+    assert cp.substitute_url_placeholders("https://x/{unknown}", ctx) == "https://x/{unknown}"
+
+
+def test_unresolved_helpers():
+    assert cp.strip_unresolved_placeholders("Hi {message}! {{ x }}") == "Hi ! "
+    assert cp.strip_unresolved_placeholders('{"a": 1}') == '{"a": 1}'
+    assert cp.has_unresolved_placeholders("{amount}") and not cp.has_unresolved_placeholders("no braces")
+
+
+def test_substitute_regex_placeholders_escapes_values():
+    assert cp.substitute_regex_placeholders("^{w}$", {"w": "a.b(c)"}) == r"^a\.b\(c\)$"
+    assert cp.substitute_regex_placeholders("a{2}", {}) == "a{2}"
+
+
+def test_shell_value_after_command_substitution_is_not_run():
+    ctx = {"message": "reboot now"}
+    assert cp.substitute_shell_placeholders("echo `{message}`", ctx, windows=False) == \
+        "echo `printf '%s' 'reboot now'`"
+    assert cp.substitute_shell_placeholders("echo $( {message} )", ctx, windows=False) == \
+        "echo $( printf '%s' 'reboot now' )"
+    assert cp.substitute_shell_placeholders("echo x{message}", ctx, windows=False) == "echo x'reboot now'"

@@ -132,3 +132,19 @@ def test_chatbot_manager_routes_ask_to_the_queue(monkeypatch):
     assert manager.process_chat_message({"message": "!ask why?", "username": "Ann"}) == ("queued!", "ask")
     assert calls == [(["why?"], "Ann")]
     assert manager.process_chat_message({"message": "!other", "username": "Ann"}) is None
+
+
+def test_asked_and_shown_fire_connector_triggers(qa, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    qa.submit("Ann", "1", "what game is next?", now=100)
+    assert seen[-1] == ("qa_question_asked", {"username": "Ann", "user_id": "1", "question": "what game is next?",
+                                              "needs_approval": True, "position": 0})
+    qa.approve(qa.snapshot()["pending"][0]["id"])
+    qa.next()
+    assert seen[-1] == ("qa_question_shown", {"username": "Ann", "question": "what game is next?"})
+    count = len(seen)
+    qa.next()  # nothing left: nothing shown
+    assert len(seen) == count

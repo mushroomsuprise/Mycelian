@@ -1854,6 +1854,7 @@ class Twitch_API:
             AuthScope.CHANNEL_READ_CHARITY,  # charity connector triggers
             AuthScope.CHANNEL_READ_VIPS,  # VIP added / removed trigger
             AuthScope.MODERATION_READ,  # moderator added / removed trigger
+            AuthScope.CHANNEL_MANAGE_VIPS,  # optional: add / remove VIP connector action
         ]
         self.client_id = ""
         self.client_secret = ""
@@ -3097,6 +3098,17 @@ class Twitch_API:
         except Exception as e:
             logger.debug("Watch streak statistics update failed: %s", e)
 
+        _emit_connector_event(
+            "twitch_watch_streak",
+            {
+                "username": username,
+                "user_id": str(getattr(ev, "chatter_user_id", "") or ""),
+                "streak_count": streak_count,
+                "channel_points": channel_points_awarded,
+                "message": user_msg or "",
+            },
+        )
+
     async def on_moderate(self, data: ChannelModerateEvent):
         self._note_event_received()
         logger.debug(f"Moderation event received: {data.event}")
@@ -3957,6 +3969,15 @@ class Twitch_API:
         logger.debug(
             "Recorded subscription end for %s (kept in ever-subscribed registry)",
             user_login or user_id,
+        )
+        _emit_connector_event(
+            "twitch_sub_ended",
+            {
+                "username": getattr(event, "user_name", None) or user_login or "",
+                "user_login": user_login or "",
+                "user_id": user_id or "",
+                "tier": _paid_tier_from_plan(getattr(event, "tier", None)),
+            },
         )
 
     async def on_sub_gift(self, data: ChannelSubscriptionGiftEvent):
@@ -4992,6 +5013,21 @@ class Twitch_API:
             },
         )
 
+    def _late(self, name: str):
+        """EventSub callback that looks up ``self.<name>`` on every event.
+
+        EventSub keeps the callback it was given. Passing ``self.on_follow``
+        directly freezes that bound method, so a wrapper installed later (the
+        connector integration wraps these handlers) would never run until
+        Twitch reconnected. Looking the handler up per event fixes the order.
+        """
+
+        async def _call(*args, **kwargs):
+            return await getattr(self, name)(*args, **kwargs)
+
+        _call.__name__ = name
+        return _call
+
     async def _subscribe_poll_events(self, eventsub) -> None:
         from . import twitch_polls
 
@@ -6026,7 +6062,7 @@ class Twitch_API:
                 # Subscribe to channel chat messages
                 try:
                     await eventsub.listen_channel_chat_message(
-                        self.user.id, self.user.id, self.on_chat_message
+                        self.user.id, self.user.id, self._late("on_chat_message")
                     )
                     logger.debug("Successfully subscribed to channel chat messages")
                 except Exception as e:
@@ -6075,7 +6111,7 @@ class Twitch_API:
                 # Subscribe to channel follow events
                 try:
                     await eventsub.listen_channel_follow_v2(
-                        self.user.id, self.user.id, self.on_follow
+                        self.user.id, self.user.id, self._late("on_follow")
                     )
                     logger.debug("Successfully subscribed to channel follow events")
                 except Exception as e:
@@ -6129,25 +6165,25 @@ class Twitch_API:
                     )
 
                 await eventsub.listen_channel_subscription_gift(
-                    self.user.id, self.on_sub_gift
+                    self.user.id, self._late("on_sub_gift")
                 )
                 await eventsub.listen_channel_cheer(self.user.id, self.on_cheer)
-                await eventsub.listen_channel_bits_use(self.user.id, self.on_bits_use)
-                await eventsub.listen_channel_raid(self.on_raid, self.user.id, None)
+                await eventsub.listen_channel_bits_use(self.user.id, self._late("on_bits_use"))
+                await eventsub.listen_channel_raid(self._late("on_raid"), self.user.id, None)
                 await eventsub.listen_channel_points_custom_reward_redemption_add(
-                    self.user.id, self.on_points
+                    self.user.id, self._late("on_points")
                 )
                 # Hype Train v1 was withdrawn by Twitch; isolate so a subscribe
                 # failure cannot abort the rest of EventSub setup.
                 try:
                     await eventsub.listen_hype_train_begin(
-                        self.user.id, self.on_hype_train_start
+                        self.user.id, self._late("on_hype_train_start")
                     )
                     await eventsub.listen_hype_train_progress(
                         self.user.id, self.on_hype_train_progress
                     )
                     await eventsub.listen_hype_train_end(
-                        self.user.id, self.on_hype_train_end
+                        self.user.id, self._late("on_hype_train_end")
                     )
                 except Exception as e:
                     logger.error(
@@ -6162,10 +6198,10 @@ class Twitch_API:
                 await self._subscribe_poll_events(eventsub)
                 await self._subscribe_extra_events(eventsub)
                 await eventsub.listen_stream_online(
-                    self.user.id, self.on_stream_online
+                    self.user.id, self._late("on_stream_online")
                 )
                 await eventsub.listen_stream_offline(
-                    self.user.id, self.on_stream_offline
+                    self.user.id, self._late("on_stream_offline")
                 )
             except Exception as e:
                 logger.error(f"Error subscribing to events: {str(e)}", exc_info=True)

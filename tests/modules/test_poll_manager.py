@@ -1253,3 +1253,17 @@ def test_real_now_is_wall_clock(env):
 
     m = _manager(env, persist=False)
     assert abs(m._now() - time.time()) < 5
+
+
+def test_start_and_stop_fire_connector_triggers(env, clock, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    m = _ready_poll(env)
+    m.start_poll("poll")
+    assert seen[-1][0] == "chatbot_poll_started" and seen[-1][1]["options"] == "Yes, No"
+    _vote(m, "u1", "#Yes")
+    m.stop_poll("poll")
+    assert seen[-1] == ("chatbot_poll_ended", {"template": "poll", "winner": "Yes", "winner_votes": 1,
+                                               "total_votes": 1, "options": "Yes, No"})

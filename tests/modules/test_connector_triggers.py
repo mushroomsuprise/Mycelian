@@ -73,7 +73,9 @@ def test_timer_trigger():
     assert ct.create_trigger(TriggerType.TIMER, "tid", "n", interval_seconds="x").interval_seconds == 60
     assert ct.create_trigger(TriggerType.TIMER, "tid", "n", interval_seconds=None).interval_seconds == 60
     assert t.should_trigger({"event_type": "timer", "timer_id": "tid"})
-    assert t.should_trigger({"event_type": "timer", "timer_id": "test"})
+    assert t.should_trigger({"event_type": "timer", "timer_id": "test", "source": "test"})
+    # "test" is only a stand-in during a test run, not for live timer events.
+    assert not t.should_trigger({"event_type": "timer", "timer_id": "test"})
     assert t.should_trigger({"event_type": "timer"})
     assert not t.should_trigger({"event_type": "timer", "timer_id": "other"})
     assert not t.should_trigger({"event_type": "schedule"})
@@ -189,3 +191,78 @@ def test_create_trigger_every_type_and_unknown():
         assert t.trigger_type == tt and t.trigger_id == "id" and not hasattr(t, "foreign_key")
     with pytest.raises(ValueError):
         ct.create_trigger("nope", "id", "n")
+
+
+@pytest.mark.parametrize("tt,event", [(TriggerType.OBS_STREAM_STATE, "obs_stream_state"),
+                                      (TriggerType.OBS_RECORD_STATE, "obs_record_state")])
+def test_obs_output_triggers_skip_in_between_steps(tt, event):
+    t = ct.create_trigger(tt, "o", "n")
+    step = lambda s: {"event_type": event, "output_state": f"OBS_WEBSOCKET_OUTPUT_{s}"}  # noqa: E731
+    assert [s for s in ("STARTING", "STARTED", "STOPPING", "STOPPED", "RECONNECTING", "RECONNECTED", "PAUSED")
+            if t.should_trigger(step(s))] == ["STARTED", "STOPPED", "PAUSED"]
+    every = ct.create_trigger(tt, "o", "n", include_transitions=True)
+    assert every.should_trigger(step("STARTING")) and every.should_trigger({"event_type": event})
+
+
+def test_any_trigger_skips_per_connector_events():
+    t = ct.create_trigger(TriggerType.ANY, "a", "n")
+    for event_type in ("timer", "schedule", "webhook", "hotkey", "streamdeck"):
+        assert not t.should_trigger({"event_type": event_type})
+
+
+# ------------------------------------------------------------------ newer triggers
+
+
+@pytest.mark.parametrize("event_type", [t for t in ct.SIMPLE_TRIGGER_TYPES if not t.startswith("kick_")])
+def test_simple_triggers_fire_only_for_their_event(event_type):
+    trig = ct.create_trigger(TriggerType(event_type), "t", "n")
+    assert type(trig).__name__.endswith("Trigger") and trig.trigger_type == TriggerType(event_type)
+    assert trig.should_trigger({"event_type": event_type})
+    assert not trig.should_trigger({"event_type": "twitch_bits"})
+    trig.conditions = [TriggerCondition(field="username", operator=Op.EQUAL, value="Ann")]
+    assert trig.should_trigger({"event_type": event_type, "username": "Ann"})
+    assert not trig.should_trigger({"event_type": event_type, "username": "Bo"})
+
+
+def test_platform_names_still_point_at_the_generated_triggers():
+    assert ct.PLATFORM_TRIGGERS is ct.SIMPLE_TRIGGERS
+    assert "kick_follow" in ct.PLATFORM_TRIGGER_TYPES and hasattr(ct, "GiveawayWinnerTrigger")
+
+
+def test_template_output_trigger_filters_by_template_and_result():
+    trig = ct.create_trigger(TriggerType.TEMPLATE_OUTPUT, "t", "n")
+    event = {"event_type": "template_output", "template": "Giveaway Wheel", "output": "wheel_result", "value": "Sub"}
+    assert trig.should_trigger(event)
+    trig.template = "giveaway wheel"
+    assert trig.should_trigger(event)
+    trig.output = "timer_finished"
+    assert not trig.should_trigger(event)
+    trig.output = "wheel_result"
+    trig.template = "Other"
+    assert not trig.should_trigger(event)
+    assert not trig.should_trigger({**event, "event_type": "variable_changed"})
+
+
+def test_variable_changed_trigger_filters_by_name():
+    trig = ct.create_trigger(TriggerType.VARIABLE_CHANGED, "t", "n", variable="global.Deaths")
+    assert trig.should_trigger({"event_type": "variable_changed", "variable": "deaths", "value": 3})
+    assert not trig.should_trigger({"event_type": "variable_changed", "variable": "wins"})
+    trig.variable = ""
+    assert trig.should_trigger({"event_type": "variable_changed", "variable": "wins"})
+
+
+def test_any_event_skips_noisy_or_self_caused_events():
+    for event_type in ("template_output", "alert_started", "alert_finished", "variable_changed"):
+        assert event_type not in ct.CONNECTOR_EVENT_TYPES
+    for event_type in ("giveaway_winner", "twitch_watch_streak", "spotify_song_changed", "obs_studio_mode"):
+        assert event_type in ct.CONNECTOR_EVENT_TYPES
+
+
+def test_trigger_class_events_cover_new_triggers():
+    table = ct.trigger_class_events()
+    assert table["TemplateOutputTrigger"] == "template_output"
+    assert table["VariableChangedTrigger"] == "variable_changed"
+    assert table["TwitchWatchStreakTrigger"] == "twitch_watch_streak"
+    from modules import connector_manager as cm
+
+    assert cm._TRIGGER_EVENT_BY_CLASS["ObsReplayBufferStateTrigger"] == "obs_replay_buffer_state"

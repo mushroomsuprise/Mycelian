@@ -153,3 +153,36 @@ def test_host_check(host, ok):
 def test_own_hostname_allowed(monkeypatch):
     monkeypatch.setattr(pr.socket, "gethostname", lambda: "StreamPC")
     assert pr.host_ok("streampc:5000") and pr.host_ok("streampc.local") and not pr.host_ok("streampc.evil.com")
+
+
+def test_connector_list_tells_same_names_apart(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules import connector_manager
+
+    rows = [
+        SimpleNamespace(connector_id="aaaa1111", name="Hype", description="", enabled=True),
+        SimpleNamespace(connector_id="bbbb2222", name="hype", description="Big cheer", enabled=True),
+        SimpleNamespace(connector_id="cccc3333", name="Solo", description="", enabled=True),
+        SimpleNamespace(connector_id="dddd4444", name="Hype", description="", enabled=False),
+    ]
+    monkeypatch.setattr(connector_manager, "get_manager",
+                        lambda: SimpleNamespace(get_connectors_by_trigger_type=lambda t: rows))
+    # Switched-off connectors are listed too (greyed on the phone), after the ones that are on.
+    assert pr.PhoneRemote.connectors() == [
+        {"id": "aaaa1111", "name": "Hype (#aaaa)", "enabled": True},
+        {"id": "bbbb2222", "name": "hype (Big cheer)", "enabled": True},
+        {"id": "cccc3333", "name": "Solo", "enabled": True},
+        {"id": "dddd4444", "name": "Hype (#dddd)", "enabled": False},
+    ]
+
+
+def test_switched_off_connector_cannot_run(remote, monkeypatch):
+    monkeypatch.setattr(pr.PhoneRemote, "connectors",
+                        staticmethod(lambda: [{"id": "c1", "name": "Hype", "enabled": False}]))
+    from modules import streamdeck_plugin_utils
+
+    sent = []
+    monkeypatch.setattr(streamdeck_plugin_utils, "enqueue_streamdeck_connector_event", lambda ev: sent.append(ev) or True)
+    assert remote.run_connector("c1") == (False, "That connector is switched off")
+    assert sent == []

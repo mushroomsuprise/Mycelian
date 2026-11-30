@@ -187,7 +187,7 @@ def test_connector_emit_never_raises(monkeypatch):
 
 def test_phase7_scopes_are_requested_and_optional(api):
     for scope in (AuthScope.CLIPS_EDIT, AuthScope.CHANNEL_READ_CHARITY, AuthScope.CHANNEL_READ_VIPS,
-                  AuthScope.MODERATION_READ):
+                  AuthScope.MODERATION_READ, AuthScope.CHANNEL_MANAGE_VIPS):
         assert scope in api.authscope and scope in OPTIONAL_SCOPES
 
 

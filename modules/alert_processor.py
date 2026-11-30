@@ -292,6 +292,38 @@ def _overlay_engine():
     return web_engine.web_engine_instance or web_engine_instance
 
 
+_ALERT_AMOUNT_FIELDS = ("amt_cheered", "gift_qty", "resub_month", "raider_count", "donation_amount", "point_cost",
+                        "streak_count", "hype_train_level")
+
+
+def _alert_connector_fields(alert) -> dict:
+    """Fields for the "Alert started" / "Alert finished" connector triggers."""
+    amount = 0
+    for name in _ALERT_AMOUNT_FIELDS:
+        value = getattr(alert, name, 0) or 0
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value:
+            amount = value
+            break
+    return {
+        "alert_type": str(getattr(alert, "alert_type", "") or ""),
+        "alert_name": str(getattr(alert, "alert_name", "") or ""),
+        "username": str(getattr(alert, "username", "") or ""),
+        "amount": amount,
+        "message": str(getattr(alert, "message", "") or ""),
+        "is_replay": bool(getattr(alert, "is_replay", False)),
+        "is_test": bool(getattr(alert, "is_test", False)),
+    }
+
+
+def _emit_alert_connector(event_type: str, alert, **extra) -> None:
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("alerts", event_type, {**_alert_connector_fields(alert), **extra})
+    except Exception:
+        logger.debug("alert connector event %s skipped", event_type, exc_info=True)
+
+
 def _alert_label(alert) -> str:
     """Short plain name for an alert in notifications ("follow alert from TestUser")."""
     kind = str(getattr(alert, "alert_type", "") or "").replace("_", " ").strip() or "an"
@@ -522,8 +554,11 @@ def _process_alert(alert: AlertObj):
             web_engine.abort_alert_playback("emit_failed")
             _notify_alert_dropped(alert, "emit_failed")
             return
+        _emit_alert_connector("alert_started", alert)
         session = get_session()
         if session is None or session.seq != queue_seq or session.finished:
+            _emit_alert_connector("alert_finished", alert,
+                                  skipped=bool(session is not None and session.finish_reason == "skip"))
             web_engine.set_alert_playing(False)
             if session is not None and session.seq == queue_seq and session.finish_reason == "skip":
                 # Skipped between begin_session and the emit: the overlays got
@@ -553,6 +588,10 @@ def _process_alert(alert: AlertObj):
                 web_engine._apply_playback_session_finished(True)
                 break
             _ALERT_COMPLETE.wait(timeout=0.2)
+        final = get_session()
+        _emit_alert_connector("alert_finished", alert,
+                              skipped=bool(final is not None and final.seq == queue_seq
+                                           and final.finish_reason == "skip"))
 
         logger.debug(f"Processed alert: {alert_data}")
     except Exception as e:

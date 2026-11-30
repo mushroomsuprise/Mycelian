@@ -184,3 +184,17 @@ def test_create_goal_template_writes_a_spore_template(sandbox, env):
     assert tg.create_goal_template("nope") == (False, "Unknown goal type 'nope'.")
     ok, msg = tg.create_goal_template("follower", name="bad name!")
     assert ok is False and msg
+
+
+def test_goal_events_fire_connector_triggers(env, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_twitch_event", lambda et, fields=None: seen.append((et, fields)))
+    tg.handle_event("begin", ROW)
+    tg.handle_event("progress", {**ROW, "current_amount": 250})
+    tg.handle_event("end", {**ROW, "current_amount": 500, "is_achieved": True})
+    assert [et for et, _ in seen] == ["twitch_goal_progress", "twitch_goal_progress", "twitch_goal_end"]
+    assert seen[0][1]["stage"] == "begin" and seen[1][1]["stage"] == "progress"
+    assert seen[1][1]["percent"] == 50.0 and seen[1][1]["description"] == "Road to 500"
+    assert seen[2][1]["is_achieved"] is True and "stage" not in seen[2][1]

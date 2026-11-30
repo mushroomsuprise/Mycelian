@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from nicegui import background_tasks, run, ui
 from ..ui_buttons import outline_button
-from ..ui_tooltip import clickable, icon_label
+from ..ui_tooltip import clickable, icon_label, tip
 
 from .. import connector_actions, connector_integration, connector_manager, connector_triggers
 from .. import connector_variables as cv
@@ -73,6 +73,18 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "wait_until": (("timed_out", "gave up (true/false)"), ("value", "last checked value")),
     "set_variable": (("name", "variable name"), ("value", "value")),
     "change_counter": (("name", "counter name"), ("value", "new value")),
+    "delete_variable": (("name", "variable name"), ("deleted", "existed (yes/no)")),
+    "run_connector": (("connector_name", "connector run"),),
+    "set_connector_enabled": (("connector_name", "connector"), ("enabled", "now on (yes/no)")),
+    "alert_control": (("result", "what happened"), ("paused", "alerts paused (yes/no)"), ("muted", "sounds muted (yes/no)")),
+    "giveaway_control": (("winner", "winner"), ("winners", "all winners"), ("entries", "entries left"), ("keyword", "keyword")),
+    "viewer_queue_control": (("viewer", "viewer"), ("picked", "everyone picked"), ("position", "place in line")),
+    "qa_control": (("question", "question"), ("asker", "asked by")),
+    "minigame_control": (("game", "game started"),),
+    "song_request_control": (("title", "song"), ("artist", "artist"), ("url", "Spotify link"), ("removed", "songs cleared")),
+    "twitch_run_ad": (("length", "ad length (seconds)"), ("retry_after", "seconds until the next ad")),
+    "twitch_chat_mode": (("mode", "chat mode"), ("state", "on or off")),
+    "twitch_set_role": (("target_user", "viewer"), ("target_user_id", "viewer ID")),
 }
 
 _TRIGGER_BRANDS = (("twitch_", "twitch"), ("youtube_", "youtube"), ("obs_", "obs"), ("discord_", "discord"), ("kick_", "kick"))
@@ -83,7 +95,8 @@ _TRIGGER_ICONS = {
     "game_milestone": "flag", "game_goal_progress": "outlined_flag", "game_goal_completed": "flag_circle",
     "heart_rate": "monitor_heart",
     "discord_message": "forum", "discord_member_join": "person_add",
-    "kick_chat_message": "chat", "kick_follow": "person_add", "kick_subscription": "star", "kick_gift_subscription": "card_giftcard", "kick_host": "groups", "kick_kicks_gifted": "paid", "kick_stream_online": "sensors", "kick_stream_offline": "sensors_off", 
+    "kick_chat_message": "chat", "kick_follow": "person_add", "kick_subscription": "star", "kick_gift_subscription": "card_giftcard", "kick_host": "groups", "kick_kicks_gifted": "paid", "kick_stream_online": "sensors", "kick_stream_offline": "sensors_off",
+    **cv.EXTRA_TRIGGER_ICONS,
 }
 _GROUP_GLYPHS = {
     "Twitch": "twitch", "YouTube": "youtube", "Tips": "volunteer_activism", "OBS": "obs",
@@ -91,10 +104,12 @@ _GROUP_GLYPHS = {
     "Heart rate": "monitor_heart",
     "Discord": "discord",
     "Kick": "kick",
+    **cv.EXTRA_GROUP_ICONS,
 }
 # Games Tracker trigger filters (stored on the trigger; "" means any).
 _GAME_TRIGGERS = ("game_unlock", "game_completed", "game_started", "game_milestone", "game_goal_progress", "game_goal_completed")
 _GOAL_TRIGGERS = ("game_goal_progress", "game_goal_completed")
+_OBS_OUTPUT_TRIGGERS = ("obs_stream_state", "obs_record_state")
 _GOAL_KINDS = {"": "Any goal", "manual": "Manual goals", "auto": "Automatic goals", "complete": "Platinum / 100%",
                "count": "Trophies / achievements count", "percent": "Completion %", "unlock": "Specific trophy / achievement"}
 _GAME_PLATFORMS = {"": "Any platform", "psn": "PlayStation", "steam": "Steam"}
@@ -103,6 +118,19 @@ _GAME_GRADES = {"": "Any grade", "bronze": "Bronze", "silver": "Silver", "gold":
 _DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _TIME_UNITS = {"sec": 1, "min": 60, "hr": 3600}
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
+_ACTION_REF = re.compile(r"\{action(\d+)\.")
+
+
+def _config_strings(value: Any):
+    """Every string inside an action config (nested dicts/lists included)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _config_strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _config_strings(item)
 
 
 def _glyph(key: str) -> str:
@@ -119,6 +147,30 @@ def _trigger_brand(trigger_type: Optional[str]) -> str:
 
 def _trigger_glyph(trigger_type: Optional[str]) -> str:
     return _glyph(_trigger_brand(trigger_type) or _TRIGGER_ICONS.get(trigger_type or "", "bolt"))
+
+
+def _template_output_choices(template: str = "") -> Tuple[Dict[str, str], Dict[str, str]]:
+    """(templates, results) for the Template result trigger. Results follow *template* when it is set."""
+    templates: Dict[str, str] = {"": "Any template"}
+    results: Dict[str, str] = {"": "Any result"}
+    try:
+        from ..spore_studio import template_outputs as to
+
+        rows = to.list_template_outputs()
+        generated = sorted(to.GENERATED_WIDGET_EVENTS)
+    except Exception:
+        logger.debug("template outputs unavailable", exc_info=True)
+        rows, generated = [], []
+    for row in rows:
+        templates.setdefault(row["template"], row["template"])
+    wanted = str(template or "").strip().casefold()
+    for row in rows:
+        if not wanted or row["template"].casefold() == wanted:
+            results.setdefault(row["event"], row.get("label") or row["event"])
+    if not wanted:
+        for event in generated:
+            results.setdefault(event, event.replace("_", " ").capitalize())
+    return templates, results
 
 
 def _trigger_info(trigger_type: Optional[str]) -> Dict[str, Any]:
@@ -229,17 +281,24 @@ def state_from_connector(connector: Optional[Connector], connector_id: Optional[
     tt = getattr(getattr(trig, "trigger_type", None), "value", None)
     trigger_cfg: Dict[str, Any] = {"cooldown_seconds": float(getattr(trig, "cooldown_seconds", 0) or 0)}
     if tt == "hotkey":
-        trigger_cfg["key_combination"] = normalize_hotkey(str(getattr(trig, "key_combination", "") or ""))
+        trigger_cfg["key_combination"] = _stored_hotkey(trig)
     elif tt == "timer":
         trigger_cfg["interval_seconds"] = int(getattr(trig, "interval_seconds", 60) or 60)
     elif tt == "schedule":
-        trigger_cfg["specific_time"] = str(getattr(trig, "specific_time", "") or "")
+        trigger_cfg["specific_time"] = _stored_schedule_time(trig)
         trigger_cfg["days_of_week"] = [int(d) for d in (getattr(trig, "days_of_week", None) or [])]
     elif tt == "webhook":
         trigger_cfg["secret_key"] = str(getattr(trig, "secret_key", "") or "")
+    elif tt in _OBS_OUTPUT_TRIGGERS:
+        trigger_cfg["include_transitions"] = bool(getattr(trig, "include_transitions", False))
     elif tt == "discord_message":
         trigger_cfg["channel"] = str(getattr(trig, "channel", "") or "")
         trigger_cfg["contains"] = str(getattr(trig, "contains", "") or "")
+    elif tt == "template_output":
+        trigger_cfg["template"] = str(getattr(trig, "template", "") or "")
+        trigger_cfg["output"] = str(getattr(trig, "output", "") or "")
+    elif tt == "variable_changed":
+        trigger_cfg["variable"] = str(getattr(trig, "variable", "") or "")
     elif tt == "heart_rate":
         trigger_cfg["threshold"] = int(getattr(trig, "threshold", 120) or 120)
         trigger_cfg["direction"] = str(getattr(trig, "direction", "above") or "above")
@@ -296,6 +355,40 @@ def state_from_connector(connector: Optional[Connector], connector_id: Optional[
     )
 
 
+def _stored_hotkey(trig: Any) -> str:
+    """The trigger's key combination, including old ones saved as modifiers + key_code."""
+    combo = str(getattr(trig, "key_combination", "") or "")
+    if not combo.strip():
+        parts = [str(m) for m in (getattr(trig, "modifiers", None) or []) if m]
+        key = str(getattr(trig, "key_code", "") or "")
+        if key:
+            combo = "+".join(parts + [key])
+    return normalize_hotkey(combo)
+
+
+def _stored_schedule_time(trig: Any) -> str:
+    """HH:MM for a schedule, including old ones saved as a daily cron pattern (``M H * * *``)."""
+    specific = str(getattr(trig, "specific_time", "") or "").strip()
+    if _HHMM.match(specific[:5]):
+        return specific[:5]
+    try:
+        hhmm = connector_triggers.parse_schedule_hhmm(trig)
+    except Exception:
+        hhmm = None
+    if hhmm is None:
+        return specific
+    return f"{hhmm[0]:02d}:{hhmm[1]:02d}"
+
+
+_MODIFIER_KEYS = frozenset({"ctrl", "alt", "shift", "cmd"})
+
+
+def hotkey_has_key(combo: str) -> bool:
+    """True when the combination has a real key, not just Ctrl/Alt/Shift/Cmd."""
+    parts = [p for p in normalize_hotkey(combo).split("+") if p]
+    return any(p not in _MODIFIER_KEYS for p in parts)
+
+
 def _coerce_condition_value(kind: str, value: Any) -> Any:
     if kind == "bool":
         return value if isinstance(value, bool) else str(value).strip().lower() in ("true", "1", "yes", "on")
@@ -325,6 +418,8 @@ def state_problems(state: EditorState, context: Optional[dict] = None) -> List[s
         problems.append("Choose a trigger.")
     elif tt == "hotkey" and not str(state.trigger.get("key_combination") or "").strip():
         problems.append("Set the hotkey.")
+    elif tt == "hotkey" and not hotkey_has_key(str(state.trigger.get("key_combination") or "")):
+        problems.append("Add a key to the hotkey, not just Ctrl, Alt, Shift or Cmd.")
     elif tt == "schedule" and not _HHMM.match(str(state.trigger.get("specific_time") or "")):
         problems.append("Set the time the schedule runs (HH:MM).")
     elif tt == "timer" and int(state.trigger.get("interval_seconds") or 0) < 1:
@@ -387,9 +482,16 @@ def build_connector(state: EditorState, existing: Optional[Connector] = None) ->
         trigger_kwargs["secret_key"] = str(tcfg.get("secret_key") or "")
     elif tt == TriggerType.STREAMDECK:
         trigger_kwargs["connector_id"] = state.connector_id
+    elif tt.value in _OBS_OUTPUT_TRIGGERS:
+        trigger_kwargs["include_transitions"] = bool(tcfg.get("include_transitions"))
     elif tt == TriggerType.DISCORD_MESSAGE:
         trigger_kwargs["channel"] = str(tcfg.get("channel") or "").strip()
         trigger_kwargs["contains"] = str(tcfg.get("contains") or "")
+    elif tt == TriggerType.TEMPLATE_OUTPUT:
+        trigger_kwargs["template"] = str(tcfg.get("template") or "").strip()
+        trigger_kwargs["output"] = str(tcfg.get("output") or "").strip()
+    elif tt == TriggerType.VARIABLE_CHANGED:
+        trigger_kwargs["variable"] = str(tcfg.get("variable") or "").strip().lower().removeprefix("global.")
     elif tt == TriggerType.HEART_RATE:
         trigger_kwargs["threshold"] = max(1, int(_as_float(tcfg.get("threshold"), 120)))
         trigger_kwargs["direction"] = "below" if tcfg.get("direction") == "below" else "above"
@@ -437,8 +539,20 @@ def build_connector(state: EditorState, existing: Optional[Connector] = None) ->
     )
 
 
-def run_connector_test(connector_id: str) -> None:
-    """Fire a saved connector once with a realistic sample event for its trigger."""
+def _history_time(ts: float, now: Optional[float] = None) -> str:
+    """'14:05:09' today, 'Nov 28 14:05' on another day, '' for no time."""
+    if not ts:
+        return ""
+    now = time.time() if now is None else now
+    day = time.strftime("%Y-%m-%d", time.localtime(ts)) == time.strftime("%Y-%m-%d", time.localtime(now))
+    return time.strftime("%H:%M:%S" if day else "%b %d %H:%M", time.localtime(ts))
+
+
+def run_connector_test(connector_id: str, on_done: Optional[Callable[[str], None]] = None) -> None:
+    """Fire a saved connector once with a realistic sample event for its trigger.
+
+    ``on_done(connector_id)`` runs after the test finished (to refresh the card).
+    """
     try:
         manager = connector_manager.get_manager()
         connector = manager.get_connector(connector_id)
@@ -447,9 +561,6 @@ def run_connector_test(connector_id: str) -> None:
             return
         if not connector.trigger:
             notify("Choose a trigger and save the connector before testing.", type="info", source="connectors")
-            return
-        if not connector.enabled:
-            notify("Turn the connector on to test it.", type="info", source="connectors")
             return
         data = cv.sample_event(connector.trigger.trigger_type.value, trigger=connector.trigger)
     except Exception as exc:
@@ -484,10 +595,28 @@ def run_connector_test(connector_id: str) -> None:
             count = result.get("action_count", 0)
             notify(f"Test ran {count} action{'s' if count != 1 else ''} with sample data", type="success", source="connectors")
         else:
-            notify("The sample event didn't pass the conditions, so nothing ran.", type="info", source="connectors",
-                   title="Test didn't run")
+            notify(_not_run_message(result), type="info", source="connectors", title="Test didn't run")
+        if on_done is not None:
+            try:
+                on_done(connector_id)
+            except Exception as exc:
+                logger.debug("Test callback failed: %s", exc)
 
     background_tasks.create(go(), name="connector_test")
+
+
+def _not_run_message(result: Dict[str, Any]) -> str:
+    """Why a test ran nothing. Uses the manager's ``reason`` when it gives one."""
+    if result.get("reason_text"):
+        return str(result["reason_text"])
+    reason = str(result.get("reason") or "")
+    if reason == "cooldown":
+        return "The connector is still in its cooldown, so nothing ran. Try again after the cooldown."
+    if reason in ("game_hook", "game_not_ready"):
+        return "A Game Hooks action needs its game running, so nothing ran."
+    if reason == "conditions":
+        return "The sample event didn't pass the conditions, so nothing ran."
+    return "The sample event didn't pass the conditions (or the connector is cooling down), so nothing ran."
 
 
 # ---------------------------------------------------------------------------
@@ -516,8 +645,10 @@ class _LogCapture(logging.Handler):
 
 
 class ConnectorEditor:
-    def __init__(self, connector_id: Optional[str], on_saved: Callable[[], None]):
+    def __init__(self, connector_id: Optional[str], on_saved: Callable[[], None],
+                 on_tested: Optional[Callable[[str], None]] = None):
         self.on_saved = on_saved
+        self.on_tested = on_tested
         self.existing: Optional[Connector] = None
         if connector_id:
             self.existing = connector_manager.get_manager().get_connector(connector_id)
@@ -539,6 +670,8 @@ class ConnectorEditor:
         # (index, action) of the last removed action, for the Undo bar.
         self._last_removed: Optional[tuple] = None
         self._undo_token = 0
+        self._undo_bar: Optional[ui.element] = None
+        self._app_hotkeys: Optional[Dict[str, str]] = None
         self._ctx_cache: Tuple[Any, dict] = (None, {})
         self._obs_bootstrapped = False
         self._template_actions: Optional[dict] = None
@@ -591,7 +724,12 @@ class ConnectorEditor:
         inject_page_stylesheet("mycelian-connector-editor", promote_color_importance(scope_selectors(CONNECTOR_EDITOR_CSS, ".cxe")))
         inject_page_stylesheet("mycelian-connector-editor-menus", CONNECTOR_EDITOR_MENU_CSS)
         self.dialog = ui.dialog().props("persistent")
-        with self.dialog, ui.card().classes("cxe"):
+        with self.dialog, ui.card().classes("cxe") as card:
+            # Esc closes (asking about unsaved changes). Skipped while a dropdown menu is
+            # open, so Esc first just closes the menu.
+            card.on("keydown", self.request_close, js_handler=(
+                "(e) => { if (e.key === 'Escape' && !e.defaultPrevented"
+                " && !document.querySelector('.q-menu')) { e.stopPropagation(); emit(); } }"))
             self._build_header()
             with ui.element("div").classes("ce-body"):
                 self.flow = ui.element("div").classes("ce-flow")
@@ -603,20 +741,18 @@ class ConnectorEditor:
         self.dialog.open()
         return self.dialog
 
-    def request_close(self) -> None:
+    def request_close(self, *_args: Any) -> None:
         if not self._dirty():
             self.dialog.close()
             return
-        from ..ui_dialog_layout import confirm_dialog
+        from ..ui_dialog_layout import confirm_unsaved
 
-        confirm_dialog(
-            "Unsaved changes",
-            "Close this connector without saving? Your edits will be lost.",
-            on_confirm=self.dialog.close,
-            confirm="Discard",
-            cancel="Keep editing",
-            danger=True,
-            icon="delete_outline",
+        confirm_unsaved(
+            "This connector has changes that aren't saved yet.",
+            on_discard=self.dialog.close,
+            on_save=lambda done: done(self.save()),
+            discard_label="Discard changes",
+            save_label="Save",
         )
 
     # -- header / footer -------------------------------------------------
@@ -639,8 +775,9 @@ class ConnectorEditor:
                     s.enabled = bool(e.value)
                     onoff.set_text("On" if s.enabled else "Off")
 
-                ui.switch(value=s.enabled, on_change=toggle).props("dense").tooltip("Turn the connector on or off")
-            ui.button(icon="close", on_click=self.request_close).props("flat round dense").tooltip("Close")
+                tip(ui.switch(value=s.enabled, on_change=toggle).props("dense aria-label=\"Connector on or off\""),
+                    "Turn the connector on or off")
+            ui.button(icon="close", on_click=self.request_close).props("flat round dense").props(icon_label("Close (Esc)"))
 
     def _build_footer(self) -> None:
         with ui.element("div").classes("ce-foot"):
@@ -648,8 +785,8 @@ class ConnectorEditor:
                 self.status_icon = _html(_ic("check_circle"))
                 self.status_label = ui.label("")
             ui.element("div").classes("ce-spacer")
-            ui.button("Save & test", icon="play_arrow", on_click=lambda: self.save(test_after=True)).props(
-                "outline no-caps color=primary").tooltip("Save, then run it once with sample data")
+            tip(ui.button("Save & test", icon="play_arrow", on_click=lambda: self.save(test_after=True)).props(
+                "outline no-caps color=primary"), "Save, then run it once with sample data")
             outline_button("Cancel", self.request_close)
             ui.button("Create connector" if self.state.is_new else "Save", icon="check", on_click=lambda: self.save()).props(
                 "unelevated no-caps color=primary")
@@ -670,7 +807,23 @@ class ConnectorEditor:
             self.status_label.set_text(problems[0] + more)
         else:
             self.status_icon.set_content(_ic("check_circle"))
-            self.status_label.set_text("Ready to save")
+            twin = self._same_name_as()
+            self.status_label.set_text(
+                f"Ready to save. Another connector is also called “{twin}”, so they're hard to tell apart "
+                "in Stream Deck and the phone remote." if twin else "Ready to save")
+
+    def _same_name_as(self) -> str:
+        """Name of another connector with the same name (case-insensitive), or ""."""
+        name = self.state.name.strip().lower()
+        if not name:
+            return ""
+        try:
+            for cid, other in connector_manager.get_manager().get_all_connectors().items():
+                if cid != self.state.connector_id and (getattr(other, "name", "") or "").strip().lower() == name:
+                    return other.name.strip()
+        except Exception:
+            return ""
+        return ""
 
     # -- flow ------------------------------------------------------------
 
@@ -684,7 +837,35 @@ class ConnectorEditor:
                                         self._build_conditions, tag=lambda: self._count(len(self.state.conditions), "condition"))
             self._step(3, "Then", "Actions", "Run top to bottom", self._build_actions,
                        tag=lambda: self._count(len(self.state.actions), "action"))
+            if self.existing is not None:
+                self._build_history()
         self.refresh_live()
+
+    def _build_history(self) -> None:
+        """Recent runs of this connector (this session) and its last error."""
+        from ..connector_run_history import get_run_history
+
+        history = get_run_history()
+        cid = self.state.connector_id
+        runs = history.runs(cid)
+        err = history.last_error(cid)
+        with ui.expansion("History", icon="history", value=bool(err)).classes("ce-history w-full") as box:
+            box.props('dense header-class="ce-history-head"')
+            if err:
+                when = _history_time(float(err.get("at") or 0))
+                with ui.element("div").classes("ce-history-err"):
+                    _html(_ic("error_outline"))
+                    ui.label(f"Last run failed{' (' + when + ')' if when else ''}: {err.get('text') or ''}")
+            if not runs:
+                ui.label("No runs since Mycelian started. Live runs and tests show up here.").classes("ce-history-empty")
+                return
+            for rec in runs:
+                with ui.element("div").classes("ce-history-row" + (" is-fail" if rec.result == "failed" else "")):
+                    _html(_ic("error_outline" if rec.result == "failed" else
+                              ("check_circle" if rec.result == "ran" else "remove_circle_outline")))
+                    ui.label(_history_time(rec.at)).classes("ce-history-time")
+                    ui.label("Test" if rec.test else "Live").classes("ce-history-kind")
+                    ui.label(rec.summary + (f": {rec.text}" if rec.text else "")).classes("ce-history-text")
 
     @staticmethod
     def _count(n: int, word: str) -> str:
@@ -735,7 +916,7 @@ class ConnectorEditor:
                 ui.label(info.get("label") or tt).classes("ce-trig-name")
                 if info.get("hint"):
                     ui.label(info["hint"]).classes("ce-trig-hint")
-            with ui.element("div").classes("ce-trig-opt").tooltip("Ignore new events for this long after the connector runs"):
+            with tip(ui.element("div").classes("ce-trig-opt"), "Ignore new events for this long after the connector runs"):
                 _html(_ic("timer"))
                 ui.label("Cooldown")
                 ui.number(value=tcfg.get("cooldown_seconds") or 0, min=0, step=1, format="%g",
@@ -798,7 +979,8 @@ class ConnectorEditor:
                                     if entry.get("hint"):
                                         ui.label(entry["hint"]).classes("ce-popt-hint")
                                     if entry.get("warning"):
-                                        ui.label(entry.get("badge") or "May not fire").classes("ce-popt-warn")
+                                        tip(ui.label(entry.get("badge") or "May not fire").classes("ce-popt-warn"),
+                                            entry["warning"])
                                 clickable(opt).on("click", lambda _e, v=entry["value"]: self._choose_trigger(v))
 
         search.on_value_change(lambda e: fill(e.value or ""))
@@ -860,20 +1042,49 @@ class ConnectorEditor:
         _html(f'<div class="ce-note">{_ic("info")}<span>Works anywhere on this computer, even when Mycelian is in the background. '
               'Combine keys with +, e.g. ctrl+alt+f9.</span></div>', "")
 
+    def _app_hotkey_map(self) -> Dict[str, str]:
+        """combo -> app hotkey label (Settings → App hotkeys), read once per editor."""
+        if self._app_hotkeys is None:
+            self._app_hotkeys = {}
+            try:
+                from .. import quick_actions, quick_hotkeys
+
+                for row in quick_hotkeys.clean(quick_hotkeys.load()):
+                    action = quick_actions.BY_ID.get(row["action"])
+                    self._app_hotkeys[row["combo"]] = action.label if action else row["action"]
+            except Exception as exc:
+                logger.debug("App hotkeys unavailable: %s", exc)
+        return self._app_hotkeys
+
     def _hotkey_conflict(self, combo: str) -> str:
         combo = normalize_hotkey(combo)
         if not combo:
             return ""
-        names = []
+        names: List[str] = []
+        live = 0
         try:
             for cid, other in connector_manager.get_manager().get_all_connectors().items():
                 if cid == self.state.connector_id:
                     continue
-                if normalize_hotkey(getattr(getattr(other, "trigger", None), "key_combination", "") or "") == combo:
-                    names.append(getattr(other, "name", cid) or cid)
+                trig = getattr(other, "trigger", None)
+                if getattr(getattr(trig, "trigger_type", None), "value", None) != "hotkey":
+                    continue
+                if _stored_hotkey(trig) == combo:
+                    name = getattr(other, "name", cid) or cid
+                    if getattr(other, "enabled", True):
+                        live += 1
+                        names.append(name)
+                    else:
+                        names.append(f"{name} (off)")
         except Exception:
+            names = []
+        app = self._app_hotkey_map().get(combo)
+        if app:
+            live += 1
+            names.append(f"app hotkey “{app}”")
+        if not names:
             return ""
-        return ("Also used by: " + ", ".join(names) + " (both will run)") if names else ""
+        return "Also used by: " + ", ".join(names) + (" (both will run)" if live else "")
 
     def _record_hotkey(self, combo_input: ui.input) -> None:
         with ui.dialog() as rec, ui.card().classes("w-[400px] max-w-[92vw] p-4 items-center"):
@@ -923,6 +1134,7 @@ class ConnectorEditor:
             with ui.element("div").classes("ce-days"):
                 for idx, name in enumerate(_DAY_NAMES):
                     chip = ui.label(name).classes("ce-day" + (" is-on" if idx in days else ""))
+                    chip.props(f"aria-pressed={'true' if idx in days else 'false'}")
 
                     def flip(_e, i=idx, c=chip) -> None:
                         if i in days:
@@ -932,9 +1144,10 @@ class ConnectorEditor:
                             days.append(i)
                             days.sort()
                             c.classes(add="is-on")
+                        c.props(f"aria-pressed={'true' if i in days else 'false'}")
                         self.refresh_live()
 
-                    clickable(chip).on("click", flip)
+                    clickable(chip, f"Run on {name}").on("click", flip)
         _html(f'<div class="ce-note">{_ic("info")}<span>Runs once at this local time. No days picked means every day.</span></div>', "")
 
     def _trigger_settings_webhook(self, tcfg: dict) -> None:
@@ -954,11 +1167,12 @@ class ConnectorEditor:
                 self.refresh_live()
 
             ui.button("Copy", icon="content_copy", on_click=copy).props("outline no-caps dense color=primary")
-            ui.button("New key", icon="autorenew", on_click=regenerate).props("flat no-caps dense color=primary").tooltip(
+            tip(ui.button("New key", icon="autorenew", on_click=regenerate).props("flat no-caps dense color=primary"),
                 "Make a new secret key. The old URL stops working after you save.")
         _html(f'<div class="ce-note">{_ic("info")}<span>Send a POST with a JSON body (or a GET with query parameters) to this URL. '
-              'Each field becomes a variable, so <code>{"amount": 5}</code> gives you <code>{amount}</code>. Keep the key private; '
-              'the URL only works on this computer\'s network.</span></div>', "")
+              'Each field becomes a variable, so <code>{"amount": 5}</code> gives you <code>{amount}</code>. Keep the key private. '
+              'The URL works for apps and scripts running on this computer; save the connector first so the key is active.'
+              '</span></div>', "")
 
     def _trigger_settings_game(self, tcfg: dict, *, grade: bool = False, milestone: bool = False, goal: bool = False) -> None:
         with ui.element("div").classes("ce-trig-settings"):
@@ -1015,12 +1229,12 @@ class ConnectorEditor:
 
     def _trigger_settings_discord_message(self, tcfg: dict) -> None:
         with ui.element("div").classes("ce-trig-settings"):
-            ui.input("Channel", value=tcfg.get("channel") or "", placeholder="Any channel",
-                     on_change=lambda e: self._set_trigger("channel", str(e.value or ""))).props(
-                "outlined dense").style("width: 200px").tooltip("Channel name (e.g. stream-chat) or ID. Empty: any channel.")
-            ui.input("Message contains", value=tcfg.get("contains") or "", placeholder="Any message",
-                     on_change=lambda e: self._set_trigger("contains", str(e.value or ""))).props(
-                "outlined dense").style("width: 220px").tooltip("Only messages with this text. Empty: every message.")
+            tip(ui.input("Channel", value=tcfg.get("channel") or "", placeholder="Any channel",
+                         on_change=lambda e: self._set_trigger("channel", str(e.value or ""))).props(
+                "outlined dense").style("width: 200px"), "Channel name (e.g. stream-chat) or ID. Empty: any channel.")
+            tip(ui.input("Message contains", value=tcfg.get("contains") or "", placeholder="Any message",
+                         on_change=lambda e: self._set_trigger("contains", str(e.value or ""))).props(
+                "outlined dense").style("width: 220px"), "Only messages with this text. Empty: every message.")
         _html(f'<div class="ce-note">{_ic("info")}<span>Turn on <b>Discord messages</b> in Settings → Discord (it needs the '
               'Message Content Intent switched on for your bot in the Discord Developer Portal). Messages from bots are '
               'ignored.</span></div>', "")
@@ -1028,6 +1242,51 @@ class ConnectorEditor:
     def _trigger_settings_discord_member_join(self, _tcfg: dict) -> None:
         _html(f'<div class="ce-note">{_ic("info")}<span>Turn on <b>Member joins</b> in Settings → Discord (it needs the Server '
               'Members Intent switched on for your bot in the Discord Developer Portal).</span></div>', "")
+
+    def _trigger_settings_template_output(self, tcfg: dict) -> None:
+        templates, outputs = _template_output_choices(tcfg.get("template") or "")
+        for key, opts in (("template", templates), ("output", outputs)):
+            current = str(tcfg.get(key) or "")
+            if current and current not in opts:
+                opts[current] = current
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.label("Template").classes("ce-f-label")
+            tip(ui.select(templates, value=str(tcfg.get("template") or ""), with_input=True, new_value_mode="add-unique",
+                          on_change=lambda e: self._set_template_output_filter("template", e.value)).props(
+                "outlined dense options-dense").style("width: 220px"), "Only results from this template. Any: every template.")
+            ui.label("Result").classes("ce-f-label")
+            tip(ui.select(outputs, value=str(tcfg.get("output") or ""), with_input=True, new_value_mode="add-unique",
+                          on_change=lambda e: self._set_trigger("output", str(e.value or ""))).props(
+                "outlined dense options-dense").style("width: 220px"), "Only this result (for example Wheel result). Any: every result.")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Fires when the template is open in OBS (or a browser) and reports '
+              'the result. Everything the template sends becomes a variable, and <code>{value}</code> holds the main '
+              'result (like the wheel\'s winning slice).</span></div>', "")
+
+    def _set_template_output_filter(self, key: str, value: Any) -> None:
+        self._set_trigger(key, str(value or ""))
+        # The result list depends on the template: show the matching results.
+        self._rerender_trigger()
+
+    def _trigger_settings_variable_changed(self, tcfg: dict) -> None:
+        names: Dict[str, str] = {"": "Any variable"}
+        try:
+            from ..global_variables import get_global_variables
+
+            names.update({name: name for name in get_global_variables().all()})
+        except Exception:
+            logger.debug("global variable list unavailable", exc_info=True)
+        current = str(tcfg.get("variable") or "")
+        if current and current not in names:
+            names[current] = current
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.label("Variable").classes("ce-f-label")
+            tip(ui.select(names, value=current, with_input=True, new_value_mode="add-unique",
+                          on_change=lambda e: self._set_trigger("variable", str(e.value or "").strip().lower())).props(
+                "outlined dense options-dense").style("width: 220px"),
+                "Only this variable or counter. Type a name that isn't made yet, or leave on Any.")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Runs when <b>Set a variable</b> or <b>Change a counter</b> changes '
+              'the value. A connector never runs from its own change, and a chain of connectors changing variables '
+              'stops after 3.</span></div>', "")
 
     def _trigger_settings_heart_rate(self, tcfg: dict) -> None:
         tcfg.setdefault("threshold", 120)
@@ -1044,9 +1303,24 @@ class ConnectorEditor:
         _html(f'<div class="ce-note">{_ic("info")}<span>Fires once each time you cross the value; it waits until you '
               'cross back before it can fire again. Set up the monitor in Settings → Heart Rate.</span></div>', "")
 
+    def _trigger_settings_obs_output(self, tcfg: dict, what: str) -> None:
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.switch("Also fire while starting/stopping", value=bool(tcfg.get("include_transitions")),
+                      on_change=lambda e: self._set_trigger("include_transitions", bool(e.value))).props("dense")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Normally this runs once when {what} has started or stopped. '
+              'Turn this on to also run while OBS is still starting or stopping (use the <b>Output state</b> '
+              'condition to tell them apart).</span></div>', "")
+
+    def _trigger_settings_obs_stream_state(self, tcfg: dict) -> None:
+        self._trigger_settings_obs_output(tcfg, "the stream")
+
+    def _trigger_settings_obs_record_state(self, tcfg: dict) -> None:
+        self._trigger_settings_obs_output(tcfg, "the recording")
+
     def _trigger_settings_streamdeck(self, _tcfg: dict) -> None:
-        _html(f'<div class="ce-note">{_ic("info")}<span>In the Stream Deck app, add the Mycelian <b>Connector</b> action and pick '
-              f'“{_esc(self.state.name or "this connector")}”. Connector ID: <code>{_esc(self.state.connector_id)}</code></span></div>', "")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Save this connector and turn it on first. Then, in the Stream Deck app, add '
+              f'the Mycelian <b>Connector</b> action and pick “{_esc(self.state.name or "this connector")}”. It also shows '
+              f'on the phone remote. Connector ID: <code>{_esc(self.state.connector_id)}</code></span></div>', "")
 
     def _trigger_settings_any(self, _tcfg: dict) -> None:
         _html(f'<div class="ce-warnline">{_ic("warning_amber")}<span>Runs for every event from every service, including each chat message. '
@@ -1121,7 +1395,8 @@ class ConnectorEditor:
             if idx == 0:
                 ui.label("where").classes("ce-cond-word")
             else:
-                join = ui.element("div").classes("ce-join").tooltip("Switch between AND (all must match) and OR (either group can match)")
+                join = tip(ui.element("div").classes("ce-join"), "Switch between AND (all must match) and OR (either group can match)")
+                join.props(f"aria-pressed={'true' if cond.get('join') == 'or' else 'false'}")
                 with join:
                     ui.label("AND").classes("is-on" if cond.get("join") != "or" else "")
                     ui.label("OR").classes("is-on" if cond.get("join") == "or" else "")
@@ -1130,7 +1405,7 @@ class ConnectorEditor:
                     c["join"] = "and" if c.get("join") == "or" else "or"
                     self._rerender_conditions()
 
-                clickable(join).on("click", flip_join)
+                clickable(join, "OR instead of AND").on("click", flip_join)
 
             def set_field(e, c=cond) -> None:
                 c["field"] = e.value
@@ -1154,17 +1429,19 @@ class ConnectorEditor:
                     if kind == "number":
                         value_input.props("inputmode=decimal")
                     else:
-                        case = ui.label("Aa").classes("ce-case" + (" is-on" if cond.get("ignore_case") else ""))
-                        case.tooltip("Ignore upper/lower case")
+                        case = tip(ui.label("Aa").classes("ce-case" + (" is-on" if cond.get("ignore_case") else "")),
+                                   "Ignore upper/lower case")
+                        case.props(f"aria-pressed={'true' if cond.get('ignore_case') else 'false'}")
 
                         def flip_case(_e, c=cond, el=case) -> None:
                             c["ignore_case"] = not c.get("ignore_case")
                             el.classes(add="is-on") if c["ignore_case"] else el.classes(remove="is-on")
+                            el.props(f"aria-pressed={'true' if c['ignore_case'] else 'false'}")
                             self.refresh_live()
 
-                        clickable(case).on("click", flip_case)
+                        clickable(case, "Ignore upper/lower case").on("click", flip_case)
             ui.button(icon="close", on_click=lambda _e, i=idx: self._remove_condition(i)).props("flat round dense").classes(
-                "is-danger").tooltip("Remove condition")
+                "is-danger").props(icon_label("Remove condition"))
 
     def _cond_set(self, cond: dict, key: str, value: Any) -> None:
         cond[key] = value
@@ -1204,8 +1481,9 @@ class ConnectorEditor:
     def _build_actions(self, container: ui.element) -> None:
         self.actions_box = container
         self._action_refs: Dict[int, Dict[str, Any]] = {}
+        self._undo_bar = None
         if self._last_removed is not None:
-            with ui.element("div").classes("ce-undo"):
+            with ui.element("div").classes("ce-undo") as self._undo_bar:
                 ui.label(f"Removed action {self._last_removed[0] + 1}.")
                 ui.element("div").style("flex: 1 1 auto")
                 ui.button("Undo", icon="undo", on_click=self._undo_remove).props("flat dense no-caps color=primary")
@@ -1294,6 +1572,7 @@ class ConnectorEditor:
             action["open"] = False
         self.state.actions.append(_new_action(action_type))
         self._picking_action = False
+        self._clear_undo()
         self._rerender_actions()
 
     def _action_title(self, action: dict) -> str:
@@ -1334,15 +1613,22 @@ class ConnectorEditor:
         refs: Dict[str, Any] = {"card": card}
         self._action_refs[idx] = refs
         # Drag-to-reorder runs in the page: only the drop reaches Python.
-        card.on("dragover", js_handler="(e) => { e.preventDefault(); e.currentTarget.classList.add('is-drop'); }")
-        card.on("dragleave", js_handler="(e) => e.currentTarget.classList.remove('is-drop')")
+        # The top half of a card drops before it, the bottom half after it (the line shows where).
+        zone_js = ("const el = e.currentTarget; const r = el.getBoundingClientRect();"
+                   " const after = (e.clientY - r.top) > r.height / 2;"
+                   " el.classList.remove('is-drop-before', 'is-drop-after');")
+        card.on("dragover", js_handler="(e) => { e.preventDefault(); " + zone_js
+                + " el.classList.add(after ? 'is-drop-after' : 'is-drop-before'); }")
+        card.on("dragleave", js_handler=(
+            "(e) => { if (!e.currentTarget.contains(e.relatedTarget))"
+            " e.currentTarget.classList.remove('is-drop-before', 'is-drop-after'); }"))
         card.on(
             "drop",
             lambda e, i=idx: self._drop_action(e, i),
             js_handler=(
-                "(e) => { e.preventDefault(); e.currentTarget.classList.remove('is-drop');"
-                " const from = e.dataTransfer.getData('text/x-mycelian-action');"
-                " if (from !== '') emit(Number(from)); }"
+                "(e) => { e.preventDefault(); " + zone_js
+                + " const from = e.dataTransfer.getData('text/x-mycelian-action');"
+                " if (from !== '') emit({from: Number(from), after: after}); }"
             ),
         )
         with card:
@@ -1363,7 +1649,7 @@ class ConnectorEditor:
                 tile = _html(f'<span class="ce-tile is-action">{_glyph(brand)}</span>', "")
                 text = ui.element("div").classes("ce-action-text")
                 with text:
-                    ui.label(self._action_title(action)).classes("ce-action-title")
+                    tip(ui.label(self._action_title(action)).classes("ce-action-title"), self._action_title(action))
                     summary = ui.label("").classes("ce-action-sum")
                 for el in (tile, text):
                     clickable(el).on("click", lambda _e, i=idx: self._toggle_action(i))
@@ -1384,15 +1670,16 @@ class ConnectorEditor:
 
                 self._live.append(upd)
                 upd()
-                ui.switch(value=bool(action.get("enabled", True)), on_change=lambda e, i=idx: self._set_action_enabled(i, e.value)).props(
-                    "dense").tooltip("Run this action")
+                tip(ui.switch(value=bool(action.get("enabled", True)), on_change=lambda e, i=idx: self._set_action_enabled(i, e.value)).props(
+                    f"dense aria-label=\"Run action {idx + 1}\""), "Run this action")
                 ui.button(icon="arrow_upward", on_click=lambda _e, i=idx: self._move_action(i, -1)).props(
-                    "flat round dense" + (" disable" if idx == 0 else "")).tooltip("Move up")
+                    "flat round dense" + (" disable" if idx == 0 else "")).props(icon_label("Move up"))
                 ui.button(icon="arrow_downward", on_click=lambda _e, i=idx: self._move_action(i, 1)).props(
-                    "flat round dense" + (" disable" if idx == len(self.state.actions) - 1 else "")).tooltip("Move down")
-                ui.button(icon="content_copy", on_click=lambda _e, i=idx: self._duplicate_action(i)).props("flat round dense").tooltip("Duplicate")
+                    "flat round dense" + (" disable" if idx == len(self.state.actions) - 1 else "")).props(icon_label("Move down"))
+                ui.button(icon="content_copy", on_click=lambda _e, i=idx: self._duplicate_action(i)).props("flat round dense").props(
+                    icon_label("Duplicate"))
                 ui.button(icon="delete", on_click=lambda _e, i=idx: self._remove_action(i)).props("flat round dense").classes(
-                    "is-danger").tooltip("Remove")
+                    "is-danger").props(icon_label("Remove"))
                 ui.button(icon="expand_less" if action.get("open") else "expand_more",
                           on_click=lambda _e, i=idx: self._toggle_action(i)).props("flat round dense").props(
                     icon_label("Collapse" if action.get("open") else "Expand"))
@@ -1419,27 +1706,50 @@ class ConnectorEditor:
             card.classes(remove="is-off") if value else card.classes(add="is-off")
         self.refresh_live()
 
+    def _clear_undo(self) -> None:
+        """Drop the Undo slot: action numbers changed, so "put it back at N" no longer fits."""
+        if self._last_removed is not None:
+            self._last_removed = None
+            self._undo_token += 1
+
     def _move_action(self, idx: int, step: int) -> None:
         dest = idx + step
         acts = self.state.actions
         if 0 <= dest < len(acts):
+            before = list(acts)
             acts[idx], acts[dest] = acts[dest], acts[idx]
+            self._clear_undo()
+            self._warn_reordered(before)
             self._rerender_actions()
 
     def _duplicate_action(self, idx: int) -> None:
+        before = list(self.state.actions)
         clone = copy.deepcopy(self.state.actions[idx])
         clone["action_id"] = ""
         for action in self.state.actions:
             action["open"] = False
         clone["open"] = True
         self.state.actions.insert(idx + 1, clone)
+        self._clear_undo()
+        self._warn_reordered(before)
         self._rerender_actions()
 
-    def _drop_action(self, event: Any, dest: int) -> None:
-        try:
-            src = int(getattr(event, "args", None))
-        except (TypeError, ValueError):
-            return
+    def _drop_action(self, event: Any, target: int) -> None:
+        args = getattr(event, "args", None)
+        if isinstance(args, dict):
+            try:
+                src = int(args.get("from"))
+            except (TypeError, ValueError):
+                return
+            dest = target + (1 if args.get("after") else 0)
+            if src < dest:
+                dest -= 1  # removing src first shifts everything after it up by one
+        else:
+            try:
+                src = int(args)  # plain index: take the target's place
+            except (TypeError, ValueError):
+                return
+            dest = target
         self._move_action_to(src, dest)
 
     def _move_action_to(self, src: int, dest: int) -> None:
@@ -1447,28 +1757,64 @@ class ConnectorEditor:
         acts = self.state.actions
         if src == dest or not (0 <= src < len(acts)) or not (0 <= dest < len(acts)):
             return
+        before = list(acts)
         acts.insert(dest, acts.pop(src))
-        self._last_removed = None
+        self._clear_undo()
+        self._warn_reordered(before)
         self._rerender_actions()
+
+    def _warn_reordered(self, before: List[dict]) -> None:
+        """Say when moving actions changed what {actionN.…} variables or If / Pick at random blocks point at."""
+        after = self.state.actions
+        problems: List[str] = []
+        stale = set()
+        for action in after:
+            for value in _config_strings(action.get("config")):
+                for m in _ACTION_REF.finditer(value):
+                    n = int(m.group(1))
+                    old = before[n - 1] if 0 < n <= len(before) else None
+                    new = after[n - 1] if 0 < n <= len(after) else None
+                    if old is not None and old is not new:
+                        stale.add(n)
+        if stale:
+            listed = ", ".join(f"{{action{n}.…}}" for n in sorted(stale))
+            problems.append(f"{listed} now point at a different action")
+        if any(a.get("type") in ("logic_if", "logic_random") for a in after):
+            try:
+                old_marks = dict(zip(map(id, before), schemas.logic_marks(before)))
+                new_marks = dict(zip(map(id, after), schemas.logic_marks(after)))
+                if any(old_marks.get(k) != v for k, v in new_marks.items() if k in old_marks):
+                    problems.append("If / Pick at random blocks now cover different actions")
+            except Exception:
+                logger.debug("Couldn't compare logic blocks", exc_info=True)
+        if problems:
+            notify("; ".join(problems) + ".", type="warning", source="connectors", title="Action numbers changed",
+                   hint="Check those actions before saving.")
 
     _UNDO_SECONDS = 8.0
 
     def _remove_action(self, idx: int) -> None:
         if 0 <= idx < len(self.state.actions):
+            before = list(self.state.actions)
             self._last_removed = (idx, self.state.actions.pop(idx))
             self._undo_token += 1
             token = self._undo_token
 
             def expire() -> None:
+                # Only remove the Undo bar: rebuilding every card here would throw away
+                # whatever the user is typing into an action at that moment.
                 if self._undo_token == token and self._last_removed is not None:
                     self._last_removed = None
-                    if not getattr(self.actions_box, "is_deleted", False):
-                        self._rerender_actions()
+                    bar = self._undo_bar
+                    self._undo_bar = None
+                    if bar is not None and not bar.is_deleted:
+                        bar.delete()
 
             try:
                 layout_schedule(self._UNDO_SECONDS, expire, once=True)
             except Exception:
                 pass
+            self._warn_reordered(before)
         self._rerender_actions()
 
     def _undo_remove(self) -> None:
@@ -1491,6 +1837,14 @@ class ConnectorEditor:
         self.refresh_live()
 
     def _action_body(self, idx: int) -> None:
+        """Build an action's fields. Defaults the form fills in on first open (first OBS
+        scene, overlay field defaults) don't count as unsaved changes."""
+        clean = bool(self._baseline) and not self._dirty()
+        self._build_action_body(idx)
+        if clean and self._dirty():
+            self._baseline = self.state.snapshot()
+
+    def _build_action_body(self, idx: int) -> None:
         action = self.state.actions[idx]
         at = action.get("type")
         cfg = action.setdefault("config", {})
@@ -1623,6 +1977,7 @@ class ConnectorEditor:
         with ui.element("div").classes("ce-pills"):
             for key, label in (("twitch", "Twitch"), ("youtube", "YouTube"), ("kick", "Kick")):
                 pill = ui.element("div").classes("ce-pill" + (" is-on" if key in targets else ""))
+                pill.props(f"aria-pressed={'true' if key in targets else 'false'}")
                 with pill:
                     _html(_glyph(key))
                     ui.label(label)
@@ -1634,9 +1989,10 @@ class ConnectorEditor:
                     else:
                         targets.append(k)
                         p.classes(add="is-on")
+                    p.props(f"aria-pressed={'true' if k in targets else 'false'}")
                     changed([t for t in ("twitch", "youtube", "kick") if t in targets])
 
-                clickable(pill).on("click", flip)
+                clickable(pill, f"Send to {label}").on("click", flip)
 
     def _macro_field(self, cfg: dict, f: Field, changed: Callable[[Any], None]) -> None:
         try:
@@ -1899,7 +2255,8 @@ class ConnectorEditor:
                 ui.label("OBS action").classes("ce-f-label")
                 with ui.element("div").classes("ce-f-row"):
                     ui.select(ops, value=op, with_input=True, on_change=set_op).props("outlined dense options-dense")
-                    ui.button(icon="refresh", on_click=refresh_lists).props("flat round dense").tooltip("Reload scenes and sources from OBS")
+                    ui.button(icon="refresh", on_click=refresh_lists).props("flat round dense").props(
+                        icon_label("Reload scenes and sources from OBS"))
             for arg in (entry or {}).get("args", []):
                 key = f"arg_{arg['name']}"
                 if arg.get("control") == "select":
@@ -1995,7 +2352,8 @@ class ConnectorEditor:
 
     # -- save ------------------------------------------------------------
 
-    def save(self, test_after: bool = False) -> None:
+    def save(self, test_after: bool = False) -> bool:
+        """Save the connector; True when it was saved (the dialog then closes)."""
         s = self.state
         problems = state_problems(s, self._context())
         if problems:
@@ -2007,7 +2365,7 @@ class ConnectorEditor:
                 for i, action in enumerate(s.actions):
                     action["open"] = i in bad
                 self._rerender_actions()
-            return
+            return False
         try:
             connector = build_connector(s, self.existing)
         except Exception as exc:
@@ -2015,7 +2373,7 @@ class ConnectorEditor:
             notify("Nothing was saved. Your changes are still in the editor.", type="error", source="connectors",
                    title="Couldn't save the connector", hint="Check the trigger and actions for unusual values and try again.",
                    details=f"{type(exc).__name__}: {exc}")
-            return
+            return False
         manager = connector_manager.get_manager()
         with _LogCapture("modules.connector_manager") as captured:
             ok = manager.add_connector(connector) if s.is_new else manager.update_connector(s.connector_id, connector, keep_stats=True)
@@ -2024,7 +2382,7 @@ class ConnectorEditor:
                    title="Couldn't save the connector",
                    hint="Check the trigger and each action, then try again. Copy the details if it keeps happening.",
                    details="\n".join(captured.lines) or None)
-            return
+            return False
         if manager.last_save_ok:  # a failed database write already showed its own error
             notify(f"{'Created' if s.is_new else 'Saved'} “{connector.name}”", type="success", source="connectors")
         self._baseline = s.snapshot()
@@ -2034,7 +2392,8 @@ class ConnectorEditor:
         except Exception as exc:
             logger.debug("on_saved callback failed: %s", exc)
         if test_after:
-            run_connector_test(s.connector_id)
+            run_connector_test(s.connector_id, on_done=self.on_tested)
+        return True
 
 
 
@@ -2064,7 +2423,8 @@ def _ff7_variables(tags) -> List[dict]:
     return [{"key": k, "label": label, "example": "", "group": "Game"} for k, label in out]
 
 
-def open_connector_editor(connector_id: Optional[str], on_saved: Callable[[], None]) -> ConnectorEditor:
-    editor = ConnectorEditor(connector_id, on_saved)
+def open_connector_editor(connector_id: Optional[str], on_saved: Callable[[], None],
+                          on_tested: Optional[Callable[[str], None]] = None) -> ConnectorEditor:
+    editor = ConnectorEditor(connector_id, on_saved, on_tested)
     editor.open()
     return editor

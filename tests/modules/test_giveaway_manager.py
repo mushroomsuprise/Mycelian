@@ -416,7 +416,7 @@ def test_start_emits_and_keeps_started_at_with_pool(env):
     m.try_register_entry(_msg("!join"))
     m._started_at = 123.0
     m.stop_accepting()
-    assert env.events[-1] == ("giveaway_stop", {})
+    assert env.events[-1] == ("giveaway_stop", {"pool_size": 1})
     assert not m.is_giveaway_active()
     m.start_giveaway()
     assert m._started_at == 123.0  # pool not empty: not reset
@@ -679,3 +679,20 @@ def test_announce_last_draw_failures(env):
     ok, msg = m.announce_last_draw()
     assert ok is False
     assert "check the chatbot connection" in msg
+
+
+def test_giveaway_steps_fire_connector_triggers(env, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    m = _active(env, num_winners=1)
+    assert seen[-1] == ("giveaway_started", {"keyword": "!join"})
+    m.try_register_entry(_msg("!join", user="alice", uid="1"))
+    assert seen[-1] == ("giveaway_entry", {"username": "alice", "entries": 1})
+    m.stop_accepting()
+    assert seen[-1] == ("giveaway_closed", {"entries": 1})
+    m.draw_winners()
+    et, fields = seen[-1]
+    assert et == "giveaway_winner"
+    assert fields["winner"] == "alice" and fields["winners"] == "alice" and fields["winner_count"] == 1

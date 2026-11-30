@@ -522,7 +522,9 @@ class TimerTrigger(BaseTrigger):
         if event_data.get("event_type") != "timer":
             return False
         tid = event_data.get("timer_id")
-        if tid and self.trigger_id and tid not in (self.trigger_id, "test"):
+        # "test" only stands in for this timer in a test run (sample events).
+        allowed = (self.trigger_id, "test") if event_data.get("source") == "test" else (self.trigger_id,)
+        if tid and self.trigger_id and tid not in allowed:
             return False
         return self.evaluate_conditions(event_data)
 
@@ -754,7 +756,13 @@ class ObsSceneChangedTrigger(BaseTrigger):
 
 @dataclass
 class ObsStreamStateTrigger(BaseTrigger):
-    """Fires when OBS streaming output starts/stops or state string changes."""
+    """OBS streaming started or stopped.
+
+    OBS reports every step (starting, started, stopping, stopped, reconnecting…).
+    Only the finished steps fire unless ``include_transitions`` is on.
+    """
+
+    include_transitions: bool = False
 
     def __post_init__(self):
         self.trigger_type = TriggerType.OBS_STREAM_STATE
@@ -762,12 +770,19 @@ class ObsStreamStateTrigger(BaseTrigger):
     def should_trigger(self, event_data: Dict[str, Any]) -> bool:
         if event_data.get("event_type") != "obs_stream_state":
             return False
+        if not self.include_transitions and obs_output_is_transition(event_data):
+            return False
         return self.evaluate_conditions(event_data)
 
 
 @dataclass
 class ObsRecordStateTrigger(BaseTrigger):
-    """Fires when OBS recording output starts/stops or state string changes."""
+    """OBS recording started, stopped, paused or resumed.
+
+    Starting/stopping steps only fire when ``include_transitions`` is on.
+    """
+
+    include_transitions: bool = False
 
     def __post_init__(self):
         self.trigger_type = TriggerType.OBS_RECORD_STATE
@@ -775,7 +790,19 @@ class ObsRecordStateTrigger(BaseTrigger):
     def should_trigger(self, event_data: Dict[str, Any]) -> bool:
         if event_data.get("event_type") != "obs_record_state":
             return False
+        if not self.include_transitions and obs_output_is_transition(event_data):
+            return False
         return self.evaluate_conditions(event_data)
+
+
+# OBS output steps on the way to a final state (they used to fire the trigger 2-4 times).
+_OBS_TRANSITION_STATES = frozenset({"starting", "stopping", "reconnecting", "reconnected"})
+
+
+def obs_output_is_transition(event_data: Dict[str, Any]) -> bool:
+    """True for OBS "…STARTING/STOPPING/RECONNECTING/RECONNECTED" output states."""
+    state = str(event_data.get("output_state") or "").strip().lower()
+    return state.rsplit("_", 1)[-1] in _OBS_TRANSITION_STATES
 
 
 @dataclass
@@ -877,7 +904,7 @@ class DiscordMemberJoinTrigger(BaseTrigger):
 
 
 def _platform_trigger_class(event_type: str, doc: str):
-    """A trigger that fires for one Kick event type (filters go in its conditions)."""
+    """A trigger that fires for one event type (filters go in its conditions)."""
 
     def __post_init__(self):
         self.trigger_type = TriggerType(event_type)
@@ -893,7 +920,9 @@ def _platform_trigger_class(event_type: str, doc: str):
     return dataclass(cls)
 
 
-PLATFORM_TRIGGER_TYPES = (
+# Triggers with no settings of their own: they fire for one event type and are
+# narrowed with conditions. Each gets a generated class (e.g. KickFollowTrigger).
+SIMPLE_TRIGGER_TYPES = (
     "kick_chat_message",
     "kick_follow",
     "kick_subscription",
@@ -902,9 +931,94 @@ PLATFORM_TRIGGER_TYPES = (
     "kick_kicks_gifted",
     "kick_stream_online",
     "kick_stream_offline",
+    # Chatbot features
+    "giveaway_started",
+    "giveaway_entry",
+    "giveaway_closed",
+    "giveaway_winner",
+    "viewer_queue_joined",
+    "viewer_queue_picked",
+    "qa_question_asked",
+    "qa_question_shown",
+    "minigame_started",
+    "minigame_finished",
+    "song_request_added",
+    "song_request_skipped",
+    "chatbot_poll_started",
+    "chatbot_poll_ended",
+    # More platform events
+    "twitch_watch_streak",
+    "twitch_goal_progress",
+    "twitch_goal_end",
+    "twitch_sub_ended",
+    "twitch_ad_warning",
+    "twitch_ad_break_end",
+    "youtube_stream_online",
+    "youtube_stream_offline",
+    "spotify_song_changed",
+    "alert_started",
+    "alert_finished",
+    "obs_virtualcam_state",
+    "obs_studio_mode",
+    "obs_replay_buffer_state",
 )
-PLATFORM_TRIGGERS = {et: _platform_trigger_class(et, f"Fires for {et} events.") for et in PLATFORM_TRIGGER_TYPES}
-globals().update({cls.__name__: cls for cls in PLATFORM_TRIGGERS.values()})
+SIMPLE_TRIGGERS = {et: _platform_trigger_class(et, f"Fires for {et} events.") for et in SIMPLE_TRIGGER_TYPES}
+globals().update({cls.__name__: cls for cls in SIMPLE_TRIGGERS.values()})
+# Older names (Kick was the first user of the generated classes).
+PLATFORM_TRIGGER_TYPES = SIMPLE_TRIGGER_TYPES
+PLATFORM_TRIGGERS = SIMPLE_TRIGGERS
+
+
+def _name_matches(wanted: Any, *values: Any) -> bool:
+    """True when *wanted* is empty or equals one of *values* (ignoring case and spaces)."""
+    want = str(wanted or "").strip().casefold()
+    return not want or any(want == str(v or "").strip().casefold() for v in values)
+
+
+@dataclass
+class TemplateOutputTrigger(BaseTrigger):
+    """A Spore Studio template reports a result (wheel result, timer finished, goal reached…)."""
+
+    template: str = ""  # template name; empty = any template
+    output: str = ""    # result name (e.g. wheel_result); empty = any result
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.TEMPLATE_OUTPUT
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "template_output":
+            return False
+        if not _name_matches(self.template, event_data.get("template")):
+            return False
+        if not _name_matches(self.output, event_data.get("output")):
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class VariableChangedTrigger(BaseTrigger):
+    """A global variable or counter changes (Set a variable / Change a counter)."""
+
+    variable: str = ""  # variable name; empty = any variable
+
+    def __post_init__(self):
+        self.trigger_type = TriggerType.VARIABLE_CHANGED
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "variable_changed":
+            return False
+        wanted = str(self.variable or "").strip().lower().removeprefix("global.")
+        if wanted and wanted != str(event_data.get("variable") or "").lower():
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+def trigger_class_events() -> Dict[str, str]:
+    """Class name -> event type for the generated and filtered triggers above."""
+    table = {cls.__name__: et for et, cls in SIMPLE_TRIGGERS.items()}
+    table["TemplateOutputTrigger"] = "template_output"
+    table["VariableChangedTrigger"] = "variable_changed"
+    return table
 
 
 def _platform_matches(wanted: str, event_data: Dict[str, Any]) -> bool:
@@ -1073,11 +1187,9 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "youtube_superchat",
         "youtube_supersticker",
         "donation",
-        "timer",
-        "schedule",
-        "hotkey",
-        "streamdeck",
-        "webhook",
+        # timer, schedule, webhook, hotkey and streamdeck are left out: each one
+        # belongs to a single connector (a key, a button, a timer), so "Any event"
+        # connectors never run for another connector's key press or timer.
         "obs_scene_changed",
         "obs_stream_state",
         "obs_record_state",
@@ -1101,6 +1213,36 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "game_milestone",
         "game_goal_progress",
         "game_goal_completed",
+        "giveaway_started",
+        "giveaway_entry",
+        "giveaway_closed",
+        "giveaway_winner",
+        "viewer_queue_joined",
+        "viewer_queue_picked",
+        "qa_question_asked",
+        "qa_question_shown",
+        "minigame_started",
+        "minigame_finished",
+        "song_request_added",
+        "song_request_skipped",
+        "chatbot_poll_started",
+        "chatbot_poll_ended",
+        "twitch_watch_streak",
+        "twitch_goal_progress",
+        "twitch_goal_end",
+        "twitch_sub_ended",
+        "twitch_ad_warning",
+        "twitch_ad_break_end",
+        "youtube_stream_online",
+        "youtube_stream_offline",
+        "spotify_song_changed",
+        "obs_virtualcam_state",
+        "obs_studio_mode",
+        "obs_replay_buffer_state",
+        # Left out: template_output (some results, like counter changes, can come
+        # many times a second), alert_started / alert_finished (every alert is
+        # already its own event) and variable_changed (connectors cause it, so
+        # "Any event" connectors would answer their own changes).
     }
 )
 
@@ -1177,7 +1319,9 @@ def create_trigger(
         TriggerType.HEART_RATE: HeartRateTrigger,
         TriggerType.DISCORD_MESSAGE: DiscordMessageTrigger,
         TriggerType.DISCORD_MEMBER_JOIN: DiscordMemberJoinTrigger,
-        **{TriggerType(et): cls for et, cls in PLATFORM_TRIGGERS.items()},
+        **{TriggerType(et): cls for et, cls in SIMPLE_TRIGGERS.items()},
+        TriggerType.TEMPLATE_OUTPUT: TemplateOutputTrigger,
+        TriggerType.VARIABLE_CHANGED: VariableChangedTrigger,
         TriggerType.GAME_UNLOCK: GameUnlockTrigger,
         TriggerType.GAME_COMPLETED: GameCompletedTrigger,
         TriggerType.GAME_STARTED: GameStartedTrigger,

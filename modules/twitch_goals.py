@@ -144,6 +144,30 @@ def handle_event(kind: str, event: Any) -> None:
         else:
             _goals[goal["id"]] = goal
     _emit(f"twitch_goal_{kind}", goal)
+    _emit_connector(kind, goal)
+
+
+def _emit_connector(kind: str, goal: Dict[str, Any]) -> None:
+    """Fire "Creator goal progress" (begin / progress) or "Creator goal ended"."""
+    fields = {
+        "goal_type": goal.get("type_label") or goal.get("type") or "",
+        "description": goal.get("description") or "",
+        "current_amount": goal.get("current_amount") or 0,
+        "target_amount": goal.get("target_amount") or 0,
+        "percent": goal.get("percent") or 0,
+    }
+    if kind == "end":
+        event_type = "twitch_goal_end"
+        fields["is_achieved"] = bool(goal.get("is_achieved"))
+    else:
+        event_type = "twitch_goal_progress"
+        fields["stage"] = "begin" if kind == "begin" else "progress"
+    try:
+        from .connector_integration import emit_twitch_event
+
+        emit_twitch_event(event_type, fields)
+    except Exception as exc:
+        logger.debug("goal connector event %s: %s", event_type, exc)
 
 
 def refresh_from_twitch() -> Tuple[bool, str]:

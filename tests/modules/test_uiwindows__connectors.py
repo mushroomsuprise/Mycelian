@@ -78,6 +78,8 @@ def env(monkeypatch):
         "_filter_chips": {}, "_bar_sub_label": None, "_no_match_label": None, "connector_cards": {},
         "folder_cards": {}, "connector_parent_folder": {}, "_client_drag_state": {}, "_folder_dialog_host": None,
         "_folder_floaters": {}, "folder_tile_title_labels": {}, "_active_editor": None,
+        "_folder_tile_refs": {}, "_card_stats": {}, "_folder_geom": {}, "_syncing_switch": False,
+        "_move_dialog": None, "_live_timer": None, "_live_version": 0,
     }.items():
         monkeypatch.setattr(cx, name, value)
     return SimpleNamespace(mgr=mgr, store=store, notes=notes, mp=monkeypatch)
@@ -208,7 +210,7 @@ def test_load_connectors_without_container_and_error(env):
     async def check(user):
         env.mp.setattr(env.mgr, "get_all_connectors", boom)
         cx.load_connectors()
-        await user.should_see("Error loading connectors: broken manager")
+        await user.should_see("Couldn't load the connectors: broken manager")
 
     tab(env, check)
 
@@ -510,7 +512,7 @@ def test_delete_folder_keep_connectors(env):
     async def check(user):
         cx.show_delete_folder_dialog("f")
         await user.should_see("Delete folder")
-        user.find("Delete folder only — keep connectors").click()
+        user.find("Delete folder only, keep connectors").click()
         assert env.store["layout"]["folders"] == {}
         assert set(env.mgr.connectors) == {"a", "b"}
 
@@ -649,9 +651,10 @@ def test_duplicate_connector(env):
     async def check(user):
         cx.duplicate_connector("a")
         names = sorted(c.name for c in env.mgr.connectors.values())
-        assert "Base copy 2" in names and env.notes[-1][0] == "Duplicated as “Base copy 2”"
+        assert "Base copy 2" in names and env.notes[-1][0] == "Duplicated as “Base copy 2” (switched off)"
         clone = next(c for c in env.mgr.connectors.values() if c.name == "Base copy 2")
         assert clone.trigger_count == 0 and clone.actions[0].action_id != "a-a"
+        assert clone.enabled is False  # a copy never runs alongside the original right away
         cx.duplicate_connector("h")
         clone = next(c for c in env.mgr.connectors.values() if c.name == "Hotkey thing copy")
         assert clone.trigger.connector_id == clone.connector_id
@@ -698,22 +701,23 @@ def test_show_connector_dialog_and_test(env, monkeypatch):
         def __init__(self):
             self.dialog = SimpleNamespace(delete=lambda: opened.append("deleted"))
 
-    monkeypatch.setattr(ce, "open_connector_editor", lambda cid, on_saved: opened.append((cid, on_saved)) or Editor())
-    monkeypatch.setattr(ce, "run_connector_test", lambda cid: tested.append(cid))
+    monkeypatch.setattr(ce, "open_connector_editor",
+                        lambda cid, on_saved, on_tested=None: opened.append((cid, on_saved)) or Editor())
+    monkeypatch.setattr(ce, "run_connector_test", lambda cid, on_done=None: tested.append((cid, on_done)))
     cx.show_create_connector_dialog()
     cx.show_edit_connector_dialog("a")
     assert opened == [(None, cx.refresh_connectors), "deleted", ("a", cx.refresh_connectors)]
     cx._active_editor = SimpleNamespace(dialog=SimpleNamespace(delete=lambda: (_ for _ in ()).throw(RuntimeError())))
     cx.show_connector_dialog("b")
 
-    def boom(cid, on_saved):
+    def boom(cid, on_saved, on_tested=None):
         raise RuntimeError("editor broke")
 
     monkeypatch.setattr(ce, "open_connector_editor", boom)
     cx.show_connector_dialog("c")
     assert env.notes[-1][1]["title"] == "Couldn't open the connector editor"
     cx.test_connector("a")
-    assert tested == ["a"]
+    assert tested == [("a", cx._after_test)]
 
 
 def test_card_buttons_dispatch(env, monkeypatch):
@@ -813,3 +817,239 @@ def test_connector_search_blob():
     c.description = None
     c.actions = None
     assert cx._connector_search_blob(c).strip() == ""
+
+
+# --------------------------------------------------------------------------- reorder, move, live patches
+
+
+def test_drop_on_card_edges_reorder_and_middle_makes_folder(env, monkeypatch):
+    add(env, conn("a"), conn("b"), conn("c"))
+    env.store["layout"] = folder_layout([{"kind": "connector", "id": i} for i in "abc"], {})
+    monkeypatch.setattr(ls, "uuid", SimpleNamespace(uuid4=lambda: "NEWF"))
+
+    def root_ids():
+        return [it["id"] for it in env.store["layout"]["root_items"]]
+
+    async def check(user):
+        cx._set_drag_source("c", None)
+        cx._handle_drop_on_card("a", {"zone": "before", "after": False})
+        assert root_ids() == ["c", "a", "b"]
+        cx._set_drag_source("c", None)
+        cx._handle_drop_on_card("b", {"zone": "after", "after": True})
+        assert root_ids() == ["a", "b", "c"]
+        assert "NEWF" not in env.store["layout"]["folders"]  # edges never make a folder
+        cx._set_drag_source("c", None)
+        cx._handle_drop_on_card("a", {"zone": "into", "after": True})
+        assert env.store["layout"]["folders"]["NEWF"]["connector_ids"] == ["a", "c"]
+
+    tab(env, check)
+
+
+def test_drop_inside_folder_reorders_instead_of_new_folder(env):
+    add(env, conn("a"), conn("b"), conn("c"))
+    env.store["layout"] = folder_layout([{"kind": "folder", "id": "f"}, {"kind": "connector", "id": "c"}],
+                                        {"f": {"name": "F", "connector_ids": ["a", "b"]}})
+
+    async def check(user):
+        cx._open_folder_floating_window("f")
+        cx._set_drag_source("b", "f")
+        cx._handle_drop_on_card("a", {"zone": "into", "after": False})
+        assert env.store["layout"]["folders"] == {"f": {"name": "F", "connector_ids": ["b", "a"]}}
+        # A card from the main grid dropped on a folder card's edge joins that folder there.
+        cx._set_drag_source("c", None)
+        cx._handle_drop_on_card("b", {"zone": "after", "after": True})
+        assert env.store["layout"]["folders"]["f"]["connector_ids"] == ["b", "c", "a"]
+        assert env.notes[-1][0] == "Moved into “F”"
+
+    tab(env, check)
+
+
+def move_button(user):
+    return user.find(kind=ui.button, content="Move")
+
+
+def test_move_to_folder_dialog(env):
+    add(env, conn("a"), conn("b"), conn("c"))
+    env.store["layout"] = folder_layout([{"kind": "folder", "id": "f"}, {"kind": "connector", "id": "c"}],
+                                        {"f": {"name": "Raids", "connector_ids": ["a", "b"]}})
+
+    async def check(user):
+        cx.show_move_to_folder_dialog("c")
+        await user.should_see("Move to folder")
+        move_button(user).click()
+        assert env.store["layout"]["folders"]["f"]["connector_ids"] == ["a", "b", "c"]
+        cx.show_move_to_folder_dialog("a")
+        sel = [s for s in user.find(ui.select).elements if "" in s.options][-1]
+        assert sel.value == ""  # out of the folder is the first choice
+        move_button(user).click()
+        assert {"kind": "connector", "id": "a"} in env.store["layout"]["root_items"]
+
+    tab(env, check)
+
+
+def test_move_to_folder_without_folders(env):
+    add(env, conn("a"))
+
+    async def check(user):
+        cx.show_move_to_folder_dialog("a")
+        assert env.notes[-1][0] == "There are no folders yet."
+
+    tab(env, check)
+
+
+def test_toggle_inside_folder_patches_counts_and_keeps_window(env):
+    add(env, conn("a"), conn("b"))
+    env.store["layout"] = folder_layout([{"kind": "folder", "id": "f"}], {"f": {"name": "F", "connector_ids": ["a", "b"]}})
+
+    async def check(user):
+        cx._open_folder_floating_window("f")
+        shell = cx._folder_floaters["f"]["shell"]
+        cx.toggle_connector("a", False)
+        assert cx._folder_floaters["f"]["shell"] is shell  # not rebuilt
+        assert cx._folder_tile_refs["f"]["desc"].text == "2 connectors · 1 on"
+        assert cx._folder_floaters["f"]["desc"].text.startswith("2 connectors · 1 on")
+        assert cx._folder_tile_refs["f"]["switch"].value is None  # mixed
+        assert "is-off" in cx._folder_tile_refs["f"]["members"]["a"].content
+        assert env.mgr.connectors["b"].enabled  # the switch update didn't run the folder handler
+
+    tab(env, check)
+
+
+def test_floater_geometry_survives_refresh(env):
+    add(env, conn("a"))
+    env.store["layout"] = folder_layout([{"kind": "folder", "id": "f"}], {"f": {"name": "F", "connector_ids": ["a"]}})
+
+    async def check(user):
+        cx._open_folder_floating_window("f")
+        cx._remember_floater_geom("f", {"l": 300, "t": 120, "w": 640, "h": 400})
+        cx._remember_floater_geom("f", {"l": 1, "t": 1, "w": 0, "h": 0})  # collapsed: ignored
+        cx._remember_floater_geom("f", "junk")
+        cx.refresh_connectors()
+        style = cx._folder_floaters["f"]["shell"]._style
+        assert style["left"] == "300px" and style["width"] == "640px"
+
+    tab(env, check)
+
+
+def test_card_stats_patch_and_search_by_service(env):
+    add(env, conn("a"), conn("k", name="Kick thing", trigger_type=TriggerType.KICK_FOLLOW))
+
+    async def check(user):
+        assert "Never run" in cx._card_stats["a"].content
+        env.mgr.connectors["a"].trigger_count = 3
+        env.mgr.connectors["a"].last_triggered = 1_700_000_000
+        assert cx.patch_connector_card_stats("a") is True
+        assert "<b>3</b> runs" in cx._card_stats["a"].content and "data-mtip" in cx._card_stats["a"].content
+        assert cx.patch_connector_card_stats("ghost") is False
+        assert "kick" in cx._connector_search_blob(env.mgr.connectors["k"])
+        assert "twitch" in cx._connector_search_blob(env.mgr.connectors["a"])
+        assert "is-kick" in cx._trigger_glyph_html(TriggerType.KICK_FOLLOW)
+
+    tab(env, check)
+
+
+def test_duplicate_webhook_gets_new_secret(env):
+    hook = conn("w", name="Hook", trigger_type=TriggerType.WEBHOOK)
+    hook.trigger.secret_key = "old-secret"
+    add(env, hook)
+
+    async def check(user):
+        cx.duplicate_connector("w")
+        clone = next(c for c in env.mgr.connectors.values() if c.name == "Hook copy")
+        assert clone.trigger.secret_key and clone.trigger.secret_key != "old-secret"
+        assert clone.enabled is False
+
+    tab(env, check)
+
+
+def test_delete_folder_and_connectors_reports(env):
+    add(env, conn("a"), conn("b"))
+    env.store["layout"] = folder_layout([{"kind": "folder", "id": "f"}], {"f": {"name": "F", "connector_ids": ["a", "b"]}})
+
+    async def check(user):
+        cx.show_delete_folder_dialog("f")
+        user.find("Delete folder and all connectors inside").click()
+        assert not env.mgr.connectors
+        assert env.notes[-1][0] == "Deleted the folder and 2 connectors"
+
+    tab(env, check)
+
+
+def test_kick_targets_label():
+    action = create_action(ActionType.SEND_CHAT_MESSAGE, "x", "n", message="hi", reply_targets=["twitch", "kick"])
+    assert cx.get_action_display_name(action).endswith("→ Twitch + Kick")
+
+
+def test_place_connector_near():
+    layout = folder_layout([{"kind": "connector", "id": "a"}, {"kind": "folder", "id": "f"}, {"kind": "connector", "id": "c"}],
+                           {"f": {"name": "F", "connector_ids": ["x", "y"]}})
+    out = ls.place_connector_near(layout, "c", "a")
+    assert [it["id"] for it in out["root_items"]] == ["c", "a", "f"]
+    out = ls.place_connector_near(layout, "a", "y", after=False)
+    assert out["folders"]["f"]["connector_ids"] == ["x", "a", "y"]
+    assert {"kind": "connector", "id": "a"} not in out["root_items"]
+    out = ls.place_connector_near(layout, "y", "x", after=False)
+    assert out["folders"]["f"]["connector_ids"] == ["y", "x"]
+    assert ls.place_connector_near(layout, "a", "ghost") == layout
+    assert ls.place_connector_near(layout, "a", "a") == layout
+    assert layout["folders"]["f"]["connector_ids"] == ["x", "y"]  # input untouched
+
+
+# --------------------------------------------------------------------------- run history / sharing
+
+
+def test_card_red_dot_and_live_patch(env):
+    from modules import connector_run_history as rh
+
+    add(env, conn("a"), conn("b"))
+    env.mp.setattr(rh, "SAVE_DELAY_S", 3600.0)
+    env.mp.setattr(rh.RunHistory, "_ensure_loaded", lambda self: None)
+
+    async def check(user):
+        assert "cx-err-dot" not in cx._card_stats["a"].content
+        assert cx._live_timer is not None  # the tab started live updates
+        hist = rh.get_run_history()
+        env.mgr.connectors["a"].trigger_count = 2
+        hist.record("a", test=False, triggered=True, actions_run=1,
+                    failures=[{"index": 1, "label": "Send chat message", "reason": "Twitch isn't connected"}])
+        assert cx._poll_card_updates() == 1
+        content = cx._card_stats["a"].content
+        assert "cx-err-dot" in content and "Last run failed" in content and "Twitch isn&#x27;t connected" in content
+        assert "<b>2</b> runs" in content
+        assert cx._poll_card_updates() == 0  # nothing new since the last tick
+        hist.record("a", test=True, triggered=True, actions_run=1)
+        assert cx._poll_card_updates() == 1
+        assert "cx-err-dot" not in cx._card_stats["a"].content
+        hist._timer and hist._timer.cancel()
+
+    tab(env, check)
+
+
+def test_card_menu_export_and_toolbar_import(env):
+    from modules.uiwindows import connector_share_ui
+
+    add(env, conn("a", name="Alpha"), conn("b"))
+    env.store["layout"] = folder_layout(
+        [{"kind": "folder", "id": "f"}], {"f": {"name": "Stream", "connector_ids": ["a", "b"]}})
+    exported, imported = [], []
+
+    async def fake_export(ids, name, folder=""):
+        exported.append((ids, name, folder))
+
+    env.mp.setattr(connector_share_ui, "export_connectors", fake_export)
+    env.mp.setattr(connector_share_ui, "import_connectors", lambda on_done: imported.append(on_done))
+
+    async def check(user):
+        import asyncio
+
+        cx.export_connector("a")
+        cx.export_folder("f")
+        cx.export_connector("ghost")
+        await asyncio.sleep(0.05)
+        assert (["a"], "Alpha", "") in exported and (["a", "b"], "Stream", "Stream") in exported
+        assert any("no longer exists" in msg for msg, _kw in env.notes)
+        cx.import_connectors_from_file()
+        assert len(imported) == 1
+        imported[0](["new"])  # refreshes the list without errors
+
+    tab(env, check)

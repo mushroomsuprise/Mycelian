@@ -119,3 +119,19 @@ def test_control_without_server_and_length_rounding(ads, monkeypatch):
     assert ads.control("snooze") == {"ok": True}
     assert ads.control("nope")["ok"] is False
     assert len(submitted) == 2
+
+
+def test_ad_warning_and_break_end_fire_connector_triggers(ads, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_twitch_event", lambda et, fields=None: seen.append((et, fields)))
+    t = ads._clock
+    ads.update_schedule(True, t.t + 50, 90, 2)
+    ads.tick()
+    ads.tick()
+    assert seen == [("twitch_ad_warning", {"seconds_left": 50, "ad_seconds": 90, "snoozes": 2})]
+    ads.on_ad_break_begin(90)
+    t.t += 91
+    ads.tick()
+    assert seen[-1] == ("twitch_ad_break_end", {"duration_seconds": 90})

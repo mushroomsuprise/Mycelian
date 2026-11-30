@@ -898,6 +898,20 @@ class SpotifyClient:
         else:
             return f"{minutes}:{seconds:02d}"
 
+    @staticmethod
+    def _emit_song_changed(track_name, artist_name, album_name, track_id, track_length, album_image_url, requested_by):
+        """Fire the "Song changed" connector trigger (never raises)."""
+        try:
+            from .connector_integration import emit_event
+
+            emit_event("spotify", "spotify_song_changed", {
+                "track_name": track_name, "artist_name": artist_name, "album_name": album_name,
+                "track_id": track_id, "track_length": track_length, "album_image_url": album_image_url,
+                "requested_by": requested_by,
+            })
+        except Exception:
+            logger.debug("Spotify song changed connector event skipped", exc_info=True)
+
     def set_empty_track_data(self):
         """Set empty track data when nothing is playing - same as old script"""
         self.update_field("track_name", "Nothing playing")
@@ -976,15 +990,29 @@ class SpotifyClient:
                 # Check if track changed
                 current_track_id = playback_data["item"].get("id")
                 if current_track_id != self.last_track_id:
+                    first_seen = self.last_track_id is None
                     self.last_track_id = current_track_id
                     self.update_field("track_id", str(current_track_id or ""))
                     logger.info(f"Now playing: {artist_name} - {track_name}")
+                    requested_by = ""
                     try:
                         from .song_requests import get_song_requests
 
-                        get_song_requests().on_track_changed(str(current_track_id or ""))
+                        requests = get_song_requests()
+                        requests.on_track_changed(str(current_track_id or ""))
+                        with requests._lock:
+                            playing = requests.current()
+                            if playing and playing.get("track_id") == current_track_id:
+                                requested_by = str(playing.get("username") or "")
                     except Exception:
                         logger.debug("song request track hook failed", exc_info=True)
+                    if not first_seen and current_track_id:
+                        # The first song seen after Mycelian starts isn't a change.
+                        self._emit_song_changed(
+                            track_name, artist_name,
+                            playback_data["item"].get("album", {}).get("name", ""),
+                            str(current_track_id), track_length, album_image_url, requested_by,
+                        )
 
                 # Log timing if API call was slow
                 # if api_time > 0.5:

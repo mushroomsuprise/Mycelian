@@ -123,7 +123,8 @@ def test_api_call_headers_and_body(monkeypatch):
             return FakeResponse()
 
     fake_aiohttp = types.ModuleType("aiohttp")
-    fake_aiohttp.ClientSession = FakeSession
+    fake_aiohttp.ClientSession = lambda timeout=None, **kw: FakeSession()
+    fake_aiohttp.ClientTimeout = lambda total=None: total
     monkeypatch.setitem(sys.modules, "aiohttp", fake_aiohttp)
 
     action = ca.create_action(ActionType.API_CALL, "a", "n", url="http://x/{username}",

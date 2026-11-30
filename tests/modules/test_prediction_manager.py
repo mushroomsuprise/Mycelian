@@ -245,3 +245,19 @@ def test_singleton(monkeypatch):
     monkeypatch.setattr(pm, "_manager", None)
     monkeypatch.setattr(pm, "PredictionManager", lambda: "made")
     assert pm.get_prediction_manager() == "made" and pm.get_prediction_manager() == "made"
+
+
+def test_dispatch_sends_each_stage_once_per_prediction(monkeypatch):
+    # Starting from the app sends "begin", then Twitch reports the same begin.
+    import modules.connector_integration as ci
+
+    hooks = []
+    monkeypatch.setattr(ci, "handle_twitch_prediction", lambda kind, snap: hooks.append(kind), raising=False)
+    m = pm.PredictionManager(persist=False)
+    m._dispatch("begin", {"prediction_id": "p1"})
+    m._dispatch("begin", {"prediction_id": "p1"})
+    m._dispatch("lock", {"prediction_id": "p1"})
+    m._dispatch("resolved", {"prediction_id": "p1"})
+    m._dispatch("end", {"prediction_id": "p1"})
+    m._dispatch("begin", {"prediction_id": "p2"})
+    assert hooks == ["begin", "lock", "resolved", "begin"]

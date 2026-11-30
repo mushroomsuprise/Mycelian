@@ -177,3 +177,18 @@ def test_connector_action(monkeypatch):
     from modules.uiwindows import connector_action_schemas as schemas
 
     assert schemas.summarize("spotify_control", {"operation": "volume", "value": "40"}) == "Set the volume: 40%"
+
+
+def test_request_and_skip_fire_connector_triggers(songs, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    ok, _ = songs.request("Ann", "1", "dreams", now=100)
+    assert ok
+    et, fields = seen[-1]
+    assert et == "song_request_added" and fields["username"] == "Ann" and fields["position"] == 1
+    item = songs.items[-1]
+    item["status"] = sr.PLAYING
+    songs.skip()
+    assert seen[-1] == ("song_request_skipped", {"username": "Ann", "title": item["title"], "artist": item["artist"]})

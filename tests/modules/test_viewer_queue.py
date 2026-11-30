@@ -119,3 +119,28 @@ def test_control_ops_move_and_persistence(queue, store):
     queue.control("clear")
     queue.control("clear_playing")
     assert queue.entries == [] and queue.playing == []
+
+
+# ------------------------------------------------------------------ connector triggers
+
+
+@pytest.fixture
+def connector_events(monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    return seen
+
+
+def test_join_and_pick_fire_connector_triggers(queue, connector_events):
+    queue.set_open(True)
+    chat(queue, "Ann", "!join Ann#2231")
+    chat(queue, "Bo", "!join")
+    assert connector_events[-1] == ("viewer_queue_joined", {"username": "Bo", "note": "", "position": 2,
+                                                            "queue_size": 2, "is_sub": False})
+    queue.pick(count=2)
+    assert connector_events[-1] == ("viewer_queue_picked", {"username": "Ann", "picked": "Ann, Bo", "count": 2,
+                                                            "random": False, "queue_size": 0})
+    count = len(connector_events)
+    assert queue.pick() == [] and len(connector_events) == count  # nobody waiting: nothing fires

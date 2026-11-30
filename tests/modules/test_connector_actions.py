@@ -5,6 +5,7 @@ API call, write file, execute command and key press actions (all collaborators f
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -448,7 +449,7 @@ def test_send_chat_message(monkeypatch):
     sent = []
     result = {"ok": True}
     fake_module(monkeypatch, "chatbot",
-                dispatch_chatbot_response=lambda msg, targets: sent.append((msg, targets)) or result["ok"])
+                send_chatbot_response_now=lambda msg, targets: sent.append((msg, targets)) or result["ok"])
     a = ca.create_action(ActionType.SEND_CHAT_MESSAGE, "a", "n", message="Hi {username}",
                          reply_targets=["twitch", "youtube"])
     assert a.reply_targets == ["twitch", "youtube"]
@@ -462,7 +463,7 @@ def test_send_chat_message_error_and_validate(monkeypatch):
     def boom(*a):
         raise RuntimeError("x")
 
-    fake_module(monkeypatch, "chatbot", dispatch_chatbot_response=boom)
+    fake_module(monkeypatch, "chatbot", send_chatbot_response_now=boom)
     a = ca.create_action(ActionType.SEND_CHAT_MESSAGE, "a", "n", message="  ")
     assert not run(a.execute(TRIGGER, {}))
     assert not a.validate_parameters()
@@ -605,7 +606,8 @@ def _aiohttp(monkeypatch, status=200, seen=None, raise_exc=None):
             return _Resp(status)
 
     mod = types.ModuleType("aiohttp")
-    mod.ClientSession = Session
+    mod.ClientSession = lambda timeout=None, **kw: (seen.__setitem__("timeout", timeout), Session())[1]
+    mod.ClientTimeout = lambda total=None: ("timeout", total)
     monkeypatch.setitem(sys.modules, "aiohttp", mod)
     return seen
 
@@ -727,13 +729,22 @@ def _fake_run(monkeypatch, returncode=0, stderr="", exc=None):
     return seen
 
 
-def test_execute_command_success_uses_working_dir(monkeypatch):
+def test_execute_command_success_uses_working_dir(monkeypatch, tmp_path):
     seen = _fake_run(monkeypatch)
+    (tmp_path / "Bob").mkdir()
     a = ca.create_action(ActionType.EXECUTE_COMMAND, "e", "n", command="echo {username}",
-                         working_directory="/tmp/{username}", timeout_seconds=5)
+                         working_directory=str(tmp_path / "{username}"), timeout_seconds=5)
     assert run(a.execute(TRIGGER, {"username": "Bob"}))
-    assert seen["cwd"] == "/tmp/Bob" and seen["shell"] is True and seen["timeout"] == 5
+    assert seen["cwd"] == os.path.normpath(str(tmp_path / "Bob")) and seen["shell"] is True and seen["timeout"] == 5
     assert "Bob" in seen["cmd"] and seen["capture_output"] and seen["text"]
+
+
+def test_execute_command_missing_working_dir_reports(monkeypatch, tmp_path, slot):
+    _fake_run(monkeypatch)
+    a = ca.create_action(ActionType.EXECUTE_COMMAND, "e", "n", command="true",
+                         working_directory=str(tmp_path / "nope"))
+    assert not run(a.execute(TRIGGER, {}))
+    assert slot["reason"] == "the “Run in folder” folder doesn't exist"
 
 
 def test_execute_command_no_working_dir(monkeypatch):
@@ -878,10 +889,51 @@ def test_key_press_hold(pynput, sleeps):
 
 def test_parse_key_sequence_mappings(pynput):
     a = _kp()
-    keys = a._parse_key_sequence("Control + win + Arrow-Up + arrowdown + arrow_left + RETURN + f12 + bad + worse + ab")
-    assert keys == ["Key.ctrl", "Key.cmd", "Key.up", "Key.down", "Key.left", "Key.enter", "Key.f12",
-                    _KeyCode("ab")]
+    keys = a._parse_key_sequence("Control + win + Arrow-Up + arrowdown + arrow_left + RETURN + f12 + pgup")
+    assert keys == ["Key.ctrl", "Key.cmd", "Key.up", "Key.down", "Key.left", "Key.enter", "Key.f12", "Key.page_up"]
     assert a._parse_key_sequence("super+escape+page_down") == ["Key.cmd", "Key.esc", "Key.page_down"]
+    # Other pynput key names work; unknown names raise before anything is pressed.
+    assert a._parse_key_sequence("tab") == ["Key.tab"]
+    with pytest.raises(ca.UnknownKeyError) as info:
+        a._parse_key_sequence("ctrl+pageupp")
+    assert info.value.name == "pageupp"
+
+
+def test_unknown_key_reports_and_presses_nothing(pynput, slot):
+    assert not run(_kp(key_sequence="ctrl+nosuchkey").execute(TRIGGER, {}))
+    kb, _ = _controllers()
+    assert kb.events == []
+    assert "nosuchkey" in slot["reason"]
+
+
+def test_failed_press_still_releases_modifiers(pynput):
+    a = _kp(key_sequence="ctrl+shift+a")
+
+    class Flaky(_Recorder):
+        def press(self, k):
+            if k == _KeyCode("a"):
+                raise RuntimeError("x")
+            super().press(k)
+
+    kb = Flaky()
+    assert run(a._execute_keyboard_action(kb, {})) is False
+    assert kb.events == [("press", "Key.ctrl"), ("press", "Key.shift"),
+                         ("release", "Key.shift"), ("release", "Key.ctrl")]
+
+
+def test_cancelled_hold_releases_keys(pynput):
+    a = _kp(key_sequence="alt+tab", action_mode="hold", hold_duration=30)
+    kb = _Recorder()
+
+    async def go():
+        task = asyncio.ensure_future(a._execute_keyboard_action(kb, {}))
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    run(go())
+    assert kb.events[-2:] == [("release", "Key.tab"), ("release", "Key.alt")]
 
 
 def test_keyboard_action_error_returns_false(pynput):
@@ -942,15 +994,25 @@ def test_macro_steps(pynput, sleeps):
         {"type": "key", "action": "release", "target": "b"},
         {"type": "mouse", "target": "left_click", "delay": 0},
         {"type": "mouse", "target": "right", "delay": 0},
+        {"type": "mouse", "target": "middle_click", "delay": 0},
         {"type": "mouse", "target": "wheel", "delay": 0},
-        {"type": "delay", "target": "1.5", "delay": 0},
+        {"type": "delay", "target": "1,5", "delay": 0.1},
         {"type": "unknown", "target": "", "delay": 0},
     ]
     assert run(_kp(input_type="macro", macro_sequence=json.dumps(steps)).execute(TRIGGER, {"k": "a"}))
     kb, ms = _controllers()
     assert kb.events == [("press", _KeyCode("a")), ("release", _KeyCode("a")), ("release", _KeyCode("b"))]
-    assert ms.events == [("click", "Button.left"), ("click", "Button.right")]
+    assert ms.events == [("click", "Button.left"), ("click", "Button.right"), ("click", "Button.middle")]
+    # A wait step waits only for its own time (no extra step delay); "1,5" means 1.5.
     assert sleeps == [0.1, 1.5]
+
+
+def test_macro_bad_wait_reports(pynput, sleeps, slot):
+    import json
+
+    steps = [{"type": "delay", "target": "soon"}]
+    assert not run(_kp(input_type="macro", macro_sequence=json.dumps(steps)).execute(TRIGGER, {}))
+    assert "isn't a number of seconds" in slot["reason"]
 
 
 def test_macro_empty_and_invalid(pynput, sleeps):
@@ -968,3 +1030,118 @@ def test_key_press_execute_unexpected_error(pynput, monkeypatch):
 
 def test_key_press_replace_placeholders_none():
     assert _kp()._replace_placeholders(None, {}) == ""
+
+
+# --------------------------------------------------------------------------- audit fixes
+
+
+def test_template_control_user_fields_win_over_event_context(monkeypatch):
+    emitted = []
+    _web_engine(monkeypatch, _engine(emitted))
+    a = ca.create_action(ActionType.TEMPLATE_CONTROL, "a", "n", template_name="wheel", control_action="spin",
+                         control_data={"event_type": "mine", "timestamp": "{username}"})
+    assert run(a.execute(TRIGGER, {"username": "Bob", "event_type": "chat"}))
+    assert emitted[0][1]["event_type"] == "mine" and emitted[0][1]["timestamp"] == "Bob"
+
+
+def test_trigger_alert_uses_event_amount_and_drops_missing_message(alert_env):
+    a = ca.create_action(ActionType.TRIGGER_ALERT, "a", "n", alert_type="raid",
+                         alert_data={"amount": "{amount}", "username": "{username}", "message": "{message}"})
+    assert run(a.execute(TRIGGER, {"username": "Raider", "viewer_count": 42, "event_type": "twitch_raid"}))
+    assert alert_env.calls[-1] == ("fetch_raid_alert", (42,))
+    alert = alert_env.queued[-1]
+    assert alert.raider_count == 42 and alert.message == ""
+
+
+def test_trigger_alert_giftsub_amount_from_gift_count(alert_env):
+    a = ca.create_action(ActionType.TRIGGER_ALERT, "a", "n", alert_type="giftsub", alert_data={"amount": "{amount}"})
+    assert run(a.execute(TRIGGER, {"gift_count": 5}))
+    assert alert_env.queued[-1].gift_qty == 5
+
+
+def test_send_chat_message_empty_and_failed_reasons(monkeypatch, slot):
+    fake_module(monkeypatch, "chatbot", send_chatbot_response_now=lambda m, t: False)
+    a = ca.create_action(ActionType.SEND_CHAT_MESSAGE, "a", "n", message="{nothing}", reply_targets=["kick"])
+    assert not run(a.execute(TRIGGER, {"nothing": "  "}))
+    assert slot["reason"] == "the message was empty after filling in its variables"
+    a.message = "hi"
+    assert not run(a.execute(TRIGGER, {}))
+    assert slot["reason"] == "the message couldn't be sent to Kick"
+
+
+def test_display_banner_empty_text_reason(monkeypatch, slot):
+    fake_module(monkeypatch, "chat_banner", emit_chat_banner=lambda *a, **k: True)
+    a = ca.create_action(ActionType.DISPLAY_BANNER, "a", "n", message="{x}")
+    assert not run(a.execute(TRIGGER, {"x": ""}))
+    assert "empty" in slot["reason"]
+
+
+def test_api_call_encodes_url_values_and_times_out(monkeypatch, slot):
+    seen = _aiohttp(monkeypatch)
+    a = ca.create_action(ActionType.API_CALL, "a", "n", method="GET", url="https://x/hook?msg={message}",
+                         timeout_seconds=3)
+    assert run(a.execute(TRIGGER, {"message": "a&admin=1 #x"}))
+    assert seen["url"] == "https://x/hook?msg=a%26admin%3D1%20%23x" and seen["timeout"] == ("timeout", 3.0)
+    _aiohttp(monkeypatch, raise_exc=asyncio.TimeoutError())
+    assert not run(a.execute(TRIGGER, {"message": "x"}))
+    assert slot["reason"] == "the server didn't answer within 3 seconds"
+
+
+def test_api_call_rejects_non_http_url(monkeypatch, slot):
+    _aiohttp(monkeypatch)
+    a = ca.create_action(ActionType.API_CALL, "a", "n", url="{target}")
+    assert not run(a.execute(TRIGGER, {"target": "file:///etc/passwd"}))
+    assert slot["reason"] == "the URL doesn't start with http:// or https://"
+
+
+def test_obs_filter_settings_json_survives_quotes():
+    out = ca.ObsControlAction._substitute_obs_arguments(
+        {"settings": '{"text": "{message}"}', "source": "{message}"}, TRIGGER, {"message": 'say "hi"\nnow'})
+    import json
+
+    assert json.loads(out["settings"]) == {"text": 'say "hi"\nnow'} and out["source"] == 'say "hi"\nnow'
+
+
+def test_skip_slots_also_skips_nested_blocks():
+    inner_if = ca.create_action(ActionType.LOGIC_IF, "i", "i", then_count=1, else_count=1)
+    plain = [ca.create_action(ActionType.WRITE_FILE, str(n), str(n)) for n in range(4)]
+    actions = [ca.create_action(ActionType.LOGIC_IF, "o", "o", then_count=1), inner_if, *plain]
+    flow = {"skip": set(), "actions": actions}
+    ca._skip_slots({"flow": flow}, 2, 1)  # skip the inner If (slot 2): its slots 3 and 4 go too
+    assert flow["skip"] == {2, 3, 4}
+    flow = {"skip": set()}  # without the action list only the given slots are skipped
+    ca._skip_slots({"flow": flow}, 2, 1)
+    assert flow["skip"] == {2}
+
+
+def test_random_never_picks_a_switched_off_action(monkeypatch):
+    acts = [ca.create_action(ActionType.LOGIC_RANDOM, "r", "r", count=2),
+            ca.create_action(ActionType.WRITE_FILE, "a", "a"), ca.create_action(ActionType.WRITE_FILE, "b", "b")]
+    acts[1].enabled = False
+    for _ in range(20):
+        flow = {"skip": set(), "actions": acts}
+        trigger = {"flow": flow, "action_index": 1, "action_results": {}}
+        assert run(acts[0].execute(trigger, {}))
+        assert trigger["action_results"]["1"] == {"picked": "2"} and flow["skip"] == {2}
+
+
+def test_if_treats_missing_variable_as_empty_and_escapes_patterns():
+    trigger = {"action_index": 1, "action_results": {}, "flow": {"skip": set()}}
+    a = ca.create_action(ActionType.LOGIC_IF, "i", "i", left="{amount}", operator="equal", right="")
+    assert run(a.execute(trigger, {}))
+    assert trigger["action_results"]["1"]["result"] == "true"
+    b = ca.create_action(ActionType.LOGIC_IF, "i", "i", left="a+b", operator="regex_match", right="^{word}$")
+    assert run(b.execute(trigger, {"word": "a+b"}))
+    assert trigger["action_results"]["1"]["result"] == "true"  # "+" matched literally
+    c = ca.create_action(ActionType.LOGIC_IF, "i", "i", left="aa", operator="regex_match", right="^a{2}$")
+    assert run(c.execute(trigger, {}))
+    assert trigger["action_results"]["1"]["result"] == "true"  # {2} is still a repeat count
+
+
+def test_change_counter_rejects_non_numbers(monkeypatch, slot):
+    import modules.global_variables as gv
+
+    monkeypatch.setattr(gv, "get_global_variables", lambda: SimpleNamespace(change=lambda *a: 1))
+    a = ca.create_action(ActionType.CHANGE_COUNTER, "c", "c", variable="deaths", amount="{message}")
+    assert not run(a.execute(TRIGGER, {"message": "lots"}))
+    assert "isn't a number" in slot["reason"]

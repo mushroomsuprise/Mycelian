@@ -24,6 +24,7 @@ SOFTWARE.
 """
 
 import asyncio
+import contextlib
 import hmac
 import logging
 import threading
@@ -296,7 +297,8 @@ class ConnectorIntegration:
                 "reward_cost": data.event.reward.cost,
                 "user_input": getattr(data.event, "user_input", ""),
                 "user_id": data.event.user_id,
-                "timestamp": data.event.redeemed_at,
+                "redeemed_at": data.event.redeemed_at,
+                "timestamp": time.time(),
                 "source": "twitch",
             }
             await self.manager.add_event(event_data)
@@ -359,10 +361,10 @@ class ConnectorIntegration:
                 "level": data.event.level,
                 "total": data.event.total,
                 "goal": data.event.goal,
-                "top_contributors": getattr(data.event, "top_contributions", []),
+                "top_contributors": _contributors_text(getattr(data.event, "top_contributions", None)),
                 "started_at": data.event.started_at,
                 "expires_at": data.event.expires_at,
-                "timestamp": data.event.started_at,
+                "timestamp": time.time(),
                 "source": "twitch",
             }
             await self.manager.add_event(event_data)
@@ -379,11 +381,11 @@ class ConnectorIntegration:
                 "event_type": "twitch_hype_train_end",
                 "level": data.event.level,
                 "total": data.event.total,
-                "top_contributors": getattr(data.event, "top_contributions", []),
+                "top_contributors": _contributors_text(getattr(data.event, "top_contributions", None)),
                 "started_at": data.event.started_at,
                 "ended_at": data.event.ended_at,
                 "cooldown_ends_at": data.event.cooldown_ends_at,
-                "timestamp": data.event.ended_at,
+                "timestamp": time.time(),
                 "source": "twitch",
             }
             await self.manager.add_event(event_data)
@@ -590,6 +592,22 @@ def _emote_text(message: Any) -> str:
     return ",".join(names)
 
 
+def _contributors_text(contributions: Any) -> str:
+    """Hype train top contributors as text: "Name (bits 500), Name2 (subscription 2)"."""
+    parts = []
+    for item in contributions or []:
+        if isinstance(item, dict):
+            name, kind, total = item.get("user_name") or item.get("user_login"), item.get("type"), item.get("total")
+        else:
+            name = getattr(item, "user_name", None) or getattr(item, "user_login", None)
+            kind, total = getattr(item, "type", None), getattr(item, "total", None)
+        if not name:
+            continue
+        extra = " ".join(str(x) for x in (kind, total) if x not in (None, ""))
+        parts.append(f"{name} ({extra})" if extra else str(name))
+    return ", ".join(parts)
+
+
 def _is_own_chat_echo(user_id: Any, message: str) -> bool:
     """True for chat the app itself sent (see chatbot.is_own_chat_message)."""
     try:
@@ -599,6 +617,9 @@ def _is_own_chat_echo(user_id: Any, message: str) -> bool:
     except Exception:
         return False
 
+
+# Compared against when there is no real key, so every rejection takes the same path.
+_NO_WEBHOOK_KEY = "\x00no-webhook-key\x00"
 
 # Keys a webhook payload may not overwrite in the connector event.
 _WEBHOOK_RESERVED_KEYS = frozenset(
@@ -646,18 +667,18 @@ def handle_connector_webhook(
 
     manager = get_manager()
     connector = manager.get_connector(connector_id) if connector_id else None
-    if connector is None:
-        return 404, {"ok": False, "error": "Connector not found"}
-    trigger = connector.trigger
-    if trigger is None or trigger.trigger_type != TriggerType.WEBHOOK:
-        return 400, {"ok": False, "error": "Connector is not a webhook trigger"}
-    secret = str(getattr(trigger, "secret_key", "") or "")
-    if not secret:
-        return 401, {"ok": False, "error": "Connector has no webhook key set"}
-    if not provided_key or not hmac.compare_digest(
-        str(provided_key).encode("utf-8"), secret.encode("utf-8")
-    ):
-        return 401, {"ok": False, "error": "Invalid webhook key"}
+    trigger = getattr(connector, "trigger", None)
+    is_webhook = trigger is not None and trigger.trigger_type == TriggerType.WEBHOOK
+    secret = str(getattr(trigger, "secret_key", "") or "") if is_webhook else ""
+    # The key is checked before anything about the connector is revealed, and
+    # always with a compare, so a caller without the key can't learn which
+    # connector IDs exist.
+    expected = secret or _NO_WEBHOOK_KEY
+    key_ok = hmac.compare_digest(
+        str(provided_key or "").encode("utf-8"), expected.encode("utf-8")
+    )
+    if not (secret and provided_key and key_ok):
+        return 401, {"ok": False, "error": "Unknown webhook connector or wrong key"}
     if not connector.enabled:
         return 409, {"ok": False, "error": "Connector is disabled"}
 
@@ -694,7 +715,10 @@ def _has_enabled_twitch_connectors() -> bool:
     try:
         from .connector_manager import get_manager
 
-        for connector in list(get_manager().connectors.values()):
+        manager = get_manager()
+        with getattr(manager, "_lock", None) or contextlib.nullcontext():
+            connectors = list((manager.connectors or {}).values())
+        for connector in connectors:
             trigger = getattr(connector, "trigger", None)
             value = str(getattr(getattr(trigger, "trigger_type", None), "value", "") or "")
             if connector.enabled and value.startswith("twitch"):
@@ -758,6 +782,74 @@ def emit_event(source: str, event_type: str, fields: Optional[Dict[str, Any]] = 
 def emit_twitch_event(event_type: str, fields: Optional[Dict[str, Any]] = None) -> None:
     """Send a Twitch connector event (e.g. ``"twitch_ad_break_begin"``) with flat *fields*."""
     emit_event("twitch", event_type, fields)
+
+
+# --- Spore Studio template results -------------------------------------------
+# The same template is often open in several places (OBS, a container, the
+# preview); each copy reports the result, so one result fires connectors once.
+_TEMPLATE_OUTPUT_DEDUPE_SEC = 1.0
+_TEMPLATE_OUTPUT_RESERVED = frozenset({"event_type", "timestamp", "source", "template", "output", "payload"})
+_VALUE_KEYS = ("value", "result", "winner", "label", "text", "name", "title")
+_recent_template_outputs: Dict[Tuple[str, str, str], float] = {}
+_template_output_lock = threading.Lock()
+
+
+def _template_output_fields(template: str, output: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    import json
+
+    fields: Dict[str, Any] = {"template": template, "output": output}
+    try:
+        fields["payload"] = json.dumps(payload, default=str, sort_keys=True)
+    except (TypeError, ValueError):
+        fields["payload"] = str(payload)
+    value: Any = None
+    for key, item in payload.items():
+        if not isinstance(key, str) or key in _TEMPLATE_OUTPUT_RESERVED:
+            continue
+        if isinstance(item, (dict, list)):
+            try:
+                item = json.dumps(item, default=str)
+            except (TypeError, ValueError):
+                item = str(item)
+        fields[key] = item
+    for key in _VALUE_KEYS:
+        candidate = payload.get(key)
+        if candidate not in (None, "") and not isinstance(candidate, (dict, list)):
+            value = candidate
+            break
+    if value is None:
+        value = next((v for v in payload.values() if isinstance(v, (str, int, float)) and not isinstance(v, bool)), "")
+    fields["value"] = value
+    return fields
+
+
+def emit_template_output(template: str, output: str, payload: Any, now: Optional[float] = None) -> bool:
+    """Send a "Template result" connector event, once per identical result within a second.
+
+    Returns True when the event was sent (False for a repeat or a bad payload).
+    """
+    import json
+
+    output = str(output or "").strip()
+    if not output:
+        return False
+    template = str(template or "").strip()
+    data = payload if isinstance(payload, dict) else {"value": payload}
+    try:
+        digest = json.dumps(data, default=str, sort_keys=True)
+    except (TypeError, ValueError):
+        digest = repr(data)
+    now = time.monotonic() if now is None else now
+    key = (template, output, digest)
+    with _template_output_lock:
+        for old_key, at in list(_recent_template_outputs.items()):
+            if now - at > _TEMPLATE_OUTPUT_DEDUPE_SEC:
+                del _recent_template_outputs[old_key]
+        if key in _recent_template_outputs:
+            return False
+        _recent_template_outputs[key] = now
+    emit_event("spore_studio", "template_output", _template_output_fields(template, output, data))
+    return True
 
 
 _PREDICTION_EVENTS = {

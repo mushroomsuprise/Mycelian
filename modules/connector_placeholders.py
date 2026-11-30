@@ -128,15 +128,34 @@ def build_connector_placeholder_context(
         ctx.setdefault("global", get_global_variables().all())
     except Exception:
         pass
+    games = _games_summary()
+    if isinstance(games, dict):
+        ctx.setdefault("games", games)
+    return ctx
+
+
+_GAMES_TTL_S = 2.0
+_games_cache: Tuple[float, Any] = (0.0, None)
+
+
+def _games_summary() -> Any:
+    """Games Tracker totals, reused for a couple of seconds (a "Wait until" re-renders
+    its check every half second, and the summary reads the tracker's store)."""
+    global _games_cache
+    import time as _time
+
+    now = _time.monotonic()
+    stamp, cached = _games_cache
+    if cached is not None and now - stamp < _GAMES_TTL_S:
+        return cached
     try:
         from .game_tracker.service import get_service
 
         games = get_service().summary()
-        if isinstance(games, dict):
-            ctx.setdefault("games", games)
     except Exception:
-        pass
-    return ctx
+        return None
+    _games_cache = (now, games)
+    return games
 
 
 _KEY = r"[\w.\-]+"
@@ -557,6 +576,70 @@ def _json_scan(segment: str, in_string: bool) -> bool:
     return in_string
 
 
+def substitute_url_placeholders(text: str, ctx: Dict[str, Any]) -> str:
+    """Substitute placeholders into a URL, percent-encoding each value.
+
+    A value that starts the URL (``{base_url}/hook``) is inserted as-is so a whole
+    URL can come from a variable. In the path ``/`` is kept; in the query and
+    fragment every reserved character is encoded, so ``a&admin=1`` or ``#`` in a
+    chat message can't add parameters or cut the URL short.
+    """
+    if not text or "{" not in text:
+        return text
+    from urllib.parse import quote
+
+    out = []
+    pos = 0
+    in_query = False
+    for m in _TOKEN.finditer(text):
+        literal = text[pos : m.start()]
+        out.append(literal)
+        if "?" in literal or "#" in literal:
+            in_query = True
+        key, fmt = _token_key_fmt(m)
+        value = resolve_placeholder(key, ctx, fmt)
+        if value is None:
+            out.append(m.group(0))
+        elif m.start() == 0:
+            out.append(value)
+            if "?" in value:
+                in_query = True
+        else:
+            out.append(quote(value, safe="" if in_query else "/"))
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+_UNRESOLVED = re.compile(r"\{\{\s*" + _KEY + r"(?::[^{}]*?)?\s*\}\}|\{" + _KEY + r"(?::[^{}]*)?\}")
+
+
+def substitute_regex_placeholders(text: str, ctx: Dict[str, Any]) -> str:
+    """Substitute into a regular expression with every value escaped, so a variable
+    (or a viewer's message) is matched as plain text and can't change the pattern."""
+    if not text or "{" not in text:
+        return text
+
+    def repl(m: re.Match) -> str:
+        key, fmt = _token_key_fmt(m)
+        out = resolve_placeholder(key, ctx, fmt)
+        return m.group(0) if out is None else re.escape(out)
+
+    return _TOKEN.sub(repl, text)
+
+
+def strip_unresolved_placeholders(text: str) -> str:
+    """Drop ``{tokens}`` that substitution left in place (no value for this event)."""
+    if not text or "{" not in text:
+        return text
+    return _UNRESOLVED.sub("", text)
+
+
+def has_unresolved_placeholders(text: str) -> bool:
+    """True when *text* still holds a ``{token}`` that substitution couldn't fill."""
+    return bool(text) and "{" in text and _UNRESOLVED.search(text) is not None
+
+
 _CMD_META = re.compile(r'([()%!^"<>&|])')
 
 
@@ -605,7 +688,9 @@ def substitute_shell_placeholders(
     POSIX (``/bin/sh``): a value outside quotes is ``shlex.quote``-d; inside
     ``"..."`` it is backslash-escaped (``\\ " $ ` ``); inside ``'...'`` each ``'``
     becomes ``'\\''``. So ``echo {message}``, ``echo "{message}"`` and
-    ``echo 'Hi {username}'`` are all safe.
+    ``echo 'Hi {username}'`` are all safe. A value placed right after a command
+    substitution opener (`` `{message}` ``, ``$({message})``) is run through
+    ``printf '%s'`` so viewer text is never executed as a command.
 
     Windows (``cmd.exe /c``): outside quotes the value goes through
     :func:`windows_cmd_quote`; inside a user-typed ``"..."`` the characters
@@ -631,15 +716,22 @@ def substitute_shell_placeholders(
             out.append(
                 _windows_in_quotes_safe(value) if state == '"' else windows_cmd_quote(value)
             )
-        elif state == '"':
-            out.append(re.sub(r'([\\"$`])', r"\\\1", value))
-        elif state == "'":
-            out.append(value.replace("'", "'\\''"))
         else:
-            out.append(shlex.quote(value))
+            # Right after `` ` `` or ``$(`` the value would be run as a command name;
+            # printf turns it back into plain text.
+            prefix = "printf '%s' " if state != "'" and _SUBST_OPENER.search("".join(out)) else ""
+            if state == '"':
+                out.append(prefix + re.sub(r'([\\"$`])', r"\\\1", value))
+            elif state == "'":
+                out.append(value.replace("'", "'\\''"))
+            else:
+                out.append(prefix + shlex.quote(value))
         pos = m.end()
     out.append(text[pos:])
     return "".join(out)
+
+
+_SUBST_OPENER = re.compile(r"(?:`|\$\()\s*$")
 
 
 def _shell_scan(segment: str, state: Optional[str], windows: bool) -> Optional[str]:

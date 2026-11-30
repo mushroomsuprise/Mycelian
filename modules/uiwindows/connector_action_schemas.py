@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -138,6 +139,15 @@ def _audio_mode_options(cfg: dict) -> Dict[str, str]:
     }
 
 
+def _audio_control_types() -> Dict[str, str]:
+    """App volume needs Windows' per-app mixer; other systems only change devices."""
+    import sys
+
+    if sys.platform == "win32":
+        return {"device": "Audio device", "application": "An app"}
+    return {"device": "Audio device"}
+
+
 def _poll_template_options(_cfg: dict) -> Dict[str, str]:
     def load() -> Dict[str, str]:
         from ..poll_manager import list_poll_template_names
@@ -167,6 +177,7 @@ _MOUSE_BUTTONS = {"left_click": "Left click", "right_click": "Right click", "mid
 
 ACTION_GROUPS: Tuple[Tuple[str, str], ...] = (
     ("Chat & social", "forum"),
+    ("Chatbot features", "smart_toy"),
     ("Twitch", "twitch"),
     ("Alerts & overlays", "notifications_active"),
     ("OBS", "obs"),
@@ -196,20 +207,22 @@ _add(ActionSpec("send_discord_message", "Send Discord message", "Chat & social",
     Field("message", "Message", "textarea", variables=True, preview=True, required=True),
 ], custom=True))
 _add(ActionSpec("add_greeting", "Add greeting", "Chat & social", "waving_hand", "Save a custom greeting for a viewer", [
-    Field("username", "Viewer name", default="{username}", variables=True, width="half"),
-    Field("user_id", "Viewer ID", default="{user_id}", variables=True, width="half"),
+    Field("username", "Viewer name", default="{username}", variables=True, width="half", required=True),
+    Field("user_id", "Viewer ID", default="{user_id}", variables=True, width="half", required=True,
+          help="Later actions can use {actionN.greeting_id}, for example in Update greeting."),
     Field("greeting_text", "Greeting", "textarea", variables=True, preview=True, required=True),
     Field("greeting_enabled", "Greeting turned on", "toggle", default=True),
 ]))
 _add(ActionSpec("update_greeting", "Update greeting", "Chat & social", "edit_note", "Change a saved greeting", [
-    Field("greeting_id", "Greeting ID", default="{greeting_id}", variables=True, required=True),
+    Field("greeting_id", "Greeting ID", variables=True, required=True, placeholder="{action1.greeting_id}",
+          help="Use {actionN.greeting_id} from an earlier Add greeting action."),
     Field("greeting_text", "New greeting (leave empty to keep)", "textarea", variables=True, preview=True),
     Field("greeting_enabled", "Greeting on/off", "select", default="",
           options={"": "Don't change", "on": "Turn on", "off": "Turn off"}, width="half"),
 ]))
 _add(ActionSpec("send_greeting", "Send greeting", "Chat & social", "record_voice_over", "Post a viewer's saved greeting", [
-    Field("username", "Viewer name", default="{username}", variables=True, width="half"),
-    Field("user_id", "Viewer ID", default="{user_id}", variables=True, width="half"),
+    Field("username", "Viewer name", default="{username}", variables=True, width="half", required=True),
+    Field("user_id", "Viewer ID", default="{user_id}", variables=True, width="half", required=True),
     Field("force_send", "Send even if greeted recently", "toggle", default=True),
 ]))
 
@@ -271,7 +284,8 @@ _add(ActionSpec("twitch_unban_user", "Unban a viewer", "Twitch", "how_to_reg", "
 _add(ActionSpec("twitch_delete_message", "Delete a chat message", "Twitch", "delete_sweep",
                 "Remove the message that started this connector", [
     Field("message_id", "Message ID", variables=True, default="{message_id}",
-          help="{message_id} is the message from a Chat message trigger."),
+          help="{message_id} is the message from a Twitch Chat message trigger. Kick and YouTube messages "
+               "can't be deleted this way."),
 ]))
 _add(ActionSpec("twitch_start_poll", "Start a poll", "Twitch", "ballot", "Start an overlay's poll from Chatbot → Polls", [
     Field("template", "Poll overlay", "select", options=_poll_template_options, required=True, strict=False),
@@ -297,11 +311,17 @@ _add(ActionSpec("trigger_alert", "Play an alert", "Alerts & overlays", "notifica
                 "Play one of your Alerts tab alerts", [
     Field("alert_type", "Alert", "select", default="bit", options=_alert_type_options, width="half", required=True),
     Field("amount", "Amount", default="{amount}", variables=True, width="half",
-          help="Picks which alert plays (bits, months, gifts, viewers or donation amount)."),
+          help="Picks which alert plays (bits, months, gifts, viewers or donation amount). When the event has "
+               "no {amount}, its own number is used (raid viewers, gift count or months)."),
     Field("username", "Viewer name", default="{username}", variables=True, width="half"),
     Field("reward_name", "Reward name", default="{reward_name}", variables=True, width="half",
           show=_is("alert_type", "point")),
-    Field("message", "Message", "textarea", default="{message}", variables=True, preview=True),
+    Field("tier", "Sub tier", "select", default="", width="half", show=_is("alert_type", "sub", "resub"),
+          options={"": "From the event", "1000": "Tier 1", "2000": "Tier 2", "3000": "Tier 3", "prime": "Prime"}),
+    Field("currency", "Currency", variables=True, default="", width="half", placeholder="USD",
+          show=_is("alert_type", "donation"), help="Empty: your alert currency (Alerts → Donations)."),
+    Field("message", "Message", "textarea", default="{message}", variables=True, preview=True,
+          help="Variables this event doesn't have (like {message} on a follow) are left out."),
 ]))
 _add(ActionSpec("display_banner", "Show a banner", "Alerts & overlays", "featured_video", "Scroll a message on the banner overlay", [
     Field("message", "Banner text", "textarea", variables=True, preview=True, required=True),
@@ -324,7 +344,8 @@ _add(ActionSpec("key_press", "Press keys / click", "Input & audio", "keyboard", 
     Field("action_mode", "Mode", "select", default="press", width="third", rerender=True,
           options=lambda cfg: ({"press": "Single click", "hold": "Press and hold", "repeat": "Several clicks"}
                                if cfg.get("input_type") == "mouse" else
-                               {"press": "Press and release", "hold": "Press and hold", "repeat": "Repeat"}),
+                               {"press": "Press and release", "hold": "Press and hold", "repeat": "Repeat",
+                                "release": "Let go (release held keys)"}),
           show=_not("input_type", "macro")),
     Field("key_sequence", "Keys", variables=True, required=True, width="third", placeholder="ctrl+shift+b",
           help="Use + to combine keys: ctrl+c, alt+tab, f12, up.", show=_is("input_type", "key")),
@@ -340,7 +361,7 @@ _add(ActionSpec("key_press", "Press keys / click", "Input & audio", "keyboard", 
 ]))
 _add(ActionSpec("audio_control", "Change volume", "Input & audio", "volume_up", "Set, mute or change a device or app volume", [
     Field("control_type", "Control", "select", default="device", width="third", rerender=True,
-          options={"device": "Audio device", "application": "An app"}),
+          options=lambda _cfg: _audio_control_types()),
     Field("target_device", "Device", "select", default="", options=_audio_device_options, width="third",
           show=_is("control_type", "device"), strict=False),
     Field("target_application", "App", "select", default="", options=_audio_app_options, width="third",
@@ -361,6 +382,8 @@ _add(ActionSpec("api_call", "Web request", "Files & web", "http", "Call a URL (w
     Field("body", "Body", "json", default="", variables=True, show=_not("method", "GET"),
           placeholder='{"user": "{username}", "amount": {amount}}',
           help="JSON is sent as JSON; anything else is sent as plain text."),
+    Field("timeout_seconds", "Give up after", "number", default=15, unit="sec", min=1, max=120, step=1,
+          integer=True, width="third"),
 ]))
 _add(ActionSpec("write_file", "Write to a file", "Files & web", "description", "Write or append text to a file", [
     Field("file_path", "File", variables=True, required=True, placeholder="logs/events.txt",
@@ -478,9 +501,130 @@ _add(ActionSpec("change_counter", "Change a counter", "Logic & variables", "expo
 ]))
 
 
+_add(ActionSpec("delete_variable", "Delete a variable", "Logic & variables", "backspace",
+                "Remove a saved global variable", [
+    Field("variable", "Name", required=True, placeholder="last_raider",
+          help="The {global.name} to remove. Deleting one that doesn't exist does nothing."),
+]))
+
+
+def _connector_options(_cfg: dict) -> Dict[str, str]:
+    try:
+        from ..connector_actions import connector_options
+
+        return connector_options()
+    except Exception:
+        return {}
+
+
+_add(ActionSpec("run_connector", "Run another connector", "Logic & variables", "play_circle",
+                "Run another connector's actions with this event", [
+    Field("connector", "Connector", "select", options=_connector_options, required=True, strict=False,
+          help="Its actions run with this event's variables; its trigger is skipped. It runs alongside this one, "
+               "so this connector doesn't wait for it. Up to 3 connectors can run each other in a row."),
+    Field("check_conditions", "Only when its own conditions pass", "toggle", default=False, width="half"),
+    Field("even_if_off", "Run it even when it's off", "toggle", default=False, width="half"),
+]))
+_add(ActionSpec("set_connector_enabled", "Turn a connector on or off", "Logic & variables", "toggle_on",
+                "Switch a connector on, off, or the other way", [
+    Field("connector", "Connector", "select", options=_connector_options, required=True, strict=False, width="half"),
+    Field("state", "Turn it", "select", default="off", width="half",
+          options={"on": "On", "off": "Off", "toggle": "The other way (on ↔ off)"},
+          help="A connector can turn itself off, for example to run only once."),
+]))
+
+_add(ActionSpec("alert_control", "Alert controls", "Alerts & overlays", "tune",
+                "Pause, resume, skip, clear or mute alerts", [
+    Field("operation", "Do", "select", default="pause", options={
+        "pause": "Pause alerts", "resume": "Resume alerts", "toggle_pause": "Pause / resume",
+        "skip": "Skip the current alert", "clear_queue": "Clear the alert queue",
+        "mute": "Mute alert sounds", "unmute": "Unmute alert sounds", "toggle_mute": "Mute / unmute",
+        "refresh_overlays": "Refresh overlays"}),
+]))
+_add(ActionSpec("clear_banner", "Clear banner", "Alerts & overlays", "playlist_remove",
+                "Take the chat overlay's banner down"))
+
+_add(ActionSpec("giveaway_control", "Giveaway", "Chatbot features", "redeem",
+                "Start a giveaway, close entries or draw winners (Chatbot → Giveaways)", [
+    Field("operation", "Do", "select", default="draw", rerender=True, width="half", clears=("keyword",), options={
+        "start": "Start (open entries)", "stop_entries": "Close entries", "draw": "Draw winners",
+        "announce": "Announce the winners again", "clear": "Clear the giveaway"},
+        help="Draw winners gives later actions {actionN.winner} and {actionN.winners}."),
+    Field("keyword", "Entry keyword (optional)", variables=True, width="half", placeholder="!enter",
+          show=_is("operation", "start"), help="Leave empty to keep the keyword set in Chatbot → Giveaways."),
+]))
+_add(ActionSpec("viewer_queue_control", "Viewer queue", "Chatbot features", "groups",
+                "Pick the next viewer, open or close the queue, or add someone (Chatbot → Queue)", [
+    Field("operation", "Do", "select", default="next", rerender=True, width="half", clears=("user", "note"), options={
+        "next": "Pick the next viewer", "random": "Pick a random viewer", "open": "Open the queue",
+        "close": "Close the queue", "toggle": "Open / close", "clear": "Empty the queue",
+        "clear_playing": "Clear who's playing", "add": "Add a viewer", "remove": "Remove a viewer"},
+        help="Picking gives later actions {actionN.viewer} (and {actionN.picked} for several)."),
+    Field("user", "Viewer", variables=True, default="{username}", width="half", required=True,
+          show=_is("operation", "add", "remove")),
+    Field("note", "Note (optional)", variables=True, placeholder="{message_after_conditions}",
+          show=_is("operation", "add"), help="Shown next to their name, like a gamertag."),
+]))
+_add(ActionSpec("qa_control", "Q&A", "Chatbot features", "forum",
+                "Show the next question, hide it, or add a question (Chatbot → Q&A)", [
+    Field("operation", "Do", "select", default="next", rerender=True, width="half", clears=("question", "user"),
+          options={"next": "Show the next question", "hide": "Hide the question", "approve_next": "Approve the next question",
+                   "clear_queue": "Clear waiting questions", "ask": "Add a question"},
+          help="Showing gives later actions {actionN.question} and {actionN.asker}."),
+    Field("user", "Asked by", variables=True, default="{username}", width="half", show=_is("operation", "ask")),
+    Field("question", "Question", "textarea", variables=True, preview=True, default="{message_after_conditions}",
+          required=True, show=_is("operation", "ask")),
+]))
+_add(ActionSpec("minigame_control", "Mini-games", "Chatbot features", "sports_esports",
+                "Start, skip ahead in, or stop a chat mini-game (Chatbot → Mini-games)", [
+    Field("operation", "Do", "select", default="start", rerender=True, width="half",
+          options={"start": "Start a game", "skip": "Skip to the next part", "stop": "Stop the game"}),
+    Field("game", "Game", "select", default="trivia", width="half", show=_is("operation", "start"),
+          options={"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race", "plinko": "Plinko"}),
+]))
+_add(ActionSpec("song_request_control", "Song requests", "Chatbot features", "queue_music",
+                "Request a song, skip the playing one, or clear the queue (Spotify Premium)", [
+    Field("operation", "Do", "select", default="add", rerender=True, width="half", clears=("song", "user"),
+          options={"add": "Request a song", "skip": "Skip the playing song", "clear_queue": "Clear waiting songs"},
+          help="Requesting gives later actions {actionN.title}, {actionN.artist} and {actionN.url}."),
+    Field("user", "Requested by", variables=True, default="{username}", width="half", show=_is("operation", "add")),
+    Field("song", "Song", variables=True, default="{message_after_conditions}", required=True,
+          placeholder="artist - song, or a Spotify link", show=_is("operation", "add"),
+          help="Your song request rules (length, explicit songs, blocklist, cooldown) still apply."),
+]))
+
+_add(ActionSpec("twitch_run_ad", "Run an ad", "Twitch", "smart_display", "Start an ad break now (you must be live)", [
+    Field("length", "Length", "select", default="60", width="half",
+          options={str(s): f"{s} seconds" if s < 60 or s % 60 else f"{s // 60} minute{'s' if s > 60 else ''}"
+                   for s in (30, 60, 90, 120, 150, 180)},
+          help="Later actions can use {actionN.length} and {actionN.retry_after} (seconds until the next ad can run)."),
+]))
+_add(ActionSpec("twitch_chat_mode", "Change chat mode", "Twitch", "tune",
+                "Turn slow, followers-only, emote-only or sub-only mode on or off", [
+    Field("mode", "Mode", "select", default="slow", rerender=True, width="third", clears=("value",), options={
+        "slow": "Slow mode", "followers": "Followers-only", "emote": "Emote-only", "subscribers": "Sub-only",
+        "unique": "Unique messages only"}),
+    Field("state", "Turn it", "select", default="on", rerender=True, width="third", options={"on": "On", "off": "Off"}),
+    Field("value", "Seconds between messages", variables=True, default="30", width="third",
+          show=lambda c: c.get("mode", "slow") == "slow" and c.get("state", "on") == "on", help="3 to 120."),
+    Field("value", "Followed for at least", variables=True, default="10", unit="min", width="third",
+          show=lambda c: c.get("mode") == "followers" and c.get("state", "on") == "on",
+          help="Minutes (0 lets any follower talk; up to 129600, 90 days)."),
+]))
+_add(ActionSpec("twitch_set_role", "Add or remove VIP / mod", "Twitch", "shield_person",
+                "Make a viewer a VIP or moderator, or take it away", [
+    Field("role", "Role", "select", default="vip", width="third", options={"vip": "VIP", "moderator": "Moderator"}),
+    Field("change", "Change", "select", default="add", width="third", options={"add": "Give it", "remove": "Take it away"}),
+    Field("user", "Viewer", variables=True, required=True, default="{username}", width="third",
+          help="Their name, @name or user ID"),
+], warning="Changing VIPs needs Twitch reconnected once after this update (Settings → Twitch)."))
+
+
 # Keys stored in the editor config that are not action kwargs.
 _BASE_ACTION_FIELDS = {"action_id", "action_type", "name", "description", "enabled", "delay_seconds", "parameters", "metadata"}
 _JSON_FIELDS = {"websocket_emit": ("event_data",), "api_call": ("headers", "body")}
+# Action settings the editor doesn't show but the action still uses; kept through a save.
+_PASSTHROUGH_FIELDS = {"audio_control": ("device_name",), "wait_until": ("check_every_s",)}
 
 
 def spec_for(action_type: Optional[str]) -> Optional[ActionSpec]:
@@ -543,9 +687,10 @@ def json_error(text: Any, context: Optional[dict] = None) -> str:
     candidate = text
     if context is not None:
         try:
-            from ..connector_placeholders import substitute_connector_placeholders
+            from ..connector_placeholders import substitute_json_placeholders
 
-            candidate = substitute_connector_placeholders(text, context)
+            # Same substitution as at runtime, so {"name": {username}} passes like it runs.
+            candidate = substitute_json_placeholders(text, context)
         except Exception:
             candidate = text
     try:
@@ -553,6 +698,25 @@ def json_error(text: Any, context: Optional[dict] = None) -> str:
         return ""
     except json.JSONDecodeError as exc:
         return f"Not valid JSON ({exc.msg}, line {exc.lineno})."
+
+
+_VARIABLE_NAME = re.compile(r"[A-Za-z0-9_]+")
+
+
+def _weights_problems(cfg: dict) -> List[str]:
+    text = str(cfg.get("weights") or "").strip()
+    if not text:
+        return []
+    parts = [p.strip() for p in text.replace(";", ",").split(",") if p.strip()]
+    try:
+        values = [float(p) for p in parts]
+    except ValueError:
+        return ["Chances must be numbers separated by commas, like 3, 1, 1."]
+    if any(v < 0 for v in values) or not any(v > 0 for v in values):
+        return ["Chances can't be negative, and at least one must be more than 0."]
+    if len(values) != _count(cfg.get("count"), 2):
+        return [f"Give one chance per action ({_count(cfg.get('count'), 2)}), or leave Chances empty."]
+    return []
 
 
 def config_problems(action_type: Optional[str], cfg: dict) -> List[str]:
@@ -566,7 +730,47 @@ def config_problems(action_type: Optional[str], cfg: dict) -> List[str]:
         if f.required and (value is None or (isinstance(value, str) and not value.strip()) or value == []):
             problems.append(f"{f.label} is empty.")
     if action_type == "send_chat_message" and not cfg.get("reply_targets"):
-        problems.append("Choose Twitch, YouTube or both.")
+        problems.append("Choose where to send it (Twitch, YouTube or Kick).")
+    if action_type == "update_greeting" and not str(cfg.get("greeting_text") or "").strip() \
+            and cfg.get("greeting_enabled") in ("", None):
+        problems.append("Type a new greeting or choose to turn it on or off.")
+    if action_type in ("set_variable", "change_counter", "delete_variable"):
+        name = str(cfg.get("variable") or "").strip()
+        if name and not _VARIABLE_NAME.fullmatch(name.removeprefix("global.")):
+            problems.append("The variable name can only use letters, digits and _.")
+    if action_type == "logic_random":
+        problems.extend(_weights_problems(cfg))
+    if action_type == "twitch_timeout_user":
+        seconds = str(cfg.get("seconds") or "").strip()
+        if seconds and "{" not in seconds:
+            try:
+                value = float(seconds)
+            except ValueError:
+                value = -1
+            if not 1 <= value <= 1209600:
+                problems.append("Seconds must be a number from 1 to 1209600 (14 days).")
+    if action_type == "twitch_chat_mode" and cfg.get("state", "on") == "on" and cfg.get("mode") in ("slow", "followers"):
+        value = str(cfg.get("value") or "").strip()
+        low, high = (3, 120) if cfg.get("mode") == "slow" else (0, 129600)
+        if value and "{" not in value:
+            try:
+                number = float(value)
+            except ValueError:
+                number = -1
+            if not low <= number <= high:
+                unit = "Seconds" if cfg.get("mode") == "slow" else "Minutes"
+                problems.append(f"{unit} must be a number from {low} to {high}.")
+    if action_type == "api_call":
+        url = str(cfg.get("url") or "").strip()
+        if url and not url.startswith("{") and not url.lower().startswith(("http://", "https://")):
+            problems.append("The URL must start with http:// or https://.")
+    if action_type in ("logic_if", "wait_until") and cfg.get("operator") == "regex_match":
+        pattern = str(cfg.get("right") or "")
+        if pattern and "{" not in pattern:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                problems.append(f"The pattern isn't valid ({exc.msg}).")
     if action_type == "send_discord_message" and not cfg.get("channels"):
         problems.append("Add at least one Discord channel.")
     if action_type == "template_control" and not (cfg.get("template_name") and cfg.get("control_action")):
@@ -610,10 +814,11 @@ def config_to_kwargs(action_type: str, cfg: dict) -> Dict[str, Any]:
         return {"message": cfg.get("message", "") or "", "channels": list(cfg.get("channels") or [])}
     if action_type == "trigger_alert":
         data = {k: str(cfg.get(k) or "") for k in ("amount", "username", "message") if str(cfg.get(k) or "").strip()}
-        if cfg.get("alert_type") == "point":
-            for key in ("reward_name", "reward_id"):
-                if str(cfg.get(key) or "").strip():
-                    data[key] = str(cfg[key])
+        extra = {"point": ("reward_name", "reward_id"), "sub": ("tier",), "resub": ("tier",),
+                 "donation": ("currency",)}.get(cfg.get("alert_type") or "", ())
+        for key in extra:
+            if str(cfg.get(key) or "").strip():
+                data[key] = str(cfg[key])
         return {"alert_type": cfg.get("alert_type") or "bit", "alert_data": data}
 
     kwargs: Dict[str, Any] = {}
@@ -632,6 +837,9 @@ def config_to_kwargs(action_type: str, cfg: dict) -> Dict[str, Any]:
     if action_type == "update_greeting":
         choice = kwargs.pop("greeting_enabled", "")
         kwargs["greeting_enabled"] = {"on": True, "off": False}.get(choice)
+    for key in _PASSTHROUGH_FIELDS.get(action_type, ()):
+        if cfg.get(key) not in (None, ""):
+            kwargs[key] = cfg[key]
     return kwargs
 
 
@@ -686,7 +894,7 @@ def action_to_config(action: Any) -> Dict[str, Any]:
         except Exception:
             alert_type = raw.get("alert_type") or "bit"
         cfg = {"alert_type": alert_type}
-        for k in ("amount", "username", "message", "reward_name", "reward_id"):
+        for k in ("amount", "username", "message", "reward_name", "reward_id", "tier", "currency"):
             if k in data:
                 cfg[k] = data[k]
         return cfg

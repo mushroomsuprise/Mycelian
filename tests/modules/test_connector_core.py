@@ -431,3 +431,95 @@ def test_event_data_builders(monkeypatch):
     assert sc["event_type"] == "youtube_superchat" and sc["display_amount"] == "$2.50"
     st = EventData.from_youtube_superchat("u", 1, event_type="youtube_supersticker")
     assert st["event_type"] == "youtube_supersticker" and st["source"] == "youtube"
+
+
+# --------------------------------------------------------------------------- audit fixes
+
+
+class _Flow(BaseAction):
+    """Stand-in action: records its label; an If/Random stand-in skips like the real ones."""
+
+    def __init__(self, label, log, kind=ActionType.WRITE_FILE, skip=(), **extra):
+        super().__init__(action_id=label, action_type=kind, name=label)
+        self.label, self.log, self.skip = label, log, skip
+        for k, v in extra.items():
+            setattr(self, k, v)
+
+    async def execute(self, trigger_data, event_data):
+        self.log.append(self.label)
+        trigger_data["flow"]["skip"].update(self.skip)
+        return True
+
+
+def test_skipped_if_block_skips_its_own_children():
+    log = []
+    # 1: outer If (false) skips slot 2 (the inner If); the inner If governs slot 3.
+    actions = [
+        _Flow("outer", log, ActionType.LOGIC_IF, skip={2}, then_count=1, else_count=0),
+        _Flow("inner", log, ActionType.LOGIC_IF, then_count=1, else_count=0),
+        _Flow("inner-then", log),
+        _Flow("after", log),
+    ]
+    c = Connector(connector_id="c", name="n", trigger=trig(), actions=actions)
+    info = {}
+    assert run(c.process_event({}, run_info=info)) is True
+    assert log == ["outer", "after"] and info["actions_run"] == 2
+
+
+def test_game_hook_inside_a_block_does_not_block_the_connector(monkeypatch):
+    fake_module(monkeypatch, "game_hooks_service",
+                game_hooks_service=SimpleNamespace(is_game_hook_ready=lambda g: False))
+    hook = SimpleNamespace(enabled=True, action_type=ActionType.GAME_HOOK, game_id="ff7")
+    branch = SimpleNamespace(enabled=True, action_type=ActionType.LOGIC_IF, then_count=1, else_count=0)
+    assert Connector(connector_id="c", name="n", trigger=trig(),
+                     actions=[branch, hook])._game_hook_prerequisites_unmet() is False
+    assert Connector(connector_id="c", name="n", trigger=trig(),
+                     actions=[hook, branch])._game_hook_prerequisites_unmet() is True
+
+
+def test_test_run_runs_while_off_and_reports_reason():
+    log = []
+    c = Connector(connector_id="c", name="n", enabled=False, trigger=trig(), actions=[_Flow("a", log)])
+    off = {}
+    assert run(c.process_event({}, run_info=off)) is False and off["reason"] == "off"
+    info = {}
+    assert run(c.process_event({}, test=True, run_info=info)) is True
+    assert log == ["a"] and info["reason"] == "" and c.trigger_count == 0
+
+
+def test_message_after_conditions_cuts_at_the_matched_text():
+    conds = [TriggerCondition(field="message", operator=Op.CONTAINS, value="STRASSE", case_sensitive=False)]
+    assert core.message_after_trigger_conditions("go Strasse now", conds) == "go  now"
+    out = core.message_after_trigger_conditions("İstanbul hello", [
+        TriggerCondition(field="message", operator=Op.BEGINS_WITH, value="İstanbul", case_sensitive=False)])
+    assert out == "hello"
+    ends = core.message_after_trigger_conditions("hello WORLD", [
+        TriggerCondition(field="message", operator=Op.ENDS_WITH, value="world", case_sensitive=False)])
+    assert ends == "hello"
+
+
+# --------------------------------------------------------------------------- "Run another connector" runs
+
+
+def test_chained_run_skips_trigger_and_switch_but_can_check_conditions(monkeypatch):
+    seen = []
+    c = Connector(connector_id="c1", name="Conn", enabled=False,
+                  trigger=trig(want=False, cooldown_seconds=600, conditions=[cond("amount", Op.GREATER_THAN, "5")]),
+                  actions=[act(1, seen=seen)])
+    # Outside a chain: off, and the trigger doesn't want the event.
+    assert not run(c.process_event({"amount": 1}))
+    token = core.set_chained_run(core.ChainedRun(depth=1, check_conditions=False, from_connector_id="other"))
+    try:
+        assert run(c.process_event({"amount": 1}))
+        assert run(c.process_event({"amount": 1}))  # its cooldown doesn't block chained runs
+        assert len(seen) == 2 and c.trigger_count == 2
+    finally:
+        core.reset_chained_run(token)
+    token = core.set_chained_run(core.ChainedRun(depth=1, check_conditions=True))
+    try:
+        info = {}
+        assert not run(c.process_event({"amount": 1}, run_info=info)) and info["reason"] == "conditions"
+        assert run(c.process_event({"amount": 9}))
+    finally:
+        core.reset_chained_run(token)
+    assert core.current_chained_run() is None

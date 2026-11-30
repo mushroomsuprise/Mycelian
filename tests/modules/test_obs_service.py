@@ -1143,8 +1143,9 @@ def test_register_callbacks_handlers(monkeypatch):
     svc._register_callbacks()
     names = [f.__name__ for f in registered]
     assert names == ["on_current_program_scene_changed", "on_stream_state_changed",
-                     "on_record_state_changed", "on_input_mute_state_changed", "on_replay_buffer_saved"]
-    scene, stream, record, mute, replay = registered
+                     "on_record_state_changed", "on_input_mute_state_changed", "on_replay_buffer_saved",
+                     "on_virtualcam_state_changed", "on_replay_buffer_state_changed", "on_studio_mode_state_changed"]
+    scene, stream, record, mute, replay = registered[:5]
 
     scene(SimpleNamespace(scene_name="Main", previous_scene_name="Intro"))
     scene({"sceneName": None})
@@ -1163,8 +1164,9 @@ def test_register_callbacks_handlers(monkeypatch):
                          "scene_name": "Main", "previous_scene_name": "Intro", "username": ""}
     assert events[1]["scene_name"] == "" and events[1]["previous_scene_name"] == ""
     assert events[2] == {"event_type": "obs_stream_state", "source": "obs", "timestamp": 123.0,
-                         "output_active": True, "output_state": "OBS_WEBSOCKET_OUTPUT_STARTED", "username": ""}
-    assert events[3]["output_state"] == "stopped"
+                         "output_active": True, "output_state": "OBS_WEBSOCKET_OUTPUT_STARTED", "state": "started",
+                         "username": ""}
+    assert events[3]["output_state"] == "stopped" and events[3]["state"] == "stopped"
     assert events[4]["event_type"] == "obs_record_state" and events[4]["output_active"] is True
     assert events[6] == {"event_type": "obs_input_mute", "source": "obs", "timestamp": 123.0,
                          "input_name": "Mic", "input_muted": True, "username": ""}
@@ -1175,3 +1177,24 @@ def test_register_callbacks_handlers(monkeypatch):
     assert waiter.result(0) == "C:\\Videos\\Replay 1.mkv"
     assert events[8] == {"event_type": "obs_replay_saved", "source": "obs", "timestamp": 123.0,
                          "file_path": "C:\\Videos\\Replay 1.mkv", "file_name": "Replay 1.mkv", "username": ""}
+
+
+def test_virtualcam_replay_buffer_and_studio_mode_triggers(monkeypatch):
+    monkeypatch.setattr(obs.time, "time", lambda: 5.0)
+    registered = []
+    svc = obs.ObsServiceImpl()
+    svc._ev_client = SimpleNamespace(callback=SimpleNamespace(register=lambda fns: registered.extend(fns)))
+    events = []
+    svc._enqueue_connector_event = lambda e: events.append(e)
+    svc._register_callbacks()
+    by_name = {f.__name__: f for f in registered}
+    vcam = by_name["on_virtualcam_state_changed"]
+    vcam(SimpleNamespace(output_active=False, output_state="OBS_WEBSOCKET_OUTPUT_STARTING"))
+    assert events == []  # in-between steps don't fire
+    vcam(SimpleNamespace(output_active=True, output_state="OBS_WEBSOCKET_OUTPUT_STARTED"))
+    assert events[-1]["event_type"] == "obs_virtualcam_state" and events[-1]["state"] == "started"
+    by_name["on_replay_buffer_state_changed"]({"outputActive": False, "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPED"})
+    assert events[-1]["event_type"] == "obs_replay_buffer_state" and events[-1]["output_active"] is False
+    by_name["on_studio_mode_state_changed"](SimpleNamespace(studio_mode_enabled=True))
+    assert events[-1] == {"event_type": "obs_studio_mode", "source": "obs", "timestamp": 5.0, "enabled": True,
+                          "username": ""}

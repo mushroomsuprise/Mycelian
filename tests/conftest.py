@@ -144,6 +144,18 @@ def _reset_twitch_shoutout_cooldowns():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_connector_run_history():
+    """Connector run history is process-wide; one test's failed run must not show on the next."""
+    yield
+    hist = sys.modules.get("modules.connector_run_history")
+    if hist is not None and getattr(hist, "_history", None) is not None:
+        timer = getattr(hist._history, "_timer", None)
+        if timer is not None:
+            timer.cancel()
+        hist._history = None
+
+
+@pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _guarded_connect_ex)

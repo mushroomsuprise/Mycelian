@@ -644,3 +644,17 @@ def test_initialize_cleanup_get_listener(monkeypatch):
     monkeypatch.setattr(hl, "hotkey_listener", SimpleNamespace(start=boom, stop=boom))
     hl.initialize()
     hl.cleanup()
+
+
+def test_wayland_notice(monkeypatch, notes):
+    monkeypatch.setattr(hl.sys, "platform", "linux")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setenv("XDG_SESSION_TYPE", "x11")
+    hl._check_wayland()
+    assert notes == []
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    hl._check_wayland()
+    hl._check_wayland()
+    assert len(notes) == 1 and notes[0][1]["dedupe_key"] == "hotkeys:wayland"
+    monkeypatch.setattr(hl.sys, "platform", "win32")
+    assert hl._is_wayland_session() is False

@@ -31,7 +31,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,40 @@ _action_problem: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = contextvar
     "connector_action_problem", default=None
 )
 _MAX_CAPTURED_LOG_LINES = 6
+
+
+# --- "Run another connector" ---------------------------------------------------
+@dataclass(frozen=True)
+class ChainedRun:
+    """A run started by a "Run another connector" action.
+
+    Carried in a context variable (copied into the run's task), never in the event,
+    so nothing from outside (a webhook body, chat text) can fake it.
+    """
+
+    depth: int = 1
+    check_conditions: bool = False
+    from_connector_id: str = ""
+
+
+MAX_CHAIN_DEPTH = 3
+_chained_run: "contextvars.ContextVar[Optional[ChainedRun]]" = contextvars.ContextVar(
+    "connector_chained_run", default=None
+)
+
+
+def current_chained_run() -> Optional[ChainedRun]:
+    """The chain this code runs in (None outside a "Run another connector" run)."""
+    return _chained_run.get()
+
+
+def set_chained_run(run: Optional[ChainedRun]) -> "contextvars.Token":
+    """Mark tasks created until the matching reset as part of *run* (returns the reset token)."""
+    return _chained_run.set(run)
+
+
+def reset_chained_run(token: "contextvars.Token") -> None:
+    _chained_run.reset(token)
 
 
 def report_action_problem(reason: str, hint: str = "", details: str = "") -> None:
@@ -67,6 +101,32 @@ def current_action_connector() -> Optional[tuple]:
     if slot is None or "connector_id" not in slot:
         return None
     return slot["connector_id"], slot.get("connector_name", "")
+
+
+# Events caused by a connector (e.g. "Variable changed") carry ``chain_depth`` and
+# ``from_connector_id``; past MAX_CHAIN_DEPTH (above) they are dropped so connectors
+# can't loop forever.
+
+
+def _int_or_zero(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def chain_fields() -> Optional[Dict[str, Any]]:
+    """Fields for an event the running connector action causes, or None when it would go too deep.
+
+    Outside a connector action this is ``{}`` (a fresh chain).
+    """
+    slot = _action_problem.get()
+    if slot is None or "connector_id" not in slot:
+        return {}
+    depth = _int_or_zero(slot.get("chain_depth")) + 1
+    if depth >= MAX_CHAIN_DEPTH:
+        return None
+    return {"chain_depth": depth, "from_connector_id": slot["connector_id"]}
 
 
 def mark_action_skipped() -> None:
@@ -252,6 +312,40 @@ class TriggerType(Enum):
     GAME_GOAL_PROGRESS = "game_goal_progress"
     GAME_GOAL_COMPLETED = "game_goal_completed"
 
+    # Spore Studio template results (wheel result, timer finished, goal reached…)
+    TEMPLATE_OUTPUT = "template_output"
+    # Chatbot features
+    GIVEAWAY_STARTED = "giveaway_started"
+    GIVEAWAY_ENTRY = "giveaway_entry"
+    GIVEAWAY_CLOSED = "giveaway_closed"
+    GIVEAWAY_WINNER = "giveaway_winner"
+    VIEWER_QUEUE_JOINED = "viewer_queue_joined"
+    VIEWER_QUEUE_PICKED = "viewer_queue_picked"
+    QA_QUESTION_ASKED = "qa_question_asked"
+    QA_QUESTION_SHOWN = "qa_question_shown"
+    MINIGAME_STARTED = "minigame_started"
+    MINIGAME_FINISHED = "minigame_finished"
+    SONG_REQUEST_ADDED = "song_request_added"
+    SONG_REQUEST_SKIPPED = "song_request_skipped"
+    CHATBOT_POLL_STARTED = "chatbot_poll_started"
+    CHATBOT_POLL_ENDED = "chatbot_poll_ended"
+    # More platform events
+    TWITCH_WATCH_STREAK = "twitch_watch_streak"
+    TWITCH_GOAL_PROGRESS = "twitch_goal_progress"
+    TWITCH_GOAL_END = "twitch_goal_end"
+    TWITCH_SUB_ENDED = "twitch_sub_ended"
+    TWITCH_AD_WARNING = "twitch_ad_warning"
+    TWITCH_AD_BREAK_END = "twitch_ad_break_end"
+    YOUTUBE_STREAM_ONLINE = "youtube_stream_online"
+    YOUTUBE_STREAM_OFFLINE = "youtube_stream_offline"
+    SPOTIFY_SONG_CHANGED = "spotify_song_changed"
+    ALERT_STARTED = "alert_started"
+    ALERT_FINISHED = "alert_finished"
+    VARIABLE_CHANGED = "variable_changed"
+    OBS_VIRTUALCAM_STATE = "obs_virtualcam_state"
+    OBS_STUDIO_MODE = "obs_studio_mode"
+    OBS_REPLAY_BUFFER_STATE = "obs_replay_buffer_state"
+
     # Matches any connector-processed event type
     ANY = "any"
 
@@ -327,6 +421,25 @@ class ActionType(Enum):
     WAIT_UNTIL = "wait_until"
     SET_VARIABLE = "set_variable"
     CHANGE_COUNTER = "change_counter"
+    DELETE_VARIABLE = "delete_variable"
+    RUN_CONNECTOR = "run_connector"
+    SET_CONNECTOR_ENABLED = "set_connector_enabled"
+
+    # Alerts and the chat banner
+    ALERT_CONTROL = "alert_control"
+    CLEAR_BANNER = "clear_banner"
+
+    # Chatbot features
+    GIVEAWAY_CONTROL = "giveaway_control"
+    VIEWER_QUEUE_CONTROL = "viewer_queue_control"
+    QA_CONTROL = "qa_control"
+    MINIGAME_CONTROL = "minigame_control"
+    SONG_REQUEST_CONTROL = "song_request_control"
+
+    # More Twitch
+    TWITCH_RUN_AD = "twitch_run_ad"
+    TWITCH_CHAT_MODE = "twitch_chat_mode"
+    TWITCH_SET_ROLE = "twitch_set_role"
 
 
 @dataclass
@@ -547,33 +660,31 @@ def message_after_trigger_conditions(
         if not exp:
             continue
         case_sensitive = cond.case_sensitive
+        # Case-insensitive removal works on match positions in the original
+        # text, so letters whose lower-case form has another length can't
+        # shift the cut.
+        flags = 0 if case_sensitive else re.IGNORECASE
+        quoted = re.escape(exp)
         if op == ComparisonOperator.CONTAINS:
-            if case_sensitive:
-                if exp in msg:
-                    msg = msg.replace(exp, "", 1)
-            else:
-                low, sub = msg.lower(), exp.lower()
-                i = low.find(sub)
-                if i >= 0:
-                    msg = (msg[:i] + msg[i + len(exp) :]).strip()
+            m = re.search(quoted, msg, flags)
+            if m:
+                msg = (msg[: m.start()] + msg[m.end() :]).strip()
         elif op == ComparisonOperator.STARTS_WITH:
             # First-word match: strip the first token when it equals the expected value
             parts = msg.split(None, 1)
             if parts:
-                check_tok = parts[0] if case_sensitive else parts[0].lower()
-                check_e = exp if case_sensitive else exp.lower()
+                check_tok = parts[0] if case_sensitive else parts[0].casefold()
+                check_e = exp if case_sensitive else exp.casefold()
                 if check_tok == check_e:
                     msg = parts[1] if len(parts) > 1 else ""
         elif op == ComparisonOperator.BEGINS_WITH:
-            check_m = msg if case_sensitive else msg.lower()
-            check_e = exp if case_sensitive else exp.lower()
-            if check_m.startswith(check_e):
-                msg = msg[len(exp) :]
+            m = re.match(quoted, msg, flags)
+            if m:
+                msg = msg[m.end() :]
         elif op == ComparisonOperator.ENDS_WITH:
-            check_m = msg if case_sensitive else msg.lower()
-            check_e = exp if case_sensitive else exp.lower()
-            if check_m.endswith(check_e):
-                msg = msg[: len(msg) - len(exp)]
+            m = re.search(quoted + r"\Z", msg, flags)
+            if m:
+                msg = msg[: m.start()]
         msg = msg.strip()
     return msg
 
@@ -668,12 +779,20 @@ class Connector:
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def _game_hook_prerequisites_unmet(self) -> bool:
-        """If any enabled game-hook action's hook is off or not attached, skip the whole connector."""
+        """If a game-hook action that always runs has its hook off or not attached, skip the connector.
+
+        Hook actions inside an If / Pick at random block may not run, so they
+        don't hold the whole connector back; they report their own problem
+        when they do run.
+        """
         game_ids: set = set()
-        for action in self.actions:
+        governed = _governed_slots(self.actions)
+        for index, action in enumerate(self.actions, start=1):
             if not action.enabled:
                 continue
             if action.action_type != ActionType.GAME_HOOK:
+                continue
+            if index in governed:
                 continue
             gid = str(getattr(action, "game_id", "ff7") or "ff7").strip() or "ff7"
             game_ids.add(gid)
@@ -691,52 +810,112 @@ class Connector:
                 return True
         return False
 
-    async def process_event(self, event_data: Dict[str, Any], *, report_failures: bool = True) -> bool:
+    async def process_event(
+        self,
+        event_data: Dict[str, Any],
+        *,
+        report_failures: bool = True,
+        test: bool = False,
+        run_info: Optional[Dict[str, Any]] = None,
+    ) -> bool:
         """Process an event and potentially trigger actions.
 
-        Actions that fail are collected in ``self.last_action_failures`` and, when
-        *report_failures* is True (live events), each one is shown as a notification
-        (deduplicated per connector and action). Tests pass False and show the list.
+        Actions that fail are collected per run (in *run_info* ``["failures"]``,
+        and in ``self.last_action_failures`` for older callers) and, when
+        *report_failures* is True (live events), each one is shown as a
+        notification (deduplicated per connector and action).
+
+        *test* runs ignore the on/off switch and the cooldown and leave the
+        cooldown, run count and last-run time untouched. *run_info* (a dict the
+        caller passes) gets ``reason`` ("" when it ran, else "off", "no_trigger",
+        "game_hook", "cooldown" or "conditions"), ``failures`` and ``actions_run``.
         """
-        self.last_action_failures = []
-        if not self.enabled or not self.trigger:
+        info: Dict[str, Any] = run_info if run_info is not None else {}
+        failures: List[Dict[str, Any]] = []
+        info.update({"reason": "", "failures": failures, "actions_run": 0})
+        if not self.trigger:
+            info["reason"] = "no_trigger"
+            return False
+        # "Run another connector" runs this connector's actions whatever its trigger is
+        # (the action already decided about the on/off switch).
+        chained = None if test else current_chained_run()
+        if not self.enabled and not test and chained is None:
+            info["reason"] = "off"
+            return False
+        if not test and event_data.get("from_connector_id") == self.connector_id:
+            # This connector caused the event (e.g. it changed the variable): don't loop.
+            info["reason"] = "loop"
             return False
 
         if self._game_hook_prerequisites_unmet():
+            info["reason"] = "game_hook"
             return False
 
         # Check if trigger should fire
-        trigger_result = self.trigger.trigger(event_data)
-        if not trigger_result:
-            return False
-
-        # Update connector stats
-        self.last_triggered = time.time()
-        self.trigger_count += 1
+        if test:
+            if not self.trigger.should_trigger(event_data):
+                info["reason"] = "conditions"
+                return False
+        elif chained is not None:
+            if chained.check_conditions and not self.trigger.evaluate_conditions(event_data):
+                info["reason"] = "conditions"
+                return False
+            self.last_triggered = time.time()
+            self.trigger_count += 1
+        else:
+            if not self.trigger.can_trigger():
+                info["reason"] = "cooldown" if self.trigger.enabled else "off"
+                return False
+            if not self.trigger.trigger(event_data):
+                info["reason"] = "conditions"
+                return False
+            # Update connector stats
+            self.last_triggered = time.time()
+            self.trigger_count += 1
 
         # Execute all actions; action_results (1-based slot keys) is filled by actions
         # that produce outputs, e.g. game hook query_inventory, for {actionN.field} placeholders.
         success_count = 0
+        raw_message = event_data.get("message")
         msg_after = message_after_trigger_conditions(
-            str(event_data.get("message", "")), self.trigger.conditions
+            "" if raw_message is None else str(raw_message), self.trigger.conditions
         )
         action_results: Dict[str, Dict[str, Any]] = {}
         # Logic actions (If, Pick at random, Wait until) skip later slots or stop the run.
-        flow: Dict[str, Any] = {"skip": set(), "stop": False, "total": len(self.actions)}
+        flow: Dict[str, Any] = {
+            "skip": set(),
+            "stop": False,
+            "total": len(self.actions),
+            # 1-based slots for logic blocks (nested skips, enabled-only random picks).
+            "actions": list(self.actions),
+        }
         enabled_slots = [
             (idx + 1, act)
             for idx, act in enumerate(self.actions)
             if act.enabled
         ]
+        actions_run = 0
+        run_started = self.last_triggered if not test else time.time()
         for _seq_index, (action_index, action) in enumerate(enabled_slots):
             if flow["stop"]:
                 break
             if action_index in flow["skip"]:
+                # A skipped If / Pick at random never runs, so the actions it
+                # governs are skipped with it (nested blocks stay together).
+                span = _block_span(action)
+                if span:
+                    flow["skip"].update(range(action_index + 1, action_index + 1 + span))
                 continue
+            actions_run += 1
             delay = float(getattr(action, "delay_seconds", 0) or 0)
             if delay > 0:
                 await asyncio.sleep(delay)
-            slot: Dict[str, Any] = {"connector_id": self.connector_id, "connector_name": self.name}
+            slot: Dict[str, Any] = {
+                "connector_id": self.connector_id,
+                "connector_name": self.name,
+                # How many connector runs led here (events this run causes carry +1).
+                "chain_depth": _int_or_zero(event_data.get("chain_depth")),
+            }
             token = _action_problem.set(slot)
             success = False
             try:
@@ -748,7 +927,7 @@ class Connector:
                         "connector_name": self.name,
                         # Counted after the increment above: 1 on the first run.
                         "trigger_count": self.trigger_count,
-                        "triggered_at": self.last_triggered,
+                        "triggered_at": run_started,
                         "message_after_conditions": msg_after,
                         "action_index": action_index,
                         "action_results": action_results,
@@ -776,14 +955,48 @@ class Connector:
                     "hint": slot.get("hint", ""),
                     "details": details,
                 }
-                self.last_action_failures.append(failure)
+                failures.append(failure)
                 if report_failures:
                     _notify_action_failure(self, failure)
 
+        info["actions_run"] = actions_run
+        # Older callers read this; each run builds its own list, so a run that
+        # overlaps another no longer clears or mixes its failures.
+        self.last_action_failures = failures
         logger.info(
-            f"Connector '{self.name}' executed {success_count}/{len(self.actions)} actions"
+            f"Connector '{self.name}' executed {success_count}/{actions_run} actions"
         )
         return success_count > 0
+
+
+_MAX_BLOCK = 50  # same limit as connector_actions.MAX_BLOCK
+
+
+def _clamped(value: Any, low: int, default: int) -> int:
+    try:
+        return max(low, min(_MAX_BLOCK, int(float(value))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _block_span(action: Any) -> int:
+    """How many following slots an If / Pick at random action governs (0 for other actions)."""
+    kind = getattr(action, "action_type", None)
+    if kind == ActionType.LOGIC_IF:
+        return _clamped(getattr(action, "then_count", 1), 0, 1) + _clamped(getattr(action, "else_count", 0), 0, 0)
+    if kind == ActionType.LOGIC_RANDOM:
+        return _clamped(getattr(action, "count", 2), 1, 2)
+    return 0
+
+
+def _governed_slots(actions: List[Any]) -> set:
+    """1-based slots inside an enabled If / Pick at random block (they may not run)."""
+    governed: set = set()
+    for index, action in enumerate(actions, start=1):
+        if getattr(action, "enabled", False):
+            span = _block_span(action)
+            governed.update(range(index + 1, index + 1 + span))
+    return governed
 
 
 def normalize_sub_tier(raw: Any) -> int:

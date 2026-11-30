@@ -550,6 +550,8 @@ def test_field_kinds_audio_api_banner(env):
 
 
 def test_select_with_no_options(env, monkeypatch):
+    # App volume is offered on Windows only.
+    monkeypatch.setattr(schemas, "_audio_control_types", lambda: {"device": "Audio device", "application": "An app"})
     conn = chat_connector(actions=[create_action(A.AUDIO_CONTROL, "a1", "n", control_type="application",
                                                  target_application="")])
     for spec in schemas.ACTION_SPECS.values():
@@ -833,7 +835,7 @@ def test_save_with_problems_opens_bad_actions(env):
 def test_save_update_and_test_after(env, monkeypatch):
     conn = chat_connector()
     tested = []
-    monkeypatch.setattr(ce, "run_connector_test", lambda cid: tested.append(cid))
+    monkeypatch.setattr(ce, "run_connector_test", lambda cid, on_done=None: tested.append(cid))
 
     async def check(user, ed):
         ed.state.name = "Renamed"
@@ -885,5 +887,208 @@ def test_unreadable_action_warning(env, monkeypatch):
     async def check(user, ed):
         assert env.notes[0][1]["title"] == "Some action settings couldn't be read"
         assert "action 1 (send chat message)" in env.notes[0][0]
+
+    editor(env, check, "c1", [conn])
+
+
+# --------------------------------------------------------------------------- audit fixes
+
+
+def test_drop_before_after_and_reorder_warning(env):
+    from types import SimpleNamespace as NS
+
+    acts = [create_action(A.SEND_CHAT_MESSAGE, f"a{i}", "n", message=f"m{i}") for i in range(3)]
+    acts[2].message = "Earlier said {action1.result}"
+    conn = chat_connector(actions=acts)
+
+    async def check(user, ed):
+        ids = lambda: [a["action_id"] for a in ed.state.actions]  # noqa: E731
+        ed._drop_action(NS(args={"from": 0, "after": False}), 2)  # top half of card 3: before it
+        assert ids() == ["a1", "a0", "a2"]
+        assert env.notes[-1][1]["title"] == "Action numbers changed"
+        assert "{action1.…}" in env.notes[-1][0]
+        ed._drop_action(NS(args={"from": 0, "after": True}), 2)  # bottom half: after it
+        assert ids() == ["a0", "a2", "a1"]
+        ed._drop_action(NS(args={"from": "x"}), 1)  # malformed: ignored
+        assert ids() == ["a0", "a2", "a1"]
+
+    editor(env, check, "c1", [conn])
+
+
+def test_undo_expiry_keeps_cards_and_moves_clear_undo(env):
+    acts = [create_action(A.SEND_CHAT_MESSAGE, f"a{i}", "n", message=f"m{i}") for i in range(4)]
+    conn = chat_connector(actions=acts)
+
+    async def check(user, ed):
+        ed._remove_action(0)
+        cards = [r["card"] for r in ed._action_refs.values()]
+        assert ed._undo_bar is not None
+        env.scheduled[-1]()  # the 8 s undo window ends
+        assert ed._last_removed is None and ed._undo_bar is None
+        assert all(not c.is_deleted for c in cards)  # cards (and whatever is being typed) stay
+        ed._remove_action(0)
+        ed._move_action(0, 1)
+        assert ed._last_removed is None  # positions changed: no stale "put back at N"
+
+    editor(env, check, "c1", [conn])
+
+
+def test_legacy_hotkey_and_schedule_load():
+    hotkey = create_trigger(T.HOTKEY, "t1", "T", modifiers=["ctrl", "shift"], key_code="f9")
+    hotkey.key_combination = ""
+    state = ce.state_from_connector(Connector(connector_id="h", name="H", trigger=hotkey, actions=[]))
+    assert state.trigger["key_combination"] == "ctrl+shift+f9"
+    sched = create_trigger(T.SCHEDULE, "t2", "T", schedule_pattern="30 7 * * *")
+    state = ce.state_from_connector(Connector(connector_id="s", name="S", trigger=sched, actions=[]))
+    assert state.trigger["specific_time"] == "07:30"
+
+
+def test_hotkey_needs_a_real_key():
+    assert not ce.hotkey_has_key("ctrl+shift")
+    assert ce.hotkey_has_key("ctrl+shift+b")
+    state = ce.EditorState(connector_id="x", is_new=True, name="n", trigger_type="hotkey",
+                           trigger={"key_combination": "ctrl+alt"})
+    assert "Add a key to the hotkey, not just Ctrl, Alt, Shift or Cmd." in ce.state_problems(state)
+
+
+def test_hotkey_conflict_lists_app_hotkeys_and_off_connectors(env, monkeypatch):
+    other = chat_connector("c2", ttype=T.HOTKEY, key_combination="ctrl+b")
+    other.enabled = False
+    conn = chat_connector("c1", ttype=T.HOTKEY, key_combination="ctrl+k")
+    fake_module(monkeypatch, "quick_hotkeys", load=lambda: [{"action": "skip_alert", "combo": "ctrl+k"}],
+                clean=lambda rows: rows)
+    fake_module(monkeypatch, "quick_actions", BY_ID={"skip_alert": SimpleNamespace(label="Skip alert")})
+
+    async def check(user, ed):
+        assert ed._hotkey_conflict("ctrl+b") == "Also used by: Conn c2 (off)"
+        assert ed._hotkey_conflict("ctrl+k") == "Also used by: app hotkey “Skip alert” (both will run)"
+        assert ed._hotkey_conflict("ctrl+z") == ""
+
+    editor(env, check, "c1", [conn, other])
+
+
+def test_duplicate_name_is_a_soft_warning(env):
+    conn = chat_connector("c1")
+    twin = chat_connector("c2")
+    twin.name = "Conn c1"
+
+    async def check(user, ed):
+        ed.refresh_live()
+        assert ed.status_label.text.startswith("Ready to save. Another connector is also called “Conn c1”")
+        assert ed.save() is True
+
+    editor(env, check, "c1", [conn, twin])
+
+
+def test_save_and_test_calls_back(env, monkeypatch):
+    conn = chat_connector()
+    calls = []
+    monkeypatch.setattr(ce, "run_connector_test", lambda cid, on_done=None: calls.append((cid, on_done)))
+
+    async def check(user, ed):
+        ed.on_tested = lambda cid: None
+        assert ed.save(test_after=True) is True
+        assert calls == [("c1", ed.on_tested)]
+
+    editor(env, check, "c1", [conn])
+
+
+def test_not_run_message():
+    assert ce._not_run_message({"reason_text": "Backend says"}) == "Backend says"
+    assert "cooldown" in ce._not_run_message({"reason": "cooldown"})
+    assert "Game Hooks" in ce._not_run_message({"reason": "game_hook"})
+    assert "conditions" in ce._not_run_message({})
+
+
+def test_obs_output_trigger_keeps_include_transitions(env):
+    conn = chat_connector("c1", ttype=T.OBS_STREAM_STATE, include_transitions=True)
+
+    async def check(user, ed):
+        assert ed.state.trigger["include_transitions"] is True
+        await user.should_see("Also fire while starting/stopping")
+        built = ce.build_connector(ed.state, ed.existing)
+        assert built.trigger.include_transitions is True
+        ed.state.trigger["include_transitions"] = False
+        assert ce.build_connector(ed.state, ed.existing).trigger.include_transitions is False
+
+    editor(env, check, "c1", [conn])
+
+
+# --------------------------------------------------------------------------- history
+
+
+def test_history_section_lists_runs_and_last_error(env):
+    from modules import connector_run_history as rh
+
+    env.mp.setattr(rh, "SAVE_DELAY_S", 3600.0)
+    env.mp.setattr(rh.RunHistory, "_ensure_loaded", lambda self: None)
+    hist = rh.get_run_history()
+    hist.record("c1", test=True, triggered=True, actions_run=2, at=1_700_000_000)
+    hist.record("c1", test=False, triggered=True, actions_run=1, at=1_700_000_100,
+                failures=[{"index": 1, "label": "Send chat message", "reason": "Twitch isn't connected"}])
+
+    async def check(user, ed):
+        texts = [getattr(el, "text", "") for el in ed.dialog.descendants()]
+        assert any(t.startswith("Last run failed") and "Twitch isn't connected" in t for t in texts)
+        assert "Ran 2 actions" in texts and "Test" in texts and "Live" in texts
+        assert any(t.startswith("Something didn't work: Action 1") for t in texts)
+        hist._timer and hist._timer.cancel()
+
+    editor(env, check, "c1", [chat_connector()])
+
+
+def test_history_hidden_for_new_and_empty_message(env):
+    async def check_new(user, ed):
+        assert not within(ed, cls="ce-history")
+
+    editor(env, check_new)
+
+    async def check_empty(user, ed):
+        assert within(ed, cls="ce-history")
+        assert any("No runs since Mycelian started" in (getattr(el, "text", "") or "") for el in ed.dialog.descendants())
+
+    editor(env, check_empty, "c1", [chat_connector()])
+
+
+def test_history_time_format():
+    import time as _time
+
+    now = _time.mktime((2026, 11, 29, 15, 0, 0, 0, 0, -1))
+    assert ce._history_time(0) == ""
+    assert ce._history_time(now - 60, now) == "14:59:00"
+    assert ce._history_time(now - 3 * 86400, now).startswith("Nov 26")
+
+
+def test_template_result_trigger_filters_round_trip(env, monkeypatch):
+    from modules.spore_studio import template_outputs as to
+
+    monkeypatch.setattr(to, "list_template_outputs", lambda refresh=False: [
+        {"template": "Wheel", "event": "wheel_result", "label": "Wheel result"},
+        {"template": "Timer", "event": "timer_finished", "label": "Timer finished"},
+    ])
+    conn = chat_connector("c1", ttype=T.TEMPLATE_OUTPUT, template="Wheel", output="wheel_result")
+
+    async def check(user, ed):
+        assert (ed.state.trigger["template"], ed.state.trigger["output"]) == ("Wheel", "wheel_result")
+        await user.should_see("Template result")
+        built = ce.build_connector(ed.state, ed.existing)
+        assert (built.trigger.template, built.trigger.output) == ("Wheel", "wheel_result")
+
+    editor(env, check, "c1", [conn])
+    templates, results = ce._template_output_choices("Wheel")
+    assert "Wheel" in templates and "Timer" in templates
+    assert "wheel_result" in results and "timer_finished" not in results
+    _all_templates, any_results = ce._template_output_choices("")
+    assert "timer_finished" in any_results and "subathon_ended" in any_results
+
+
+def test_variable_changed_trigger_round_trip(env):
+    conn = chat_connector("c1", ttype=T.VARIABLE_CHANGED, variable="deaths")
+
+    async def check(user, ed):
+        assert ed.state.trigger["variable"] == "deaths"
+        await user.should_see("Variable changed")
+        ed.state.trigger["variable"] = "Global.Wins"
+        assert ce.build_connector(ed.state, ed.existing).trigger.variable == "wins"
 
     editor(env, check, "c1", [conn])

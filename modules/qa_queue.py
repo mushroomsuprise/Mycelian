@@ -35,6 +35,21 @@ PENDING, QUEUED, ANSWERED, REJECTED = "pending", "queued", "answered", "rejected
 OPS = ("next", "hide", "approve_next", "clear_queue")
 
 
+def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
+    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("qa", event_type, fields)
+    except Exception:
+        logger.debug("Q&A connector event %s skipped", event_type, exc_info=True)
+
+
+def _emit_shown(item: Optional[Dict[str, Any]]) -> None:
+    if item:
+        _emit_connector("qa_question_shown", {"username": item.get("username", ""), "question": item.get("text", "")})
+
+
 @dataclass
 class QaSettings:
     enabled: bool = False
@@ -232,6 +247,8 @@ class QaQueue:
             reply = _fmt(s.reply_held if s.require_approval else s.reply_queued,
                          {"username": username, "position": position, "question": text})
         self._changed()
+        _emit_connector("qa_question_asked", {"username": username, "user_id": user_id, "question": text,
+                                              "needs_approval": item["status"] == PENDING, "position": position})
         return True, reply
 
     # -- moderation / showing --------------------------------------------------------
@@ -283,7 +300,9 @@ class QaQueue:
             item["status"] = QUEUED
             self.current_id = item_id
             self._save_queue()
+            shown = dict(item)
         self._changed()
+        _emit_shown(shown)
         return True
 
     def _finish_current(self) -> None:
@@ -303,6 +322,7 @@ class QaQueue:
             self._trim()
             self._save_queue()
         self._changed()
+        _emit_shown(nxt)
         return dict(nxt) if nxt else None
 
     def approve_next(self) -> bool:

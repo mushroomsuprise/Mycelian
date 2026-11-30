@@ -266,3 +266,17 @@ def test_plinko_with_nobody_dropping(game):
     advance(game, 11)
     assert game.phase == mg.RESULTS and game.winners == []
     assert "No winner" in game.message
+
+
+def test_start_and_finish_fire_connector_triggers(game, monkeypatch):
+    from modules import connector_integration
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((et, fields)))
+    game.load()
+    ok, _ = game.start("marble_race")
+    assert ok and seen[-1] == ("minigame_started", {"game": "marble_race", "game_name": "Marble race"})
+    game._finish(game.clock.t, ["Ann"])
+    et, fields = seen[-1]
+    assert et == "minigame_finished"
+    assert fields["winner"] == "Ann" and fields["winners"] == "Ann" and "Ann" in fields["result"]

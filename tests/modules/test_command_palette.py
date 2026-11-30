@@ -125,3 +125,50 @@ def test_shortcut_routes_to_the_palette(monkeypatch):
 def test_brand_icons_render_as_images():
     assert cp._icon_html("img:data:image/svg+xml;base64,AAA").startswith('<img class="mcp-ic mcp-ic-img"')
     assert 'class="material-icons mcp-ic"' in cp._icon_html("tune")
+
+
+def test_connector_actions_test_toggle_and_run(monkeypatch):
+    from modules import connector_manager, streamdeck_plugin_utils
+    from modules.connector_core import TriggerType
+    from modules.uiwindows import connectors as tab
+
+    sd = SimpleNamespace(name="Hype", enabled=True, description="", trigger=SimpleNamespace(trigger_type=TriggerType.STREAMDECK))
+    off = SimpleNamespace(name="Quiet", enabled=False, description="", trigger=SimpleNamespace(trigger_type=TriggerType.TIMER))
+    monkeypatch.setattr(connector_manager, "get_manager",
+                        lambda: SimpleNamespace(get_all_connectors=lambda: {"s": sd, "o": off}))
+    items = cp._connector_items()
+    titles = [i.title for i in items]
+    assert titles == ["Hype", "Run “Hype”", "Test “Hype”", "Turn off “Hype”", "Quiet", "Test “Quiet”", "Turn on “Quiet”"]
+    # Typing a name shows the editor result first, its actions right after.
+    found = [i.title for i in cp.search(items, "hype")]
+    assert found[0] == "Hype" and set(found[1:]) == {"Run “Hype”", "Test “Hype”", "Turn off “Hype”"}
+
+    tested, toggled, sent = [], [], []
+    monkeypatch.setattr(tab, "test_connector", lambda cid: tested.append(cid))
+    monkeypatch.setattr(tab, "connectors_container", object())
+    monkeypatch.setattr(tab, "toggle_connector", lambda cid, on: toggled.append((cid, on)))
+    monkeypatch.setattr(streamdeck_plugin_utils, "enqueue_streamdeck_connector_event", lambda ev: sent.append(ev) or True)
+    by_title = {i.title: i for i in items}
+    by_title["Test “Quiet”"].run()
+    by_title["Turn on “Quiet”"].run()
+    by_title["Run “Hype”"].run()
+    assert tested == ["o"] and toggled == [("o", True)]
+    assert sent[0]["connector_id"] == "s" and sent[0]["source"] == "command_palette"
+
+
+def test_connector_toggle_without_the_tab_uses_the_manager(monkeypatch):
+    from modules import connector_manager
+    from modules.uiwindows import connectors as tab
+
+    calls = []
+    conn = SimpleNamespace(name="Quiet")
+    mgr = SimpleNamespace(get_connector=lambda cid: conn, last_save_ok=True,
+                          set_connector_enabled=lambda cid, on: calls.append((cid, on)) or True)
+    monkeypatch.setattr(connector_manager, "get_manager", lambda: mgr)
+    monkeypatch.setattr(tab, "connectors_container", None)
+    from modules import notification_engine
+
+    notes = []
+    monkeypatch.setattr(notification_engine, "notify", lambda msg="", **kw: notes.append(msg))
+    cp._toggle_connector("o", True)
+    assert calls == [("o", True)] and notes == ["“Quiet” turned on"]

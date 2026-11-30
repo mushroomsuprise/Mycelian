@@ -190,8 +190,11 @@ def test_json_error(monkeypatch):
     def boom(text, ctx):
         raise RuntimeError("x")
 
-    monkeypatch.setattr(cp, "substitute_connector_placeholders", boom)
+    monkeypatch.setattr(cp, "substitute_json_placeholders", boom)
     assert S.json_error('{"a": {amount}}', {"amount": 5}).startswith("Not valid JSON")
+    monkeypatch.undo()
+    # Same substitution as at runtime: a bare text value is quoted, so this is valid.
+    assert S.json_error('{"name": {username}}', {"username": "Bob"}) == ""
 
 
 def test_parse_json_field_and_json_text():
@@ -209,13 +212,54 @@ def test_parse_json_field_and_json_text():
 def test_config_problems():
     assert S.config_problems("nope", {}) == ["Choose what this action does."]
     assert S.config_problems("send_chat_message", {"message": " ", "reply_targets": []}) == [
-        "Message is empty.", "Choose Twitch, YouTube or both."]
+        "Message is empty.", "Choose where to send it (Twitch, YouTube or Kick)."]
     assert S.config_problems("send_chat_message", {"message": "hi", "reply_targets": ["twitch"]}) == []
     assert "Add at least one Discord channel." in S.config_problems("send_discord_message", {"message": "x"})
     assert S.config_problems("template_control", {"template_name": "t"}) == ["Choose an overlay and what it should do."]
     assert S.config_problems("obs_control", {}) == ["Choose an OBS action."]
     assert S.config_problems("game_hook", {}) == ["Choose a game hook operation."]
-    assert S.config_problems("update_greeting", {"greeting_id": None}) == ["Greeting ID is empty."]
+    assert S.config_problems("update_greeting", {"greeting_id": None}) == [
+        "Greeting ID is empty.", "Type a new greeting or choose to turn it on or off."]
+    assert S.config_problems("update_greeting", {"greeting_id": "g", "greeting_enabled": "on"}) == []
+
+
+def test_config_problems_new_checks():
+    P = S.config_problems
+    assert P("add_greeting", {"username": "", "user_id": "", "greeting_text": "Hi"}) == [
+        "Viewer name is empty.", "Viewer ID is empty."]
+    assert P("set_variable", {"variable": "bad name!"}) == ["The variable name can only use letters, digits and _."]
+    assert P("change_counter", {"variable": "deaths", "operation": "add"}) == []
+    assert P("logic_random", {"count": 3, "weights": "3, 1, 1"}) == []
+    assert P("logic_random", {"count": 2, "weights": "a, b"})[0].startswith("Chances must be numbers")
+    assert P("logic_random", {"count": 2, "weights": "0, 0"})[0].startswith("Chances can't be negative")
+    assert P("twitch_timeout_user", {"user": "x", "seconds": "0"}) == [
+        "Seconds must be a number from 1 to 1209600 (14 days)."]
+    assert P("twitch_timeout_user", {"user": "x", "seconds": "{amount}"}) == []
+    assert P("api_call", {"url": "{base}/x", "method": "GET"}) == []
+    assert P("logic_if", {"left": "a", "operator": "regex_match", "right": "(unclosed"})[0].startswith(
+        "The pattern isn't valid")
+
+
+def test_passthrough_and_alert_extras():
+    kw = S.config_to_kwargs("audio_control", {"control_type": "device", "target_device": "", "action_mode": "mute",
+                                              "duration": 0, "device_name": "Speakers"})
+    assert kw["device_name"] == "Speakers"
+    kw = S.config_to_kwargs("wait_until", {"left": "a", "operator": "equal", "right": "b", "timeout_seconds": 5,
+                                           "on_timeout": "continue", "check_every_s": 2})
+    assert kw["check_every_s"] == 2
+    kw = S.config_to_kwargs("trigger_alert", {"alert_type": "sub", "amount": "3", "tier": "2000", "currency": "EUR"})
+    assert kw["alert_data"] == {"amount": "3", "tier": "2000"}
+    kw = S.config_to_kwargs("trigger_alert", {"alert_type": "donation", "amount": "5", "currency": "EUR"})
+    assert kw["alert_data"] == {"amount": "5", "currency": "EUR"}
+
+
+def test_key_mode_offers_release_and_default_device(monkeypatch):
+    spec = S.spec_for("key_press")
+    mode = next(f for f in spec.fields if f.key == "action_mode")
+    assert "release" in mode.option_map({"input_type": "key"})
+    monkeypatch.setattr(S, "_cached_options", lambda name, load: {"": "Default device", "sink:47": "[OUT] X"})
+    cfg = S.apply_defaults(S.spec_for("audio_control"), {"control_type": "device", "target_device": ""})
+    assert cfg["target_device"] == ""
 
 
 @pytest.mark.parametrize(
@@ -268,7 +312,7 @@ def test_kwargs_generic_fields():
     kw = S.config_to_kwargs("display_banner", {"message": " Hi ", "permanent": 0, "duration": "0"})
     assert kw == {"message": " Hi ", "permanent": False, "duration": 1}
     kw = S.config_to_kwargs("api_call", {"method": "GET", "url": " http://x ", "headers": '{"A": "1"}', "body": "x"})
-    assert kw == {"method": "GET", "url": "http://x", "headers": {"A": "1"}}
+    assert kw == {"method": "GET", "url": "http://x", "headers": {"A": "1"}, "timeout_seconds": 15}
     kw = S.config_to_kwargs("send_chat_message", {"message": " keep spaces ", "reply_targets": ["youtube"]})
     assert kw["message"] == " keep spaces "
     kw = S.config_to_kwargs("execute_command", {"command": "ls", "timeout_seconds": "2.4"})
@@ -404,3 +448,31 @@ def test_summaries_input_audio_files():
 def test_summary_falls_back_to_label(monkeypatch):
     monkeypatch.setitem(S.ACTION_SPECS, "brand_new", S.ActionSpec("brand_new", "Brand new", "Games", "x"))
     assert S.summarize("brand_new", {}) == "Brand new"
+
+
+def test_new_action_specs_and_checks(monkeypatch):
+    for kind in ("delete_variable", "run_connector", "set_connector_enabled", "alert_control", "clear_banner",
+                 "giveaway_control", "viewer_queue_control", "qa_control", "minigame_control",
+                 "song_request_control", "twitch_run_ad", "twitch_chat_mode", "twitch_set_role"):
+        spec = S.spec_for(kind)
+        assert spec is not None and spec.group in [g for g, _ in S.ACTION_GROUPS]
+        cfg = S.apply_defaults(spec, {})
+        assert isinstance(ca.create_action(ActionType(kind), "a", "n", **S.config_to_kwargs(kind, cfg)),
+                          ca.BaseAction)
+    assert S.config_problems("twitch_chat_mode", {"mode": "slow", "state": "on", "value": "500"}) == [
+        "Seconds must be a number from 3 to 120."]
+    assert S.config_problems("twitch_chat_mode", {"mode": "followers", "state": "on", "value": "{x}"}) == []
+    assert S.config_problems("twitch_chat_mode", {"mode": "slow", "state": "off", "value": "500"}) == []
+    assert "Name is empty." in S.config_problems("delete_variable", {"variable": ""})
+    assert S.config_problems("delete_variable", {"variable": "bad name"}) == [
+        "The variable name can only use letters, digits and _."]
+    # The viewer field only matters (and is only required) when adding or removing someone.
+    assert S.config_problems("viewer_queue_control", {"operation": "next"}) == []
+    assert S.config_problems("viewer_queue_control", {"operation": "add", "user": ""}) == ["Viewer is empty."]
+    # The ad length round-trips through the select.
+    spec = S.spec_for("twitch_run_ad")
+    action = ca.create_action(ActionType.TWITCH_RUN_AD, "a", "n", length=120)
+    assert S.apply_defaults(spec, S.action_to_config(action))["length"] in ("120", 120)
+    monkeypatch.setattr(ca, "connector_options", lambda: {"c1": "One"})
+    run_spec = S.spec_for("run_connector")
+    assert run_spec.fields[0].option_map({}) == {"c1": "One"}

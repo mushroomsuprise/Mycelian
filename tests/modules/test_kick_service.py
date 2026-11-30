@@ -217,3 +217,27 @@ def test_settings_round_trip(svc):
     other = ks.KickService()
     other.load()
     assert other.settings.channel_slug == "mika" and other.settings.client_secret == "shh"
+
+
+def test_own_kick_messages_dont_trigger_connectors(svc):
+    s = svc.settings
+    s.broadcaster_user_id, s.access_token, s.token_expires_at = "77", "main", 9e12
+    svc.http.routes += [("POST", "/public/v1/chat", Resp(200, {}))]
+    assert svc.send_chat("Thanks for the follow!")
+    svc.handle("chat", {"id": "e1", "username": "Me", "user_id": "77", "message": "Thanks for the follow!"})
+    svc.handle("chat", {"id": "e2", "username": "Viewer", "user_id": "5", "message": "!Hello there"})
+    conns = [e[1][1] for e in svc.events if e[0] == "emit_connector"]
+    # The echo still shows in chat but only the viewer's message reaches connectors,
+    # and the command keeps its case like Twitch chat.
+    assert [c["message"] for c in conns] == ["!Hello there"] and conns[0]["command"] == "Hello"
+    assert [e[0] for e in svc.events].count("show_chat") == 2
+    # The same text later (a viewer typing it) counts again.
+    svc.handle("chat", {"id": "e3", "username": "Viewer", "user_id": "5", "message": "Thanks for the follow!"})
+    assert len([e for e in svc.events if e[0] == "emit_connector"]) == 2
+
+
+def test_host_and_kicks_pass_their_message(svc):
+    svc.handle("host", {"username": "h", "viewers": 20, "message": "hi"})
+    svc.handle("kicks", {"username": "k", "amount": 50, "gift_name": "Hype", "message": "gg"})
+    conns = {e[1][0]: e[1][1] for e in svc.events if e[0] == "emit_connector"}
+    assert conns["kick_host"]["message"] == "hi" and conns["kick_kicks_gifted"]["message"] == "gg"

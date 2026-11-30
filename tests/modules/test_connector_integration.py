@@ -278,7 +278,8 @@ def test_handle_follow_raid_points(integ):
     reward = SimpleNamespace(id="r1", title="Hydrate", cost=100)
     run(integ.i._handle_twitch_points(ev(user_name="P", reward=reward, user_id="3", redeemed_at="t")))
     e = integ.mgr.events[-1]
-    assert e["reward_name"] == e["reward_title"] == "Hydrate" and e["user_input"] == "" and e["timestamp"] == "t"
+    assert e["reward_name"] == e["reward_title"] == "Hydrate" and e["user_input"] == "" and e["redeemed_at"] == "t"
+    assert isinstance(e["timestamp"], float)
     n = len(integ.mgr.events)
     run(integ.i._handle_twitch_follow(ev()))
     run(integ.i._handle_twitch_raid(ev()))
@@ -333,11 +334,15 @@ def test_handle_chat_skips_own_echo_and_errors(integ):
 def test_handle_hype_train_and_stream(integ, monkeypatch):
     run(integ.i._handle_twitch_hype_train_start(ev(level=2, total=500, goal=800, started_at="s", expires_at="x")))
     e = integ.mgr.events[-1]
-    assert e["event_type"] == "twitch_hype_train_start" and e["top_contributors"] == [] and e["timestamp"] == "s"
+    assert e["event_type"] == "twitch_hype_train_start" and e["top_contributors"] == "" and isinstance(e["timestamp"], float)
     run(integ.i._handle_twitch_hype_train_end(ev(level=3, total=900, started_at="s", ended_at="e",
-                                                 cooldown_ends_at="c", top_contributions=["a"])))
+                                                 cooldown_ends_at="c",
+                                                 top_contributions=[{"user_name": "Ann", "type": "bits", "total": 500},
+                                                                    SimpleNamespace(user_name="Bob", type="subscription", total=2),
+                                                                    {"type": "bits"}])))
     e = integ.mgr.events[-1]
-    assert e["ended_at"] == "e" and e["top_contributors"] == ["a"] and e["timestamp"] == "e"
+    assert e["ended_at"] == "e" and isinstance(e["timestamp"], float)
+    assert e["top_contributors"] == "Ann (bits 500), Bob (subscription 2)"
     monkeypatch.setattr(ci.time, "time", lambda: 42.0)
     run(integ.i._handle_twitch_stream_online(ev(id="sid", type="live", started_at="st")))
     assert integ.mgr.events[-1] == {"event_type": "twitch_stream_online", "stream_id": "sid", "stream_type": "live",
@@ -459,17 +464,20 @@ def test_handle_connector_webhook_statuses(integ):
     state = {"ok": True}
     integ.mp.setattr(ci, "_enqueue_connector_event", lambda e: queued.append(e) or state["ok"])
     h = ci.handle_connector_webhook
-    assert h("", "k", {})[0] == 404
-    assert h("c1", "k", {})[0] == 404
+    # Missing, not-a-webhook, keyless and wrong-key calls all get the same 401,
+    # so a caller without the key can't learn which connector IDs exist.
+    unknown = (401, {"ok": False, "error": "Unknown webhook connector or wrong key"})
+    assert h("", "k", {}) == unknown
+    assert h("c1", "k", {}) == unknown
     integ.mgr.connectors["c1"] = Connector(connector_id="c1", name="n")
-    assert h("c1", "k", {}) == (400, {"ok": False, "error": "Connector is not a webhook trigger"})
+    assert h("c1", "k", {}) == unknown
     integ.mgr.connectors["c1"] = Connector(connector_id="c1", name="n",
                                            trigger=create_trigger(TriggerType.TWITCH_BITS, "t", "T"))
-    assert h("c1", "k", {})[0] == 400
+    assert h("c1", "k", {}) == unknown
     integ.mgr.connectors["c1"] = webhook_connector(secret="")
-    assert h("c1", "k", {})[1]["error"] == "Connector has no webhook key set"
+    assert h("c1", "k", {}) == unknown
     integ.mgr.connectors["c1"] = webhook_connector()
-    assert h("c1", None, {})[1]["error"] == "Invalid webhook key"
+    assert h("c1", None, {}) == unknown
     assert h("c1", "wrong", {})[0] == 401
     integ.mgr.connectors["c1"] = webhook_connector(enabled=False)
     assert h("c1", "s3cret", {})[0] == 409
@@ -547,3 +555,34 @@ def test_initialize_integration_and_getter(monkeypatch):
     monkeypatch.setattr(ci, "nav_actions_main_tab", lambda t: [])
     ci.initialize_integration()
     assert notes[0]["dedupe_key"] == "connector:integration_init"
+
+
+# ------------------------------------------------------------------ template results
+
+
+def test_template_output_fires_once_per_result(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ci, "emit_event", lambda source, et, fields=None: sent.append((source, et, fields)))
+    monkeypatch.setattr(ci, "_recent_template_outputs", {})
+    payload = {"result": "Free sub", "spins": 3, "slices": ["a", "b"], "event_type": "spoof"}
+    assert ci.emit_template_output("Wheel", "wheel_result", payload, now=100.0)
+    assert not ci.emit_template_output("Wheel", "wheel_result", dict(payload), now=100.5)  # second browser source
+    assert ci.emit_template_output("Wheel", "wheel_result", {"result": "Nothing"}, now=100.6)  # a new result
+    assert ci.emit_template_output("Wheel", "wheel_result", payload, now=101.6)  # later spin, same slice
+    source, et, fields = sent[0]
+    assert (source, et) == ("spore_studio", "template_output")
+    assert fields["template"] == "Wheel" and fields["output"] == "wheel_result" and fields["value"] == "Free sub"
+    assert fields["spins"] == 3 and fields["slices"] == '["a", "b"]'
+    assert "event_type" not in fields  # payload can't overwrite reserved keys
+    assert '"result": "Free sub"' in fields["payload"]
+    assert len(sent) == 3
+
+
+def test_template_output_value_falls_back_to_first_plain_field(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ci, "emit_event", lambda source, et, fields=None: sent.append(fields))
+    monkeypatch.setattr(ci, "_recent_template_outputs", {})
+    ci.emit_template_output("", "timer_finished", {"elapsed": 300}, now=1.0)
+    ci.emit_template_output("", "counter_changed", 7, now=1.0)
+    assert sent[0]["value"] == 300 and sent[1]["value"] == 7
+    assert not ci.emit_template_output("x", "", {}, now=2.0)

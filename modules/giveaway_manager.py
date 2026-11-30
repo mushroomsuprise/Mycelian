@@ -370,6 +370,31 @@ class GiveawayManager:
                 web_engine.web_engine_instance.safe_emit(event, data)
         except Exception as e:
             logger.debug("giveaway emit %s: %s", event, e)
+        self._emit_connector(event, data)
+
+    @staticmethod
+    def _emit_connector(event: str, data: Dict[str, Any]) -> None:
+        """Fire the matching connector trigger (giveaway started / entry / closed / winner)."""
+        if event == "giveaway_start":
+            event_type, fields = "giveaway_started", {"keyword": data.get("keyword", "")}
+        elif event == "giveaway_entry":
+            event_type = "giveaway_entry"
+            fields = {"username": data.get("username", ""), "entries": int(data.get("pool_size") or 0)}
+        elif event == "giveaway_stop":
+            event_type, fields = "giveaway_closed", {"entries": int(data.get("pool_size") or 0)}
+        elif event == "giveaway_winner":
+            winners = [str(w) for w in (data.get("winners") or [])]
+            event_type = "giveaway_winner"
+            fields = {"winner": winners[0] if winners else "", "winners": ", ".join(winners),
+                      "winner_count": len(winners), "entries": int(data.get("pool_size") or 0)}
+        else:
+            return
+        try:
+            from .connector_integration import emit_event
+
+            emit_event("giveaway", event_type, fields)
+        except Exception as e:
+            logger.debug("giveaway connector event %s: %s", event_type, e)
 
     def get_last_error(self) -> str:
         with self._lock:
@@ -393,7 +418,8 @@ class GiveawayManager:
     def stop_accepting(self) -> None:
         with self._lock:
             self._accepting_entries = False
-        self._emit_event("giveaway_stop", {})
+            pool_size = len(self._pool)
+        self._emit_event("giveaway_stop", {"pool_size": pool_size})
 
     def clear_giveaway(self) -> None:
         with self._lock:

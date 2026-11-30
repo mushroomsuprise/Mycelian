@@ -657,3 +657,14 @@ def test_excluded_video_ids_no_playlists_or_no_match(client, monkeypatch):
     monkeypatch.setattr(client, "get_channel_playlists", lambda cid: [{"playlist_id": "P", "title": "Other"}])
     assert client._get_excluded_video_ids("c2") == set()
     assert client._excluded_video_ids_cache["c2"] == set()
+
+
+def test_stream_state_connector_event(monkeypatch):
+    from modules import connector_integration, youtube
+
+    seen = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: seen.append((source, et)))
+    client = youtube.YouTubeClient.__new__(youtube.YouTubeClient)
+    client._emit_stream_state("youtube_stream_online")
+    client._emit_stream_state("youtube_stream_offline")
+    assert seen == [("youtube", "youtube_stream_online"), ("youtube", "youtube_stream_offline")]

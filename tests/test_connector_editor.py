@@ -58,7 +58,9 @@ def test_apply_defaults_writes_visible_and_drops_hidden():
     assert "repeat_count" not in cfg and "action_mode" not in cfg and cfg["macro_sequence"] == "[]"
 
 
-def test_apply_defaults_resets_strict_selects_only():
+def test_apply_defaults_resets_strict_selects_only(monkeypatch):
+    # App volume is offered on Windows only.
+    monkeypatch.setattr(schemas, "_audio_control_types", lambda: {"device": "Audio device", "application": "An app"})
     spec = schemas.spec_for("audio_control")
     cfg = {"control_type": "application", "action_mode": "increase", "target_application": "Gone.exe"}
     schemas.apply_defaults(spec, cfg)
@@ -127,7 +129,7 @@ def test_action_config_round_trip(action_type, kwargs):
 
 def test_config_problems():
     assert schemas.config_problems("send_chat_message", {"message": " ", "reply_targets": []}) == [
-        "Message is empty.", "Choose Twitch, YouTube or both."]
+        "Message is empty.", "Choose where to send it (Twitch, YouTube or Kick)."]
     assert schemas.config_problems("send_discord_message", {"message": "x", "channels": []}) == ["Add at least one Discord channel."]
     assert schemas.config_problems("key_press", {"input_type": "macro", "macro_sequence": '[{"type": "delay", "target": "1"}]'})
     assert schemas.config_problems(None, {}) == ["Choose what this action does."]
@@ -214,4 +216,7 @@ def test_ff7_variables_follow_hint_tags():
 def test_editor_stylesheets_are_well_formed():
     for css in (promote_color_importance(scope_selectors(CONNECTOR_EDITOR_CSS, ".cxe")), CONNECTOR_EDITOR_MENU_CSS):
         assert css.count("{") == css.count("}")
-        assert "#" not in css.replace("#fff", "").replace("#9146ff", "").replace("#ff3b3b", "")
+        # Only brand colours (Twitch, YouTube, Kick, Discord) are fixed; everything else uses theme variables.
+        for brand in ("#9146ff", "#ff3b3b", "#2fbf00", "#5865f2"):
+            css = css.replace(brand, "")
+        assert "#" not in css

@@ -18,6 +18,16 @@ from .twitch_polls import CHOICES_MAX as TWITCH_CHOICES_MAX
 
 logger = logging.getLogger(__name__)
 
+
+def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
+    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("chatbot_poll", event_type, fields)
+    except Exception:
+        logger.debug("poll connector event %s skipped", event_type, exc_info=True)
+
 DATA_PATH = "BotData/Polls"
 # Vote bursts coalesce into one background write of the latest state (DBX-05).
 _VOTE_WRITE_COALESCE_SECONDS = 0.25
@@ -984,6 +994,11 @@ class PollManager:
             snapshot = self._snapshot_locked(template, now)
             self._persist()
         self._emit("poll_state", snapshot)
+        _emit_connector("chatbot_poll_started", {
+            "template": template,
+            "options": ", ".join(str(o.get("name") or "") for o in snapshot.get("options") or []),
+            "duration_seconds": int(snapshot.get("duration_seconds") or 0),
+        })
         return True, "Poll started on Twitch too." if twitch_poll else "Poll started."
 
     def stop_poll(self, template: str, *, generation: Optional[int] = None, end_on_twitch: bool = True) -> Tuple[bool, str]:
@@ -1017,6 +1032,14 @@ class PollManager:
             twitch_polls.end_poll(twitch_id)
         self._emit("poll_state", snapshot)
         self._emit("poll_ended", snapshot)
+        top = (snapshot.get("winners") or [{}])[0]
+        _emit_connector("chatbot_poll_ended", {
+            "template": template,
+            "winner": ", ".join(str(w.get("name") or "") for w in snapshot.get("winners") or []),
+            "winner_votes": int(top.get("votes") or 0),
+            "total_votes": int(snapshot.get("total_votes") or 0),
+            "options": ", ".join(str(o.get("name") or "") for o in snapshot.get("options") or []),
+        })
         self._announce(template, snapshot)
         self._record_stats(snapshot)
         if winners:

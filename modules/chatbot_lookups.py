@@ -596,7 +596,12 @@ def _target_login_or_id(config: Dict[str, Any], context: Dict[str, Any], kind: s
             return clean_login(value), ""
         # Nothing typed for that input: the lookup is about whoever used the command.
         return clean_login(context.get("user_login") or context.get("username")), str(context.get("user_id") or context.get("userid") or "")
-    return clean_login(render_template(spec.get("text") or "", context)), ""
+    # Connector actions pass text they already filled in ("rendered"): rendering it
+    # again would expand {global.*} / {stats.*} typed by a viewer. A known Twitch user ID
+    # (the event's viewer) is preferred over the name, which may be a display name.
+    text = str(spec.get("text") or "")
+    login = clean_login(text if spec.get("rendered") else render_template(text, context))
+    return login, str(spec.get("user_id") or "")
 
 
 async def resolve_target_user(config: Dict[str, Any], context: Dict[str, Any], kind: str = "command") -> Dict[str, Any]:
@@ -639,6 +644,8 @@ async def _channel_vars(user: Dict[str, Any]) -> Dict[str, Any]:
 
 def _text_arg(config: Dict[str, Any], context: Dict[str, Any], entry: Dict[str, Any]) -> str:
     template = config.get("text")
+    if template is not None and config.get("text_rendered"):
+        return str(template).strip()  # already filled in by a connector action
     if template is None:
         template = (entry.get("text_arg") or {}).get("default", "")
     # Events have no {command_message}: it resolves to nothing rather than staying

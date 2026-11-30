@@ -39,6 +39,10 @@ def load_layout() -> Dict[str, Any]:
         logger.warning(
             "%s could not be read; it will be re-read before it is saved", LAYOUT_PATH
         )
+    else:
+        # A good read: what the UI now holds is the full layout again, so a
+        # save replaces it (merging would undo this session's moves).
+        _layout_read_failed = False
     return _parse_layout(raw)
 
 
@@ -308,9 +312,10 @@ def merge_into_new_folder(
         return layout, ""
 
     layout = deepcopy(layout)
-    insert_at = find_root_slot_index(layout, target_id)
-
+    # Take the dragged card out first, so its old slot doesn't shift the
+    # target's (dragging A onto B in [A, B, C] gives [Folder, C]).
     remove_connector_from_layout(layout, dragged_id)
+    insert_at = find_root_slot_index(layout, target_id)
     remove_connector_from_layout(layout, target_id)
 
     new_id = str(uuid.uuid4())
@@ -417,3 +422,45 @@ def delete_folder_record_only(
         if not (it.get("kind") == "folder" and it.get("id") == folder_id)
     ]
     return layout, members
+
+
+def place_connector_near(
+    layout: Dict[str, Any], connector_id: str, target_id: str, after: bool = False
+) -> Dict[str, Any]:
+    """Move ``connector_id`` right before (or after) ``target_id``.
+
+    It joins the target's folder when the target is inside one, otherwise the main
+    grid. Returns a new layout; unknown targets leave the layout unchanged.
+    """
+    layout = deepcopy(layout)
+    if connector_id == target_id:
+        return layout
+    folders = layout.get("folders") or {}
+    target_folder = next(
+        (fid for fid, spec in folders.items() if target_id in (spec.get("connector_ids") or [])),
+        None,
+    )
+    on_root = any(
+        it.get("kind") == "connector" and it.get("id") == target_id
+        for it in (layout.get("root_items") or [])
+    )
+    if target_folder is None and not on_root:
+        return layout
+
+    remove_connector_from_layout(layout, connector_id)
+
+    if target_folder is not None:
+        spec = layout["folders"][target_folder]
+        ids = [c for c in (spec.get("connector_ids") or []) if c != connector_id]
+        at = ids.index(target_id) + (1 if after else 0)
+        ids.insert(at, connector_id)
+        layout["folders"][target_folder] = {**spec, "connector_ids": ids}
+        return layout
+
+    items = list(layout.get("root_items") or [])
+    at = next(
+        i for i, it in enumerate(items) if it.get("kind") == "connector" and it.get("id") == target_id
+    ) + (1 if after else 0)
+    items.insert(at, {"kind": "connector", "id": connector_id})
+    layout["root_items"] = items
+    return layout

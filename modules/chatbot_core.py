@@ -745,7 +745,7 @@ def _normalize_reply_targets(
     for item in raw:
         s = str(item or "").strip().lower()
         if s == "all":
-            return ["twitch", "youtube"]
+            return ["twitch", "youtube", "kick"]
         if s in allowed and s not in out:
             out.append(s)
     if out:

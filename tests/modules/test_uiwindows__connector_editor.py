@@ -297,9 +297,6 @@ def test_run_connector_test_not_ready(monkeypatch, notes):
     _runner(monkeypatch, FakeMgr(Connector(connector_id="c", name="N")))
     ce.run_connector_test("c")
     assert notes[-1][0].startswith("Choose a trigger")
-    _runner(monkeypatch, FakeMgr(_live(enabled=False)))
-    ce.run_connector_test("c")
-    assert notes[-1][0] == "Turn the connector on to test it."
 
     def boom(*a, **k):
         raise RuntimeError("sample")
@@ -310,6 +307,14 @@ def test_run_connector_test_not_ready(monkeypatch, notes):
     assert notes[-1][1]["title"] == "Couldn't build a sample event for this trigger"
 
 
+def test_run_connector_test_runs_while_off(monkeypatch, notes):
+    mgr = FakeMgr(_live(enabled=False), {"success": True, "triggered": True, "action_count": 1})
+    _runner(monkeypatch, mgr)
+    done = []
+    ce.run_connector_test("c", on_done=done.append)
+    assert mgr.calls and notes[-1][0] == "Test ran 1 action with sample data" and done == ["c"]
+
+
 @pytest.mark.parametrize(
     "result,check",
     [
@@ -318,6 +323,8 @@ def test_run_connector_test_not_ready(monkeypatch, notes):
         ({"success": True, "triggered": True, "action_count": 1}, lambda n: n[0] == "Test ran 1 action with sample data"),
         ({"success": True, "triggered": True, "action_count": 3}, lambda n: n[0] == "Test ran 3 actions with sample data"),
         ({"success": True, "triggered": False}, lambda n: n[1]["title"] == "Test didn't run"),
+        ({"success": True, "triggered": False, "reason": "game_hook", "reason_text": "Game hook isn't ready."},
+         lambda n: n[0] == "Game hook isn't ready." and n[1]["title"] == "Test didn't run"),
         ({"success": True, "failures": [{"index": 1, "label": "Say", "reason": "no chat", "hint": "Sign in", "details": "D"},
                                         {"index": 2, "label": "Beep"}]},
          lambda n: n[0] == "Action 1 (Say): no chat; Action 2 (Beep)." and n[1]["hint"] == "Sign in"

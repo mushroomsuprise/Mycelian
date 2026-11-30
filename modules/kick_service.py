@@ -193,6 +193,10 @@ class KickService:
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._seen: Dict[str, float] = {}  # chat ids (both chatroom channels repeat some messages)
+        # Text this app just posted (time sent). Kick echoes our own messages
+        # back as chat; connectors skip them so a Kick chat connector that
+        # replies in Kick chat can't trigger itself.
+        self._sent: Dict[str, float] = {}
         self.http = None                   # requests-like; set in tests
 
     # -- storage -------------------------------------------------------------------
@@ -431,11 +435,13 @@ class KickService:
             lp.show_chat(msg, CHAT_FLAG)
             lp.record_stat("chat_message", user)
             text = info["message"].strip()
-            lp.emit_connector("kick_chat_message", {
-                "username": user, "user_id": info["user_id"], "message": text, "badges": info.get("badges", ""),
-                "is_command": text.startswith("!"),
-                "command": text[1:].split()[0].lower() if text.startswith("!") and len(text) > 1 else "",
-                "message_id": info["id"]}, PLATFORM)
+            if not self.is_own_echo(text):
+                lp.emit_connector("kick_chat_message", {
+                    "username": user, "user_id": info["user_id"], "message": text, "badges": info.get("badges", ""),
+                    "is_command": text.startswith("!"),
+                    # Original case, like Twitch chat (conditions choose case-sensitivity).
+                    "command": text[1:].split()[0] if text.startswith("!") and len(text) > 1 else "",
+                    "message_id": info["id"]}, PLATFORM)
             lp.run_chat(msg, PLATFORM)
         elif kind == "sub":
             months = int(info.get("months") or 1)
@@ -459,7 +465,8 @@ class KickService:
                           alerts_on=alerts, feed_label="Raid", badge_type="raid", raider_count=viewers,
                           feed_message=f"{user} hosted with {viewers} viewers on Kick!")
             lp.record_stat("raid", user, viewers)
-            lp.emit_connector("kick_host", {"username": user, "viewers": viewers}, PLATFORM)
+            lp.emit_connector("kick_host", {"username": user, "viewers": viewers,
+                                            "message": info.get("message", "")}, PLATFORM)
         elif kind == "follow":
             lp.emit_alert(PLATFORM, "follow", user, alerts_on=alerts, feed_label="Follow", badge_type="follow",
                           feed_message=f"{user} followed on Kick!")
@@ -471,7 +478,8 @@ class KickService:
                           alerts_on=alerts, feed_label="Kicks", badge_type="bits", amt_cheered=amount,
                           feed_message=f"{user} sent {amount} Kicks!")
             lp.emit_connector("kick_kicks_gifted", {"username": user, "amount": amount,
-                                                     "gift_name": info.get("gift_name", "")}, PLATFORM)
+                                                     "gift_name": info.get("gift_name", ""),
+                                                     "message": info.get("message", "")}, PLATFORM)
         elif kind in ("online", "offline"):
             self.live = kind == "online"
             lp.emit_connector("kick_stream_online" if self.live else "kick_stream_offline", dict(info), PLATFORM)
@@ -591,6 +599,24 @@ class KickService:
 
     # -- chat out --------------------------------------------------------------------------
 
+    _ECHO_WINDOW_S = 30.0
+
+    def _note_sent(self, text: str) -> None:
+        now = time.time()
+        with self._lock:
+            self._sent = {t: at for t, at in self._sent.items() if now - at < self._ECHO_WINDOW_S}
+            self._sent[text.strip()] = now
+
+    def is_own_echo(self, text: str) -> bool:
+        """True when *text* is a message this app posted in Kick chat moments ago (used once)."""
+        key = str(text or "").strip()
+        with self._lock:
+            at = self._sent.get(key)
+            if at is None or time.time() - at >= self._ECHO_WINDOW_S:
+                return False
+            del self._sent[key]
+            return True
+
     def send_chat(self, message: str) -> bool:
         """Post in the streamer's Kick chat (as the bot account when it's set up and chosen)."""
         text = str(message or "").strip()[:500]
@@ -610,6 +636,7 @@ class KickService:
                                          json={"type": "user", "content": text,
                                                "broadcaster_user_id": int(s.broadcaster_user_id)})
                 if resp.status_code in (200, 201):
+                    self._note_sent(text)
                     return True
                 logger.warning("Kick chat send failed (%s): %s", resp.status_code, getattr(resp, "text", "")[:200])
             except Exception as exc:

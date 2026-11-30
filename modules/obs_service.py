@@ -1286,6 +1286,8 @@ class ObsServiceImpl:
                     "timestamp": ts,
                     "output_active": active,
                     "output_state": state_str,
+                    # Short form: started, stopped, starting, paused…
+                    "state": state_str.rsplit("_", 1)[-1].lower(),
                     "username": "",
                 }
             )
@@ -1309,6 +1311,8 @@ class ObsServiceImpl:
                     "timestamp": ts,
                     "output_active": active,
                     "output_state": state_str,
+                    # Short form: started, stopped, starting, paused…
+                    "state": state_str.rsplit("_", 1)[-1].lower(),
                     "username": "",
                 }
             )
@@ -1344,6 +1348,43 @@ class ObsServiceImpl:
                 }
             )
 
+        def _output_toggle(event_type: str, data) -> None:
+            # Only the finished states: "starting" / "stopping" would fire twice per toggle.
+            active = bool(_attr(data, "output_active", "outputActive") or False)
+            state_str = str(_attr(data, "output_state", "outputState") or _attr(data, "state") or "")
+            state = state_str.rsplit("_", 1)[-1].lower()
+            if state not in ("started", "stopped"):
+                return
+            obs._enqueue_connector_event(
+                {
+                    "event_type": event_type,
+                    "source": "obs",
+                    "timestamp": time.time(),
+                    "output_active": active,
+                    "output_state": state_str,
+                    "state": state,
+                    "username": "",
+                }
+            )
+
+        def on_virtualcam_state_changed(data):
+            _output_toggle("obs_virtualcam_state", data)
+
+        def on_replay_buffer_state_changed(data):
+            _output_toggle("obs_replay_buffer_state", data)
+
+        def on_studio_mode_state_changed(data):
+            enabled = bool(_attr(data, "studio_mode_enabled", "studioModeEnabled") or False)
+            obs._enqueue_connector_event(
+                {
+                    "event_type": "obs_studio_mode",
+                    "source": "obs",
+                    "timestamp": time.time(),
+                    "enabled": enabled,
+                    "username": "",
+                }
+            )
+
         cb.register(
             [
                 on_current_program_scene_changed,
@@ -1351,6 +1392,9 @@ class ObsServiceImpl:
                 on_record_state_changed,
                 on_input_mute_state_changed,
                 on_replay_buffer_saved,
+                on_virtualcam_state_changed,
+                on_replay_buffer_state_changed,
+                on_studio_mode_state_changed,
             ]
         )
 

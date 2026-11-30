@@ -33,9 +33,9 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import context, ui
 
-from ..ui_tooltip import clickable, tip
+from ..ui_tooltip import clickable, icon_label, tip
 from ..notification_engine import notify
-from ..ui_buttons import primary_button
+from ..ui_buttons import destructive_button, outline_button, primary_button
 
 
 from .. import (
@@ -48,6 +48,7 @@ from ..connector_core import (
     Connector,
     TriggerType,
 )
+from ..connector_variables import EXTRA_TRIGGER_ICONS
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,15 @@ _client_drag_state: Dict[int, Dict[str, Optional[str]]] = {}
 _folder_dialog_host: Optional[Any] = None
 _folder_floaters: Dict[str, Dict[str, Any]] = {}
 folder_tile_title_labels: Dict[str, Any] = {}
+# folder_id -> {"desc", "switch", "members": {connector_id: preview element}} for in-place updates
+_folder_tile_refs: Dict[str, Dict[str, Any]] = {}
+# connector_id -> footer stat element (patched after a test or a run)
+_card_stats: Dict[str, Any] = {}
+# folder_id -> last position/size of its floating window (kept across list refreshes)
+_folder_geom: Dict[str, Dict[str, float]] = {}
+# Set while code (not the user) changes a folder switch, so its handler doesn't run.
+_syncing_switch = False
+_move_dialog: Optional[Any] = None
 # Quasar / NiceGUI dialogs use z-index ~6000+; keep floaters below so edit/create dialogs stack on top.
 _FOLDER_FLOAT_Z_HOST = 5500
 _FOLDER_FLOAT_Z_SHELL_BASE = 5510
@@ -106,17 +116,22 @@ def create_connectors_tab():
             )
             with search_input.add_slot("prepend"):
                 ui.icon("search").classes("text-base")
-            search_input.tooltip("Filter connectors by name, description, trigger or action")
+            tip(search_input, "Filter connectors by name, description, trigger, action or service (Twitch, Kick, OBS…)")
             with ui.element("div").classes("cx-filters"):
                 for key, label in (("all", "All"), ("on", "On"), ("off", "Off")):
-                    chip = clickable(ui.element("div")).on("click", lambda _e, k=key: _set_status_filter(k))
+                    chip = clickable(ui.element("div"), f"Show {label.lower()} connectors").on(
+                        "click", lambda _e, k=key: _set_status_filter(k))
                     chip.classes("cx-filter is-on" if key == "all" else "cx-filter")
+                    chip.props(f"aria-pressed={'true' if key == 'all' else 'false'}")
                     with chip:
                         ui.label(label)
                         count = ui.html("<b>0</b>", sanitize=False).classes("contents")
                     _filter_chips[key] = (chip, count)
             refresh_btn = ui.button(icon="refresh", on_click=refresh_connectors).props("outline dense color=primary")
-            refresh_btn.classes("px-2").tooltip("Reload connectors")
+            refresh_btn.classes("px-2").props(icon_label("Reload connectors"))
+            import_btn = ui.button(icon="file_open", on_click=import_connectors_from_file).props(
+                "outline dense color=primary")
+            import_btn.classes("px-2").props(icon_label("Import connectors from a file"))
             primary_button("New connector", show_create_connector_dialog, icon="add").props("dense").classes("px-4")
 
         with ui.element("div").classes("grow overflow-hidden relative"):
@@ -127,6 +142,7 @@ def create_connectors_tab():
 
         load_connectors()
         update_search_visibility()
+    _start_live_card_updates()
 
 
 def _install_drag_hooks() -> None:
@@ -157,6 +173,7 @@ def _set_status_filter(key: str) -> None:
             chip.classes(add="is-on")
         else:
             chip.classes(remove="is-on")
+        chip.props(f"aria-pressed={'true' if k == key else 'false'}")
     update_search_visibility()
 
 
@@ -279,21 +296,42 @@ def _open_folder_floating_window(folder_id: str) -> None:
     assert _folder_dialog_host is not None
     offset = len(_folder_floaters)
     z = _FOLDER_FLOAT_Z_SHELL_BASE + min(offset, 85)
+    geom = _folder_geom.get(folder_id)
+    if geom:
+        place = (
+            f"left:{geom['l']:.0f}px;top:{geom['t']:.0f}px;"
+            f"width:{geom['w']:.0f}px;height:{geom['h']:.0f}px;"
+        )
+    else:
+        place = (
+            f"left:{min(40 + offset * 28, 280)}px;"
+            f"top:{min(72 + offset * 24, 200)}px;"
+            "width:min(92vw, 1000px);"
+            "height:min(70vh, 620px);"
+        )
 
     with _folder_dialog_host:
         shell = ui.element("div").classes("cx-float pointer-events-auto")
         shell.style(
             "position:fixed;"
-            f"left:{min(40 + offset * 28, 280)}px;"
-            f"top:{min(72 + offset * 24, 200)}px;"
-            "width:min(92vw, 1000px);"
-            "height:min(70vh, 620px);"
-            "min-width:340px;"
+            + place
+            + "min-width:340px;"
             "min-height:260px;"
             "max-width:96vw;"
             "max-height:90vh;"
             "resize:both;"
             f"z-index:{z};"
+        )
+        # Moving (header drag) and resizing (corner) both end with a mouseup inside the
+        # window: remember where it is so a list refresh reopens it in the same spot.
+        shell.on(
+            "mouseup",
+            lambda e, fid=folder_id: _remember_floater_geom(fid, e.args),
+            js_handler=(
+                "(e) => { const r = e.currentTarget.getBoundingClientRect();"
+                " emit({l: r.left, t: r.top, w: r.width, h: r.height}); }"
+            ),
+            throttle=0.25,
         )
         with shell:
             head = ui.element("div").classes("cx-float-head")
@@ -309,32 +347,18 @@ def _open_folder_floating_window(folder_id: str) -> None:
                 ).classes("contents")
                 with ui.element("div").classes("cx-title"):
                     title_label = ui.label(title).classes("cx-name")
-                    ui.label(
-                        f"{len(member_ids)} connector{'s' if len(member_ids) != 1 else ''} · {n_on} on"
-                        " · drag a card out to remove it"
-                    ).classes("cx-desc")
-                floater_enable_sw = ui.switch(
-                    value=(None if fold_state == "mixed" else fold_state == "all_on"),
-                    on_change=lambda e, fid=folder_id: set_folder_connectors_enabled(
-                        fid, bool(e.value)
-                    ),
-                ).props("dense color=positive").tooltip(
-                    "Turn every connector in this folder on or off"
-                )
-                if fold_state == "mixed":
-                    floater_enable_sw.props("indeterminate color=warning")
-                if not member_ids:
-                    floater_enable_sw.disable()
+                    floater_desc = ui.label(_folder_float_desc(len(member_ids), n_on)).classes("cx-desc")
+                floater_enable_sw = _folder_switch(folder_id, fold_state, bool(member_ids))
                 ui.button(
                     icon="edit", on_click=lambda f=folder_id: show_rename_folder_dialog(f)
-                ).props("flat round dense size=sm").tooltip("Rename folder")
+                ).props("flat round dense size=sm").props(icon_label("Rename folder"))
                 ui.button(icon="close", on_click=lambda f=folder_id: _close_folder_floater(f)).props(
                     "flat round dense size=sm"
-                ).tooltip("Close")
+                ).props(icon_label("Close"))
 
             body = ui.element("div").classes("cx-float-body")
-            body.on("dragover.prevent", lambda _: None)
-            body.on("drop.prevent", lambda _: _handle_drop_on_folder(folder_id))
+            body.on("dragover", js_handler="(e) => e.preventDefault()")
+            body.on("drop", lambda _: _handle_drop_on_folder(folder_id), js_handler="(e) => { e.preventDefault(); emit(); }")
             with body:
                 body_grid = ui.element("div").classes("cx-grid")
                 with body_grid:
@@ -349,9 +373,67 @@ def _open_folder_floating_window(folder_id: str) -> None:
         "shell": shell,
         "body_grid": body_grid,
         "title_label": title_label,
+        "desc": floater_desc,
+        "switch": floater_enable_sw,
         "is_open": True,
     }
     update_search_visibility()
+
+
+def _folder_float_desc(count: int, n_on: int) -> str:
+    return f"{count} connector{'s' if count != 1 else ''} · {n_on} on · drag a card out to remove it"
+
+
+def _folder_tile_desc(count: int, n_on: int) -> str:
+    return f"{count} connector{'s' if count != 1 else ''} · {n_on} on"
+
+
+def _on_folder_switch(folder_id: str, value: Any) -> None:
+    if _syncing_switch:
+        return
+    set_folder_connectors_enabled(folder_id, bool(value))
+
+
+def _folder_switch(folder_id: str, fold_state: str, has_members: bool):
+    """The on/off switch for a whole folder (the in-between look means some are on)."""
+    sw = ui.switch(
+        value=(None if fold_state == "mixed" else fold_state == "all_on"),
+        on_change=lambda e, fid=folder_id: _on_folder_switch(fid, e.value),
+    ).props("dense color=positive")
+    tip(sw, "Turn every connector in this folder on or off")
+    sw.props(f"aria-label={json.dumps('Turn every connector in this folder on or off')}")
+    if fold_state == "mixed":
+        sw.props("color=warning")
+    if not has_members:
+        sw.disable()
+    return sw
+
+
+def _set_folder_switch(sw: Any, fold_state: str) -> None:
+    """Show a folder's state on its switch without running its on/off handler."""
+    global _syncing_switch
+    if sw is None or getattr(sw, "is_deleted", False):
+        return
+    _syncing_switch = True
+    try:
+        sw.value = None if fold_state == "mixed" else fold_state == "all_on"
+    finally:
+        _syncing_switch = False
+    sw.props("color=warning" if fold_state == "mixed" else "color=positive")
+
+
+def _remember_floater_geom(folder_id: str, args: Any) -> None:
+    if not isinstance(args, dict):
+        return
+    try:
+        geom = {k: float(args[k]) for k in ("l", "t", "w", "h")}
+    except (KeyError, TypeError, ValueError):
+        return
+    if geom["w"] < 100 or geom["h"] < 100:
+        return  # hidden or collapsed: keep the last good size
+    geom["l"] = max(0.0, geom["l"])
+    geom["t"] = max(0.0, geom["t"])
+    _folder_geom[folder_id] = geom
 
 
 def _update_folder_floater_title(folder_id: str, new_title: str) -> None:
@@ -386,46 +468,108 @@ def _clear_drag_source() -> None:
     _client_drag_state.pop(_drag_client_id(), None)
 
 
+_SERVICE_WORDS = {
+    "twitch": "twitch", "youtube": "youtube", "obs": "obs", "discord": "discord", "kick": "kick",
+    "spotify": "spotify", "streamlabs": "streamlabs", "streamelements": "streamelements",
+}
+
+
 def _connector_search_blob(connector: Connector) -> str:
-    trig = (
-        format_trigger_name(connector.trigger.trigger_type)
-        if connector.trigger
-        else ""
-    )
+    """Searchable text: name, description, trigger, actions, and the services they use."""
+    trigger_type = connector.trigger.trigger_type if connector.trigger else None
+    trig = format_trigger_name(trigger_type) if trigger_type else ""
     parts = [
         connector.name or "",
         connector.description or "",
         trig,
     ]
-    parts.extend(
-        get_action_display_name(action) for action in (connector.actions or [])
-    )
+    if trigger_type is not None:
+        brand = _trigger_brand_key(trigger_type)
+        if brand:
+            parts.append(_SERVICE_WORDS.get(brand, brand))
+        try:
+            from .. import connector_variables
+
+            group = (connector_variables.trigger_info(trigger_type) or {}).get("group")
+            if group:
+                parts.append(str(group))
+        except Exception:
+            pass
+    for action in connector.actions or []:
+        parts.append(get_action_display_name(action))
+        value = getattr(getattr(action, "action_type", None), "value", "") or ""
+        brand = _ACTION_BRANDS.get(value)
+        if brand:
+            parts.append(brand)
+        for target in getattr(action, "reply_targets", None) or []:
+            parts.append(str(target))
     return " ".join(parts).lower()
 
 
-def _handle_drop_on_card(target_id: str) -> None:
+_CARD_DROP_ZONE_JS = (
+    "const el = e.currentTarget; const r = el.getBoundingClientRect();"
+    " const x = (e.clientX - r.left) / Math.max(1, r.width);"
+    " const zone = x < 0.28 ? 'before' : (x > 0.72 ? 'after' : 'into');"
+    " el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into');"
+)
+_CARD_DRAGOVER_JS = (
+    "(e) => { e.preventDefault(); " + _CARD_DROP_ZONE_JS + " el.classList.add('is-drop-' + zone); }"
+)
+_CARD_DRAGLEAVE_JS = (
+    "(e) => { if (!e.currentTarget.contains(e.relatedTarget))"
+    " e.currentTarget.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into'); }"
+)
+_CARD_DROP_JS = "(e) => { e.preventDefault(); " + _CARD_DROP_ZONE_JS + " emit({zone: zone, after: x >= 0.5}); }"
+
+
+def _layout_now() -> Dict[str, Any]:
+    existing_ids = set(connector_manager.get_manager().get_all_connectors().keys())
+    return connector_layout_store.reconcile_layout(connector_layout_store.load_layout(), existing_ids)
+
+
+def _folder_of(layout: Dict[str, Any], connector_id: str) -> Optional[str]:
+    for fid, spec in (layout.get("folders") or {}).items():
+        if connector_id in (spec.get("connector_ids") or []):
+            return fid
+    return None
+
+
+def _handle_drop_on_card(target_id: str, drop: Any = None) -> None:
+    """A card dropped on another card.
+
+    Edges place it before / after that card (reorder, or move into the target's folder);
+    the middle of a top-level card makes a new folder with both. Inside a folder the
+    middle reorders too, so cards don't leave their folder by accident.
+    """
     st = _peek_drag_source()
     if not st:
         return
     src = st["connector_id"]
-    if src == target_id:
-        _pop_drag_source()
-        return
     _pop_drag_source()
-    mgr = connector_manager.get_manager()
-    existing_ids = set(mgr.get_all_connectors().keys())
-    layout = connector_layout_store.reconcile_layout(
-        connector_layout_store.load_layout(), existing_ids
-    )
-    new_layout, new_fid = connector_layout_store.merge_into_new_folder(
-        layout, src, target_id
-    )
-    if not new_fid:
+    if not src or src == target_id:
         return
+    info = drop if isinstance(drop, dict) else {}
+    zone = str(info.get("zone") or "into")
+    after = bool(info.get("after")) if zone == "into" else zone == "after"
+    layout = _layout_now()
+    target_folder = _folder_of(layout, target_id)
+    src_folder = _folder_of(layout, src)
+    if zone == "into" and target_folder is None:
+        new_layout, new_fid = connector_layout_store.merge_into_new_folder(layout, src, target_id)
+        if not new_fid:
+            return
+        connector_layout_store.save_layout(new_layout)
+        load_connectors()
+        update_search_visibility()
+        _prompt_new_folder_name(new_fid)
+        return
+    new_layout = connector_layout_store.place_connector_near(layout, src, target_id, after=after)
     connector_layout_store.save_layout(new_layout)
     load_connectors()
     update_search_visibility()
-    _prompt_new_folder_name(new_fid)
+    if target_folder and target_folder != src_folder:
+        name = str(((new_layout.get("folders") or {}).get(target_folder) or {}).get("name") or "the folder")
+        notify(f"Moved into “{name}”", type="info", source="connectors")
 
 
 def _handle_drop_on_folder(folder_id: str) -> None:
@@ -487,17 +631,7 @@ def _prompt_new_folder_name(folder_id: str) -> None:
         load_connectors()
         update_search_visibility()
 
-    with ui.dialog() as dialog:
-        with ui.card().classes("p-4 min-w-[20rem]"):
-            ui.label("Name this folder").classes("text-lg font-semibold mb-2")
-            inp = ui.input(value=cur).classes("w-full mb-3")
-            with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
-                ui.button(
-                    "Save",
-                    on_click=lambda: save_name((inp.value or "").strip() or "Folder", dialog),
-                ).classes("btn-primary")
-    dialog.open()
+    _folder_name_dialog("Name this folder", cur, save_name)
 
 
 def show_rename_folder_dialog(folder_id: str) -> None:
@@ -520,16 +654,23 @@ def show_rename_folder_dialog(folder_id: str) -> None:
             tl.text = name
         update_search_visibility()
 
+    _folder_name_dialog("Rename folder", cur, save_name)
+
+
+def _folder_name_dialog(title: str, current: str, save_name) -> None:
+    """Small name dialog for folders: Enter saves, Esc or Cancel closes."""
     with ui.dialog() as dialog:
         with ui.card().classes("p-4 min-w-[20rem]"):
-            ui.label("Rename folder").classes("text-lg font-semibold mb-2")
-            inp = ui.input(value=cur).classes("w-full mb-3")
+            ui.label(title).classes("text-lg font-semibold mb-2")
+            inp = ui.input(value=current).props("autofocus").classes("w-full mb-3")
+
+            def submit() -> None:
+                save_name((inp.value or "").strip() or "Folder", dialog)
+
+            inp.on("keydown.enter", submit)
             with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
-                ui.button(
-                    "Save",
-                    on_click=lambda: save_name((inp.value or "").strip() or "Folder", dialog),
-                ).classes("btn-primary")
+                outline_button("Cancel", dialog.close)
+                primary_button("Save", submit)
     dialog.open()
 
 
@@ -559,10 +700,24 @@ def show_delete_folder_dialog(folder_id: str) -> None:
         )
         connector_layout_store.save_layout(new_lay)
         dialog.close()
+        removed = 0
+        failed = []
         for cid in members:
-            mgr.remove_connector(cid)
+            existing = mgr.get_connector(cid)
+            if mgr.remove_connector(cid):
+                removed += 1
+            elif existing is not None:
+                failed.append(existing.name or cid)
         load_connectors()
         update_search_visibility()
+        if failed:
+            notify(", ".join(f"“{n}”" for n in failed[:3]) + (f" and {len(failed) - 3} more" if len(failed) > 3 else ""),
+                   type="error", source="connectors",
+                   title=f"Couldn't delete {len(failed)} connector{'s' if len(failed) != 1 else ''}",
+                   hint="They are back on the main grid. Try deleting them again.")
+        if removed and mgr.last_save_ok:
+            notify(f"Deleted the folder and {removed} connector{'s' if removed != 1 else ''}", type="success",
+                   source="connectors")
 
     with ui.dialog().props("persistent") as dialog:
         with ui.card().classes("p-4 max-w-lg"):
@@ -572,16 +727,19 @@ def show_delete_folder_dialog(folder_id: str) -> None:
                 "or delete the folder and all connectors inside it."
             ).classes("text-sm secondary-text mb-4")
             with ui.column().classes("w-full gap-2"):
-                ui.button(
-                    "Delete folder only — keep connectors",
-                    on_click=lambda: keep_connectors(dialog),
-                ).classes("control-button btn-secondary w-full")
-                ui.button(
+                outline_button(
+                    "Delete folder only, keep connectors",
+                    lambda: keep_connectors(dialog),
+                    extra_classes="w-full",
+                )
+                destructive_button(
                     "Delete folder and all connectors inside",
-                    on_click=lambda: delete_all(dialog),
-                ).classes("control-button btn-danger w-full")
+                    lambda: delete_all(dialog),
+                    icon="delete",
+                    extra_classes="w-full",
+                )
             with ui.row().classes("w-full justify-end mt-3"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
+                ui.button("Cancel", on_click=dialog.close).props("flat no-caps")
     dialog.open()
 
 
@@ -648,6 +806,8 @@ def load_connectors():
     folder_cards.clear()
     connector_parent_folder.clear()
     folder_tile_title_labels.clear()
+    _folder_tile_refs.clear()
+    _card_stats.clear()
 
     try:
         manager = connector_manager.get_manager()
@@ -676,8 +836,13 @@ def load_connectors():
             wrapper = ui.element("div").classes("cx-card cx-folder")
             wrapper.props(f'data-folder-id="{folder_id}"')
             folder_cards[folder_id] = wrapper
-            wrapper.on("dragover.prevent", lambda _: None)
-            wrapper.on("drop.prevent", lambda _: _handle_drop_on_folder(folder_id))
+            wrapper.on("dragover", js_handler="(e) => { e.preventDefault(); e.currentTarget.classList.add('is-drop'); }")
+            wrapper.on("dragleave", js_handler=(
+                "(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('is-drop'); }"))
+            wrapper.on("drop", lambda _: _handle_drop_on_folder(folder_id),
+                       js_handler="(e) => { e.preventDefault(); e.currentTarget.classList.remove('is-drop'); emit(); }")
+            refs: Dict[str, Any] = {"members": {}}
+            _folder_tile_refs[folder_id] = refs
 
             with wrapper:
                 with ui.element("div").classes("cx-head"):
@@ -688,41 +853,19 @@ def load_connectors():
                     with ui.element("div").classes("cx-title"):
                         title_lbl = ui.label(name).classes("cx-name")
                         folder_tile_title_labels[folder_id] = title_lbl
-                        ui.label(
-                            f"{count} connector{'s' if count != 1 else ''} · {n_on} on"
-                        ).classes("cx-desc")
-                    folder_enable_sw = ui.switch(
-                        value=(None if fold_state == "mixed" else fold_state == "all_on"),
-                        on_change=lambda e, fid=folder_id: set_folder_connectors_enabled(
-                            fid, bool(e.value)
-                        ),
-                    ).props("dense color=positive").tooltip(
-                        "Turn every connector in this folder on or off"
-                    )
-                    if fold_state == "mixed":
-                        folder_enable_sw.props("indeterminate color=warning")
-                    if not member_ids:
-                        folder_enable_sw.disable()
+                        refs["desc"] = ui.label(_folder_tile_desc(count, n_on)).classes("cx-desc")
+                    refs["switch"] = _folder_switch(folder_id, fold_state, bool(member_ids))
 
                 members = ui.element("div").classes("cx-members")
-                clickable(members).on("click", lambda f=folder_id: _open_folder_floating_window(f))
-                members.tooltip("Open folder")
+                clickable(members, f"Open folder {name}").on("click", lambda f=folder_id: _open_folder_floating_window(f))
+                tip(members, "Open folder")
                 with members:
                     if not member_ids:
                         ui.label("Empty folder. Drag connectors here.").classes("cx-members-empty")
                     shown = member_ids[:_FOLDER_PREVIEW_LIMIT]
                     for cid in shown:
-                        c = connectors[cid]
-                        trig = c.trigger.trigger_type if c.trigger else None
-                        icon_html = _trigger_glyph_html(trig) if trig else _icon_html("bolt")
-                        trig_text = format_trigger_name(trig) if trig else "No trigger"
-                        ui.html(
-                            f'<div class="cx-member{"" if c.enabled else " is-off"}">'
-                            '<span class="cx-member-dot"></span>'
-                            f'<span class="cx-member-icon">{icon_html}</span>'
-                            f'<span class="cx-member-name">{html_lib.escape((c.name or "").strip() or "Untitled")}</span>'
-                            f'<span class="cx-member-trig">{html_lib.escape(trig_text)}</span></div>',
-                            sanitize=False,
+                        refs["members"][cid] = ui.html(
+                            _member_preview_html(connectors[cid]), sanitize=False
                         ).classes("contents")
                     if count > len(shown):
                         ui.label(f"+ {count - len(shown)} more").classes("cx-member-more")
@@ -736,9 +879,10 @@ def load_connectors():
                     ui.button(
                         "Open", icon="open_in_new", on_click=lambda f=folder_id: _open_folder_floating_window(f)
                     ).props("flat dense no-caps").classes("cx-open px-2")
-                    with tip(ui.button(icon="more_horiz").props("flat round dense size=sm"), "More"):
+                    with ui.button(icon="more_horiz").props("flat round dense size=sm").props(icon_label("More")):
                         with ui.menu().props("auto-close"):
                             ui.menu_item("Rename folder", on_click=lambda f=folder_id: show_rename_folder_dialog(f))
+                            ui.menu_item("Export folder…", on_click=lambda f=folder_id: export_folder(f))
                             ui.menu_item("Delete folder…", on_click=lambda f=folder_id: show_delete_folder_dialog(f))
 
         global _no_match_label
@@ -761,8 +905,9 @@ def load_connectors():
                 if folder_specs_all:
                     root_drop = ui.element("div").classes("cx-root-drop")
                     root_drop.props('data-root-drop="1"')
-                    root_drop.on("dragover.prevent", lambda _: None)
-                    root_drop.on("drop.prevent", lambda _: _handle_drop_on_root())
+                    root_drop.on("dragover", js_handler="(e) => e.preventDefault()")
+                    root_drop.on("drop", lambda _: _handle_drop_on_root(),
+                                 js_handler="(e) => { e.preventDefault(); emit(); }")
                     with root_drop:
                         ui.html(
                             '<span class="cx-icon">move_up</span><span>Drop here to take the connector out of its folder</span>',
@@ -792,7 +937,7 @@ def load_connectors():
     except Exception as e:
         logger.error(f"Error loading connectors: {e}", exc_info=True)
         with connectors_container:
-            ui.label(f"Error loading connectors: {str(e)}").classes("text-red-400")
+            ui.label(f"Couldn't load the connectors: {e}").classes("cx-error")
 
 
 _FOLDER_PREVIEW_LIMIT = 5
@@ -803,6 +948,8 @@ _TRIGGER_BRAND = {
     "twitch_": "twitch",
     "youtube_": "youtube",
     "obs_": "obs",
+    "discord_": "discord",
+    "kick_": "kick",
 }
 _TRIGGER_ICONS = {
     TriggerType.DONATION: "volunteer_activism",
@@ -829,6 +976,7 @@ _TRIGGER_ICONS = {
     TriggerType.KICK_KICKS_GIFTED: "paid",
     TriggerType.KICK_STREAM_ONLINE: "sensors",
     TriggerType.KICK_STREAM_OFFLINE: "sensors_off",
+    **{TriggerType(value): icon for value, icon in EXTRA_TRIGGER_ICONS.items()},
 }
 _ACTION_ICONS = {
     "template_control": "widgets",
@@ -860,6 +1008,7 @@ _ACTION_BRANDS.update({t: "twitch" for t in (
     "twitch_start_poll", "twitch_end_poll", "twitch_start_prediction", "twitch_lock_prediction",
     "twitch_resolve_prediction", "twitch_cancel_prediction", "twitch_create_clip", "twitch_update_reward",
     "twitch_timeout_user", "twitch_ban_user", "twitch_unban_user", "twitch_delete_message",
+    "twitch_run_ad", "twitch_chat_mode", "twitch_set_role",
 )})
 
 
@@ -894,7 +1043,13 @@ def _action_glyph_html(action) -> str:
         return _brand_html(brand) or _icon_html("play_arrow")
     if value == "audio_control" and getattr(action, "control_type", "") == "microphone":
         return _icon_html("mic")
-    return _icon_html(_ACTION_ICONS.get(value, "play_arrow"))
+    if value not in _ACTION_ICONS:
+        # Newer actions: the editor's icon for them.
+        from .connector_action_schemas import spec_for
+
+        spec = spec_for(value)
+        return _icon_html(spec.icon if spec and spec.icon else "play_arrow")
+    return _icon_html(_ACTION_ICONS[value])
 
 
 def _chip_html(kind: str, glyph: str, text: str) -> str:
@@ -960,6 +1115,118 @@ def _connector_flow_html(connector: Connector) -> str:
     )
 
 
+def _member_preview_html(c: Connector) -> str:
+    trig = c.trigger.trigger_type if c.trigger else None
+    icon_html = _trigger_glyph_html(trig) if trig else _icon_html("bolt")
+    trig_text = format_trigger_name(trig) if trig else "No trigger"
+    return (
+        f'<div class="cx-member{"" if c.enabled else " is-off"}">'
+        '<span class="cx-member-dot"></span>'
+        f'<span class="cx-member-icon">{icon_html}</span>'
+        f'<span class="cx-member-name">{html_lib.escape((c.name or "").strip() or "Untitled")}</span>'
+        f'<span class="cx-member-trig">{html_lib.escape(trig_text)}</span></div>'
+    )
+
+
+def _card_error_html(connector_id: str) -> str:
+    """A small red dot when the connector's last run (live or test) failed."""
+    try:
+        from ..connector_run_history import get_run_history
+
+        err = get_run_history().last_error(connector_id)
+    except Exception:
+        err = None
+    if not err:
+        return ""
+    when = _relative_time(float(err.get("at") or 0))
+    text = "Last run failed" + (f" ({when})" if when else "") + f": {err.get('text') or 'it stopped with an error'}"
+    safe = html_lib.escape(text, quote=True)
+    return f'<span class="cx-err-dot" role="img" aria-label="{safe}" data-mtip="{safe}"></span>'
+
+
+def _card_stat_html(connector: Connector) -> str:
+    """Footer text of a card: how often and how recently it ran (red dot if the last run failed)."""
+    return _card_error_html(str(getattr(connector, "connector_id", "") or "")) + _card_run_html(connector)
+
+
+def _card_run_html(connector: Connector) -> str:
+    count = int(getattr(connector, "trigger_count", 0) or 0)
+    last = float(getattr(connector, "last_triggered", 0) or 0)
+    if not count:
+        return '<span class="cx-stat is-muted"><span class="cx-icon">schedule</span>Never run</span>'
+    title = ""
+    if last:
+        full = datetime.datetime.fromtimestamp(last).strftime("%Y-%m-%d %H:%M")
+        title = f' data-mtip="{html_lib.escape("Last run " + full, quote=True)}"'
+    stat = (
+        f'<span class="cx-stat"{title}><span class="cx-icon">bolt</span><b>{count}</b>'
+        f' run{"s" if count != 1 else ""}'
+    )
+    when = _relative_time(last)
+    if when:
+        stat += f'&nbsp;·&nbsp;{html_lib.escape(when)}'
+    return stat + "</span>"
+
+
+def patch_connector_card_stats(connector_id: str) -> bool:
+    """Refresh one card's run count / last run in place. False when the card isn't shown."""
+    el = _card_stats.get(connector_id)
+    if el is None or getattr(el, "is_deleted", False):
+        return False
+    try:
+        connector = connector_manager.get_manager().get_connector(connector_id)
+    except Exception:
+        return False
+    if connector is None:
+        return False
+    el.set_content(_card_stat_html(connector))
+    return True
+
+
+def show_move_to_folder_dialog(connector_id: str) -> None:
+    """Keyboard-friendly alternative to dragging a card into or out of a folder."""
+    layout = _layout_now()
+    current = _folder_of(layout, connector_id)
+    folders = layout.get("folders") or {}
+    options: Dict[str, str] = {}
+    if current is not None:
+        options[""] = "Main grid (no folder)"
+    for fid, spec in folders.items():
+        if fid != current:
+            options[fid] = str(spec.get("name") or "Folder")
+    if not options:
+        notify("There are no folders yet.", type="info", source="connectors",
+               hint="Drag one connector onto another to make a folder.")
+        return
+
+    def apply(choice: Any, dialog: ui.dialog) -> None:
+        dialog.close()
+        lay = _layout_now()
+        if choice:
+            new_lay = connector_layout_store.move_connector_to_folder(lay, connector_id, str(choice))
+            name = options.get(str(choice), "the folder")
+        else:
+            new_lay = connector_layout_store.move_connector_to_root(lay, connector_id)
+            name = "the main grid"
+        connector_layout_store.save_layout(new_lay)
+        load_connectors()
+        update_search_visibility()
+        notify(f"Moved to “{name}”" if choice else "Moved to the main grid", type="success", source="connectors")
+
+    global _move_dialog
+    if _move_dialog is not None and not _move_dialog.is_deleted:
+        _move_dialog.delete()  # don't keep every closed dialog around
+    with ui.dialog() as dialog:
+        _move_dialog = dialog
+        with ui.card().classes("p-4 min-w-[20rem]"):
+            ui.label("Move to folder").classes("text-lg font-semibold mb-2")
+            sel = ui.select(options, value=next(iter(options))).props("outlined dense autofocus").classes("w-full mb-3")
+            with ui.row().classes("w-full justify-end gap-2"):
+                outline_button("Cancel", dialog.close)
+                primary_button("Move", lambda: apply(sel.value, dialog))
+    dialog.open()
+
+
 def create_connector_card(
     connector_id: str, connector: Connector, folder_id: Optional[str] = None
 ):
@@ -981,9 +1248,13 @@ def create_connector_card(
         "dragstart",
         lambda _: _set_drag_source(connector_id, folder_id),
     )
-    card_element.on("dragend", lambda _: _clear_drag_source())
-    card_element.on("dragover.prevent", lambda _: None)
-    card_element.on("drop.prevent", lambda _: _handle_drop_on_card(connector_id))
+    card_element.on("dragend", lambda _: _clear_drag_source(),
+                    js_handler=("(e) => { document.querySelectorAll('.is-drop-before, .is-drop-after, .is-drop-into')"
+                                ".forEach((el) => el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into'));"
+                                " emit(); }"))
+    card_element.on("dragover", js_handler=_CARD_DRAGOVER_JS)
+    card_element.on("dragleave", js_handler=_CARD_DRAGLEAVE_JS)
+    card_element.on("drop", lambda e, cid=connector_id: _handle_drop_on_card(cid, e.args), js_handler=_CARD_DROP_JS)
 
     trigger_type = connector.trigger.trigger_type if connector.trigger else None
     brand = _trigger_brand_key(trigger_type)
@@ -1004,38 +1275,26 @@ def create_connector_card(
             tip(ui.switch(
                 value=connector.enabled,
                 on_change=lambda e, cid=connector_id: toggle_connector(cid, e.value),
-            ).props("dense color=positive"), "Turn this connector on or off")
+            ).props("dense color=positive").props(
+                f"aria-label={json.dumps('Turn ' + (connector.name or 'this connector') + ' on or off')}"
+            ), "Turn this connector on or off")
 
         ui.html(_connector_flow_html(connector), sanitize=False).classes("cx-flow")
 
         with ui.element("div").classes("cx-foot"):
-            if connector.trigger_count:
-                when = _relative_time(connector.last_triggered)
-                stat = (
-                    f'<span class="cx-stat"><span class="cx-icon">bolt</span><b>{connector.trigger_count}</b>'
-                    f' run{"s" if connector.trigger_count != 1 else ""}</span>'
-                )
-                if when:
-                    stat += f'<span class="cx-stat">&nbsp;·&nbsp;{html_lib.escape(when)}</span>'
-                stat_el = ui.html(stat, sanitize=False).classes("contents")
-                if connector.last_triggered:
-                    full = datetime.datetime.fromtimestamp(connector.last_triggered).strftime("%Y-%m-%d %H:%M")
-                    tip(stat_el, f"Last run {full}")
-            else:
-                ui.html(
-                    '<span class="cx-stat is-muted"><span class="cx-icon">schedule</span>Never run</span>',
-                    sanitize=False,
-                ).classes("contents")
+            _card_stats[connector_id] = ui.html(_card_stat_html(connector), sanitize=False).classes("contents")
             ui.element("div").classes("cx-spacer")
-            tip(ui.button(
+            ui.button(
                 icon="play_arrow", on_click=lambda cid=connector_id: test_connector(cid)
-            ).props("flat round dense size=sm"), "Test connector")
-            tip(ui.button(
+            ).props("flat round dense size=sm").props(icon_label("Test connector"))
+            ui.button(
                 icon="edit", on_click=lambda cid=connector_id: show_edit_connector_dialog(cid)
-            ).props("flat round dense size=sm"), "Edit connector")
-            with tip(ui.button(icon="more_horiz").props("flat round dense size=sm"), "More"):
+            ).props("flat round dense size=sm").props(icon_label("Edit connector"))
+            with ui.button(icon="more_horiz").props("flat round dense size=sm").props(icon_label("More")):
                 with ui.menu().props("auto-close"):
                     ui.menu_item("Duplicate", on_click=lambda cid=connector_id: duplicate_connector(cid))
+                    ui.menu_item("Move to folder…", on_click=lambda cid=connector_id: show_move_to_folder_dialog(cid))
+                    ui.menu_item("Export…", on_click=lambda cid=connector_id: export_connector(cid))
                     ui.menu_item("Delete…", on_click=lambda cid=connector_id: delete_connector(cid))
 
 
@@ -1064,7 +1323,7 @@ def get_action_display_name(action) -> str:
         label = spec.label if spec else action_type.replace("_", " ").capitalize()
         if action_type == "send_chat_message":
             targets = getattr(action, "reply_targets", None) or ["twitch"]
-            names = [{"twitch": "Twitch", "youtube": "YouTube"}.get(t, t) for t in targets]
+            names = [{"twitch": "Twitch", "youtube": "YouTube", "kick": "Kick"}.get(t, str(t).title()) for t in targets]
             return f"{label} → {' + '.join(names)}"
         if action_type == "send_discord_message":
             channels = [c for c in (getattr(action, "channels", None) or []) if isinstance(c, dict)]
@@ -1144,12 +1403,18 @@ def duplicate_connector(connector_id: str) -> None:
         data["created_at"] = time.time()
         data["last_triggered"] = 0
         data["trigger_count"] = 0
+        # The copy starts switched off: the same hotkey, timer or schedule would
+        # otherwise run twice the moment it is saved.
+        data["enabled"] = False
         trigger = data.get("trigger")
         if isinstance(trigger, dict):
             trigger["trigger_id"] = str(uuid.uuid4())
             trigger["last_triggered"] = 0
             if "connector_id" in trigger:
                 trigger["connector_id"] = new_id
+            if "secret_key" in trigger:
+                # Each webhook connector gets its own key.
+                trigger["secret_key"] = _new_webhook_secret()
         for action in data.get("actions") or []:
             if isinstance(action, dict):
                 action["action_id"] = str(uuid.uuid4())
@@ -1161,7 +1426,8 @@ def duplicate_connector(connector_id: str) -> None:
         load_connectors()
         update_search_visibility()
         if manager.last_save_ok:  # a failed save already showed its own error
-            notify(f"Duplicated as “{data['name']}”", type="success", source="connectors")
+            notify(f"Duplicated as “{data['name']}” (switched off)", type="success", source="connectors",
+                   hint="Check its trigger, then turn it on.")
     except Exception as exc:
         logger.error("Error duplicating connector: %s", exc, exc_info=True)
         notify("", type="error", source="connectors", title="Couldn't duplicate the connector",
@@ -1212,18 +1478,123 @@ def show_connector_dialog(connector_id: str = None):
         except Exception:
             pass
     try:
-        _active_editor = open_connector_editor(connector_id, on_saved=refresh_connectors)
+        _active_editor = open_connector_editor(connector_id, on_saved=refresh_connectors, on_tested=_after_test)
     except Exception as exc:
         logger.error("Could not open the connector editor: %s", exc, exc_info=True)
         notify("", type="error", source="connectors", title="Couldn't open the connector editor",
                hint="Try again. If it keeps happening, restart Mycelian.", details=f"{type(exc).__name__}: {exc}")
 
 
+def _new_webhook_secret() -> str:
+    try:
+        from .. import connector_variables
+
+        return connector_variables.generate_webhook_secret()
+    except Exception:
+        import secrets
+
+        return secrets.token_urlsafe(24)
+
+
 def test_connector(connector_id: str):
     """Run a connector once with a sample event for its trigger."""
     from .connector_editor import run_connector_test
 
-    run_connector_test(connector_id)
+    run_connector_test(connector_id, on_done=_after_test)
+
+
+def _after_test(connector_id: str) -> None:
+    """A test (from a card or Save & test) finished: show its run on the card."""
+    try:
+        if not patch_connector_card_stats(connector_id):
+            logger.debug("Card for %s not on screen after test", connector_id)
+    except Exception:
+        logger.debug("Could not refresh the card after a test", exc_info=True)
+
+
+# -- live card updates -------------------------------------------------------------
+# Connectors run on their own thread. Each run bumps a version in the run history;
+# a light app timer (no UI slot, survives tab rebuilds) patches only the cards whose
+# connector ran since the last tick.
+_LIVE_INTERVAL_S = 1.5
+_live_timer: Any = None
+_live_version = 0
+
+
+def _start_live_card_updates() -> None:
+    global _live_timer, _live_version
+    if _live_timer is not None:
+        return
+    try:
+        from ..connector_run_history import get_run_history
+        from ..ui_timer import app_schedule
+
+        _live_version = get_run_history().version
+        _live_timer = app_schedule(_LIVE_INTERVAL_S, _poll_card_updates)
+    except Exception:
+        logger.debug("Live connector card updates unavailable", exc_info=True)
+
+
+def _poll_card_updates() -> int:
+    """Patch the footer of every card whose connector ran since the last tick. Returns how many."""
+    global _live_version
+    if not _card_stats:
+        return 0
+    try:
+        from ..connector_run_history import get_run_history
+
+        _live_version, changed = get_run_history().changed_since(_live_version)
+    except Exception:
+        return 0
+    patched = 0
+    for cid in changed:
+        try:
+            if patch_connector_card_stats(cid):
+                patched += 1
+        except Exception:
+            logger.debug("Couldn't patch card %s", cid, exc_info=True)
+    return patched
+
+
+# -- export / import ---------------------------------------------------------------
+
+
+def export_connector(connector_id: str) -> None:
+    from .connector_share_ui import export_connectors
+
+    connector = connector_manager.get_manager().get_connector(connector_id)
+    if connector is None:
+        notify("That connector no longer exists. The list was refreshed.", type="info", source="connectors")
+        refresh_connectors()
+        return
+    from nicegui import background_tasks
+
+    background_tasks.create(export_connectors([connector_id], connector.name or "connector"),
+                            name="connector-export")
+
+
+def export_folder(folder_id: str) -> None:
+    from nicegui import background_tasks
+
+    from .connector_share_ui import export_connectors
+
+    layout = _layout_now()
+    spec = (layout.get("folders") or {}).get(folder_id) or {}
+    ids = connector_layout_store.list_folder_connector_ids(layout, folder_id)
+    if not ids:
+        notify("This folder is empty.", type="info", source="connectors")
+        return
+    name = str(spec.get("name") or "Folder")
+    background_tasks.create(export_connectors(ids, name, folder=name), name="connector-export")
+
+
+def import_connectors_from_file() -> None:
+    from .connector_share_ui import import_connectors
+
+    def done(_new_ids: List[str]) -> None:
+        refresh_connectors()
+
+    import_connectors(done)
 
 
 
@@ -1259,24 +1630,55 @@ def toggle_connector(connector_id: str, enabled: bool):
 def _patch_toggled_card(connector_id: str, connector, manager) -> bool:
     """Update one top-level card after a toggle instead of rebuilding the whole grid.
 
-    Returns False when a full refresh is still needed (the card is inside a folder,
-    whose tile shows on/off counts, or the card is not on screen).
+    Cards inside a folder also update the folder's tile and open window (counts, the
+    member preview and the folder switch), so open folder windows stay where they are.
+    Returns False when a full refresh is still needed (the card is not on screen).
     """
     card = connector_cards.get(connector_id)
-    if card is None or getattr(card, "is_deleted", False) or connector_parent_folder.get(connector_id):
-        return False
-    if connector.enabled:
-        card.classes(remove="is-off")
-    else:
-        card.classes(add="is-off")
+    folder_id = connector_parent_folder.get(connector_id)
+    if card is not None and getattr(card, "is_deleted", False):
+        card = None
+    if card is None and not folder_id:
+        # Not on screen as a card: a folder member whose window is closed is still fine.
+        folder_id = _folder_of(connector_layout_store.load_layout(), connector_id)
+        if not folder_id or folder_id not in _folder_tile_refs:
+            return False
+    if card is not None:
+        if connector.enabled:
+            card.classes(remove="is-off")
+        else:
+            card.classes(add="is-off")
     try:
-        folders = (connector_layout_store.load_layout().get("folders") or {})
-        _update_toolbar_counts(manager.get_all_connectors(), len(folders))
+        layout = connector_layout_store.load_layout()
+        connectors = manager.get_all_connectors()
+        if folder_id:
+            _patch_folder_counts(folder_id, layout, connectors)
+        _update_toolbar_counts(connectors, len(layout.get("folders") or {}))
     except Exception:
         logger.debug("Could not update connector counts", exc_info=True)
         return False
     update_search_visibility()
     return True
+
+
+def _patch_folder_counts(folder_id: str, layout: Dict[str, Any], connectors: Dict[str, Connector]) -> None:
+    spec = (layout.get("folders") or {}).get(folder_id) or {}
+    member_ids = [cid for cid in spec.get("connector_ids") or [] if cid in connectors]
+    n_on = sum(1 for cid in member_ids if connectors[cid].enabled)
+    state = _folder_members_enabled_state(member_ids, connectors)
+    refs = _folder_tile_refs.get(folder_id) or {}
+    desc = refs.get("desc")
+    if desc is not None and not desc.is_deleted:
+        desc.set_text(_folder_tile_desc(len(member_ids), n_on))
+    for cid, el in (refs.get("members") or {}).items():
+        if cid in connectors and not el.is_deleted:
+            el.set_content(_member_preview_html(connectors[cid]))
+    _set_folder_switch(refs.get("switch"), state)
+    st = _folder_floaters.get(folder_id) or {}
+    fdesc = st.get("desc")
+    if fdesc is not None and not fdesc.is_deleted:
+        fdesc.set_text(_folder_float_desc(len(member_ids), n_on))
+    _set_folder_switch(st.get("switch"), state)
 
 
 def delete_connector(connector_id: str):

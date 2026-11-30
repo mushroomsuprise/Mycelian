@@ -28,6 +28,16 @@ DB_PATH = "Chatbot/ViewerQueue"
 OPS = ("next", "random", "open", "close", "clear", "remove", "clear_playing")
 
 
+def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
+    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
+    try:
+        from .connector_integration import emit_event
+
+        emit_event("viewer_queue", event_type, fields)
+    except Exception:
+        logger.debug("viewer queue connector event %s skipped", event_type, exc_info=True)
+
+
 @dataclass
 class QueueSettings:
     enabled: bool = False
@@ -179,7 +189,11 @@ class ViewerQueue:
                 self.entries.insert(at, entry)
             else:
                 self.entries.append(entry)
+            position = self.position_of(key)
+            size = len(self.entries)
         self._changed()
+        _emit_connector("viewer_queue_joined", {"username": name, "note": entry["note"], "position": position,
+                                                "queue_size": size, "is_sub": bool(sub)})
         return True, "joined"
 
     def leave(self, key: str) -> bool:
@@ -212,7 +226,11 @@ class ViewerQueue:
                 return []
             self.playing = picked
             self.picked_total += len(picked)
+            left = len(self.entries)
         self._changed()
+        _emit_connector("viewer_queue_picked", {"username": picked[0]["name"],
+                                                "picked": ", ".join(p["name"] for p in picked),
+                                                "count": len(picked), "random": bool(randomly), "queue_size": left})
         names = ", ".join(("@" + p["name"]) + (f" ({p['note']})" if p.get("note") else "") for p in picked)
         self._say(f"You're up: {names}!")
         return picked

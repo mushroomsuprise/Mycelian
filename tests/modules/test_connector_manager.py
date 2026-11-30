@@ -1021,3 +1021,111 @@ def test_register_connector_flush(monkeypatch):
     assert seen[0][0] == "connectors"
     monkeypatch.setitem(sys.modules, "modules.shutdown", None)
     cm._register_connector_flush()  # ImportError: no-op
+
+
+# --------------------------------------------------------------------------- audit fixes
+
+
+def test_unreadable_connectors_and_actions_survive_a_save(env):
+    m = env.m
+    good = make_connector("good")
+    data = stored(m, good)
+    data["future"] = {"connector_id": "future", "name": "From a newer version",
+                      "trigger": {"trigger_id": "t", "trigger_type": "brand_new_trigger", "name": "T"}}
+    mixed = m._serialize_connector(make_connector("mixed", actions=[chat_action("a1"), chat_action("a2")]))
+    unknown_action = {"action_id": "x", "action_type": "brand_new_action", "name": "New", "extra": 1}
+    mixed["actions"].insert(1, unknown_action)
+    data["mixed"] = mixed
+    env.db.stored = data
+    m.load_connectors()
+    assert set(m.connectors) == {"good", "mixed"}
+    assert [a.action_id for a in m.connectors["mixed"].actions] == ["a1", "a2"]
+    titles = [n[2].get("title") for n in env.notes if n[0] == "notify"]
+    assert "Some connectors couldn't be loaded" in titles and "Some connector actions were skipped" in titles
+    # Saving after an unrelated edit keeps both exactly as stored.
+    m.connectors["good"].name = "edited"
+    assert m.save_connectors()
+    saved = env.db.stored
+    assert saved["future"] == data["future"]
+    assert [a["action_id"] for a in saved["mixed"]["actions"]] == ["a1", "x", "a2"]
+    assert saved["mixed"]["actions"][1] == unknown_action
+    assert "_unreadable_actions" not in saved["mixed"]["metadata"]
+    assert saved["good"]["name"] == "edited"
+
+
+def test_test_run_ignores_cooldown_and_keeps_stats(env):
+    m = env.m
+    conn = make_connector("c1", cooldown_seconds=300)
+    conn.trigger.last_triggered = 1e12  # cooling down
+    conn.trigger_count = 4
+    m.connectors["c1"] = conn
+    info = {}
+
+    async def go():
+        return await conn.process_event({"event_type": "twitch_bits", "amount": 5}, report_failures=False,
+                                        test=True, run_info=info)
+
+    env.mp.setattr("modules.chatbot.dispatch_chatbot_response", lambda *a, **k: True, raising=False)
+    run(go())
+    assert conn.trigger.last_triggered == 1e12 and conn.trigger_count == 4
+    assert info["reason"] in ("", "conditions") and isinstance(info["failures"], list)
+    # A live event during the cooldown says why it didn't run.
+    live = {}
+    assert run(conn.process_event({"event_type": "twitch_bits"}, run_info=live)) is False
+    assert live["reason"] == "cooldown"
+
+
+def test_runs_long_detects_delay_and_slow_actions():
+    plain = make_connector("p")
+    assert not cm._runs_long(plain)
+    delayed = make_connector("d", actions=[chat_action()])
+    delayed.actions[0].delay_seconds = 2
+    assert cm._runs_long(delayed)
+    web = make_connector("w", actions=[create_action(ActionType.API_CALL, "a", "Web", url="http://x")])
+    assert cm._runs_long(web)
+    web.actions[0].enabled = False
+    assert not cm._runs_long(web)
+
+
+def test_queue_drops_oldest_when_full(env, monkeypatch):
+    m = env.m
+    monkeypatch.setattr(cm, "MAX_QUEUED_EVENTS", 2)
+
+    async def go():
+        m.event_queue = asyncio.Queue(maxsize=cm.MAX_QUEUED_EVENTS)
+        for i in range(4):
+            m._put_event_nowait({"event_type": f"e{i}"})
+        return [m.event_queue.get_nowait()["event_type"] for _ in range(m.event_queue.qsize())]
+
+    assert run(go()) == ["e2", "e3"]
+
+
+def test_cancel_detached_runs_stops_a_waiting_connector(env):
+    m = env.m
+
+    class Slow:
+        connector_id = "slow"
+        name = "Slow"
+
+        async def process_event(self, event):
+            await asyncio.sleep(30)
+            return True
+
+    async def go():
+        m._run_detached(Slow(), {"event_type": "x"})
+        await asyncio.sleep(0)
+        assert m.cancel_detached_runs("slow") == 1
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        return m._detached_runs
+
+    assert run(go()) == {}
+
+
+def test_scheduler_state_lives_on_the_manager(env):
+    m = env.m
+    assert m._last_schedule_fire == {} and m._timer_next == {}
+    # The scheduler loop passes these attributes (not locals), so a pipeline
+    # rebuild that restarts the loop keeps them.
+    m._timer_next["x"] = (5, 1.0)
+    assert m._timer_next == {"x": (5, 1.0)}

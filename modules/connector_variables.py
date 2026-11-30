@@ -143,6 +143,7 @@ _GAME_GOAL = [
     _v("goal_id", "Goal ID", "a1b2c3d4e5"),
 ]
 _OBS_OUTPUT = [
+    _v("state", "What happened (started, stopped, paused, resumed)", "started"),
     _v("output_active", "Is active (true/false)", "true"),
     _v("output_state", "Output state", "OBS_WEBSOCKET_OUTPUT_STARTED"),
 ]
@@ -162,7 +163,6 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("message", "Sub message", "Happy to be here!"),
         _v("months", "Months (always 1 for a new sub)", "1"),
         _USER_ID,
-        _v("is_gift", "Was gifted (true/false)", "false"),
     ],
     "twitch_resub": [
         _USER,
@@ -212,6 +212,7 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("message_id", "Message ID (for Delete a chat message)", "c1a2b3d4-0000-4000-8000-000000000000"),
     ],
     "twitch_hype_train_start": [
+        _v("top_contributors", "Top contributors", "TestUser (bits 500), OtherUser (subscription 2)"),
         _v("level", "Level", "1"),
         _v("total", "Points so far", "1200"),
         _v("goal", "Points for next level", "2000"),
@@ -219,6 +220,7 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("expires_at", "Expires at", "2026-03-14 19:35:00+00:00", "Stream", date=True),
     ],
     "twitch_hype_train_end": [
+        _v("top_contributors", "Top contributors", "TestUser (bits 500), OtherUser (subscription 2)"),
         _v("level", "Level reached", "3"),
         _v("total", "Total points", "6500"),
         _v("started_at", "Started at", "2026-03-14 19:30:00+00:00", "Stream", date=True),
@@ -304,6 +306,8 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     ],
     "twitch_charity_donation": [
         _v("username", "Donor", "TestUser"),
+        _v("user_login", "Donor's login name", "testuser"),
+        _v("user_id", "Donor's user ID", "123456789"),
         _v("amount", "Amount", "10"),
         _v("currency", "Currency", "USD"),
         _v("charity_name", "Charity", "Example Charity"),
@@ -321,6 +325,8 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     ],
     "twitch_ban": [
         _v("username", "Viewer", "TestUser"),
+        _v("user_login", "Viewer's login name", "testuser"),
+        _v("user_id", "Viewer's user ID", "123456789"),
         _v("moderator", "Moderator", "ModName"),
         _v("reason", "Reason", "spam"),
         _v("is_permanent", "Permanent ban (true/false)", "false"),
@@ -328,14 +334,20 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     ],
     "twitch_unban": [
         _v("username", "Viewer", "TestUser"),
+        _v("user_login", "Viewer's login name", "testuser"),
+        _v("user_id", "Viewer's user ID", "123456789"),
         _v("moderator", "Moderator", "ModName"),
     ],
     "twitch_vip_change": [
         _v("username", "Viewer", "TestUser"),
+        _v("user_login", "Viewer's login name", "testuser"),
+        _v("user_id", "Viewer's user ID", "123456789"),
         _v("added", "Added (true/false)", "true"),
     ],
     "twitch_mod_change": [
         _v("username", "Viewer", "TestUser"),
+        _v("user_login", "Viewer's login name", "testuser"),
+        _v("user_id", "Viewer's user ID", "123456789"),
         _v("added", "Added (true/false)", "true"),
     ],
     "youtube_chat_message": [_USER, _MESSAGE, _v("user_id", "Channel ID", "UCabc123")],
@@ -412,7 +424,9 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("channel_name", "Channel", "stream-chat"),
         _v("channel_id", "Channel ID", "112233445566778899"),
         _v("guild_name", "Server", "Mycelian Community"),
+        _v("guild_id", "Server ID", "111111111111111111"),
         _v("user_id", "User ID", "998877665544332211"),
+        _v("message_id", "Message ID", "1234567890123456789"),
     ],
     "kick_chat_message": [
         _v("username", "Username", "MossyMika"),
@@ -438,11 +452,13 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     "kick_host": [
         _v("username", "Username", "MossyMika"),
         _v("viewers", "Viewers", "42"),
+        _v("message", "Message", "Hosting you!"),
     ],
     "kick_kicks_gifted": [
         _v("username", "Username", "MossyMika"),
         _v("amount", "Kicks", "100"),
         _v("gift_name", "Gift", "Rage Quit"),
+        _v("message", "Message", "GG!"),
     ],
     "kick_stream_online": [
         _v("title", "Title", "Speedruns!"),
@@ -455,6 +471,7 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("guild_name", "Server", "Mycelian Community"),
         _v("member_count", "Members now", "1234"),
         _v("user_id", "User ID", "998877665544332211"),
+        _v("guild_id", "Server ID", "111111111111111111"),
     ],
     "heart_rate": [
         _v("bpm", "Heart rate (BPM)", "142"),
@@ -507,11 +524,13 @@ _GAME_GOAL_FIELDS = [
     _f("goal_current", "Goal: done so far", "number"),
     _f("goal_target", "Goal: target", "number"),
     _f("goal_progress", "Goal: percent done", "number"),
+    _f("goal_completed", "Goal is done", "bool"),
     _f("goals_done", "Goals done in this game", "number"),
     _f("goals_remaining", "Goals still open in this game", "number"),
     _f("all_goals_done", "Every goal of this game done", "bool"),
 ]
 _OBS_OUTPUT_FIELDS = [
+    _f("state", "What happened (started, stopped, paused, resumed)", "text"),
     _f("output_active", "Is active", "bool"),
     _f("output_state", "Output state", "text"),
 ]
@@ -521,16 +540,18 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
         _f("amount", "Bits", "number"),
         _f("username", "Username", "text"),
         _f("message", "Message", "text"),
+        _f("is_anonymous", "Anonymous", "bool"),
+        _f("bits_type", "Bits type (cheer, power_up)", "text"),
     ],
     "twitch_sub": [
         _f("tier", "Tier (1-3)", "number"),
         _f("username", "Username", "text"),
         _f("message", "Message", "text"),
-        _f("is_gift", "Was gifted", "bool"),
     ],
     "twitch_resub": [
         _f("tier", "Tier (1-3)", "number"),
         _f("months", "Total months", "number"),
+        _f("streak_months", "Months in a row", "number"),
         _f("username", "Username", "text"),
         _f("message", "Message", "text"),
     ],
@@ -559,6 +580,7 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
         _f("is_command", "Is a command", "bool"),
         _f("command", "Command word", "text"),
         _f("user_id", "User ID", "text"),
+        _f("badges", "Badges", "text"),
     ],
     "twitch_hype_train_start": [
         _f("level", "Level", "number"),
@@ -627,6 +649,7 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     ],
     "twitch_charity_donation": [
         _f("username", "Donor", "text"),
+        _f("user_login", "Donor's login name", "text"),
         _f("amount", "Amount", "number"),
         _f("currency", "Currency", "text"),
         _f("charity_name", "Charity", "text"),
@@ -642,6 +665,8 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     ],
     "twitch_ban": [
         _f("username", "Viewer", "text"),
+        _f("user_login", "Viewer's login name", "text"),
+        _f("user_id", "Viewer's user ID", "text"),
         _f("moderator", "Moderator", "text"),
         _f("reason", "Reason", "text"),
         _f("is_permanent", "Permanent ban", "bool"),
@@ -649,14 +674,20 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     ],
     "twitch_unban": [
         _f("username", "Viewer", "text"),
+        _f("user_login", "Viewer's login name", "text"),
+        _f("user_id", "Viewer's user ID", "text"),
         _f("moderator", "Moderator", "text"),
     ],
     "twitch_vip_change": [
         _f("username", "Viewer", "text"),
+        _f("user_login", "Viewer's login name", "text"),
+        _f("user_id", "Viewer's user ID", "text"),
         _f("added", "Added", "bool"),
     ],
     "twitch_mod_change": [
         _f("username", "Viewer", "text"),
+        _f("user_login", "Viewer's login name", "text"),
+        _f("user_id", "Viewer's user ID", "text"),
         _f("added", "Added", "bool"),
     ],
     "youtube_chat_message": [
@@ -720,7 +751,10 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
         _f("is_command", "Is a command", "bool"),
         _f("command", "Command word", "text"),
         _f("channel_name", "Channel", "text"),
+        _f("channel_id", "Channel ID", "text"),
         _f("guild_name", "Server", "text"),
+        _f("guild_id", "Server ID", "text"),
+        _f("user_id", "User ID", "text"),
     ],
     "kick_chat_message": [
         _f("username", "Username", "text"),
@@ -746,11 +780,13 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     "kick_host": [
         _f("username", "Username", "text"),
         _f("viewers", "Viewers", "number"),
+        _f("message", "Message", "text"),
     ],
     "kick_kicks_gifted": [
         _f("username", "Username", "text"),
         _f("amount", "Kicks", "number"),
         _f("gift_name", "Gift", "text"),
+        _f("message", "Message", "text"),
     ],
     "kick_stream_online": [
         _f("title", "Title", "text"),
@@ -760,6 +796,7 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     "discord_member_join": [
         _f("username", "Username", "text"),
         _f("guild_name", "Server", "text"),
+        _f("guild_id", "Server ID", "text"),
         _f("member_count", "Members now", "number"),
     ],
     "game_unlock": [
@@ -773,6 +810,173 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
     "game_goal_progress": _GAME_GOAL_FIELDS + _GAME_FIELDS,
     "game_goal_completed": _GAME_GOAL_FIELDS + _GAME_FIELDS,
 }
+
+
+# Newer single-event triggers: (key, label, example, condition type or None).
+# One table gives their variables, condition fields and test samples.
+_EXTRA_FIELDS: Dict[str, List[Tuple[str, str, Any, Optional[str]]]] = {
+    "template_output": [
+        ("template", "Template", "Giveaway Wheel", "text"),
+        ("output", "Result name", "wheel_result", "text"),
+        ("value", "Result (the main value)", "Free sub", "text"),
+        ("payload", "Everything the template sent (JSON)", '{"result": "Free sub"}', None),
+    ],
+    "giveaway_started": [("keyword", "Entry keyword", "!enter", "text")],
+    "giveaway_entry": [
+        ("username", "Username", "MossyMika", "text"),
+        ("entries", "Entries so far", "12", "number"),
+    ],
+    "giveaway_closed": [("entries", "Entries", "12", "number")],
+    "giveaway_winner": [
+        ("winner", "Winner (first one)", "MossyMika", "text"),
+        ("winners", "All winners", "MossyMika, SporeFan", "text"),
+        ("winner_count", "Number of winners", "2", "number"),
+        ("entries", "Entries", "12", "number"),
+    ],
+    "viewer_queue_joined": [
+        ("username", "Username", "MossyMika", "text"),
+        ("note", "Note they added", "Mika#1234", "text"),
+        ("position", "Place in line", "3", "number"),
+        ("queue_size", "People in line", "3", "number"),
+        ("is_sub", "Is a subscriber (true/false)", "false", "bool"),
+    ],
+    "viewer_queue_picked": [
+        ("username", "Viewer picked (first one)", "MossyMika", "text"),
+        ("picked", "Everyone picked", "MossyMika, SporeFan", "text"),
+        ("count", "How many were picked", "2", "number"),
+        ("random", "Picked at random (true/false)", "false", "bool"),
+        ("queue_size", "People still in line", "4", "number"),
+    ],
+    "qa_question_asked": [
+        ("username", "Username", "MossyMika", "text"),
+        ("user_id", "User ID", "123456789", None),
+        ("question", "Question", "What's your favorite mushroom?", "text"),
+        ("needs_approval", "Waiting for a mod (true/false)", "false", "bool"),
+        ("position", "Place in the queue", "2", "number"),
+    ],
+    "qa_question_shown": [
+        ("username", "Asked by", "MossyMika", "text"),
+        ("question", "Question", "What's your favorite mushroom?", "text"),
+    ],
+    "minigame_started": [
+        ("game", "Game (trivia, marble_race, plinko, bar_race)", "marble_race", "text"),
+        ("game_name", "Game name", "Marble Race", "text"),
+    ],
+    "minigame_finished": [
+        ("game", "Game (trivia, marble_race, plinko, bar_race)", "marble_race", "text"),
+        ("game_name", "Game name", "Marble Race", "text"),
+        ("winner", "Winner (first one)", "MossyMika", "text"),
+        ("winners", "All winners", "MossyMika", "text"),
+        ("result", "Result message", "MossyMika wins the marble race!", "text"),
+    ],
+    "song_request_added": [
+        ("username", "Requested by", "MossyMika", "text"),
+        ("title", "Song", "Spore Song", "text"),
+        ("artist", "Artist", "The Mycelials", "text"),
+        ("position", "Place in the queue", "2", "number"),
+        ("url", "Spotify link", "https://open.spotify.com/track/abc", None),
+    ],
+    "song_request_skipped": [
+        ("username", "Requested by", "MossyMika", "text"),
+        ("title", "Song", "Spore Song", "text"),
+        ("artist", "Artist", "The Mycelials", "text"),
+    ],
+    "chatbot_poll_started": [
+        ("template", "Poll overlay", "poll", "text"),
+        ("options", "Choices", "Pizza, Tacos", "text"),
+        ("duration_seconds", "Length (seconds, 0 = until ended)", "120", "number"),
+    ],
+    "chatbot_poll_ended": [
+        ("template", "Poll overlay", "poll", "text"),
+        ("winner", "Winning choice", "Pizza", "text"),
+        ("winner_votes", "Winner's votes", "14", "number"),
+        ("total_votes", "Total votes", "23", "number"),
+        ("options", "Choices", "Pizza, Tacos", "text"),
+    ],
+    "twitch_watch_streak": [
+        ("username", "Username", "MossyMika", "text"),
+        ("streak_count", "Streams in a row", "5", "number"),
+        ("channel_points", "Channel points they got", "450", "number"),
+        ("message", "Their message", "Never missing one!", "text"),
+    ],
+    "twitch_goal_progress": [
+        ("goal_type", "Goal type", "Followers", "text"),
+        ("description", "Goal description", "Road to 1000!", "text"),
+        ("current_amount", "Now", "850", "number"),
+        ("target_amount", "Target", "1000", "number"),
+        ("percent", "Percent done", "85", "number"),
+        ("stage", "Started or progress (begin / progress)", "progress", "text"),
+    ],
+    "twitch_goal_end": [
+        ("goal_type", "Goal type", "Followers", "text"),
+        ("description", "Goal description", "Road to 1000!", "text"),
+        ("current_amount", "Final amount", "1000", "number"),
+        ("target_amount", "Target", "1000", "number"),
+        ("percent", "Percent done", "100", "number"),
+        ("is_achieved", "Goal reached (true/false)", "true", "bool"),
+    ],
+    "twitch_sub_ended": [
+        ("username", "Username", "MossyMika", "text"),
+        ("user_login", "Login name", "mossymika", "text"),
+        ("user_id", "User ID", "123456789", None),
+        ("tier", "Tier (1-3)", "1", "number"),
+    ],
+    "twitch_ad_warning": [
+        ("seconds_left", "Seconds until the ad", "60", "number"),
+        ("ad_seconds", "Ad length (seconds)", "90", "number"),
+        ("snoozes", "Snoozes left", "2", "number"),
+    ],
+    "twitch_ad_break_end": [("duration_seconds", "How long the break was (seconds)", "90", "number")],
+    "youtube_stream_online": [],
+    "youtube_stream_offline": [],
+    "spotify_song_changed": [
+        ("track_name", "Song", "Spore Song", "text"),
+        ("artist_name", "Artist", "The Mycelials", "text"),
+        ("album_name", "Album", "Underground", "text"),
+        ("track_length", "Length", "3:42", None),
+        ("album_image_url", "Album cover link", "https://i.scdn.co/image/abc", None),
+        ("requested_by", "Requested by (song requests)", "MossyMika", "text"),
+        ("track_id", "Spotify track ID", "4uLU6hMCjMI75M1A2tKUQC", None),
+    ],
+    "alert_started": [
+        ("alert_type", "Alert type (bit, sub, follow, raid…)", "bit", "text"),
+        ("alert_name", "Alert name", "100 bits", "text"),
+        ("username", "Username", "MossyMika", "text"),
+        ("amount", "Amount (bits, months, viewers…)", "100", "number"),
+        ("message", "Message", "Take my bits!", "text"),
+        ("is_replay", "Is a replay (true/false)", "false", "bool"),
+        ("is_test", "Is a test alert (true/false)", "false", "bool"),
+    ],
+    "alert_finished": [
+        ("alert_type", "Alert type (bit, sub, follow, raid…)", "bit", "text"),
+        ("alert_name", "Alert name", "100 bits", "text"),
+        ("username", "Username", "MossyMika", "text"),
+        ("amount", "Amount (bits, months, viewers…)", "100", "number"),
+        ("message", "Message", "Take my bits!", "text"),
+        ("is_replay", "Is a replay (true/false)", "false", "bool"),
+        ("is_test", "Is a test alert (true/false)", "false", "bool"),
+        ("skipped", "Was skipped (true/false)", "false", "bool"),
+    ],
+    "variable_changed": [
+        ("variable", "Variable name", "deaths", "text"),
+        ("value", "New value", "7", "text"),
+        ("old_value", "Old value", "6", "text"),
+        ("deleted", "Was deleted (true/false)", "false", "bool"),
+    ],
+    "obs_virtualcam_state": [
+        ("output_active", "Is on (true/false)", "true", "bool"),
+        ("state", "State (started / stopped)", "started", "text"),
+    ],
+    "obs_studio_mode": [("enabled", "Studio mode on (true/false)", "true", "bool")],
+    "obs_replay_buffer_state": [
+        ("output_active", "Is on (true/false)", "true", "bool"),
+        ("state", "State (started / stopped)", "started", "text"),
+    ],
+}
+for _type, _rows in _EXTRA_FIELDS.items():
+    EVENT_VARIABLES[_type] = [_v(key, label, example) for key, label, example, _kind in _rows]
+    CONDITION_FIELDS[_type] = [_f(key, label, kind) for key, label, _example, kind in _rows if kind]
+del _type, _rows
 
 
 def _any_condition_fields() -> List[Dict[str, str]]:
@@ -991,6 +1195,44 @@ TRIGGERS: List[Dict[str, Any]] = [
         "Games",
         "A game goal is done. {all_goals_done} is true when it was the game's last open goal.",
     ),
+    _t("template_output", "Template result", "Spore Studio",
+       "A Spore Studio template reports a result: a wheel stops, a timer finishes, a goal is reached, a subathon "
+       "ends and more. Pick the template and result, or leave them on Any."),
+    _t("giveaway_started", "Giveaway started", "Chatbot", "You start taking giveaway entries."),
+    _t("giveaway_entry", "Giveaway entry", "Chatbot", "Someone enters the giveaway."),
+    _t("giveaway_closed", "Giveaway entries closed", "Chatbot", "The giveaway stops taking entries."),
+    _t("giveaway_winner", "Giveaway winner picked", "Chatbot", "Giveaway winners are drawn."),
+    _t("viewer_queue_joined", "Viewer joined the queue", "Chatbot", "Someone joins the viewer queue (!join)."),
+    _t("viewer_queue_picked", "Viewers picked from the queue", "Chatbot", "You pick the next viewers from the queue."),
+    _t("qa_question_asked", "Question asked", "Chatbot", "Someone asks a question with !ask (Q&A)."),
+    _t("qa_question_shown", "Question shown", "Chatbot", "A Q&A question goes up on screen."),
+    _t("minigame_started", "Mini-game started", "Chatbot", "Trivia, a marble race, Plinko or a bits race starts."),
+    _t("minigame_finished", "Mini-game finished", "Chatbot", "A mini-game ends and the winner is known."),
+    _t("song_request_added", "Song requested", "Chatbot", "A song request is added to the Spotify queue."),
+    _t("song_request_skipped", "Song request skipped", "Chatbot", "A requested song is skipped."),
+    _t("chatbot_poll_started", "Chat poll started", "Chatbot", "A poll from Mycelian's poll overlay starts."),
+    _t("chatbot_poll_ended", "Chat poll ended", "Chatbot", "A poll from Mycelian's poll overlay ends; the winner is known."),
+    _t("twitch_watch_streak", "Watch streak shared", "Twitch", "A viewer shares their watch streak in chat."),
+    _t("twitch_goal_progress", "Creator goal progress", "Twitch", "A Twitch creator goal starts or moves (followers, subs…)."),
+    _t("twitch_goal_end", "Creator goal ended", "Twitch",
+       "A Twitch creator goal ends. {is_achieved} says if it was reached."),
+    _t("twitch_sub_ended", "Subscription ended", "Twitch", "A viewer's subscription runs out."),
+    _t("twitch_ad_warning", "Ad coming up", "Twitch",
+       "A scheduled ad is about to start. Needs the ad manager turned on (Chatbot → Ads); it warns as early as "
+       "the ad manager's warning time."),
+    _t("twitch_ad_break_end", "Ad break ended", "Twitch",
+       "An ad break finishes. Needs the ad manager turned on (Chatbot → Ads)."),
+    _t("youtube_stream_online", "Stream went live", "YouTube", "Your YouTube live stream starts (when Mycelian finds its chat)."),
+    _t("youtube_stream_offline", "Stream ended", "YouTube", "Your YouTube live stream ends."),
+    _t("spotify_song_changed", "Song changed", "Spotify", "Spotify starts playing a different song."),
+    _t("alert_started", "Alert started", "Alerts", "An alert starts playing on your overlay (including replays and tests)."),
+    _t("alert_finished", "Alert finished", "Alerts", "An alert finishes playing, or is skipped."),
+    _t("variable_changed", "Variable changed", "Variables",
+       "A global variable or counter changes (Set a variable, Change a counter). A connector never runs from its "
+       "own change, and chains stop after 3 connectors."),
+    _t("obs_virtualcam_state", "Virtual camera on or off", "OBS", "The OBS virtual camera starts or stops."),
+    _t("obs_studio_mode", "Studio mode on or off", "OBS", "OBS studio mode is turned on or off."),
+    _t("obs_replay_buffer_state", "Replay buffer on or off", "OBS", "The OBS replay buffer starts or stops."),
     _t("hotkey", "Hotkey", "Controls", "You press a key combination anywhere on this computer."),
     _t("streamdeck", "Stream Deck button", "Controls", "You press this connector's Stream Deck button."),
     _t(
@@ -1003,6 +1245,32 @@ TRIGGERS: List[Dict[str, Any]] = [
     _t("schedule", "At a set time", "Time", "Runs at a time of day, on the days you choose."),
     _t("any", "Any event", "Other", "Runs for every event above; use conditions to narrow it."),
 ]
+
+# Icons for the newer triggers (the editor and the connector cards share them).
+# Twitch / YouTube / OBS triggers also get their service's logo from the prefix.
+EXTRA_TRIGGER_ICONS: Dict[str, str] = {
+    "template_output": "auto_awesome",
+    "giveaway_started": "redeem", "giveaway_entry": "how_to_reg", "giveaway_closed": "block",
+    "giveaway_winner": "emoji_events",
+    "viewer_queue_joined": "group_add", "viewer_queue_picked": "how_to_reg",
+    "qa_question_asked": "help", "qa_question_shown": "live_help",
+    "minigame_started": "casino", "minigame_finished": "emoji_events",
+    "song_request_added": "queue_music", "song_request_skipped": "skip_next",
+    "chatbot_poll_started": "poll", "chatbot_poll_ended": "how_to_vote",
+    "twitch_watch_streak": "local_fire_department", "twitch_goal_progress": "trending_up",
+    "twitch_goal_end": "flag_circle", "twitch_sub_ended": "star_border",
+    "twitch_ad_warning": "timer", "twitch_ad_break_end": "play_circle",
+    "youtube_stream_online": "sensors", "youtube_stream_offline": "sensors_off",
+    "spotify_song_changed": "music_note",
+    "alert_started": "notifications_active", "alert_finished": "notifications_off",
+    "variable_changed": "data_object",
+    "obs_virtualcam_state": "videocam", "obs_studio_mode": "view_column", "obs_replay_buffer_state": "replay",
+}
+# Picker group icons for the groups above.
+EXTRA_GROUP_ICONS: Dict[str, str] = {
+    "Spore Studio": "auto_awesome", "Chatbot": "smart_toy", "Spotify": "music_note",
+    "Alerts": "notifications_active", "Variables": "data_object",
+}
 
 # --------------------------------------------------------------------------
 # Alert types for the "Play alert" action
@@ -1091,7 +1359,6 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "message": "Happy to be here!",
         "months": 1,
         "user_id": "123456789",
-        "is_gift": False,
     },
     "twitch_resub": {
         "username": "TestUser",
@@ -1141,6 +1408,7 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "message_id": "c1a2b3d4-0000-4000-8000-000000000000",
     },
     "twitch_hype_train_start": {
+        "top_contributors": "TestUser (bits 500), OtherUser (subscription 2)",
         "level": 1,
         "total": 1200,
         "goal": 2000,
@@ -1148,6 +1416,7 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "expires_at": _SAMPLE_UTC + _dt.timedelta(minutes=5),
     },
     "twitch_hype_train_end": {
+        "top_contributors": "TestUser (bits 500), OtherUser (subscription 2)",
         "level": 3,
         "total": 6500,
         "started_at": _SAMPLE_UTC,
@@ -1221,13 +1490,13 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "user_login": "friendlystreamer",
         "viewer_count": 120,
     },
-    "twitch_charity_donation": {"username": "TestUser", "amount": 10, "currency": "USD", "charity_name": "Example Charity"},
+    "twitch_charity_donation": {"username": "TestUser", "user_login": "testuser", "user_id": "123456789", "amount": 10, "currency": "USD", "charity_name": "Example Charity"},
     "twitch_charity_progress": {"current_amount": 250, "target_amount": 1000, "currency": "USD", "percent": 25, "charity_name": "Example Charity"},
     "twitch_shield_mode": {"active": True, "moderator": "ModName"},
-    "twitch_ban": {"username": "TestUser", "moderator": "ModName", "reason": "spam", "is_permanent": False, "duration_seconds": 600},
-    "twitch_unban": {"username": "TestUser", "moderator": "ModName"},
-    "twitch_vip_change": {"username": "TestUser", "added": True},
-    "twitch_mod_change": {"username": "TestUser", "added": True},
+    "twitch_ban": {"username": "TestUser", "user_login": "testuser", "user_id": "123456789", "moderator": "ModName", "reason": "spam", "is_permanent": False, "duration_seconds": 600},
+    "twitch_unban": {"username": "TestUser", "user_login": "testuser", "user_id": "123456789", "moderator": "ModName"},
+    "twitch_vip_change": {"username": "TestUser", "user_login": "testuser", "user_id": "123456789", "added": True},
+    "twitch_mod_change": {"username": "TestUser", "user_login": "testuser", "user_id": "123456789", "added": True},
     "youtube_chat_message": {
         "username": "TestUser",
         "message": "Hello chat!",
@@ -1286,10 +1555,12 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
     },
     "obs_scene_changed": {"scene_name": "Gameplay", "previous_scene_name": "Starting Soon"},
     "obs_stream_state": {
+        "state": "started",
         "output_active": True,
         "output_state": "OBS_WEBSOCKET_OUTPUT_STARTED",
     },
     "obs_record_state": {
+        "state": "started",
         "output_active": True,
         "output_state": "OBS_WEBSOCKET_OUTPUT_STARTED",
     },
@@ -1307,8 +1578,8 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
     "kick_follow": {"username": 'MossyMika'},
     "kick_subscription": {"username": 'MossyMika', "months": 3},
     "kick_gift_subscription": {"username": 'MossyMika', "count": 5, "recipients": 'a, b, c'},
-    "kick_host": {"username": 'MossyMika', "viewers": 42},
-    "kick_kicks_gifted": {"username": 'MossyMika', "amount": 100, "gift_name": 'Rage Quit'},
+    "kick_host": {"username": 'MossyMika', "viewers": 42, "message": 'Hosting you!'},
+    "kick_kicks_gifted": {"username": 'MossyMika', "amount": 100, "gift_name": 'Rage Quit', "message": 'GG!'},
     "kick_stream_online": {"title": 'Speedruns!'},
     "kick_stream_offline": {},
     "discord_member_join": {"username": "newfriend", "display_name": "New Friend", "guild_name": "Mycelian Community",
@@ -1415,6 +1686,24 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
 }
 
 
+def _typed_example(example: Any, kind: Optional[str]) -> Any:
+    if kind == "bool":
+        return str(example).lower() == "true"
+    if kind == "number":
+        try:
+            num = float(example)
+        except (TypeError, ValueError):
+            return example
+        return int(num) if num.is_integer() else num
+    return example
+
+
+for _type, _rows in _EXTRA_FIELDS.items():
+    _SAMPLES.setdefault(_type, {key: _typed_example(example, kind) for key, _label, example, kind in _rows})
+del _type, _rows
+_SAMPLES["template_output"]["result"] = "Free sub"
+
+
 def _trigger_value(trigger: Any, key: str, default: Any = None) -> Any:
     if trigger is None:
         return default
@@ -1482,6 +1771,37 @@ def sample_event(trigger_type: Any, trigger: Any = None) -> Dict[str, Any]:
     elif value == "webhook":
         payload = {k: v for k, v in data.items() if k in ("username", "message", "amount")}
         data["payload"] = payload
+    elif value == "heart_rate":
+        # Cross the connector's own value in its direction so a test run fires.
+        try:
+            threshold = int(float(_trigger_value(trigger, "threshold", 120) or 120))
+        except (TypeError, ValueError):
+            threshold = 120
+        if str(_trigger_value(trigger, "direction", "above") or "above") == "below":
+            data.update({"previous_bpm": threshold + 6, "bpm": max(1, threshold - 6)})
+        else:
+            data.update({"previous_bpm": max(0, threshold - 6), "bpm": threshold + 6})
+        data["max"] = max(int(data.get("max") or 0), int(data["bpm"]))
+        data["min"] = min(int(data.get("min") or data["bpm"]), int(data["bpm"]))
+    elif value == "discord_message":
+        channel = str(_trigger_value(trigger, "channel", "") or "").strip().lstrip("#")
+        if channel:
+            if channel.isdigit():
+                data["channel_id"] = channel
+            else:
+                data["channel_name"] = channel
+        contains = str(_trigger_value(trigger, "contains", "") or "").strip()
+        if contains and contains.casefold() not in str(data.get("message") or "").casefold():
+            data["message"] = f"{data.get('message', '')} {contains}".strip()
+    elif value == "template_output":
+        for key in ("template", "output"):
+            wanted = str(_trigger_value(trigger, key, "") or "").strip()
+            if wanted:
+                data[key] = wanted
+    elif value == "variable_changed":
+        wanted = str(_trigger_value(trigger, "variable", "") or "").strip().lower()
+        if wanted:
+            data["variable"] = wanted.removeprefix("global.")
     elif value.startswith("game_"):
         # Match the trigger's own filters so a test run fires.
         platform = str(_trigger_value(trigger, "platform", "") or "").lower()

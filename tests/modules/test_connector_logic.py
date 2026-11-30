@@ -26,11 +26,17 @@ from modules.uiwindows import connector_action_schemas as schemas  # noqa: E402
 def store(monkeypatch):
     data = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, value: data.update({path: value}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (data.get(path), path in data))
+    # Like the real database: a path that was never written reads fine as empty.
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (data.get(path, {}), True))
     fresh = gv.GlobalVariables()
     monkeypatch.setattr(gv, "_instance", fresh)
     monkeypatch.setattr(gv, "SAVE_DELAY_S", 0.0)
-    return data
+    yield data
+    # A save timer left running would write into the next test's patched database.
+    timer = getattr(fresh, "_timer", None)
+    if timer is not None:
+        timer.cancel()
+        timer.join(timeout=1.0)
 
 
 class Record(ca.BaseAction):
@@ -70,7 +76,7 @@ def test_nested_if_and_text_compare():
 
 
 def test_pick_at_random_runs_exactly_one(monkeypatch):
-    monkeypatch.setattr(ca.LogicRandomAction, "pick", lambda self, rng=None: 1)
+    monkeypatch.setattr(ca.LogicRandomAction, "pick", lambda self, rng=None, allowed=None: 1)
     log = []
     run([action("logic_random", count=3), Record("x", log), Record("y", log), Record("z", log), Record("w", log)])
     assert log == ["y", "w"]
@@ -176,3 +182,79 @@ def test_manager_runs_waiting_connectors_beside_the_queue(monkeypatch):
     assert cm._waits(waiting) and not cm._waits(plain)
     waiting.actions[0].enabled = False
     assert not cm._waits(waiting)
+
+
+def test_global_variables_survive_a_failed_read(monkeypatch):
+    writes, updates, deletes = [], [], []
+    state = {"ok": False}
+    stored = {"deaths": 7, "keep": "me"}
+    monkeypatch.setattr(database_manager, "get_data_checked",
+                        lambda path: (dict(stored), True) if state["ok"] else ({}, False))
+    monkeypatch.setattr(database_manager, "set_data", lambda path, value: writes.append(value) or True)
+    monkeypatch.setattr(database_manager, "update_data", lambda path, value: updates.append(value) or True)
+    monkeypatch.setattr(database_manager, "delete_data", lambda path: deletes.append(path) or True)
+    # Only the explicit save_now() calls below may write.
+    monkeypatch.setattr(gv, "SAVE_DELAY_S", 3600.0)
+    g = gv.GlobalVariables()
+    g.set("new", "x")
+    g.delete("gone")  # unknown: nothing to delete yet
+    g.save_now()
+    # Unreadable: only the change is written, never the whole set.
+    assert writes == [] and updates == [{"new": "x"}]
+    state["ok"] = True
+    g._retry_at = 0.0
+    assert g.get("keep") == "me" and g.get("new") == "x" and g.get("deaths") == 7
+    g.save_now()
+    assert writes[-1] == {"deaths": 7, "keep": "me", "new": "x"}
+    if g._timer is not None:
+        g._timer.cancel()
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("12", 12), ("-3.5", -3.5), ("1e3", 1000), (" 42 ", 42), ("0", 0),
+    ("007", None), ("1_000", None), ("nan", None), ("Infinity", None), ("998877665544332160", None), ("abc", None),
+])
+def test_global_number_only_when_nothing_changes(raw, expected):
+    assert gv._number(raw) == expected
+
+
+# ------------------------------------------------------------------ "Variable changed" trigger
+
+
+def test_variable_changes_fire_with_chain_info_and_stop_deep_chains(monkeypatch):
+    from modules import connector_core as core, connector_integration
+
+    sent = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda source, et, fields=None: sent.append(fields))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: ({}, True))
+    monkeypatch.setattr(database_manager, "set_data", lambda path, value: True)
+    monkeypatch.setattr(gv, "SAVE_DELAY_S", 3600.0)
+    g = gv.GlobalVariables()
+    g.set("deaths", 1)
+    assert sent[-1] == {"variable": "deaths", "value": 1, "old_value": "", "deleted": False}
+    g.set("deaths", 1)  # same value: no event
+    assert len(sent) == 1
+    token = core._action_problem.set({"connector_id": "c1", "chain_depth": 0})
+    try:
+        g.change("deaths", "add", 2)
+    finally:
+        core._action_problem.reset(token)
+    assert sent[-1] == {"variable": "deaths", "value": 3, "old_value": 1, "deleted": False,
+                        "chain_depth": 1, "from_connector_id": "c1"}
+    token = core._action_problem.set({"connector_id": "c3", "chain_depth": core.MAX_CHAIN_DEPTH - 1})
+    try:
+        g.set("deaths", 10)  # third connector in a chain: dropped
+    finally:
+        core._action_problem.reset(token)
+    assert len(sent) == 2
+    g.delete("deaths")
+    assert sent[-1]["deleted"] is True and sent[-1]["old_value"] == 10
+
+
+def test_connector_never_runs_from_its_own_change():
+    trig = create_trigger(TriggerType.VARIABLE_CHANGED, "t", "n")
+    conn = Connector(connector_id="c1", name="Loop", trigger=trig, actions=[])
+    info = {}
+    event = {"event_type": "variable_changed", "variable": "x", "from_connector_id": "c1", "chain_depth": 1}
+    assert asyncio.run(conn.process_event(event, run_info=info)) is False
+    assert info["reason"] == "loop"
