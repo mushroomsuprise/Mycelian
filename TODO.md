@@ -62,6 +62,7 @@ General:
     [x] - Remove the "Configuration: {name}" label from the Source Settings UI
     [x] - Fix button styling of the "duplicate" in every sub tab for the Alerts tab. They are all in full caps and the icon appears too large
     [x] - In the Source Controls UI, move the search option to be in the same row/height as the refresh button
+    [] - Add connection checking logic to all services (Twitch, OBS (already exists), PSN, Spotify, etc etc) that will monitor the connection stat and if the service is disconnected, it should automatically try to reconnect (IE: if the user loses internet). This should have some logic to test the validity of the user's internet connection first before attempting to connect to any disconnected services, as its pointless without it. Note: The database is unique because the user can be on a local database, which should never disconnect.
 
 YouTube Integration:
     [x] - Add secondary credentials system for YouTube to have a "chatbot", similar to the Twitch system
