@@ -7586,7 +7586,7 @@
             out.push({ state: "fail", text: "No action yet, so nothing happens." });
             return out;
         }
-        var ctx = Object.assign({}, row, { alert_type: item.alert_type, value: item.value, text: item.text, username: item.username });
+        var ctx = Object.assign({}, row, { alert_type: item.alert_type, tier: item.tier, value: item.value, text: item.text, username: item.username });
         feed.actions.forEach(function (a) {
             var t = findFeedTarget(el.type, a.target);
             var label = t ? t.label : a.target;

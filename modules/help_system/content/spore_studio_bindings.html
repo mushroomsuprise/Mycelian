@@ -121,7 +121,7 @@
 </tbody>
 </table></div>
 
-<div class="hx-callout hx-warning"><p>Event filters compare as text. They work on text fields such as alert type, tier, username, message type and action. A value typed for a number or true/false field (for example <strong>Paused</strong> or <strong>Amount</strong>) does not match. For those, use a <a href="help:spore_studio_data_feed">Data feed</a> filter or <a href="help:spore_studio_advanced_js">Advanced JS</a>. Twitch API response filters are different: their values are read as JSON, so <code>true</code> works there.</p></div>
+<div class="hx-callout hx-warning"><p>Event filters compare as text. They work on text fields such as alert type, tier, username, message type and action. A value typed for a number or true/false field (for example <strong>Paused</strong> or <strong>Amount</strong>) does not match. For those, use a <a href="help:spore_studio_data_feed">Data feed</a> filter (or an <strong>Only if</strong> check such as <code>{amount} &gt;= 5</code>) or <a href="help:spore_studio_advanced_js">Advanced JS</a>. Twitch API response filters are different: their values are read as JSON, so <code>true</code> works there.</p></div>
 
 <h2>Event reference</h2>
 
@@ -229,7 +229,7 @@
 <details class="hx-details">
   <summary>Add bits to a counter</summary>
   <p>Event <strong>Alert (instant)</strong>, <strong>Only when…</strong> → <strong>Add a filter</strong> → Alert type = <code>bit</code>. Action <strong>Adjust counter</strong>: Counter id <code>bit_count</code>, Operation <code>increment</code>, Delta kind <code>data_source</code>, Data source id <code>alert.amt_cheered</code>.</p>
-  <p>For "add this field on this alert", a Counter block's <a href="help:spore_studio_counters">Data feed</a> is usually simpler. Use <strong>Adjust counter</strong> when the change is part of a chain or comes from another trigger, such as a Stream Deck key.</p>
+  <p>For "add this field on this alert", a Counter block's <a href="help:spore_studio_counters">Data feed</a> is usually simpler: the <strong>Add up bits</strong> recipe does this, and a formula can do math the binding can't, such as counting each gifted sub. Use <strong>Adjust counter</strong> when the change is part of a chain or comes from another trigger, such as a Stream Deck key.</p>
 </details>
 
 <details class="hx-details">

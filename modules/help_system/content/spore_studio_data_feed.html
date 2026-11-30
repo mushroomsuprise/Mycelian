@@ -1,4 +1,4 @@
-<p class="hx-lead">Every block in Spore Studio gets live data the same way: through its <strong>Data feed</strong> section. A feed listens for something, keeps the items you want, shapes the text, and tells the block what to do with each one. Only the last step differs between a list, a wheel, a counter or a timer.</p>
+<p class="hx-lead">Every block in Spore Studio gets live data the same way: through its <strong>Data feed</strong> section. Each feed is a short flow that reads top to bottom: where the data comes from, which events count, the number or text it makes, and what the block does with it.</p>
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Properties</span><span>Data feed</span></span></span>
@@ -7,146 +7,263 @@
 <figure class="hx-figure hx-static">
   <div class="hm hm-ssb">
     <div class="hm-ssb-timeline">
-      <span><b>1. When it runs</b><small>Event, live value or another template's output</small></span>
-      <span><b>2. Which ones to keep</b><small>Alert type, field rules, users, rate limits</small></span>
-      <span><b>3. What it says</b><small>Fields, token template, prefix, decimals</small></span>
-      <span><b>4. Timing</b><small>Delay before the block updates</small></span>
-      <span><b>5. Update this block</b><small>Add a row, spin, add to counter, show…</small></span>
+      <span><b>1 Source</b><small>An event, a live value or another template</small></span>
+      <span><b>2 Filter</b><small>Alert kinds, tier, rules, users, limits</small></span>
+      <span><b>3 Value</b><small>A formula for the number, a template for the text</small></span>
+      <span><b>4 Action</b><small>One or more things this block does</small></span>
     </div>
   </div>
-  <figcaption>The five parts of a feed card, in the order they run.</figcaption>
+  <figcaption>The four steps of a feed, in the order they run.</figcaption>
 </figure>
 
-<p>A block can have several feeds. Add one with <strong>+ Add feed</strong>. A new feed listens to <strong>Alert (instant)</strong> and <strong>Alert (queue)</strong>, except on a Poll (<strong>Poll update</strong>, <strong>Poll ended</strong>), Now playing (<strong>Now playing (Spotify)</strong>) and Confetti (<strong>Giveaway winner</strong>). Nothing is sent to other blocks; each feed only changes its own block.</p>
+<p>A block can have several feeds. A subathon timer might have one feed where gift subs add time and another where bits add time. Each feed only changes its own block.</p>
 
-<h2>A feed card</h2>
+<h2>Feeds in the Properties panel</h2>
 
 <div class="hx-split">
   <div>
     <figure class="hx-figure">
       <div class="hm hm-ssb">
-        <div class="hm-ssb-card">
-          <div class="hm-ssb-card-head">
-            <span class="hm-switch is-on"><i></i></span><span class="hm-marker" data-n="1"></span>
-            <span class="hm-ssb-in hm-ssb-title is-ph">Feed 1</span>
-            <span class="hm-ssb-btn is-sm">Copy</span><span class="hm-ssb-btn is-sm">Remove</span>
-          </div>
-          <span class="hm-ssb-summary">Alert (instant), Alert (queue)  →  Add a row</span>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">1. When it runs</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Run when</label><span class="hm-ssb-in hm-ssb-sel">An event (alert, chat, giveaway...)</span></div>
-              <div class="hm-ssb-fr"><label>Events</label>
-                <div class="hm-ssb-checks">
-                  <span class="hm-switch is-on"><i></i>Alert (queue)</span>
-                  <span class="hm-switch is-on"><i></i>Alert (instant)</span>
-                  <span class="hm-switch"><i></i>Giveaway entry</span>
-                  <span class="hm-switch"><i></i>Chat message (Twitch)</span>
-                  <span class="hm-ssb-hint">… every registry event</span>
+        <div class="hm-ssb-insp">
+          <div class="hm-ssb-body">
+            <div class="hm-expansion hm-ssb-sec is-open">
+              <div class="hm-expansion-head"><span class="hx-mi">feed</span>Data feed<small>2 feeds · 1 on</small></div>
+              <div class="hm-expansion-body">
+                <span class="hm-ssb-hint">Each feed reads top to bottom: where the data comes from, which events count, the number or text it makes, and what this block does with it. Edit opens the full editor.</span>
+                <div class="hm-ssb-card">
+                  <div class="hm-ssb-card-head">
+                    <span class="hm-switch is-on"><i></i></span><span class="hm-marker" data-n="1"></span>
+                    <span class="hm-ssb-title">Gift subs add time</span>
+                    <span class="hm-ssb-btn is-sm">▶</span><span class="hm-ssb-btn is-sm">✎</span><span class="hm-ssb-btn is-sm">⋯</span><span class="hm-marker" data-n="2"></span>
+                  </div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">1</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Alert · Gift sub</span><span class="hm-ssb-hint">When an alert comes in</span></div><span class="hm-marker" data-n="3"></span></div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">2</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Everything gets through</span></div></div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">3</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs hm-mono">gift_qty × 60</span><span class="hm-ssb-hint">Example: 60</span></div></div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">4</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Add time (seconds)</span></div></div>
+                </div>
+                <div class="hm-ssb-card is-off">
+                  <div class="hm-ssb-card-head">
+                    <span class="hm-switch"><i></i></span>
+                    <span class="hm-ssb-title">Bits add time</span>
+                    <span class="hm-ssb-btn is-sm">▶</span><span class="hm-ssb-btn is-sm">✎</span><span class="hm-ssb-btn is-sm">⋯</span>
+                  </div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">1</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Alert · Bits</span><span class="hm-ssb-hint">When an alert comes in</span></div></div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">2</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Everything gets through</span></div></div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">3</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs hm-mono">floor(max(amt_cheered, amount) ÷ 100) × 30</span></div></div>
+                  <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">4</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Add time (seconds)</span></div></div>
+                </div>
+                <div class="hm-row">
+                  <span class="hm-ssb-btn is-primary">+ New feed</span>
+                  <span class="hm-ssb-in hm-ssb-sel hm-grow">Start from a recipe…</span><span class="hm-marker" data-n="4"></span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">2. Which ones to keep</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Alert type</label><span class="hm-ssb-in hm-ssb-sel">Bits</span></div>
+        </div>
+      </div>
+      <figcaption>A Subathon timer with two feeds. The cards only show the setup; you change it in the feed editor.</figcaption>
+    </figure>
+  </div>
+  <div>
+    <ol class="hx-annotations">
+      <li data-n="1">The switch turns the feed on or off without deleting it.</li>
+      <li data-n="2"><strong>▶</strong> opens the feed on its Action step with the test panel. <strong>✎</strong> opens the feed editor; double-clicking the card does the same. <strong>⋯</strong> has <strong>Duplicate</strong> and <strong>Delete</strong>.</li>
+      <li data-n="3">The numbered lines are the four steps: <strong>1</strong> Source, <strong>2</strong> Filter, <strong>3</strong> Value, <strong>4</strong> Action. Step 3 shows an example result.</li>
+      <li data-n="4"><strong>+ New feed</strong> opens an empty feed. <strong>Start from a recipe…</strong> opens a ready-made one (see <strong>Recipes</strong> below).</li>
+    </ol>
+    <p>The section header counts the feeds and how many are on, for example <em>2 feeds · 1 on</em>.</p>
+    <p>If a feed can't work, a ⚠ line under its card says why, for example <em>No action, so nothing happens.</em></p>
+  </div>
+</div>
+
+<h2>The feed editor</h2>
+
+<p>The editor walks through the four steps. Click a step in the rail at the top, or use <strong>Next</strong> and <strong>‹ Back</strong>. Each step in the rail shows a short summary with ✓ when it's ready or ⚠ when something is missing.</p>
+
+<figure class="hx-figure">
+  <div class="hm hm-ssb" data-tabs>
+    <div class="hm-ssb-insp hm-ssb-wide">
+      <div class="hm-ssb-body">
+        <div class="hm-row"><span class="hm-bold">Data feed</span><span class="hm-muted hm-xs">for Subathon timer “subathon1”</span></div>
+        <div class="hm-row hm-nowrap"><span class="hm-ssb-in hm-grow">Gift subs add time</span><span class="hm-switch is-on"><i></i>On</span></div>
+        <div class="hm-subtabs">
+          <span class="hm-subtab is-active" data-tab="src">1 Source ✓</span>
+          <span class="hm-subtab" data-tab="flt">2 Filter ✓</span>
+          <span class="hm-subtab" data-tab="val">3 Value ✓</span>
+          <span class="hm-subtab" data-tab="act">4 Action ✓</span>
+        </div>
+        <div class="hm-grid-2">
+          <div class="hm-col">
+            <div class="hm-col" data-panel="src">
+              <span class="hm-bold hm-sm">Where does the data come from?</span>
+              <div class="hm-row"><span class="hm-ssb-hint">Start from a recipe:</span><span class="hm-chip hm-plain hm-xs">Gift subs add time</span><span class="hm-chip hm-plain hm-xs">Bits add time</span></div>
+              <div class="hm-row"><span class="hm-ssb-btn is-sm is-primary">Events</span><span class="hm-ssb-btn is-sm">A live value</span><span class="hm-ssb-btn is-sm">Another template</span></div>
+              <div class="hm-row"><span class="hm-chip hm-xs">Alerts (on)</span><span class="hm-chip hm-plain hm-xs">Twitch</span><span class="hm-chip hm-plain hm-xs">Chat</span><span class="hm-chip hm-plain hm-xs">Heart rate</span><span class="hm-chip hm-plain hm-xs">…</span></div>
+              <div class="hm-row"><span class="hm-chip hm-plain hm-xs">Any alert</span><span class="hm-chip hm-plain hm-xs">Sub</span><span class="hm-chip hm-xs">Gift sub</span><span class="hm-chip hm-plain hm-xs">Bits</span><span class="hm-chip hm-plain hm-xs">Raid</span><span class="hm-chip hm-plain hm-xs">…</span></div>
+              <div class="hm-ssb-fr"><label>React when</label><span class="hm-ssb-in hm-ssb-sel">Automatic (whichever this overlay receives)</span></div>
+              <div class="hm-row"><span class="hm-ssb-hint">Listening to:</span><span class="hm-chip hm-xs">Alert · Gift sub ✕</span></div>
+              <div class="hm-row"><span class="hm-ssb-hint">This source gives you:</span><span class="hm-chip hm-plain hm-xs">username</span><span class="hm-chip hm-plain hm-xs">gift_qty</span><span class="hm-chip hm-plain hm-xs">tier</span><span class="hm-chip hm-plain hm-xs">…</span></div>
+            </div>
+            <div class="hm-col" data-panel="flt">
+              <span class="hm-bold hm-sm">Which ones should count?</span>
+              <div class="hm-ssb-fr"><label>Alert kinds</label><div class="hm-row"><span class="hm-chip hm-plain hm-xs">Any alert</span><span class="hm-chip hm-xs">Gift sub</span><span class="hm-chip hm-plain hm-xs">Bits</span><span class="hm-chip hm-plain hm-xs">…</span></div></div>
               <div class="hm-ssb-fr"><label>Sub tier</label><span class="hm-ssb-in hm-ssb-sel">Any</span></div>
-              <div class="hm-ssb-fr"><label>More filters</label>
-                <div class="hm-ssb-rule"><span class="hm-ssb-in hm-ssb-sel">amt_cheered</span><span class="hm-ssb-in hm-ssb-sel">is at least</span><span class="hm-ssb-in">100</span><span class="hm-ssb-btn is-sm">Remove</span></div>
-              </div>
-              <span class="hm-ssb-btn is-sm">+ Add filter</span>
-              <div class="hm-ssb-fr"><label>Only these users</label><span class="hm-ssb-in is-ph"></span></div>
+              <div class="hm-ssb-fr"><label>More filters</label><span class="hm-ssb-btn is-sm">+ Add filter</span></div>
               <div class="hm-ssb-fr"><label>Ignore these users</label><span class="hm-ssb-in">nightbot, streamelements</span></div>
               <div class="hm-ssb-pair">
                 <div class="hm-ssb-fr"><label>Cooldown (ms)</label><span class="hm-ssb-in">0</span></div>
                 <div class="hm-ssb-fr"><label>Max per minute</label><span class="hm-ssb-in">0</span></div>
               </div>
+            </div>
+            <div class="hm-col" data-panel="val">
+              <span class="hm-bold hm-sm">What number (or text) should come out?</span>
+              <div class="hm-row"><span class="hm-ssb-btn is-sm is-primary">Number</span><span class="hm-ssb-btn is-sm">Text</span></div>
+              <span class="hm-ssb-in hm-mono is-focused">{gift_qty} * 60</span>
+              <div class="hm-row"><span class="hm-chip hm-xs">gift_qty</span><span class="hm-chip hm-plain hm-xs">×</span><span class="hm-chip hm-plain hm-xs">60</span></div>
+              <span class="hm-ssb-preview">With the test event <b>= 300</b>  <span class="hm-mono">gift_qty = 5   5 × 60 = 300</span></span>
+              <div class="hm-row"><span class="hm-ssb-hint">Fields</span><span class="hm-chip hm-plain hm-xs">gift_qty</span><span class="hm-chip hm-plain hm-xs">tier</span><span class="hm-ssb-hint">Math</span><span class="hm-chip hm-plain hm-xs">+</span><span class="hm-chip hm-plain hm-xs">×</span><span class="hm-ssb-hint">Functions</span><span class="hm-chip hm-plain hm-xs">round</span><span class="hm-chip hm-plain hm-xs">pick by value</span></div>
+              <span class="hm-ssb-h">Keep the result sensible (optional)</span>
               <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Ignore repeats for (ms)</label><span class="hm-ssb-in">0</span></div>
-                <div class="hm-ssb-fr"><label>Skip the first</label><span class="hm-ssb-in">0</span></div>
+                <div class="hm-ssb-fr"><label>Round to</label><span class="hm-ssb-in hm-ssb-sel">As it is</span></div>
+                <div class="hm-ssb-fr"><label>Never less than</label><span class="hm-ssb-in is-ph"></span></div>
+                <div class="hm-ssb-fr"><label>Never more than</label><span class="hm-ssb-in is-ph"></span></div>
               </div>
             </div>
-          </div>
-          <div class="hm-expansion hm-ssb-part is-open">
-            <div class="hm-expansion-head">3. What it says</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Main text field</label><span class="hm-ssb-in hm-ssb-sel">username</span></div>
-              <div class="hm-ssb-fr"><label>Number field</label><span class="hm-ssb-in hm-ssb-sel">amt_cheered</span></div>
-              <div class="hm-ssb-fr"><label>Template <span class="hm-marker" data-n="2"></span></label>
-                <span class="hm-ssb-in">{username} - {value|number} bits</span>
-                <div class="hm-ssb-pair"><span class="hm-ssb-in hm-ssb-sel is-ph">Insert a field...</span><span class="hm-ssb-in hm-ssb-sel is-ph">Insert a format...</span></div>
+            <div class="hm-col" data-panel="act">
+              <span class="hm-bold hm-sm">What should the block do?</span>
+              <div class="hm-row"><span class="hm-chip hm-xs">Add time</span><span class="hm-chip hm-plain hm-xs">Start the timer</span><span class="hm-chip hm-plain hm-xs">Pause the timer</span><span class="hm-chip hm-plain hm-xs">Show this block</span><span class="hm-chip hm-plain hm-xs">…</span></div>
+              <div class="hm-ssb-card">
+                <div class="hm-ssb-card-head"><span class="hm-badge hm-outline">1</span><span class="hm-ssb-in hm-ssb-sel hm-ssb-title">Add time</span><span class="hm-ssb-btn is-sm">↑</span><span class="hm-ssb-btn is-sm">↓</span><span class="hm-ssb-btn is-sm">✕</span></div>
+                <div class="hm-ssb-fr"><label>Amount</label><span class="hm-ssb-in hm-ssb-sel">Value from the formula (300)</span></div>
+                <div class="hm-ssb-fr"><label>Unit</label><span class="hm-ssb-in hm-ssb-sel">seconds</span></div>
+                <div class="hm-ssb-fr"><label>Only if (optional)</label><span class="hm-ssb-in is-ph">e.g. {value} &gt;= 300</span></div>
               </div>
-              <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Prefix</label><span class="hm-ssb-in is-ph"></span></div>
-                <div class="hm-ssb-fr"><label>Suffix</label><span class="hm-ssb-in is-ph"></span></div>
-              </div>
-              <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Decimals</label><span class="hm-ssb-in is-ph"></span></div>
-                <div class="hm-ssb-fr"><label>If a field is missing</label><span class="hm-ssb-in is-ph"></span></div>
-              </div>
-              <span class="hm-ssb-preview">Looks like: sample - 42 bits</span>
+              <div class="hm-ssb-fr"><label>Wait before acting (ms)</label><span class="hm-ssb-in">0</span></div>
             </div>
           </div>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">4. Timing</div>
-            <div class="hm-expansion-body"><div class="hm-ssb-fr"><label>Delay (ms)</label><span class="hm-ssb-in">0</span></div></div>
-          </div>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">5. Update this block <span class="hm-marker" data-n="3"></span></div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Update this block</label><span class="hm-ssb-in hm-ssb-sel">Add a row</span></div>
-              <span class="hm-ssb-hint">Adds one row for every matching item. Placement, row limit, lifetime and animations are set in the List section.</span>
+          <div class="hm-col">
+            <div class="hm-ssb-card">
+              <span class="hm-bold hm-sm">Test event</span>
+              <span class="hm-ssb-in hm-ssb-ta hm-mono">{
+  "alert_type": "giftsub",
+  "username": "moss_mage",
+  "gift_qty": 5
+}</span>
+              <div class="hm-row"><span class="hm-ssb-btn is-sm">Reset sample</span><span class="hm-ssb-btn is-sm">Send to preview</span></div>
+            </div>
+            <div class="hm-ssb-card">
+              <span class="hm-bold hm-sm">What happens</span>
+              <span class="hm-ssb-hint">• Source: Alert · Gift sub</span>
+              <span class="hm-xs">✓ Alert type is giftsub</span>
+              <span class="hm-ssb-hint hm-mono">gift_qty = 5</span>
+              <span class="hm-ssb-hint hm-mono">5 × 60 = 300</span>
+              <span class="hm-xs hm-bold">= 300</span>
+              <span class="hm-xs">→ Add 5:00 to the timer</span>
             </div>
           </div>
         </div>
+        <div class="hm-row hm-end">
+          <span class="hm-ssb-btn is-ghost is-danger">Delete feed</span><span class="hm-ssb-btn is-ghost">Duplicate</span>
+          <span class="hm-grow"></span>
+          <span class="hm-ssb-btn">Cancel</span><span class="hm-ssb-btn">Next: Filter ›</span><span class="hm-ssb-btn is-primary">Save feed</span>
+        </div>
       </div>
-      <figcaption>A List block's feed. Click the numbered parts to open them.</figcaption>
-    </figure>
+    </div>
   </div>
-  <div>
-    <ol class="hx-annotations">
-      <li data-n="1">The switch turns the feed off without deleting it. The name box is optional. <strong>Copy</strong> duplicates the feed below itself.</li>
-      <li data-n="2">The template is built from payload fields. Empty uses the main text field. The <strong>Looks like</strong> line fills it with sample values.</li>
-      <li data-n="3">The only part that changes per block. See <strong>Targets</strong> below.</li>
-    </ol>
-    <p>The one-line summary under the name shows the source and the target, so you can read a block's feeds without opening them.</p>
-    <p>Fields in parts 2 and 3 follow the events you turned on in part 1. <strong>Alert type</strong> and <strong>Sub tier</strong> appear only for alert events. <strong>Split into rows</strong> appears only when a chosen event carries a list, such as giveaway winners.</p>
-  </div>
-</div>
+  <figcaption>The feed editor. Click the steps in the rail to see each one. The test panel on the right stays open on every step.</figcaption>
+</figure>
 
-<h2>1. When it runs</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Button</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Save feed</strong></td><td>Applies your changes to the block. Nothing changes until you save.</td></tr>
+<tr><td><strong>Cancel</strong></td><td>Closes the editor and throws the changes away</td></tr>
+<tr><td><strong>‹ Back</strong> / <strong>Next: …</strong></td><td>Moves between the steps</td></tr>
+<tr><td><strong>Duplicate</strong></td><td>Saves this feed and opens a copy of it. Only on feeds that already exist.</td></tr>
+<tr><td><strong>Delete feed</strong></td><td>Asks first, then removes the feed. Only on feeds that already exist.</td></tr>
+</tbody>
+</table></div>
+
+<p>After you save, <strong>Undo</strong> brings back the feed as it was. The name box at the top is optional. The <strong>On</strong> switch next to it turns the feed on or off. If a saved feed has a problem, you get a <em>Feed saved with problems</em> notice that says what to fix.</p>
+
+<h2>1. Source</h2>
+
+<p>The Source step picks what starts the feed. It has three tabs.</p>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
-    <button data-tab="ev" class="is-active">An event</button>
+    <button data-tab="ev" class="is-active">Events</button>
     <button data-tab="val">A live value</button>
-    <button data-tab="out">Another template's output</button>
+    <button data-tab="out">Another template</button>
   </div>
   <div class="hx-tab-panel" data-panel="ev">
-    <p><strong>Run when: An event (alert, chat, giveaway...)</strong>. Tick one or more events. The feed runs once per event. Events include <strong>Alert (queue)</strong>, <strong>Alert (instant)</strong>, <strong>Giveaway started</strong>, <strong>Giveaway entry</strong>, <strong>Giveaway entries closed</strong>, <strong>Giveaway cleared</strong>, <strong>Giveaway state</strong>, <strong>Giveaway winner</strong>, <strong>Poll update</strong>, <strong>Poll ended</strong>, <strong>Now playing (Spotify)</strong>, <strong>Refresh alerts</strong>, <strong>Alerts paused</strong>, <strong>Alerts resumed</strong>, <strong>Pause status update</strong>, <strong>Chat message (Twitch)</strong>, <strong>Chat banner</strong>, <strong>Chat message (connector)</strong>, <strong>Chat moderation event</strong> and <strong>Twitch API call (response)</strong>.</p>
-    <p>Feeds only hear events as they happen, with two exceptions so a refreshed overlay is not blank. A template whose feeds listen to any giveaway event asks for <strong>Giveaway state</strong> when it loads and after it reconnects. A Poll asks for the current poll the same way.</p>
-    <p>In <a href="help:spore_studio_advanced">Preview</a>, the <strong>Poll update</strong> and <strong>Poll ended</strong> mock buttons send a sample four-option poll, and <strong>Giveaway state</strong> sends a pool of demo names, so you can style a poll or giveaway without running one.</p>
+    <p>Events are grouped on the left: <strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong> and <strong>Other events</strong>. <strong>Search events</strong> looks through all of them. Click an event card to listen to it; click it again to stop. A feed can listen to several events and runs once for each one.</p>
+    <p><strong>Alerts</strong> shows alert kinds as cards: <strong>Any alert</strong>, <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>, <strong>Bits</strong>, <strong>Raid</strong>, <strong>Donation</strong>, <strong>Channel points</strong>, <strong>Hype train</strong> and <strong>Watch streak</strong>. Pick one or several. <strong>Any alert</strong> lets every kind through.</p>
+    <p><strong>React when</strong> appears once alerts are picked:</p>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Choice</th><th>When the feed runs</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Automatic (whichever this overlay receives)</strong></td><td>Follows the template's alert system: queued overlays when the alert plays, instant overlays as soon as it arrives. Each alert runs the feed once. Best for most feeds.</td></tr>
+    <tr><td><strong>The alert plays on stream (queued)</strong></td><td>When the alert takes its turn in the alert queue</td></tr>
+    <tr><td><strong>As soon as it arrives</strong></td><td>Right away, without waiting for the queue</td></tr>
+    </tbody>
+    </table></div>
+    <p>Under the picker, <strong>Listening to:</strong> lists what the feed hears. Click ✕ on a chip to remove it. <strong>This source gives you:</strong> lists the fields the events send, such as <code>username</code>, <code>gift_qty</code> or <code>amt_cheered</code>. You use these in the Filter and Value steps.</p>
+    <p>Feeds only hear events as they happen, with two exceptions so a refreshed overlay isn't blank. A template whose feeds listen to any giveaway event asks for <strong>Giveaway state</strong> when it loads and after it reconnects. A Poll asks for the current poll the same way.</p>
   </div>
   <div class="hx-tab-panel" data-panel="val">
-    <p><strong>Run when: A live value (a data source)</strong>. Pick a <strong>Data source</strong> such as a session statistic or another counter, then:</p>
+    <p>Reads a live value instead of waiting for an event. Pick a <strong>Data source</strong>, such as a session statistic, another counter or a Source Settings field. Some sources ask for one more field. Then choose when to read it:</p>
     <ul>
-      <li><strong>Re-read every (ms)</strong>: poll the value. <code>0</code> reads only when a checked event fires.</li>
-      <li><strong>Re-read on events</strong>: read again whenever a checked event fires.</li>
+      <li><strong>Re-read every (ms)</strong>: read it on a timer. <code>0</code> reads only when a checked event fires.</li>
+      <li><strong>Re-read on events</strong>: read it again whenever a checked event fires.</li>
     </ul>
-    <p>The sources are listed in <a href="help:spore_studio_data_sources">Data Sources</a>.</p>
+    <p>The value arrives as <code>{value}</code>. The sources are listed in <a href="help:spore_studio_data_sources">Data Sources</a>.</p>
   </div>
   <div class="hx-tab-panel" data-panel="out">
-    <p><strong>Run when: The output of another template</strong>. Pick from <strong>Template output</strong> (for example a roulette or wheel result). Save the other template first so it is listed. You can also type a <strong>Template name</strong> and <strong>Output event</strong>. <strong>Only when</strong> limits it to one field value, for example one wheel in that template.</p>
+    <p>Reacts to a result another template sends, such as a wheel or roulette result. Pick it from <strong>Template output</strong>. Save the other template first so it is listed. You can also type a <strong>Template name</strong> and <strong>Output event</strong>. <strong>Only when</strong> limits it to one field value, for example one wheel in that template. See <strong>Template outputs</strong> below.</p>
   </div>
 </div>
 
-<h2>2. Filters</h2>
+<p>A new feed starts with the block's usual source: alerts for most blocks, poll events on a Poll, <strong>Now playing (Spotify)</strong> on Now playing, <strong>Giveaway winner</strong> on Confetti, <strong>Heart rate update</strong> on a Live chart, and so on.</p>
 
-<p>Besides alert type and tier, events with fixed values (such as chat <strong>Message type</strong>) get their own dropdown. <strong>+ Add filter</strong> adds a field rule. With two or more rules, <strong>Rules must match</strong> chooses <strong>All rules</strong> or <strong>Any rule</strong>.</p>
+<h3>Alerts from every platform</h3>
+
+<p>Alerts are matched by kind, whatever platform sent them:</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Text operators</th><th>Number operators</th><th>List and empty</th></tr></thead>
+<thead><tr><th>Arrives as</th><th>Counts as</th></tr></thead>
+<tbody>
+<tr><td>Twitch cheers, Twitch Power-ups, Kick Kicks</td><td><strong>Bits</strong></td></tr>
+<tr><td>Channel point redeems</td><td><strong>Channel points</strong></td></tr>
+<tr><td>Tips (Streamlabs, StreamElements)</td><td><strong>Donation</strong></td></tr>
+<tr><td>Hype train start, progress and end</td><td><strong>Hype train</strong></td></tr>
+</tbody>
+</table></div>
+
+<p>Formulas see the same name, so <code>{alert_type} = "bit"</code> is true for all of them.</p>
+
+<h2>2. Filter</h2>
+
+<p>Only events that pass every check run the feed. Leave this step alone to use every event.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Field</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><strong>Alert kinds</strong></td><td>The same kind cards as the Source step. Shown for alert sources.</td></tr>
+<tr><td><strong>Sub tier</strong></td><td>Only one sub tier. Shown when the events send a tier.</td></tr>
+<tr><td>Fixed-value fields</td><td>Fields with set values, such as a chat <strong>Message type</strong>, get their own dropdown</td></tr>
+<tr><td><strong>More filters</strong></td><td><strong>+ Add filter</strong> adds a rule: a field, a check and a value. With two or more rules, <strong>Rules must match</strong> picks <strong>All rules</strong> or <strong>Any rule</strong>.</td></tr>
+<tr><td><strong>Only these users</strong></td><td>Comma-separated names. Empty allows everyone.</td></tr>
+<tr><td><strong>Ignore these users</strong></td><td>Comma-separated names, such as bots</td></tr>
+<tr><td><strong>Cooldown (ms)</strong></td><td>Ignore events sooner than this after the last accepted one</td></tr>
+<tr><td><strong>Max per minute</strong></td><td>Stop accepting past this many per minute. <code>0</code> means no limit.</td></tr>
+<tr><td><strong>Ignore repeats for (ms)</strong></td><td>Drop an identical event seen again within this time</td></tr>
+<tr><td><strong>Skip the first</strong></td><td>Ignore this many events before reacting</td></tr>
+</tbody>
+</table></div>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Text checks</th><th>Number checks</th><th>List and empty</th></tr></thead>
 <tbody>
 <tr><td>equals<br>does not equal<br>contains<br>does not contain<br>starts with<br>ends with<br>matches regex</td>
 <td>is greater than<br>is at least<br>is less than<br>is at most<br>is between (min,max)</td>
@@ -154,24 +271,87 @@
 </tbody>
 </table></div>
 
+<h2>3. Value</h2>
+
+<p>The Value step makes the number and the text the actions use.</p>
+
+<div class="hx-tabs">
+  <div class="hx-tab-list">
+    <button data-tab="num" class="is-active">Number</button>
+    <button data-tab="txt">Text</button>
+  </div>
+  <div class="hx-tab-panel" data-panel="num">
+    <p>Type a formula, or click chips to build it: <strong>Fields</strong> (from the source), <strong>Math</strong> (+ − × ÷ ( ) % &gt; = and) and <strong>Functions</strong>. The formula shows as colored chips under the box so you can read it at a glance.</p>
+    <p>Under it, <em>With the test event = …</em> shows the result for the test event, with each step of the math. A mistake shows as <em>Problem at character …</em> instead.</p>
+    <p>No formula means the action gets the event's own number (amount, quantity…).</p>
+    <p><strong>Keep the result sensible (optional)</strong>:</p>
+    <ul>
+      <li><strong>Round to</strong>: <strong>As it is</strong>, <strong>Whole numbers</strong>, or 1 to 3 decimals</li>
+      <li><strong>Never less than</strong> / <strong>Never more than</strong>: the lowest and highest result allowed</li>
+    </ul>
+  </div>
+  <div class="hx-tab-panel" data-panel="txt">
+    <p><strong>Text</strong> is a template built from the event, such as <code>{username} gave {value|number}</code>. <code>{value}</code> is the formula result. Add a format after a pipe (see <strong>Text formats</strong> below). <strong>Insert a field…</strong> and <strong>Insert a format…</strong> add them for you. Empty shows the name, or the number.</p>
+    <ul>
+      <li><strong>Split into rows</strong> appears when the source sends a list, such as giveaway winners. Each entry runs the actions on its own, for example one list row per winner.</li>
+      <li><strong>If it comes out empty</strong>: text used when the event has nothing to show</li>
+      <li><strong>Looks like:</strong> previews the text with sample values</li>
+    </ul>
+  </div>
+</div>
+
+<h3>Formula language</h3>
+
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Field</th><th>Effect</th></tr></thead>
+<thead><tr><th>Write</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td><strong>Only these users</strong></td><td>Comma-separated names. Empty allows everyone.</td></tr>
-<tr><td><strong>Ignore these users</strong></td><td>Comma-separated names, such as bots</td></tr>
-<tr><td><strong>Cooldown (ms)</strong></td><td>Ignore events sooner than this after the last accepted one</td></tr>
-<tr><td><strong>Max per minute</strong></td><td>Stop accepting past this many per minute. <code>0</code> means no limit.</td></tr>
-<tr><td><strong>Ignore repeats for (ms)</strong></td><td>Drop an identical payload seen again within this time</td></tr>
-<tr><td><strong>Skip the first</strong></td><td>Ignore this many events before reacting</td></tr>
+<tr><td><code>{gift_qty}</code>, <code>{user.name}</code></td><td>A field from the event. Dots reach inside a field.</td></tr>
+<tr><td><code>60</code>, <code>1.5</code>, <code>"giftsub"</code></td><td>A number, or text in double quotes</td></tr>
+<tr><td><code>+ - * / %</code> and <code>( )</code></td><td>Math. You can also type × and ÷. <code>%</code> is the remainder.</td></tr>
+<tr><td><code>= != &gt; &gt;= &lt; &lt;=</code></td><td>Comparisons. Text compares without caring about upper or lower case.</td></tr>
+<tr><td><code>and</code>, <code>or</code>, <code>not</code>, <code>true</code>, <code>false</code></td><td>Combine checks</td></tr>
 </tbody>
 </table></div>
 
-<h2>3. Token formatting</h2>
-
-<p>In <strong>Template</strong>, write <code>{field}</code> or <code>{field|modifier}</code>. Chain modifiers with <code>|</code>. <code>{value}</code> is the <strong>Number field</strong>. <strong>Insert a format...</strong> adds these for you.</p>
+<p>A missing field counts as <code>0</code> in math and as empty text. Dividing by zero gives <code>0</code>, so a formula never breaks the overlay.</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Modifier</th><th>Example</th><th>Result</th></tr></thead>
+<thead><tr><th>Function</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>round(x, d)</code></td><td>x rounded to d decimals (0 when left out)</td></tr>
+<tr><td><code>floor(x)</code> / <code>ceil(x)</code></td><td>x rounded down / up</td></tr>
+<tr><td><code>abs(x)</code></td><td>x without the minus sign</td></tr>
+<tr><td><code>min(a, b)</code> / <code>max(a, b)</code></td><td>The smaller / larger value</td></tr>
+<tr><td><code>clamp(x, lo, hi)</code></td><td>x kept between lo and hi</td></tr>
+<tr><td><code>random(a, b)</code></td><td>A whole number between a and b</td></tr>
+<tr><td><code>randomf(a, b)</code></td><td>A decimal number between a and b</td></tr>
+<tr><td><code>pick(x, 1:10, 2:20, else:0)</code></td><td>Chooses by x: 10 when x is 1, 20 when x is 2, otherwise 0</td></tr>
+<tr><td><code>if(check, a, b)</code></td><td>a when the check is true, otherwise b</td></tr>
+<tr><td><code>number(x, fallback)</code></td><td>x as a number, or the fallback when it isn't one</td></tr>
+<tr><td><code>len(x)</code></td><td>How many items or letters x has</td></tr>
+</tbody>
+</table></div>
+
+<h3>Worked examples</h3>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Goal</th><th>Setup</th></tr></thead>
+<tbody>
+<tr><td>Gift subs add a minute each to a subathon</td><td>Source <strong>Gift sub</strong>. Formula <code>{gift_qty} * 60</code>. Action <strong>Add time</strong>, Unit <strong>seconds</strong>. 5 gifts add 5:00.</td></tr>
+<tr><td>Bigger tiers add more time</td><td><code>{gift_qty} * 60 * pick({tier}, 1:1, 2:2, 3:5, else:1)</code>. Five tier 3 gifts add 25:00. <code>{tier}</code> is 1, 2 or 3.</td></tr>
+<tr><td>Bits add 30 seconds per 100 bits</td><td>Source <strong>Bits</strong>. Formula <code>floor({amt_cheered} / 100) * 30</code>. 250 bits add 60 seconds; 99 bits add nothing. The <strong>Bits add time</strong> recipe uses <code>max({amt_cheered}, {amount})</code> so platforms that send <code>amount</code> count too.</td></tr>
+<tr><td>Count subs, with each gift counting</td><td>Source <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>. Formula <code>if({alert_type} = "giftsub", {gift_qty}, 1)</code>. Action <strong>Add to this counter</strong>.</td></tr>
+<tr><td>Only show big cheers</td><td>Source <strong>Bits</strong>. Formula <code>{amt_cheered}</code>, Text <code>{username} cheered {value|number}</code>. Action <strong>Replace this text</strong> with <strong>Only if</strong> <code>{value} &gt;= 1000</code>.</td></tr>
+<tr><td>Raids add 10 seconds per raider, 1 to 10 minutes</td><td>Source <strong>Raid</strong>. Formula <code>clamp({raider_count} * 10, 60, 600)</code>. Action <strong>Add time</strong>, Unit <strong>seconds</strong>.</td></tr>
+</tbody>
+</table></div>
+
+<h3>Text formats</h3>
+
+<p>In <strong>Text</strong>, write <code>{field}</code> or <code>{field|format}</code>. Chain formats with <code>|</code>.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Format</th><th>Example</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td><code>number</code></td><td><code>{amount|number}</code></td><td>1,234</td></tr>
 <tr><td><code>compact</code></td><td><code>{total|compact}</code></td><td>1.2K</td></tr>
@@ -190,40 +370,92 @@
 </tbody>
 </table></div>
 
-<p>A list of names without a modifier reads <em>a, b, c</em>. Wrap part of a template in <code>[[double brackets]]</code> to highlight it in a Text block, for example <code>Type [[{keyword}]] to enter!</code> (see <a href="help:spore_studio_widgets">Text</a>).</p>
+<p>A list of names without a format reads <em>a, b, c</em>. Wrap part of the text in <code>[[double brackets]]</code> to highlight it in a Text block, for example <code>Type [[{keyword}]] to enter!</code> (see <a href="help:spore_studio_widgets">Text</a>).</p>
 
-<p><strong>Prefix</strong> and <strong>Suffix</strong> wrap the result. <strong>Decimals</strong> rounds numbers (0–10, empty keeps the value). <strong>If a field is missing</strong> is the text used when the payload has no value.</p>
+<h2>4. Action</h2>
 
-<h2>Targets</h2>
-
-<p><strong>Update this block</strong> lists the block's own targets, then the shared ones.</p>
+<p>The cards at the top list everything this block can do. Click one to add it. A feed can run several actions, in order, each with the value from the formula. Each added action has:</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Block</th><th>Its own targets (default first)</th></tr></thead>
+<thead><tr><th>Setting</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>List</td><td>Add a row · Clear the list · Replace all rows (<strong>List field</strong>, default <code>pool_entries</code>: rebuilds the list from a list in the data, first entry newest, without add animations)</td></tr>
-<tr><td>Wheel</td><td>Spin the wheel (optional <strong>Fill slices from field</strong>, <strong>Land on field</strong>) · Add a slice</td></tr>
-<tr><td>Counter</td><td>Add to this counter · Subtract from this counter · Set this counter · Reset this counter</td></tr>
-<tr><td>Progress bar</td><td>Set the current value · Set the goal (max)</td></tr>
-<tr><td>Stat card</td><td>Set the card value</td></tr>
-<tr><td>Text / Marquee</td><td>Replace this text / Replace this scrolling text</td></tr>
-<tr><td>Data display</td><td>Show this value</td></tr>
-<tr><td>Timer</td><td>Start the timer · Pause the timer · Reset the timer · Set the timer (seconds)</td></tr>
-<tr><td>Image</td><td>Set the image</td></tr>
-<tr><td>Video</td><td>Set the video / GIF · Play the audio</td></tr>
-<tr><td>Audio</td><td>Play the audio (default) · Set the audio file</td></tr>
-<tr><td>QR code</td><td>Set the QR text</td></tr>
-<tr><td>Embed</td><td>Set the page URL</td></tr>
-<tr><td>Poll / Now playing</td><td>Paint from the data</td></tr>
-<tr><td>Confetti</td><td>Burst confetti</td></tr>
+<tr><td><strong>Amount</strong></td><td><strong>Value from the formula</strong> (shows the test result) or <strong>A fixed amount</strong>, such as 1. Only on actions that take a number.</td></tr>
+<tr><td><strong>Unit</strong></td><td>What one of the amount means: <strong>seconds</strong>, <strong>minutes</strong> or <strong>hours</strong>. Only on time actions, such as a subathon's <strong>Add time</strong>.</td></tr>
+<tr><td>Action options</td><td>Settings of that action, such as <strong>Flash color</strong> or <strong>List field</strong></td></tr>
+<tr><td><strong>Only if (optional)</strong></td><td>A check that must be true for this action to run, like <code>{value} &gt;= 300</code>. Uses the formula language. Empty always runs.</td></tr>
+<tr><td>↑ ↓ ✕</td><td>Move the action up or down, or remove it</td></tr>
 </tbody>
 </table></div>
 
-<p>Shared targets on every block: <strong>Show this block</strong>, <strong>Hide this block</strong>, <strong>Toggle visibility</strong>, <strong>Show for a few seconds</strong> (<strong>Seconds</strong>, default 5), <strong>Play a CSS animation class</strong> (<strong>Class name</strong>, default <code>sporePop</code>; <strong>Hold (ms)</strong>, default 420) and <strong>Change a style property</strong> (background color, color, border color, opacity or font size, from the mapped value or a <strong>Fixed value</strong>).</p>
+<p><strong>Wait before acting (ms)</strong>, under the actions, waits this long after the event before they run.</p>
+
+<h3>Actions per block</h3>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Block</th><th>Its own actions (default first)</th></tr></thead>
+<tbody>
+<tr><td>Counter</td><td>Add to this counter · Subtract from this counter · Set this counter · Reset this counter</td></tr>
+<tr><td>Subathon timer</td><td>Add time · Start the timer · Pause the timer</td></tr>
+<tr><td>Timer</td><td>Start the timer · Pause the timer · Reset the timer · Set the timer</td></tr>
+<tr><td>Progress bar</td><td>Set the current value · Set the goal (max)</td></tr>
+<tr><td>Stat card</td><td>Set the card value</td></tr>
+<tr><td>Text / Marquee / Data display</td><td>Replace this text / Replace this scrolling text / Show this value</td></tr>
+<tr><td>List</td><td>Add a row · Clear the list · Replace all rows (<strong>List field</strong>, default <code>pool_entries</code>: rebuilds the list from a list in the data, first entry newest, without add animations)</td></tr>
+<tr><td>Wheel</td><td>Spin the wheel (optional <strong>Fill slices from field</strong>, <strong>Land on field</strong>) · Add a slice</td></tr>
+<tr><td>Live chart</td><td>Add a point · Clear the chart</td></tr>
+<tr><td>Train meter</td><td>Follow the Twitch hype train · Add to the train · End the train</td></tr>
+<tr><td>Cam frame</td><td>Pulse the frame · Start glowing · Stop glowing · Beat with a heart rate · Change the frame color</td></tr>
+<tr><td>Image</td><td>Set the image</td></tr>
+<tr><td>Video</td><td>Set the video / GIF · Play the audio</td></tr>
+<tr><td>Audio</td><td>Play the audio · Set the audio file</td></tr>
+<tr><td>QR code</td><td>Set the QR text</td></tr>
+<tr><td>Embed</td><td>Set the page URL</td></tr>
+<tr><td>Confetti</td><td>Burst confetti</td></tr>
+<tr><td>Emote rain</td><td>Rain the message's emotes · Burst of emotes</td></tr>
+<tr><td>Shoutout card</td><td>Show the shoutout · Hide the shoutout</td></tr>
+<tr><td>Instant replay</td><td>Play the replay · Stop the replay</td></tr>
+<tr><td>Leaderboard</td><td>Refresh the leaderboard</td></tr>
+<tr><td>Credits roll</td><td>Roll the credits</td></tr>
+<tr><td>Poll, Prediction, Now playing, Game panel</td><td>Paint from the data</td></tr>
+<tr><td>Trivia, Marble race, Bits race, Plinko, Q&amp;A card, Song requests, Viewer queue, Ad countdown</td><td>One <em>Show …</em> action that paints the block from its update event</td></tr>
+</tbody>
+</table></div>
+
+<p>Every block also has <strong>Show this block</strong>, <strong>Hide this block</strong>, <strong>Toggle visibility</strong>, <strong>Show for a few seconds</strong> (<strong>Seconds</strong>, default 5), <strong>Play a CSS animation class</strong> (<strong>Class name</strong>, default <code>sporePop</code>; <strong>Hold (ms)</strong>, default 420) and <strong>Change a style property</strong> (background color, color, border color, opacity or font size, from the feed's value or a <strong>Fixed value</strong>).</p>
+
+<h2>Test a feed</h2>
+
+<p>The test panel is on the right of every step.</p>
+
+<ul>
+  <li><strong>Test event</strong> is a sample event for the chosen source. Edit it to try other values, such as a bigger <code>gift_qty</code>. <strong>Reset sample</strong> puts it back.</li>
+  <li><strong>What happens</strong> walks through the feed step by step: the source, each filter check (✓ or ✗), the formula math, the result, and what each action would do. If a filter stops the event, it says <em>Stops here</em>.</li>
+  <li><strong>Send to preview</strong> fires the test event in the open preview window. Open <strong>Preview</strong> first; until then the button is greyed out.</li>
+</ul>
+
+<p>Cooldown, max per minute, repeats and skip only apply live, not in the test.</p>
+
+<h2>Recipes</h2>
+
+<p>Recipes are ready-made feeds. Pick one from <strong>Start from a recipe…</strong> under the feeds, or from the <strong>Start from a recipe:</strong> chips in the Source step. Every step is filled in; change anything before you save.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Block</th><th>Recipes</th></tr></thead>
+<tbody>
+<tr><td>Subathon timer</td><td>Gift subs add time (<code>{gift_qty} * 60</code>) · Bits add time (30 s per 100 bits) · New subs add time (5, 10 or 25 minutes by tier) · Tips add time (a minute per unit of currency)</td></tr>
+<tr><td>Counter</td><td>Count follows · Count subs (gifts count each) · Add up bits</td></tr>
+<tr><td>Progress bar</td><td>Follow a Twitch goal</td></tr>
+<tr><td>List</td><td>Recent followers · Recent cheers · Recent chat</td></tr>
+<tr><td>Text</td><td>Latest follower · Latest cheer</td></tr>
+<tr><td>Train meter</td><td>Sub train · Follow train</td></tr>
+<tr><td>Confetti</td><td>Confetti on raids · Confetti for giveaway winners</td></tr>
+<tr><td>Live chart</td><td>Plot my heart rate</td></tr>
+</tbody>
+</table></div>
 
 <h2>Template outputs</h2>
 
-<p>Blocks can announce results that other overlays listen to. Spore Studio writes them into the template's JSON when you save. Each block with outputs has an <strong>Outputs</strong> section to switch one off or rename it.</p>
+<p>Blocks can announce results that other overlays listen to. Spore Studio writes them into the template's JSON when you save. Each block with outputs has an <strong>Outputs</strong> section to switch one off or rename it. Other templates pick them in the Source step under <strong>Another template</strong>.</p>
 
 <div class="hx-split">
   <div>
@@ -259,18 +491,40 @@
   </div>
 </div>
 
-<p>Other templates are scanned too. Any <code>socket.emit('…')</code> in a template's HTML is listed automatically, and a template can describe its outputs in an <code>outputs</code> block of its config (the roulette template declares <code>roulette_result</code>). All of these appear under <strong>The output of another template</strong>.</p>
+<p>Other templates are scanned too. Any <code>socket.emit('…')</code> in a template's HTML is listed automatically, and a template can describe its outputs in an <code>outputs</code> block of its config (the roulette template declares <code>roulette_result</code>). All of these appear under <strong>Another template</strong>.</p>
 
 <p>The server relays every output to every overlay as <code>template_output</code> with <code>{template, event, data}</code>. Preview has a mock button for each one.</p>
 
+<h2>Older templates are upgraded for you</h2>
+
+<p>When Mycelian starts, it converts older Spore templates to this setup. That covers old-style feeds, counter rules, and counters or data displays stored as a Text block. It:</p>
+
+<ol>
+  <li>Backs up each template first (its Spore file, overlay HTML and Source Settings) to <code>templates/_spore/_backup/&lt;date-time&gt;/</code>.</li>
+  <li>Converts and saves it, keeping your Source Settings values.</li>
+  <li>Shows one notice that lists the converted templates, and any that need a look.</li>
+</ol>
+
+<p>Templates that are already current are left alone, so this only happens once.</p>
+
+<details class="hx-details">
+  <summary>“This action uses an older amount setup”</summary>
+  <p>Some old counter feeds read their amount in a way a formula can't, such as from a session statistic or another counter. They keep working as before. The action shows the old <strong>Delta kind</strong> settings with a <strong>Use the formula instead</strong> button. Click it, then build the amount in the Value step.</p>
+</details>
+
 <details class="hx-details">
   <summary>My old list or stat card settings disappeared</summary>
-  <p>Before data feeds, lists, wheels, stat cards and data displays had their own source settings. Spore Studio converts them into an equivalent feed the first time you open the block, and the saved template uses the feed from then on.</p>
+  <p>Before data feeds, lists, wheels, stat cards and data displays had their own source settings. Spore Studio turns them into an equivalent feed, and the saved template uses the feed from then on.</p>
+</details>
+
+<details class="hx-details">
+  <summary>A converted template doesn't behave the same</summary>
+  <p>Open it in Spore Studio and check its feeds; a ⚠ line on a card says what's wrong. The test panel shows what each feed does with a sample event. The notice names the backup folder, which holds the files from before the change.</p>
 </details>
 
 <div class="hx-cards">
   <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data Sources</strong><span class="hx-card-text">Live values a feed can read</span></span></a>
   <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Widget reference</strong><span class="hx-card-text">Options that stay unique to each block</span></span></a>
-  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Deltas, goals and persistence</span></span></a>
+  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Counting, goals and persistence</span></span></a>
   <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Event bindings</strong><span class="hx-card-text">Per-element actions and chains</span></span></a>
 </div>

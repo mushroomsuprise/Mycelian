@@ -98,3 +98,11 @@ test("formulas see the normalized alert kind as {alert_type}", () => {
     assert.equal(C.buildItem(feed, { type: "follow" }).value, 1);
     assert.equal(C.buildItem({ value: {} }, { type: "cheer" }).alert_type, "bit");
 });
+
+test("formulas see the sub tier as 1, 2 or 3", () => {
+    const feed = { value: { number: "pick({tier}, 1:300, 2:600, 3:1500, else:0)" } };
+    for (const [tier, want] of [["2000", 600], [3, 1500], ["prime", 300], ["1000", 300]]) {
+        assert.equal(C.buildItem(feed, { tier }).value, want, String(tier));
+    }
+    assert.equal(C.buildItem({ value: {} }, { tier: "" }).tier, "");
+});

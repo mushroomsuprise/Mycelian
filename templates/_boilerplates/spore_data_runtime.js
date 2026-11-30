@@ -5351,7 +5351,7 @@
         if (!el) { return; }
         feed = SFC.upgradeFeed(feed);
         var item = sporeFeedItem(feed, payload, valueKind);
-        var ctx = Object.assign({}, payload || {}, { alert_type: item.alert_type, value: item.value, text: item.text, username: item.username });
+        var ctx = Object.assign({}, payload || {}, { alert_type: item.alert_type, tier: item.tier, value: item.value, text: item.text, username: item.username });
         (feed.actions || []).forEach(function (action) {
             var handler = sporeFeedTargets[action && action.target];
             if (!handler) { return; }

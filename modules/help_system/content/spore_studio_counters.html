@@ -54,7 +54,7 @@
                   </div>
                 </div>
                 <div class="hm-expansion hm-ssb-sec">
-                  <div class="hm-expansion-head"><span class="hx-mi">rss_feed</span>Data feed<small>No feed</small></div>
+                  <div class="hm-expansion-head"><span class="hx-mi">feed</span>Data feed<small>No feed</small></div>
                   <div class="hm-expansion-body"><span class="hm-ssb-hint">See the next step.</span></div>
                 </div>
                 <div class="hm-expansion hm-ssb-sec">
@@ -81,65 +81,40 @@
 
   <div class="hx-step">
     <h3>Add a feed for each thing that changes it</h3>
-    <p>Open <strong>Data feed</strong> and click <strong>+ Add feed</strong>. A counter feed starts on <strong>Alert (instant)</strong> and <strong>Alert (queue)</strong> with <strong>Add to this counter</strong>. This feed adds bits on every cheer:</p>
+    <p>Open <strong>Data feed</strong> and click <strong>+ New feed</strong>, or pick one from <strong>Start from a recipe…</strong>: <strong>Count follows</strong>, <strong>Count subs (gifts count each)</strong> or <strong>Add up bits</strong>. A new counter feed starts on alerts with <strong>Add to this counter</strong>. This feed adds bits on every cheer:</p>
 
     <div class="hx-split">
       <div>
-    <figure class="hx-figure">
+    <figure class="hx-figure hx-static">
       <div class="hm hm-ssb">
         <div class="hm-ssb-card" style="max-width:24rem">
           <div class="hm-ssb-card-head">
             <span class="hm-switch is-on"><i></i></span>
-            <span class="hm-ssb-in hm-ssb-title">Cheers</span>
-            <span class="hm-ssb-btn is-sm">Copy</span><span class="hm-ssb-btn is-sm">Remove</span>
+            <span class="hm-ssb-title">Add up bits</span>
+            <span class="hm-ssb-btn is-sm">▶</span><span class="hm-ssb-btn is-sm">✎</span><span class="hm-ssb-btn is-sm">⋯</span>
           </div>
-          <span class="hm-ssb-summary">Alert (instant)  →  Add to this counter</span>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">1. When it runs</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Run when</label><span class="hm-ssb-in hm-ssb-sel">An event (alert, chat, giveaway...)</span></div>
-              <div class="hm-ssb-checks">
-                <span class="hm-switch"><i></i>Alert (queue)</span>
-                <span class="hm-switch is-on"><i></i>Alert (instant)</span>
-                <span class="hm-switch"><i></i>Chat message (Twitch)</span>
-              </div>
-            </div>
-          </div>
-          <div class="hm-expansion hm-ssb-part is-open">
-            <div class="hm-expansion-head">2. Which ones to keep</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Alert type</label><span class="hm-ssb-in hm-ssb-sel">Bits</span></div>
-            </div>
-          </div>
-          <div class="hm-expansion hm-ssb-part"><div class="hm-expansion-head">3. What it says</div><div class="hm-expansion-body"><span class="hm-ssb-hint">Not needed for counters.</span></div></div>
-          <div class="hm-expansion hm-ssb-part"><div class="hm-expansion-head">4. Timing</div><div class="hm-expansion-body"><div class="hm-ssb-fr"><label>Delay (ms)</label><span class="hm-ssb-in">0</span></div></div></div>
-          <div class="hm-expansion hm-ssb-part is-open">
-            <div class="hm-expansion-head">5. Update this block</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Update this block</label><span class="hm-ssb-in hm-ssb-sel">Add to this counter</span></div>
-              <span class="hm-ssb-hint">Adds the mapped number. Uses 1 when no number is mapped.</span>
-              <div class="hm-ssb-fr"><label>Delta kind</label><span class="hm-ssb-in hm-ssb-sel">data_source</span></div>
-              <div class="hm-ssb-fr"><label>Source</label><span class="hm-ssb-in hm-ssb-sel">Bits cheered</span></div>
-              <div class="hm-ssb-fr"><label>Fallback</label><span class="hm-ssb-in">0</span></div>
-            </div>
-          </div>
+          <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">1</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Alert · Bits</span><span class="hm-ssb-hint">When an alert comes in</span></div></div>
+          <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">2</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Everything gets through</span></div></div>
+          <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">3</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs hm-mono">max(amt_cheered, amount)</span><span class="hm-ssb-hint">Example: 100</span></div></div>
+          <div class="hm-row hm-nowrap hm-top"><span class="hm-badge hm-outline">4</span><div class="hm-col hm-tight hm-grow"><span class="hm-xs">Add to this counter</span></div></div>
         </div>
       </div>
-      <figcaption>A counter feed. Click the numbered parts to open them. The whole feed setup is explained in <a href="help:spore_studio_data_feed">Data feeds</a>.</figcaption>
+      <figcaption>A counter feed from the <strong>Add up bits</strong> recipe: 1 Source, 2 Filter, 3 Value, 4 Action. Click ✎ on the real card to change it. The feed editor is explained in <a href="help:spore_studio_data_feed">Data feeds</a>.</figcaption>
     </figure>
       </div>
       <div>
-    <p>Under <strong>Update this block</strong> a counter offers:</p>
+    <p>In the Action step a counter offers:</p>
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Choice</th><th>Effect</th></tr></thead>
+    <thead><tr><th>Action</th><th>Effect</th></tr></thead>
     <tbody>
-    <tr><td><strong>Add to this counter</strong></td><td>Adds the amount. Uses 1 when no number is mapped.</td></tr>
-    <tr><td><strong>Subtract from this counter</strong></td><td>Subtracts the amount</td></tr>
-    <tr><td><strong>Set this counter</strong></td><td>Replaces the value</td></tr>
+    <tr><td><strong>Add to this counter</strong></td><td>Adds the amount (1 when there is none)</td></tr>
+    <tr><td><strong>Subtract from this counter</strong></td><td>Subtracts the amount (1 when there is none)</td></tr>
+    <tr><td><strong>Set this counter</strong></td><td>Sets the counter to the amount</td></tr>
     <tr><td><strong>Reset this counter</strong></td><td>Returns to <strong>Initial value</strong></td></tr>
     <tr><td>Show, hide, toggle and the other shared choices</td><td>Same on every block. See <a href="help:spore_studio_data_feed">Data feeds</a>.</td></tr>
     </tbody>
     </table></div>
+    <p>The <strong>Amount</strong> is <strong>Value from the formula</strong> or <strong>A fixed amount</strong>. Use a fixed amount of 1 to count events.</p>
       </div>
     </div>
   </div>
@@ -151,19 +126,23 @@
 
 </section>
 
-<h2>The amount: Delta kind</h2>
+<h2>The amount: a formula</h2>
+
+<p>How much the counter changes comes from the feed's Value step. Write a formula, or set the action's <strong>Amount</strong> to <strong>A fixed amount</strong>. With no formula, the action uses the event's own number (amount, quantity…).</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Delta kind</th><th>Fields</th><th>Use for</th></tr></thead>
+<thead><tr><th>Use for</th><th>Value step</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td><code>fixed</code></td><td><strong>Value</strong></td><td>+1 per sub, +10 per raid</td></tr>
-<tr><td><code>random_int</code></td><td><strong>Min</strong>, <strong>Max</strong> (inclusive)</td><td>Random whole numbers</td></tr>
-<tr><td><code>random_float</code></td><td><strong>Min</strong>, <strong>Max</strong>, <strong>Decimals</strong></td><td>Random decimals</td></tr>
-<tr><td><code>data_source</code></td><td><strong>Source</strong>, extra source fields, <strong>Fallback</strong></td><td>A live number such as <strong>Bits cheered</strong> (<code>alert.amt_cheered</code>)</td></tr>
+<tr><td>+1 per follow or sub</td><td>(empty)</td><td><strong>Add to this counter</strong>, <strong>A fixed amount</strong> <code>1</code></td></tr>
+<tr><td>Bits total</td><td><code>{amt_cheered}</code></td><td><strong>Add to this counter</strong></td></tr>
+<tr><td>Subs, with each gift counting</td><td><code>if({alert_type} = "giftsub", {gift_qty}, 1)</code></td><td><strong>Add to this counter</strong></td></tr>
+<tr><td>A random amount</td><td><code>random(1, 5)</code></td><td><strong>Add to this counter</strong></td></tr>
+<tr><td>A random decimal</td><td><code>round(randomf(0, 1), 2)</code></td><td><strong>Add to this counter</strong></td></tr>
+<tr><td>Only big cheers count</td><td><code>{amt_cheered}</code></td><td><strong>Add to this counter</strong>, <strong>Only if</strong> <code>{value} &gt;= 500</code></td></tr>
 </tbody>
 </table></div>
 
-<p>For alert and subscription sources, <strong>Fallback</strong> is used when the alert does not match. <code>0</code> leaves the counter unchanged. The source list hides text-only sources. See <a href="help:spore_studio_data_sources">Data Sources</a> for every source.</p>
+<p>The formula language is explained in <a href="help:spore_studio_data_feed">Data feeds</a>. The test panel in the feed editor shows the amount for a sample event before you save.</p>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
@@ -172,13 +151,13 @@
     <button data-tab="tier">Gift subs incl. quantity</button>
   </div>
   <div class="hx-tab-panel" data-panel="bits">
-    <p>Event <strong>Alert (instant)</strong> · Alert type <strong>Bits</strong> · <strong>Add to this counter</strong> · Delta <code>data_source</code> → <strong>Bits cheered</strong>. This is how the built-in <code>bitcounter</code> template works.</p>
+    <p>Source <strong>Bits</strong> · Value <code>max({amt_cheered}, {amount})</code> · <strong>Add to this counter</strong>. This is the <strong>Add up bits</strong> recipe. Twitch cheers, Power-ups and Kick Kicks all count as Bits.</p>
   </div>
   <div class="hx-tab-panel" data-panel="subs">
-    <p>Event <strong>Alert (instant)</strong> · Alert type <strong>New sub</strong> · <strong>Add to this counter</strong> · Delta <code>fixed</code> → <code>1</code>.</p>
+    <p>Source <strong>Sub</strong> · <strong>Add to this counter</strong> with <strong>A fixed amount</strong> <code>1</code>. Add <strong>Resub</strong> to count resubs too.</p>
   </div>
   <div class="hx-tab-panel" data-panel="tier">
-    <p>Event <strong>Alert (instant)</strong> · <strong>Add to this counter</strong> · Delta <code>data_source</code> → <strong>Gift sub (+quantity)</strong>. It returns the gifted quantity for gift-sub alerts and the fallback for everything else. Add a <strong>Tier filter</strong> to count one tier only.</p>
+    <p>Source <strong>Sub</strong>, <strong>Resub</strong> and <strong>Gift sub</strong> · Value <code>if({alert_type} = "giftsub", {gift_qty}, 1)</code> · <strong>Add to this counter</strong>. This is the <strong>Count subs (gifts count each)</strong> recipe. Set <strong>Sub tier</strong> in the Filter step to count one tier only.</p>
   </div>
 </div>
 
@@ -338,16 +317,16 @@
 
 <details class="hx-details">
   <summary>Where did counter rules go?</summary>
-  <p>Older templates stored "counter rules" on the counter. Spore Studio now turns each rule into a Data feed with the same event, filters and delta when you save, and the rules list is cleared. Old Stream Deck rules become feeds that match the action name.</p>
+  <p>Older templates stored "counter rules" on the counter. When Mycelian starts, it backs those templates up and turns each rule into a Data feed with the same event, filters and amount, and the rules list is cleared. Old Stream Deck rules become feeds that match the action name. An amount that can't become a formula keeps working; its action says <em>This action uses an older amount setup</em> and has a <strong>Use the formula instead</strong> button. See <a href="help:spore_studio_data_feed">Data feeds</a>.</p>
 </details>
 
 <details class="hx-details">
   <summary>Other templates need to know when my counter changes</summary>
-  <p>Counters publish <code>counter_changed</code> (with the counter id, value and change) and, with goals, <code>goal_reached</code>. Turn them on or off and rename them in the block's <strong>Outputs</strong> section. Other templates pick them under <strong>The output of another template</strong>. See <a href="help:spore_studio_data_feed">Data feeds</a>.</p>
+  <p>Counters publish <code>counter_changed</code> (with the counter id, value and change) and, with goals, <code>goal_reached</code>. Turn them on or off and rename them in the block's <strong>Outputs</strong> section. Other templates pick them in a feed's Source step under <strong>Another template</strong>. See <a href="help:spore_studio_data_feed">Data feeds</a>.</p>
 </details>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Data feeds</strong><span class="hx-card-text">Events, filters and targets in detail</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data Sources</strong><span class="hx-card-text">Every value a delta can read</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Data feeds</strong><span class="hx-card-text">Sources, filters, formulas and actions in detail</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data Sources</strong><span class="hx-card-text">Every live value a feed can read</span></span></a>
   <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Examples</strong><span class="hx-card-text">Sub counter and bit counter HUDs</span></span></a>
 </div>

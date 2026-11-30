@@ -701,6 +701,9 @@
         /* Formulas see the alert kind as {alert_type}, whatever name the platform used. */
         var kind = alertType(payload);
         if (kind && payload.alert_type !== kind) { payload = Object.assign({}, payload, { alert_type: kind }); }
+        /* ...and the sub tier as 1, 2 or 3 (some sources send "1000", "2000", "3000" or "prime"). */
+        var tier = normalizeSubTier(payload.tier);
+        if (tier != null && payload.tier !== tier) { payload = Object.assign({}, payload, { tier: tier }); }
         var v = (feed && feed.value) || {};
         var item = {};
         Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });

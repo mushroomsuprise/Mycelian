@@ -75,12 +75,14 @@
       <li><strong>New</strong> → <code>sub_counter</code>, Alert system <strong>Instant</strong>, 600 × 80. Instant does not hold the alert queue.</li>
       <li>Drag in a <strong>Counter</strong> (Widgets group).</li>
       <li>In <strong>Counter</strong>: Counter id <code>sub_count</code>, Initial value <code>0</code>, Format <code>Subs: {value}</code>.</li>
-      <li><strong>Data feed</strong> → <strong>+ Add feed</strong>:
+      <li><strong>Data feed</strong> → <strong>+ New feed</strong>:
         <ul>
-          <li>1. When it runs: <strong>Alert (instant)</strong> only</li>
-          <li>2. Which ones to keep: Alert type <strong>New sub</strong></li>
-          <li>5. Update this block: <strong>Add to this counter</strong>, Delta kind <code>fixed</code>, Value <code>1</code></li>
-        </ul></li>
+          <li>1 Source: <strong>Alerts</strong> → <strong>Sub</strong> (add <strong>Resub</strong> to count those too)</li>
+          <li>2 Filter: leave as is</li>
+          <li>3 Value: leave the formula empty</li>
+          <li>4 Action: <strong>Add to this counter</strong>, Amount <strong>A fixed amount</strong> <code>1</code></li>
+        </ul>
+        Then click <strong>Save feed</strong>. To count gifted subs one by one, use the <strong>Count subs (gifts count each)</strong> recipe instead.</li>
       <li>Optional: turn on <strong>Persist (database)</strong> to keep the total between streams.</li>
       <li><strong>Save</strong> → <strong>Preview</strong> → <strong>Sub</strong>.</li>
     </ol>
@@ -108,7 +110,7 @@
       <li><strong>Add chained step</strong>: delay <code>0</code>, Action <strong>Show for N seconds</strong>, Seconds <code>4</code>.</li>
       <li>Optional: <strong>Only when…</strong> → <strong>Add a filter</strong> → <strong>Message type</strong> = <code>text</code> to skip <code>/me</code> actions.</li>
     </ol>
-    <p>The same thing with feeds: one feed on <strong>Chat message (Twitch)</strong> with Main text field <code>message</code> and <strong>Replace this text</strong>, and a second feed on the same event with <strong>Show for a few seconds</strong>.</p>
+    <p>The same thing with one feed: Source <strong>Chat</strong> → <strong>Chat message (Twitch)</strong>, Value <strong>Text</strong> <code>{message}</code>, then two actions in order: <strong>Replace this text</strong> and <strong>Show for a few seconds</strong> (Seconds <code>4</code>).</p>
   </div>
 
   <!-- 4. Cheer GIF -->
@@ -256,7 +258,7 @@
     <ol>
       <li><strong>New</strong> → <code>my_bits</code>, Alert system <strong>Instant</strong>, 300 × 55. Or set <strong>Start from</strong> to <code>bitcounter</code>.</li>
       <li><strong>Counter</strong> block: Counter id <code>bit_count</code>, Format <code>{value}</code>, Initial value <code>0</code>.</li>
-      <li>Feed: <strong>Alert (instant)</strong>, Alert type <strong>Bits</strong>, <strong>Add to this counter</strong>, Delta kind <code>data_source</code> → <strong>Bits cheered</strong>.</li>
+      <li><strong>Data feed</strong> → <strong>Start from a recipe…</strong> → <strong>Add up bits</strong>, then <strong>Save feed</strong>. It listens to Bits alerts, uses the formula <code>max({amt_cheered}, {amount})</code> and runs <strong>Add to this counter</strong>.</li>
       <li><strong>Image</strong> block → <strong>Image source mode</strong> <strong>From counter (ranges)</strong> → Counter <code>bit_count</code>. Ranges 0–99 <code>cheer1.gif</code>, 100–999 <code>cheer100.gif</code>, 1000–4999 <code>cheer1000.gif</code>, and so on, from <code>/assets/my_bits/</code>.</li>
       <li><strong>Range change transition</strong>: <strong>Animate when image changes</strong>, <strong>Roll out, then roll in</strong>, 600 ms.</li>
       <li><strong>Save</strong> → <strong>Preview</strong> → <strong>Bits</strong>.</li>
