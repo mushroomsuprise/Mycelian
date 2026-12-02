@@ -29,7 +29,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from nicegui import background_tasks, ui
 from ..ui_tooltip import clickable
@@ -80,6 +80,7 @@ class Entry:
     usable: bool = False
     item_count: Optional[int] = None
     usable_count: Optional[int] = None
+    folder_count: Optional[int] = None  # sub-folders directly inside (folders only)
 
 
 @dataclass
@@ -171,9 +172,9 @@ def natural_key(name: str):
     return [int(part) if part.isdigit() else part.casefold() for part in re.split(r"(\d+)", name)]
 
 
-def count_usable(folder: Path, extensions: Sequence[str]) -> Tuple[int, int]:
-    """(visible items, usable files) directly inside ``folder``; reads at most a few thousand entries."""
-    items = usable = 0
+def count_contents(folder: Path, extensions: Sequence[str]) -> Tuple[int, int, int]:
+    """(visible items, usable files, sub-folders) directly inside ``folder``; reads at most a few thousand entries."""
+    items = usable = folders = 0
     try:
         with os.scandir(folder) as it:
             for i, entry in enumerate(it):
@@ -183,12 +184,21 @@ def count_usable(folder: Path, extensions: Sequence[str]) -> Tuple[int, int]:
                     continue
                 items += 1
                 try:
-                    if entry.is_file() and os.path.splitext(entry.name)[1].lower() in extensions:
-                        usable += 1
+                    if entry.is_file():
+                        if os.path.splitext(entry.name)[1].lower() in extensions:
+                            usable += 1
+                    elif entry.is_dir():
+                        folders += 1
                 except OSError:
                     continue
     except OSError:
         pass
+    return items, usable, folders
+
+
+def count_usable(folder: Path, extensions: Sequence[str]) -> Tuple[int, int]:
+    """(visible items, usable files) directly inside ``folder``; reads at most a few thousand entries."""
+    items, usable, _folders = count_contents(folder, extensions)
     return items, usable
 
 
@@ -226,7 +236,7 @@ def list_entries(
     entries.sort(key=lambda e: (not e.is_dir, natural_key(e.name)))
     if count_folders:
         for entry in [e for e in entries if e.is_dir][:_FOLDER_COUNT_LIMIT]:
-            entry.item_count, entry.usable_count = count_usable(entry.path, extensions)
+            entry.item_count, entry.usable_count, entry.folder_count = count_contents(entry.path, extensions)
             entry.usable = entry.usable_count > 0
     return entries, None
 
@@ -489,6 +499,9 @@ class _FilePicker:
             self.preselect = None
         self.folder = nearest_existing_dir(start_path, fallback, root=self.root)
         self.selected: Optional[Entry] = None
+        # Rendered card per path, so selecting one only moves the highlight. Rebuilding
+        # the list on click replaced the card mid double-click, so dblclick never fired.
+        self._cards: Dict[str, Any] = {}
         self.entries: List[Entry] = []
         self.query = ""
         self.only_usable = not self.folder_mode
@@ -683,6 +696,7 @@ class _FilePicker:
         usable = sum(1 for e in files if e.usable)
         self.count_label.set_text(f"{len(files)} file{'s' if len(files) != 1 else ''} · {usable} usable")
         self.body.clear()
+        self._cards = {}
         visible = self._visible_entries()
         with self.body:
             if self.error:
@@ -716,14 +730,18 @@ class _FilePicker:
     def _render_entry(self, entry: Entry) -> None:
         selected = self.selected is not None and entry.path == self.selected.path
         allowed = self._allowed(entry.path)
+        # A folder with no usable files of its own is dimmed, unless it has sub-folders
+        # that may hold some (it must stay obviously openable).
+        empty_folder = entry.item_count is not None and not entry.usable and not entry.folder_count
         dim = (not entry.is_dir and (self.folder_mode or not entry.usable or not allowed)) or (
-            entry.is_dir and self.folder_mode and (not allowed or (entry.item_count is not None and not entry.usable))
+            entry.is_dir and self.folder_mode and (not allowed or empty_folder)
         )
         classes = ("fpk-card" if self.view == "grid" else "fpk-row") + (" is-selected" if selected else "") + (" is-dim" if dim else "")
         el = ui.element("div")
         clickable(el).on("click", lambda _e, en=entry: self._on_click(en))
         el.on("dblclick", lambda _e, en=entry: self._on_dblclick(en))
         el.classes(classes)
+        self._cards[self._card_key(entry.path)] = el
         name = html_lib.escape(entry.name)
         if entry.is_dir:
             meta = html_lib.escape(self._folder_meta(entry))
@@ -731,8 +749,21 @@ class _FilePicker:
                 inner = f'<div class="fpk-thumb is-folder">{_icon("folder")}</div><div class="fpk-name">{name}</div><div class="fpk-meta">{meta}</div>'
             else:
                 ok = f'<span class="fpk-ok">{_icon("check_circle")}Can use</span>' if self.folder_mode and entry.usable and allowed else ""
+                chev = "" if self.folder_mode else '<span class="fpk-icon fpk-chev">chevron_right</span>'
                 inner = (f'<span class="fpk-ricon is-folder">{_icon("folder")}</span><span class="fpk-rname">{name}</span>{ok}'
-                         f'<span class="fpk-rmeta">{meta}</span><span class="fpk-icon fpk-chev">chevron_right</span>')
+                         f'<span class="fpk-rmeta">{meta}</span>{chev}')
+            if self.folder_mode:
+                # Clicking a folder picks it here, so opening needs its own button.
+                with el:
+                    ui.html(inner, sanitize=False).classes("contents")
+                    opener = ui.element("span").on("click.stop", lambda _e, en=entry: self._load_folder(en.path))
+                    opener.classes("fpk-open")
+                    opener.props(f'role="button" tabindex="0" aria-label="Open {html_lib.escape(entry.name, quote=True)}"')
+                    opener.on("keydown.enter.stop", lambda _e, en=entry: self._load_folder(en.path))
+                    opener.tooltip("Open this folder")
+                    with opener:
+                        ui.html(_icon("chevron_right"), sanitize=False).classes("contents")
+                return
         else:
             ok = entry.usable and not self.folder_mode
             badge = f'<span class="fpk-type{" is-ok" if ok else ""}">{html_lib.escape(entry.ext[1:].upper() or "FILE")}</span>'
@@ -772,16 +803,32 @@ class _FilePicker:
             return
         if not entry.is_dir and self.folder_mode:
             return
-        self.selected = entry
-        self._render_list()
+        self._select(entry)
         self._render_preview()
         self._render_fills()
 
     def _play(self, entry: Entry) -> None:
-        self.selected = entry
-        self._render_list()
+        self._select(entry)
         self._render_preview(autoplay=True)
         self._render_fills()
+
+    @staticmethod
+    def _card_key(path: Path) -> str:
+        return os.path.normcase(str(path))
+
+    def _select(self, entry: Entry) -> None:
+        """Select *entry* by moving the highlight; the cards stay so a double-click still lands."""
+        previous = self.selected
+        self.selected = entry
+        new_card = self._cards.get(self._card_key(entry.path))
+        if new_card is None:
+            self._render_list()
+            return
+        if previous is not None:
+            old_card = self._cards.get(self._card_key(previous.path))
+            if old_card is not None and old_card is not new_card:
+                old_card.classes(remove="is-selected")
+        new_card.classes(add="is-selected")
 
     def _on_dblclick(self, entry: Entry) -> None:
         if entry.is_dir:
@@ -823,7 +870,7 @@ class _FilePicker:
                 ui.label(target.name or str(target)).classes("fpk-pv-name")
                 noun = _KIND_NOUNS.get(self.cfg.kind, "usable files")
                 self._rows([("Items", str(items)), (noun.capitalize(), str(usable))])
-                hint = ("Pick a folder below, or use this one." if self.folder_mode
+                hint = ("Click a folder to pick it, or use › (or double-click) to look inside. You can also use this one." if self.folder_mode
                         else "Click a file to preview it. Double-click to use it right away.")
                 ui.label(hint).classes("fpk-pv-hint")
                 return
@@ -916,6 +963,11 @@ class _FilePicker:
             )
             more = f'<div class="fpk-pv-more">+ {len(usable) - 6} more</div>' if len(usable) > 6 else ""
             ui.html(lines + more, sanitize=False).classes("fpk-pv-list")
+        folders = sum(1 for e in items if e.is_dir)
+        if folders:
+            ui.label(f"Has {folders} folder{'s' if folders != 1 else ''} inside.").classes("fpk-pv-hint")
+        outline_button("Open folder", lambda: self._load_folder(entry.path), icon="folder_open").props("dense").classes(
+            "px-2 fpk-pv-open")
 
     @staticmethod
     def _rows_html(rows: Sequence[Tuple[str, str]]) -> str:

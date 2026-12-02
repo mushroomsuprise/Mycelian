@@ -103,6 +103,13 @@ body:not(.body--dark) .fpk :is(p, span, div, label):not([class]) { color: inheri
     border: 1px solid var(--color-border-accent); flex: 0 0 auto; }
 .fpk-play .fpk-icon { font-size: 15px; }
 .fpk-chev { color: var(--color-text-muted); flex: 0 0 auto; }
+.fpk-card { position: relative; }
+.fpk-open { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    color: var(--color-text-secondary); background: var(--color-bg-surface); border: 1px solid var(--color-border-accent); cursor: pointer; }
+.fpk-open:hover, .fpk-open:focus-visible { color: var(--color-primary); border-color: var(--color-primary); outline: none; }
+.fpk-open .fpk-icon { font-size: 18px; }
+.fpk-card .fpk-open { position: absolute; top: 10px; right: 10px; }
+.fpk-pv-open { margin-top: 10px; align-self: flex-start; }
 .fpk-ok { display: inline-flex; align-items: center; gap: 3px; font-size: .66rem; font-weight: 700; color: var(--color-success); flex: 0 0 auto; }
 .fpk-ok .fpk-icon { font-size: 13px; }
 .fpk-empty { padding: 28px 16px; text-align: center; font-size: .8rem; color: var(--color-text-muted); }

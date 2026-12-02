@@ -207,3 +207,4 @@ Bugfixes:
 -Fixed duplicated connectors running alongside the original right away. Copies now start switched off with a new webhook key
 -Removed the "Was gifted" option from sub triggers since it was never true. Use the Gift subs trigger instead
 -Updated the connector help pages with Kick, Discord, Games Tracker, heart rate and everything new
+-Fixed not being able to open folders when choosing a folder of sounds or images (like a random alert sound folder). Folders now have an open button, and folders that only hold other folders are no longer greyed out

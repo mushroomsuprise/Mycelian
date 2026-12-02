@@ -744,7 +744,8 @@ def test_folder_mode(root, media, notes):
         assert [("images" in htmls(r)) or ("sounds" in htmls(r)) for r in rows] == [True, True]
         assert "Can use" in htmls(rows[0])  # images folder has usable images
         sounds_row = [r for r in rows if "sounds" in htmls(r)][0]
-        assert "is-dim" in sounds_row.classes and "Can use" not in htmls(sounds_row)
+        # No images of its own, but it has a sub-folder that might: not dimmed, not "Can use".
+        assert "is-dim" not in sounds_row.classes and "Can use" not in htmls(sounds_row)
         # click selects a folder (doesn't open it)
         fire(user, rows[0])
         assert p.folder == root / "default_assets" and p.selected.name == "images"
@@ -766,11 +767,60 @@ def test_folder_mode(root, media, notes):
         p.only_box.set_value(False)
         p._load_folder(root / "empty")
         await user.should_see("No folders here.")
-        assert "Pick a folder below, or use this one." in labels(p.preview)
+        assert any(t.startswith("Click a folder to pick it") for t in labels(p.preview))
         fire(user, p.confirm_btn)
         assert p.dialog.value is False
 
     open_picker(cfg(mode="folder", kind="image"), "/assets/default_assets/", check)
+
+
+@pytest.mark.parametrize("view", ["grid", "list"])
+def test_folder_mode_can_open_folders_after_selecting(root, media, notes, view):
+    nested = root / "alerts" / "rando" / "pack"
+    nested.mkdir(parents=True)
+    (nested / "boom.mp3").write_bytes(b"x")
+    (root / "alerts" / "fonts").mkdir()
+    (root / "alerts" / "fonts" / "f.ttf").write_bytes(b"x")
+    card_cls = "fpk-card" if view == "grid" else "fpk-row"
+
+    def card(user, name):
+        return [c for c in by_class(user.client, card_cls) if f">{name}<" in htmls(c)][0]
+
+    async def check(user, p):
+        p._set_view(view)
+        rando, fonts = card(user, "rando"), card(user, "fonts")
+        # Only sub-folders: stays bright. Nothing usable and no sub-folders: dimmed.
+        assert "is-dim" not in rando.classes and "is-dim" in fonts.classes
+        # Selecting keeps the same card (a rebuilt card swallowed the double-click).
+        fire(user, rando)
+        assert p.selected.name == "rando" and "is-selected" in rando.classes
+        assert card(user, "rando") is rando
+        fire(user, rando, "dblclick")
+        assert p.folder == root / "alerts" / "rando"
+        # The › button opens a folder without selecting it first.
+        p._load_folder(root / "alerts")
+        opener = [o for o in by_class(user.client, "fpk-open") if "rando" in (o.props.get("aria-label") or "")][0]
+        fire(user, opener, "click.stop")
+        assert p.folder == root / "alerts" / "rando"
+        # Preview: says it has folders inside and offers "Open folder".
+        fire(user, card(user, "pack"))
+        assert "is-selected" in card(user, "pack").classes
+        p._load_folder(root / "alerts")
+        fire(user, card(user, "rando"))
+        assert "Has 1 folder inside." in labels(p.preview)
+        open_btn = [b for b in p.preview.descendants() if isinstance(b, ui.button) and b.text == "Open folder"][0]
+        fire(user, open_btn)
+        assert p.folder == root / "alerts" / "rando"
+
+    open_picker(cfg(mode="folder", kind="audio", extensions=(".mp3",)), "/assets/alerts/", check)
+
+
+def test_count_contents_counts_sub_folders(tmp_path):
+    (tmp_path / "a.mp3").write_bytes(b"")
+    (tmp_path / "b.txt").write_bytes(b"")
+    (tmp_path / "sub").mkdir()
+    assert fp.count_contents(tmp_path, (".mp3",)) == (3, 1, 1)
+    assert fp.count_usable(tmp_path, (".mp3",)) == (3, 1)
 
 
 def test_folder_mode_confirm_result(root, media, notes):
