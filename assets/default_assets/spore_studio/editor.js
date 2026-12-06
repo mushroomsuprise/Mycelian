@@ -1348,7 +1348,10 @@
         idCounter: 0,
         dirty: false,
         assetSnapshot: null,
-        defaultFonts: []
+        defaultFonts: [],
+        // Canvas zoom (1 = 100%) and how element props become CSS (from the exporter).
+        canvasZoom: 1,
+        styleRules: null
     };
 
     function uuid() {
@@ -2618,15 +2621,13 @@
     function applyShapeDividerGradientStyles(node, el) {
         var props = el.props || {};
         if (el.type === "shape") {
-            node.style.background = props.background_color ? fillBackgroundCss(props) : "#a855f7";
+            // Fill comes from applyPropsToNode; with none set the overlay draws no fill either.
             if (props.shape_kind === "ellipse") {
                 node.style.borderRadius = "50%";
             } else if (props.border_radius != null) {
                 node.style.borderRadius = props.border_radius + "px";
             }
-            if (props.border_width != null && props.border_color) {
-                node.style.border = props.border_width + "px solid " + props.border_color;
-            }
+            applyBorderProps(node, el);
             if (props.opacity != null) { node.style.opacity = String(props.opacity); }
         } else if (el.type === "divider") {
             node.style.background = "transparent";
@@ -2653,9 +2654,7 @@
             if (props.border_radius != null) {
                 node.style.borderRadius = props.border_radius + "px";
             }
-            if (props.border_width != null && props.border_color) {
-                node.style.border = props.border_width + "px solid " + props.border_color;
-            }
+            applyBorderProps(node, el);
             if (props.opacity != null) { node.style.opacity = String(props.opacity); }
         }
     }
@@ -9486,29 +9485,28 @@
     function clientToStageLocal(clientX, clientY) {
         var stage = $("#ss-stage");
         if (!stage) { return { x: 0, y: 0 }; }
+        var z = canvasZoom();
+        // #ss-stage-scale is scaled from its top-left corner, so its client box
+        // starts where its layout box does: undo the zoom from there.
+        var host = stage.offsetParent || stage.parentNode;
+        var hostRect = host.getBoundingClientRect();
+        var bx = (clientX - hostRect.left) / z - stage.offsetLeft;
+        var by = (clientY - hostRect.top) / z - stage.offsetTop;
         var style = window.getComputedStyle(stage);
         var transform = style.transform;
-        if (!transform || transform === "none") {
-            var rect = stage.getBoundingClientRect();
-            return { x: clientX - rect.left, y: clientY - rect.top };
+        if (transform && transform !== "none") {
+            // Canvas transformations: undo them around their origin.
+            var origin = (style.transformOrigin || "0px 0px").split(/\s+/);
+            var ox = parseFloat(origin[0]) || 0;
+            var oy = parseFloat(origin[1]) || 0;
+            try {
+                var inv = new DOMMatrix(transform).inverse();
+                var point = inv.transformPoint(new DOMPoint(bx - ox, by - oy));
+                bx = point.x + ox;
+                by = point.y + oy;
+            } catch (err) {}
         }
-        var parent = stage.offsetParent || document.documentElement;
-        var parentRect = parent.getBoundingClientRect();
-        var layoutLeft = parentRect.left + stage.offsetLeft - (parent.scrollLeft || 0);
-        var layoutTop = parentRect.top + stage.offsetTop - (parent.scrollTop || 0);
-        var origin = (style.transformOrigin || "0px 0px").split(/\s+/);
-        var ox = parseFloat(origin[0]) || 0;
-        var oy = parseFloat(origin[1]) || 0;
-        try {
-            var inv = new DOMMatrix(transform).inverse();
-            var point = inv.transformPoint(new DOMPoint(
-                clientX - layoutLeft - ox,
-                clientY - layoutTop - oy
-            ));
-            return { x: point.x + ox, y: point.y + oy };
-        } catch (err) {
-            return { x: clientX - layoutLeft, y: clientY - layoutTop };
-        }
+        return { x: bx - (stage.clientLeft || 0), y: by - (stage.clientTop || 0) };
     }
 
     function clientPointInNode(node, clientX, clientY) {
@@ -9669,6 +9667,320 @@
         host.appendChild(add);
     }
 
+    /*
+     * Image / video blocks show the picture itself, sized like the overlay: an image
+     * stretches to the box, a video visual covers it. The file name shows until it
+     * loads, and stays if it can't.
+     */
+    function paintMediaPreview(node, kind, src, label, cover) {
+        node.textContent = label;
+        node.classList.add("ss-media-empty");
+        if (!src) { return; }
+        var media = document.createElement(kind === "video" ? "video" : "img");
+        media.className = "ss-media-preview";
+        if (cover) { media.style.objectFit = "cover"; }
+        media.draggable = false;
+        function shown() {
+            if (!media.isConnected) { return; }
+            node.classList.remove("ss-media-empty");
+            Array.prototype.slice.call(node.childNodes).forEach(function (child) {
+                if (child.nodeType === 3) { node.removeChild(child); }
+            });
+            media.style.display = "";
+        }
+        media.style.display = "none";
+        if (kind === "video") {
+            media.muted = true;
+            media.preload = "metadata";
+            media.addEventListener("loadeddata", shown);
+            // A frame a moment in, so it isn't a black first frame.
+            media.src = src + (src.indexOf("#") < 0 ? "#t=0.1" : "");
+        } else {
+            media.alt = "";
+            media.addEventListener("load", shown);
+            media.src = src;
+        }
+        node.appendChild(media);
+    }
+
+    /* ------------------------------------------------------------------
+     * Canvas zoom and pan. The stage keeps its design size: #ss-stage-scale
+     * scales it from its top-left corner and #ss-stage-zoom takes the
+     * scaled size, so the canvas panel scrolls over the zoomed canvas.
+     * Model values never change with the zoom.
+     * ------------------------------------------------------------------ */
+    var CANVAS_ZOOM_MIN = 0.1;
+    var CANVAS_ZOOM_MAX = 8;
+    var CANVAS_ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+    var CANVAS_ZOOM_KEY = "mycelian-spore-canvas-zoom";
+    var CANVAS_OUTLINES_KEY = "mycelian-spore-canvas-outlines";
+
+    function canvasZoom() {
+        var z = state.canvasZoom;
+        return (typeof z === "number" && isFinite(z) && z > 0) ? z : 1;
+    }
+
+    function clampCanvasZoom(z) {
+        if (typeof z !== "number" || !isFinite(z) || z <= 0) { return 1; }
+        return Math.min(CANVAS_ZOOM_MAX, Math.max(CANVAS_ZOOM_MIN, z));
+    }
+
+    function canvasDesignSize() {
+        var d = (state.model && state.model.design) || {};
+        return { w: Number(d.width) || 800, h: Number(d.height) || 200 };
+    }
+
+    /* Size the scroll box and draw the zoom. Elements aren't re-rendered. */
+    function layoutCanvasZoom() {
+        var z = canvasZoom();
+        var size = canvasDesignSize();
+        var sizer = $("#ss-stage-zoom");
+        var scaler = $("#ss-stage-scale");
+        var stage = $("#ss-stage");
+        if (sizer) {
+            sizer.style.width = (size.w * z) + "px";
+            sizer.style.height = (size.h * z) + "px";
+        }
+        if (scaler) {
+            scaler.style.width = size.w + "px";
+            scaler.style.height = size.h + "px";
+            scaler.style.transform = z === 1 ? "" : "scale(" + z + ")";
+        }
+        // Outlines and handles divide by this so they stay the same size on screen.
+        if (stage) { stage.style.setProperty("--ss-zoom", String(z)); }
+        var label = $("#ss-zoom-value");
+        if (label) { label.textContent = Math.round(z * 100) + "%"; }
+        var zoomOut = $("#ss-zoom-out");
+        var zoomIn = $("#ss-zoom-in");
+        if (zoomOut) { zoomOut.disabled = z <= CANVAS_ZOOM_MIN + 1e-6; }
+        if (zoomIn) { zoomIn.disabled = z >= CANVAS_ZOOM_MAX - 1e-6; }
+    }
+
+    function readCanvasZooms() {
+        try {
+            var all = JSON.parse(localStorage.getItem(CANVAS_ZOOM_KEY) || "{}");
+            return (all && typeof all === "object") ? all : {};
+        } catch (err) { return {}; }
+    }
+
+    function rememberCanvasZoom() {
+        var name = state.model && state.model.template_name;
+        if (!name) { return; }
+        try {
+            var all = readCanvasZooms();
+            all[name] = canvasZoom();
+            localStorage.setItem(CANVAS_ZOOM_KEY, JSON.stringify(all));
+        } catch (err) {}
+    }
+
+    /* The zoom that shows the whole canvas. Above 100% only when allowUp. */
+    function fitCanvasZoom(allowUp) {
+        var wrap = $("#ss-canvas-wrap");
+        if (!wrap || !wrap.clientWidth) { return 1; }
+        var size = canvasDesignSize();
+        var cs = window.getComputedStyle(wrap);
+        var dims = $("#ss-stage-dims");
+        var availW = wrap.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        var availH = wrap.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) -
+            (dims ? dims.offsetHeight + 8 : 0);
+        if (availW <= 0 || availH <= 0) { return 1; }
+        var z = Math.min(availW / size.w, availH / size.h);
+        if (!allowUp) { z = Math.min(1, z); }
+        return clampCanvasZoom(Math.floor(z * 100) / 100);
+    }
+
+    /* Set the zoom, keeping the canvas point under (clientX, clientY) in place. */
+    function setCanvasZoom(z, clientX, clientY) {
+        z = clampCanvasZoom(z);
+        var old = canvasZoom();
+        var wrap = $("#ss-canvas-wrap");
+        var scaler = $("#ss-stage-scale");
+        if (!wrap || !scaler) {
+            state.canvasZoom = z;
+            layoutCanvasZoom();
+            return;
+        }
+        var wr = wrap.getBoundingClientRect();
+        if (clientX == null || clientY == null) {
+            clientX = wr.left + wr.width / 2;
+            clientY = wr.top + wr.height / 2;
+        }
+        var before = scaler.getBoundingClientRect();
+        var ux = (clientX - before.left) / old;
+        var uy = (clientY - before.top) / old;
+        state.canvasZoom = z;
+        layoutCanvasZoom();
+        var after = scaler.getBoundingClientRect();
+        wrap.scrollLeft += (after.left + ux * z) - clientX;
+        wrap.scrollTop += (after.top + uy * z) - clientY;
+        rememberCanvasZoom();
+    }
+
+    function stepCanvasZoom(dir, clientX, clientY) {
+        var z = canvasZoom();
+        var next = z;
+        var i;
+        if (dir > 0) {
+            for (i = 0; i < CANVAS_ZOOM_STEPS.length; i++) {
+                if (CANVAS_ZOOM_STEPS[i] > z + 1e-3) { next = CANVAS_ZOOM_STEPS[i]; break; }
+            }
+        } else {
+            for (i = CANVAS_ZOOM_STEPS.length - 1; i >= 0; i--) {
+                if (CANVAS_ZOOM_STEPS[i] < z - 1e-3) { next = CANVAS_ZOOM_STEPS[i]; break; }
+            }
+        }
+        setCanvasZoom(next, clientX, clientY);
+    }
+
+    function centerCanvasScroll() {
+        var wrap = $("#ss-canvas-wrap");
+        if (!wrap) { return; }
+        wrap.scrollLeft = Math.max(0, (wrap.scrollWidth - wrap.clientWidth) / 2);
+        wrap.scrollTop = Math.max(0, (wrap.scrollHeight - wrap.clientHeight) / 2);
+    }
+
+    function fitCanvasToView() {
+        state.canvasZoom = fitCanvasZoom(true);
+        layoutCanvasZoom();
+        centerCanvasScroll();
+        rememberCanvasZoom();
+    }
+
+    /* A template opens at its last zoom, or fitted (at most 100%) the first time. */
+    function restoreCanvasZoom() {
+        var name = state.model && state.model.template_name;
+        var saved = name ? Number(readCanvasZooms()[name]) : 0;
+        state.canvasZoom = (saved > 0 && isFinite(saved)) ? clampCanvasZoom(saved) : fitCanvasZoom(false);
+        layoutCanvasZoom();
+        centerCanvasScroll();
+    }
+
+    function setCanvasOutlines(on) {
+        var stage = $("#ss-stage");
+        if (stage) { stage.classList.toggle("ss-show-bounds", !!on); }
+        var btn = $("#ss-zoom-bounds");
+        if (btn) { btn.setAttribute("aria-pressed", on ? "true" : "false"); }
+        try { localStorage.setItem(CANVAS_OUTLINES_KEY, on ? "1" : "0"); } catch (err) {}
+    }
+
+    /* Ctrl/Cmd + and - zoom, Ctrl/Cmd 0 or Shift+0 is 100%, Shift+1 fits. */
+    function handleCanvasZoomKey(ev) {
+        if (!state.model || typingTarget(ev.target)) { return false; }
+        var meta = ev.ctrlKey || ev.metaKey;
+        if (ev.altKey) { return false; }
+        if (meta && (ev.key === "=" || ev.key === "+")) { stepCanvasZoom(1); }
+        else if (meta && (ev.key === "-" || ev.key === "_")) { stepCanvasZoom(-1); }
+        else if (meta && ev.key === "0") { setCanvasZoom(1); }
+        else if (!meta && ev.shiftKey && ev.code === "Digit0") { setCanvasZoom(1); }
+        else if (!meta && ev.shiftKey && ev.code === "Digit1") { fitCanvasToView(); }
+        else { return false; }
+        ev.preventDefault();
+        return true;
+    }
+
+    function setupCanvasZoom() {
+        var wrap = $("#ss-canvas-wrap");
+        if (!wrap) { return; }
+        var outlinesOn = true;
+        try { outlinesOn = localStorage.getItem(CANVAS_OUTLINES_KEY) !== "0"; } catch (err) {}
+        setCanvasOutlines(outlinesOn);
+
+        var btn = function (id, fn) {
+            var b = $(id);
+            if (b) { b.addEventListener("click", fn); }
+        };
+        btn("#ss-zoom-in", function () { stepCanvasZoom(1); });
+        btn("#ss-zoom-out", function () { stepCanvasZoom(-1); });
+        btn("#ss-zoom-value", function () { setCanvasZoom(1); });
+        btn("#ss-zoom-fit", fitCanvasToView);
+        btn("#ss-zoom-bounds", function () {
+            var stage = $("#ss-stage");
+            setCanvasOutlines(!(stage && stage.classList.contains("ss-show-bounds")));
+        });
+
+        // Ctrl/Cmd + wheel zooms at the cursor. A trackpad pinch arrives the same way
+        // in Chromium (WebView2); WebKit sends gesture events instead.
+        var gestureZoom = 0;
+        wrap.addEventListener("wheel", function (ev) {
+            if (!(ev.ctrlKey || ev.metaKey)) { return; }
+            ev.preventDefault();
+            if (gestureZoom) { return; }
+            var dy = ev.deltaY;
+            if (ev.deltaMode === 1) { dy *= 16; } else if (ev.deltaMode === 2) { dy *= 400; }
+            dy = Math.max(-120, Math.min(120, dy));
+            setCanvasZoom(canvasZoom() * Math.exp(-dy * 0.002), ev.clientX, ev.clientY);
+        }, { passive: false });
+        wrap.addEventListener("gesturestart", function (ev) {
+            ev.preventDefault();
+            gestureZoom = canvasZoom();
+        });
+        wrap.addEventListener("gesturechange", function (ev) {
+            ev.preventDefault();
+            if (gestureZoom && ev.scale) { setCanvasZoom(gestureZoom * ev.scale, ev.clientX, ev.clientY); }
+        });
+        wrap.addEventListener("gestureend", function (ev) {
+            ev.preventDefault();
+            gestureZoom = 0;
+        });
+
+        // Pan: hold Space and drag, or drag with the middle mouse button.
+        var overCanvas = false;
+        var spaceHeld = false;
+        var pan = null;
+        wrap.addEventListener("mouseenter", function () { overCanvas = true; });
+        wrap.addEventListener("mouseleave", function () {
+            overCanvas = false;
+            var pos = $("#ss-zoom-pos");
+            if (pos) { pos.textContent = ""; }
+        });
+        function setSpace(on) {
+            spaceHeld = on;
+            wrap.classList.toggle("ss-canvas-wrap--pan-ready", on);
+        }
+        window.addEventListener("keydown", function (ev) {
+            if (ev.code !== "Space" || !overCanvas || typingTarget(ev.target) || UI.modalOpen()) { return; }
+            ev.preventDefault();
+            if (!spaceHeld) { setSpace(true); }
+        }, true);
+        window.addEventListener("keyup", function (ev) {
+            if (ev.code === "Space" && spaceHeld) { setSpace(false); }
+        }, true);
+        window.addEventListener("blur", function () { if (spaceHeld) { setSpace(false); } });
+        function onPanMove(ev) {
+            if (!pan) { return; }
+            wrap.scrollLeft = pan.left - (ev.clientX - pan.x);
+            wrap.scrollTop = pan.top - (ev.clientY - pan.y);
+        }
+        function onPanUp() {
+            pan = null;
+            wrap.classList.remove("ss-canvas-wrap--panning");
+            document.removeEventListener("mousemove", onPanMove, true);
+            document.removeEventListener("mouseup", onPanUp, true);
+        }
+        // Capture phase, so a pan that starts on an element doesn't select or drag it.
+        wrap.addEventListener("mousedown", function (ev) {
+            if (!(ev.button === 1 || (ev.button === 0 && spaceHeld))) { return; }
+            ev.preventDefault();
+            ev.stopPropagation();
+            pan = { x: ev.clientX, y: ev.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
+            wrap.classList.add("ss-canvas-wrap--panning");
+            document.addEventListener("mousemove", onPanMove, true);
+            document.addEventListener("mouseup", onPanUp, true);
+        }, true);
+        // No auto-scroll on a middle click (Windows, Linux).
+        wrap.addEventListener("auxclick", function (ev) { if (ev.button === 1) { ev.preventDefault(); } });
+
+        // Cursor position in canvas pixels.
+        wrap.addEventListener("mousemove", function (ev) {
+            var pos = $("#ss-zoom-pos");
+            if (!pos || !state.model) { return; }
+            var p = clientToStageLocal(ev.clientX, ev.clientY);
+            var size = canvasDesignSize();
+            var inside = p.x >= 0 && p.y >= 0 && p.x < size.w && p.y < size.h;
+            pos.textContent = inside ? Math.floor(p.x) + ", " + Math.floor(p.y) : "";
+        });
+    }
+
     function renderStage() {
         clearStagePreviewIntervals();
         var stage = $("#ss-stage");
@@ -9677,6 +9989,7 @@
         var design = state.model.design || { width: 800, height: 200 };
         stage.style.width = design.width + "px";
         stage.style.height = design.height + "px";
+        layoutCanvasZoom();
 
         var dims = $("#ss-stage-dims");
         if (dims) { dims.textContent = design.width + " \u00d7 " + design.height; }
@@ -9775,7 +10088,11 @@
                 node.textContent = "";
                 applyShapeDividerGradientStyles(node, el);
             } else if (el.type === "image") {
-                node.textContent = (el.props && el.props.src) ? "img: " + el.props.src : "(image)";
+                var imgSrc = (el.props && el.props.src) || "";
+                if (el.src_mode === "from_counter" && el.counter_src && el.counter_src.default_src) {
+                    imgSrc = el.counter_src.default_src;
+                }
+                paintMediaPreview(node, "image", imgSrc, imgSrc ? "img: " + imgSrc : "(image)", false);
             } else if (el.type === "video") {
                 var vk = (el.props && el.props.visual_kind) || "video";
                 var vkLabel = vk === "image" ? "gif/img" : "video";
@@ -9783,7 +10100,8 @@
                 if (el.props && el.props.audio_src) {
                     line += " + audio";
                 }
-                node.textContent = line || "(" + vkLabel + ")";
+                paintMediaPreview(node, vk === "image" ? "image" : "video",
+                    (el.props && el.props.src) || "", line || "(" + vkLabel + ")", true);
             } else if (el.type === "audio") {
                 node.textContent =
                     "\u266B " + (el.props && el.props.src ? el.props.src : "(audio)");
@@ -9793,7 +10111,6 @@
                 ensureProgressBarDefaults(el);
                 node.textContent = "";
                 node.style.overflow = "hidden";
-                node.style.position = "relative";
                 node.style.padding = "0";
                 var pprops = el.props || {};
                 var track = document.createElement("div");
@@ -9857,10 +10174,70 @@
         startStagePreviewIntervals();
     }
 
+    /* Props the canvas writes itself below; any other style prop is written the way the exporter writes it. */
+    var CANVAS_OWN_STYLE_PROPS = {
+        color: true, background: true, background_color: true, font_size: true, font_family: true,
+        font_weight: true, font_style: true, text_align: true, letter_spacing: true, line_height_px: true,
+        text_decoration: true, text_underline: true, text_strikethrough: true, vertical_align: true,
+        border_radius: true, border_width: true, border_color: true, border_style: true, opacity: true
+    };
+
+    function buildStyleRules(data) {
+        if (!data || !Array.isArray(data.non_style_keys)) { return null; }
+        function set(list) {
+            var out = {};
+            (Array.isArray(list) ? list : []).forEach(function (k) { out[k] = true; });
+            return out;
+        }
+        return {
+            nonStyle: set(data.non_style_keys),
+            pixel: set(data.pixel_keys),
+            solidBorder: set(data.solid_border_types)
+        };
+    }
+
+    /* Same rule as the exporter: a border width with no style draws a solid border. */
+    function applyBorderProps(node, el) {
+        var props = el.props || {};
+        // A progress bar draws its border on the track.
+        if (el.type === "progress_bar") { return; }
+        var hasWidth = props.border_width != null && props.border_width !== "";
+        if (hasWidth) { node.style.borderWidth = props.border_width + "px"; }
+        if (props.border_color) { node.style.borderColor = props.border_color; }
+        var style = props.border_style || "";
+        var rules = state.styleRules;
+        if (!style && hasWidth && (!rules || rules.solidBorder[el.type])) { style = "solid"; }
+        if (style) { node.style.borderStyle = style; }
+    }
+
+    /* Every other prop the exporter writes as CSS (text_transform, white_space, box_shadow, padding...). */
+    function applyExtraStyleProps(node, el) {
+        var rules = state.styleRules;
+        var props = el.props || {};
+        if (!rules) { return; }
+        Object.keys(props).forEach(function (key) {
+            if (CANVAS_OWN_STYLE_PROPS[key] || rules.nonStyle[key]) { return; }
+            var value = props[key];
+            if (value == null || value === "" || typeof value === "object" || typeof value === "boolean") { return; }
+            var cssKey = key.replace(/_/g, "-");
+            try {
+                node.style.setProperty(cssKey, rules.pixel[key] ? value + "px" : String(value));
+            } catch (err) {}
+        });
+    }
+
     function applyPropsToNode(node, el) {
         var props = el.props || {};
         if (props.color) { node.style.color = props.color; }
-        if (props.background_color) { node.style.background = fillBackgroundCss(props); }
+        if (props.background) { node.style.background = String(props.background); }
+        if (props.background_color) {
+            var fill = fillBackgroundCss(props);
+            if (/-gradient\(/i.test(String(props.background_color))) {
+                node.style.backgroundImage = fill;
+            } else {
+                node.style.backgroundColor = fill;
+            }
+        }
         if (props.font_size != null) { node.style.fontSize = props.font_size + "px"; }
         if (props.font_family) {
             node.style.fontFamily = editorFontFamilyForPreview(props.font_family, el);
@@ -9878,8 +10255,8 @@
         } else {
             node.style.fontStyle = "";
         }
-        var textDeco = composeTextDecoration(props);
-        node.style.textDecoration = textDeco || "";
+        var textDeco = composeTextDecoration(props) || String(props.text_decoration || "");
+        node.style.textDecoration = textDeco;
         if (el.type === "text" || el.type === "marquee" || el.type === "counter" ||
                 el.type === "data_display" || el.type === "clock" || el.type === "timer") {
             var va = props.vertical_align || "top";
@@ -9896,14 +10273,16 @@
         if (el.type === "shape" || el.type === "divider" || el.type === "gradient") {
             applyShapeDividerGradientStyles(node, el);
         }
-        if (props.border_radius != null) { node.style.borderRadius = props.border_radius + "px"; }
-        if (props.border_width != null && props.border_color) {
-            node.style.border = props.border_width + "px solid " + props.border_color;
+        if (props.border_radius != null && props.border_radius !== "") {
+            node.style.borderRadius = props.border_radius + "px";
         }
-        if (props.opacity != null) { node.style.opacity = String(props.opacity); }
+        if (el.type === "shape" && props.shape_kind === "ellipse") { node.style.borderRadius = "50%"; }
+        applyBorderProps(node, el);
+        if (props.opacity != null && props.opacity !== "") { node.style.opacity = String(props.opacity); }
+        applyExtraStyleProps(node, el);
         if (el.type === "progress_bar") {
+            // Positioned like every other element; the track inside fills it.
             node.style.overflow = "hidden";
-            node.style.position = "relative";
             node.style.padding = "0";
         }
     }
@@ -13025,6 +13404,7 @@
                 state.previewSizeHint = "";
                 pushHistory();
                 renderAll();
+                restoreCanvasZoom();
                 renderPreviewMockToolbar();
                 refreshAssetsForCurrent();
                 fetchPreviewResolution().then(function () {
@@ -14604,6 +14984,7 @@
             if (UI.modalOpen()) { return; }
             // The tour owns the keyboard while it runs (arrows step through it).
             if (document.body.classList.contains("ss-tour-running")) { return; }
+            if (handleCanvasZoomKey(ev)) { return; }
             var meta = ev.ctrlKey || ev.metaKey;
             var undoKey = meta && (ev.key === "z" || ev.key === "Z" || ev.key === "y");
             if (undoKey && typingTarget(ev.target)) { return; }
@@ -14726,6 +15107,7 @@
         setupToolbar();
         setupInspectorResize();
         setupCanvasPanel();
+        setupCanvasZoom();
         renderBlockPalette();
         var blockSearch = $("#ss-block-search");
         if (blockSearch) { blockSearch.addEventListener("input", filterBlockPalette); }
@@ -14760,7 +15142,8 @@
             registry("/api/spore-studio/data-sources"),
             registry("/api/spore-studio/control-actions"),
             registry("/api/spore-studio/fonts"),
-            registry("/api/spore-studio/data-catalog")
+            registry("/api/spore-studio/data-catalog"),
+            registry("/api/spore-studio/style-rules")
         ])
             .then(function (results) {
                 var evData = results[0] || {};
@@ -14770,6 +15153,7 @@
                 state.controlActions = results[2] || { actions: [], control_types: [] };
                 state.defaultFonts = (results[3] && results[3].fonts) || [];
                 state.catalog = results[4] || {};
+                state.styleRules = buildStyleRules(results[5]);
                 renderPreviewMockToolbar();
                 if (registryFailures.length) {
                     notify({

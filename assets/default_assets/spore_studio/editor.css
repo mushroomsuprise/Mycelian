@@ -901,8 +901,13 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 32px;
+    /* Extra room at the bottom so the zoom bar never covers the canvas. */
+    padding: 32px 32px 64px;
 }
+.ss-canvas-wrap.ss-canvas-wrap--pan-ready,
+.ss-canvas-wrap.ss-canvas-wrap--pan-ready .ss-element { cursor: grab; }
+.ss-canvas-wrap.ss-canvas-wrap--panning,
+.ss-canvas-wrap.ss-canvas-wrap--panning .ss-element { cursor: grabbing; }
 
 .ss-canvas-stack {
     display: flex;
@@ -934,46 +939,158 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
 @keyframes ssPollFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ssPollFadeOut { from { opacity: 1; } to { opacity: 0; } }
 
+/* Zoom bar, floating at the bottom right of the canvas panel. */
+.ss-zoom-bar {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--color-bg-overlay, color-mix(in srgb, var(--ss-card) 92%, transparent));
+    border: 1px solid var(--ss-border);
+    box-shadow: var(--ss-shadow);
+    font-size: 12px;
+    color: var(--ss-text-2);
+    user-select: none;
+}
+.ss-zoom-bar__pos {
+    min-width: 64px;
+    padding: 0 8px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ss-text-muted);
+    text-align: right;
+}
+.ss-zoom-bar__pos:empty { display: none; }
+.ss-zoom-bar__sep {
+    width: 1px;
+    height: 18px;
+    margin: 0 4px;
+    background: var(--ss-border);
+}
+.ss-zoom-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ss-zoom-bar__btn .ss-ic { width: 15px; height: 15px; }
+.ss-zoom-bar__btn:hover:not(:disabled) { background: var(--ss-soft-2); color: var(--ss-text); }
+.ss-zoom-bar__btn:disabled { opacity: 0.4; cursor: default; }
+.ss-zoom-bar__btn:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+.ss-zoom-bar__btn--text { padding: 0 9px; }
+.ss-zoom-bar__value {
+    min-width: 52px;
+    font-variant-numeric: tabular-nums;
+}
+.ss-zoom-bar__btn[aria-pressed="true"] {
+    background: var(--ss-accent-soft);
+    color: var(--ss-accent);
+}
+
+/* Zoom: the sizer takes the zoomed size (so the panel scrolls), the scaler draws it. */
+.ss-stage-zoom {
+    position: relative;
+    flex: none;
+}
+.ss-stage-scale {
+    position: relative;
+    transform-origin: 0 0;
+}
+
 .ss-stage {
     /*
      * No solid fill: most overlays end up with transparent backgrounds in
      * OBS, so the canvas surface itself is transparent and uses a faint
      * checkerboard hint to indicate "this area is see-through". The
-     * design width/height is shown only as a dashed outline.
+     * design width/height is shown only as a dashed outline, drawn outside
+     * the canvas so element positions start at its very corner.
+     *
+     * Type defaults are the overlay page's, so text sits where it will in OBS.
      */
+    --ss-zoom: 1;
     position: relative;
     background:
         linear-gradient(45deg, var(--ss-checker-a) 25%, var(--ss-checker-b) 25%, var(--ss-checker-b) 75%, var(--ss-checker-a) 75%) 0 0 / 16px 16px,
         linear-gradient(45deg, var(--ss-checker-a) 25%, var(--ss-checker-b) 25%, var(--ss-checker-b) 75%, var(--ss-checker-a) 75%) 8px 8px / 16px 16px;
-    border: 1px dashed var(--ss-checker-border);
+    outline: calc(1px / var(--ss-zoom)) dashed var(--ss-checker-border);
+    outline-offset: 0;
+    font-family: Arial, sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: normal;
+    letter-spacing: normal;
+    text-align: left;
+    text-transform: none;
 }
 
 .ss-element {
     position: absolute;
     box-sizing: border-box;
     cursor: move;
-    border: 1px solid transparent;
     user-select: none;
 }
-.ss-element.selected {
-    outline: 2px solid var(--ss-accent);
-    outline-offset: 1px;
+/* Plain blocks size like the overlay's (content box: a border adds to the size). */
+.ss-element[data-spore-type="text"],
+.ss-element[data-spore-type="counter"],
+.ss-element[data-spore-type="data_display"],
+.ss-element[data-spore-type="marquee"],
+.ss-element[data-spore-type="clock"],
+.ss-element[data-spore-type="timer"],
+.ss-element[data-spore-type="shape"],
+.ss-element[data-spore-type="divider"],
+.ss-element[data-spore-type="gradient"],
+.ss-element[data-spore-type="image"],
+.ss-element[data-spore-type="video"],
+.ss-element[data-spore-type="container"] {
+    box-sizing: content-box;
+}
+/* Editor marks are outlines, so they take no room and never move what's inside. */
+.ss-stage.ss-show-bounds .ss-element {
+    outline: calc(1px / var(--ss-zoom)) dashed color-mix(in srgb, var(--ss-accent) 40%, transparent);
+    outline-offset: calc(-1px / var(--ss-zoom));
+}
+.ss-stage .ss-element:hover {
+    outline: calc(1px / var(--ss-zoom)) solid color-mix(in srgb, var(--ss-accent) 75%, transparent);
+    outline-offset: calc(-1px / var(--ss-zoom));
+}
+.ss-stage .ss-element.selected {
+    outline: calc(2px / var(--ss-zoom)) solid var(--ss-accent);
+    outline-offset: calc(1px / var(--ss-zoom));
 }
 .ss-element.ss-element--animated::after {
     content: "anim";
     position: absolute;
-    top: 2px;
-    right: 2px;
-    font-size: 9px;
+    top: calc(2px / var(--ss-zoom));
+    right: calc(2px / var(--ss-zoom));
+    font-family: Arial, sans-serif;
+    font-size: calc(9px / var(--ss-zoom));
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
     line-height: 1;
-    padding: 1px 4px;
-    border-radius: 3px;
+    padding: calc(1px / var(--ss-zoom)) calc(4px / var(--ss-zoom));
+    border-radius: calc(3px / var(--ss-zoom));
     background: var(--ss-accent);
     color: var(--color-text-inverse, #fff);
     opacity: 0.85;
     pointer-events: none;
     z-index: 5;
 }
+.ss-stage:not(.ss-show-bounds) .ss-element.ss-element--animated:not(.selected)::after { display: none; }
 .ss-section-sub {
     font-size: 11px;
     font-weight: 600;
@@ -1061,26 +1178,47 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     margin: 0;
     line-height: 1.35;
 }
+/* Only the selected block shows its handle; it keeps its size on screen at any zoom. */
 .ss-element__handle {
+    display: none;
     position: absolute;
-    width: 8px;
-    height: 8px;
+    width: calc(9px / var(--ss-zoom));
+    height: calc(9px / var(--ss-zoom));
     background: var(--ss-accent);
-    border: 1px solid white;
+    border: calc(1px / var(--ss-zoom)) solid white;
     border-radius: 50%;
     z-index: 10;
 }
-.ss-element__handle--br { right: -4px; bottom: -4px; cursor: nwse-resize; }
-
-.ss-element[data-spore-type="text"] {
-    color: var(--ss-text);
-    padding: 4px;
-    background: var(--color-primary-light, color-mix(in srgb, var(--ss-accent) 5%, transparent));
-    overflow: hidden;
-    word-break: break-word;
+.ss-element.selected > .ss-element__handle { display: block; }
+.ss-element__handle--br {
+    right: calc(-5px / var(--ss-zoom));
+    bottom: calc(-5px / var(--ss-zoom));
+    cursor: nwse-resize;
 }
-.ss-element[data-spore-type="image"],
-.ss-element[data-spore-type="video"] {
+
+/* Text draws like the overlay: no padding, black unless a colour is set. */
+.ss-element[data-spore-type="text"],
+.ss-element[data-spore-type="counter"],
+.ss-element[data-spore-type="data_display"],
+.ss-element[data-spore-type="marquee"],
+.ss-element[data-spore-type="clock"],
+.ss-element[data-spore-type="timer"] {
+    color: #000;
+}
+.ss-element[data-spore-type="divider"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.ss-media-preview {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+}
+.ss-element[data-spore-type="image"].ss-media-empty,
+.ss-element[data-spore-type="video"].ss-media-empty {
     background: var(--color-primary-light, color-mix(in srgb, var(--ss-accent) 8%, transparent));
     background-image: linear-gradient(45deg, var(--ss-checker-a) 25%, var(--ss-checker-b) 25%, var(--ss-checker-b) 75%, var(--ss-checker-a) 75%),
                        linear-gradient(45deg, var(--ss-checker-a) 25%, var(--ss-checker-b) 25%, var(--ss-checker-b) 75%, var(--ss-checker-a) 75%);
@@ -1092,23 +1230,25 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     justify-content: center;
     font-size: 11px;
     text-align: center;
-    padding: 4px;
+    overflow: hidden;
 }
+.ss-element[data-spore-type="video"] { overflow: hidden; }
+/* Audio has nothing to see in the overlay: a small tag, shown with outlines or when selected. */
 .ss-element[data-spore-type="audio"] {
     background: color-mix(in srgb, var(--ss-accent) 20%, transparent);
     color: var(--ss-text);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
+    font-size: calc(11px / var(--ss-zoom));
+    white-space: nowrap;
     border-radius: 4px;
 }
-.ss-element[data-spore-type="container"] {
-    background: color-mix(in srgb, var(--ss-accent) 4%, transparent);
-    border: 1px dashed var(--ss-checker-border);
-    min-width: 40px;
-    min-height: 24px;
-}
+.ss-stage:not(.ss-show-bounds) .ss-element[data-spore-type="audio"]:not(.selected) { visibility: hidden; }
+/* Burst effects usually cover the whole canvas: clicks go through to the blocks under
+   them. Select one in the outline to move or resize it. */
+.ss-element[data-spore-type="confetti"]:not(.selected),
+.ss-element[data-spore-type="emote_rain"]:not(.selected) { pointer-events: none; }
 
 /* Drop target feedback (palette / canvas drag) */
 .ss-element.ss-drop-target {

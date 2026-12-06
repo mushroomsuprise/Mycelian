@@ -39,6 +39,7 @@ export async function bootEditor(opts = {}) {
         ["/api/spore-studio/control-actions", API.control_actions],
         ["/api/spore-studio/fonts", API.fonts],
         ["/api/spore-studio/data-catalog", API.data_catalog],
+        ["/api/spore-studio/style-rules", API.style_rules],
         ["/api/spore-studio/templates", () => opts.templates || {
             spore_templates: Object.keys(models).filter((n) => !models[n].legacy),
             legacy_templates: Object.keys(models).filter((n) => models[n].legacy),

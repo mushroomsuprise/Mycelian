@@ -590,6 +590,47 @@ def _exposed_style_css(elements: Any) -> str:
     return "\n".join(rules)
 
 
+# Numeric props written with a ``px`` unit.
+_PIXEL_PROP_KEYS = frozenset(
+    {
+        "font_size",
+        "border_radius",
+        "border_width",
+        "padding",
+        "margin",
+        "letter_spacing",
+        "line_height_px",
+    }
+)
+
+# Element types whose ``border_width`` draws a plain border on the element itself.
+# A progress bar draws its border on the track, and widgets style their own.
+_SOLID_BORDER_TYPES = frozenset(
+    {
+        "text",
+        "counter",
+        "data_display",
+        "marquee",
+        "clock",
+        "timer",
+        "shape",
+        "gradient",
+        "image",
+        "video",
+        "container",
+    }
+)
+
+
+def editor_style_rules() -> Dict[str, Any]:
+    """How element props become CSS, so the editor canvas can draw what the overlay draws."""
+    return {
+        "non_style_keys": sorted(_NON_STYLE_PROP_KEYS),
+        "pixel_keys": sorted(_PIXEL_PROP_KEYS),
+        "solid_border_types": sorted(_SOLID_BORDER_TYPES),
+    }
+
+
 def _css_kv(
     props: Dict[str, Any],
     *,
@@ -608,15 +649,7 @@ def _css_kv(
     if not isinstance(props, dict):
         return out
 
-    pixel_keys = {
-        "font_size",
-        "border_radius",
-        "border_width",
-        "padding",
-        "margin",
-        "letter_spacing",
-        "line_height_px",
-    }
+    pixel_keys = _PIXEL_PROP_KEYS
     raw_keys = {
         "color",
         "background",
@@ -815,6 +848,14 @@ def _element_style(
         _css_kv(element.get("props") or {}, font_map=font_map, element=element)
     )
     props = element.get("props") or {}
+    etype = str(element.get("type") or "container").lower()
+    if (
+        etype in _SOLID_BORDER_TYPES
+        and props.get("border_width") not in (None, "")
+        and props.get("border_style") in (None, "")
+    ):
+        # Without a style a border width draws nothing; the editor shows it as solid.
+        declarations.append(("border-style", "solid"))
     if props.get("accent_color") not in (None, ""):
         declarations.append(("--spore-accent", str(props["accent_color"])))
     if props.get("accent_background") not in (None, ""):

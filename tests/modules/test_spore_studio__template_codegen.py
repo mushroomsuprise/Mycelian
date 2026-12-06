@@ -292,6 +292,34 @@ def test_element_style():
     assert tc._element_style({"size": {"h": 4}}) == "left: 0px; top: 0px; height: 4px"
 
 
+@pytest.mark.parametrize("etype, props, solid", [
+    ("shape", {"border_width": 2, "border_color": "#fff"}, True),
+    (None, {"border_width": 0}, True),  # no type renders as a container
+    ("text", {"border_width": 1, "border_style": "dashed"}, False),
+    ("shape", {"border_color": "#fff"}, False),
+    ("shape", {"border_width": ""}, False),
+    ("progress_bar", {"border_width": 2}, False),
+    ("poll", {"border_width": 2}, False),
+])
+def test_element_style_border_defaults_to_solid(etype, props, solid):
+    el = {"props": props, "source_settings_expose": {}}
+    if etype:
+        el["type"] = etype
+    style = tc._element_style(el)
+    assert ("border-style: solid" in style) is solid
+    if props.get("border_style"):
+        assert "border-style: dashed" in style
+
+
+def test_editor_style_rules_match_the_exporter():
+    rules = tc.editor_style_rules()
+    assert set(rules["non_style_keys"]) == set(tc._NON_STYLE_PROP_KEYS)
+    assert rules["non_style_keys"] == sorted(rules["non_style_keys"])
+    assert set(rules["pixel_keys"]) == set(tc._PIXEL_PROP_KEYS)
+    assert "letter_spacing" in rules["pixel_keys"] and "text" in rules["non_style_keys"]
+    assert "shape" in rules["solid_border_types"] and "progress_bar" not in rules["solid_border_types"]
+
+
 # ---------------------------------------------------------------- data attributes
 
 @pytest.mark.parametrize("vol,fin,fout,expected", [

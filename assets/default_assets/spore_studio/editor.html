@@ -107,11 +107,31 @@
         </div>
 
         <div class="ss-panel-canvas ss-template-only">
-            <div class="ss-canvas-wrap">
+            <div class="ss-canvas-wrap" id="ss-canvas-wrap">
                 <div class="ss-canvas-stack">
                     <div id="ss-stage-dims" class="ss-stage-dims"></div>
-                    <div id="ss-stage" class="ss-stage" tabindex="0"></div>
+                    <!-- ss-stage-zoom takes the zoomed size so the canvas scrolls; ss-stage-scale draws the zoom. -->
+                    <div id="ss-stage-zoom" class="ss-stage-zoom">
+                        <div id="ss-stage-scale" class="ss-stage-scale">
+                            <div id="ss-stage" class="ss-stage ss-show-bounds" tabindex="0"></div>
+                        </div>
+                    </div>
                 </div>
+            </div>
+            <div class="ss-zoom-bar" id="ss-zoom-bar" role="toolbar" aria-label="Canvas zoom">
+                <span class="ss-zoom-bar__pos" id="ss-zoom-pos" aria-live="off"></span>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-bounds"
+                        aria-pressed="true" data-ss-icon="frame"
+                        title="Show element outlines and handles. Turn off to see the canvas the way the overlay looks."><span>Outlines</span></button>
+                <span class="ss-zoom-bar__sep" aria-hidden="true"></span>
+                <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-out" data-ss-icon="minus"
+                        aria-label="Zoom out" title="Zoom out (Ctrl or Cmd and minus)"></button>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__value" id="ss-zoom-value"
+                        title="Back to 100% (Shift+0)">100%</button>
+                <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-in" data-ss-icon="plus"
+                        aria-label="Zoom in" title="Zoom in (Ctrl or Cmd and plus)"></button>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-fit"
+                        data-ss-icon="fit_content" title="Fit the canvas in the window (Shift+1)"><span>Fit</span></button>
             </div>
         </div>
 

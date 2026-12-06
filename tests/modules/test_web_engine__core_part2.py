@@ -441,6 +441,8 @@ REGISTRY_ROUTES = [
      [{"route": "r"}], {"containers": [{"route": "r"}]}),
     ("/api/spore-studio/fonts", "modules.spore_studio.fonts_registry", "get_font_registry",
      {"fonts": []}, {"fonts": []}),
+    ("/api/spore-studio/style-rules", "modules.spore_studio.template_codegen", "editor_style_rules",
+     {"pixel_keys": []}, {"pixel_keys": []}),
 ]
 
 

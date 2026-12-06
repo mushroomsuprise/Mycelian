@@ -169,6 +169,8 @@ New Features:
 -Web request actions now give up after 15 seconds by default (you can change this)
 -Esc now closes the connector editor, and closing it with unsaved changes now gives you a Save option
 -Made webhook connectors more secure
+-Spore Studio's canvas can now zoom (10% to 800%) like a design app: Ctrl/Cmd + mouse wheel or pinch to zoom, Space + drag or middle-drag to pan, Shift+1 to fit and Shift+0 for 100%. Each template remembers its zoom, and the zoom bar shows where your mouse is on the canvas in pixels
+-Added an Outlines switch to Spore Studio's canvas. Turn it off to see your template exactly as the overlay will look
 Bugfixes:
 -Tab switching is much faster, and the app does a lot less unnecessary reloading
 -Spore Studio no longer reloads every time you switch back to its tab
@@ -198,6 +200,10 @@ Bugfixes:
 -Fixed "Play an alert" showing things like {message} as text, and raids and gift subs always using the lowest alert tier
 -Fixed If and Pick at random blocks inside other blocks running when they shouldn't
 -Fixed viewers being able to sneak saved variables into your stream title through title and category commands
+-Spore Studio's canvas now looks the same as the overlay: text no longer gets extra padding or a tinted background, and settings like uppercase, no-wrap, shadows and padding now show on the canvas, as do images and videos
+-Fixed progress bars showing in the wrong place in the Spore Studio editor when a template has more than one
+-Fixed borders set in Spore Studio not showing on the overlay unless a border style was also set
+-Confetti and emote rain no longer block clicks on the blocks underneath them in Spore Studio
 -Fixed "Any event" connectors also running on hotkeys and Stream Deck presses
 -Fixed floating folder windows jumping back to their default spot after any change
 -Fixed dragging cards inside a folder window pulling them out of the folder

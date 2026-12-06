@@ -1410,8 +1410,8 @@ test("applyPropsToNode styles text, alignment and borders", async () => {
     const s = await blank();
     const t = await s.add("text", 0, 0, { color: "red", background_color: "#000", font_size: 20, font_weight: "bold", text_align: "right", letter_spacing: 2, line_height_px: 30, font_style: "italic", text_underline: true, vertical_align: "center", border_radius: 3, border_width: 1, border_color: "blue", opacity: 0.5 });
     const n = node(s, t);
-    assert.deepEqual([n.style.color, n.style.fontSize, n.style.fontWeight, n.style.textAlign, n.style.letterSpacing, n.style.lineHeight, n.style.fontStyle, n.style.textDecoration, n.style.justifyContent, n.style.borderRadius, n.style.border, n.style.opacity],
-        ["red", "20px", "bold", "right", "2px", "30px", "italic", "underline", "center", "3px", "1px solid blue", "0.5"]);
+    assert.deepEqual([n.style.color, n.style.fontSize, n.style.fontWeight, n.style.textAlign, n.style.letterSpacing, n.style.lineHeight, n.style.fontStyle, n.style.textDecoration, n.style.justifyContent, n.style.borderRadius, n.style.borderWidth, n.style.borderStyle, n.style.borderColor, n.style.opacity],
+        ["red", "20px", "bold", "right", "2px", "30px", "italic", "underline", "center", "3px", "1px", "solid", "blue", "0.5"]);
     t.props.vertical_align = "bottom";
     t.props.font_style = "";
     s.E.renderStage();

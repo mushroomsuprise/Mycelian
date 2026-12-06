@@ -2650,6 +2650,21 @@ class WebEngine:
                 logger.error("Spore Studio ui-prefs endpoint error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
 
+        @self.app.route("/api/spore-studio/style-rules")
+        def serve_spore_studio_style_rules():
+            """Return which element props become CSS, so the canvas matches the overlay."""
+            try:
+                from .spore_studio import template_codegen as _tc
+
+                return (
+                    _tc.editor_style_rules(),
+                    200,
+                    {"Content-Type": "application/json"},
+                )
+            except Exception as e:
+                logger.error("Spore Studio style-rules endpoint error: %s", e)
+                return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
+
         @self.app.route("/api/spore-studio/fonts")
         def serve_spore_studio_fonts():
             """Return fonts from assets/default_assets/fonts for the editor picker."""

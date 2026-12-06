@@ -638,10 +638,12 @@ test("gradient CSS and shape/divider/gradient node styles", async () => {
     const n = () => s.doc.createElement("div");
     const shape = n();
     E.applyShapeDividerGradientStyles(shape, { type: "shape", props: { shape_kind: "ellipse", background_color: "#123456", border_width: 2, border_color: "red", opacity: 0.5 } });
-    assert.deepEqual([shape.style.borderRadius, shape.style.border, shape.style.opacity], ["50%", "2px solid red", "0.5"]);
+    assert.deepEqual([shape.style.borderRadius, shape.style.borderWidth, shape.style.borderStyle, shape.style.borderColor, shape.style.opacity],
+        ["50%", "2px", "solid", "red", "0.5"]);
     const rect = n();
     E.applyShapeDividerGradientStyles(rect, { type: "shape", props: { border_radius: 4 } });
-    assert.deepEqual([rect.style.background, rect.style.borderRadius], ["#a855f7", "4px"]);
+    // No fill set: the overlay draws none, so neither does the canvas.
+    assert.deepEqual([rect.style.background, rect.style.borderRadius, rect.style.borderStyle], ["", "4px", ""]);
     const div = n();
     E.applyShapeDividerGradientStyles(div, { type: "divider", props: { orientation: "vertical", thickness: 5, color: "blue", opacity: 0.4 } });
     const line = div.querySelector(".ss-divider-line");
@@ -652,7 +654,7 @@ test("gradient CSS and shape/divider/gradient node styles", async () => {
     const grad = n();
     E.applyShapeDividerGradientStyles(grad, { type: "gradient", props: { border_radius: 3, border_width: 1, border_color: "#000", opacity: 1 } });
     assert.match(grad.style.background, /^linear-gradient/);
-    assert.equal(grad.style.border, "1px solid #000");
+    assert.deepEqual([grad.style.borderWidth, grad.style.borderStyle, grad.style.borderColor], ["1px", "solid", "#000"]);
     E.applyShapeDividerGradientStyles(n(), { type: "text" });
 });
 
