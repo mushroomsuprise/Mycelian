@@ -86,6 +86,21 @@ def test_entries_are_normalized_and_invalid_ones_skipped(tpl_dir):
     ]
 
 
+def test_entries_keep_their_own_data_object(tpl_dir):
+    # Spore Studio rules on a Stream Deck key or a Twitch API request carry their own payload.
+    _write(tpl_dir, "cfg", {"preview_mocks": [
+        {"event": "zz_party", "label": "Stream Deck: Party", "data": {"seconds": 4}},
+        {"event": "twitch-api-response", "data": {"success": True, "requestId": "spore_tw_t_rule1"}},
+        {"event": "bad", "data": "not an object"},
+    ]})
+    assert mocks._load_preview_mocks_from_config("cfg") == [
+        {"event": "zz_party", "label": "Stream Deck: Party", "data": {"seconds": 4}},
+        {"event": "twitch-api-response", "label": "twitch-api-response",
+         "data": {"success": True, "requestId": "spore_tw_t_rule1"}},
+        {"event": "bad", "label": "bad"},
+    ]
+
+
 def test_get_mock_actions_prefers_config(tpl_dir):
     _write(tpl_dir, "alerts", {"preview_mocks": [{"event": "custom"}]})
     assert mocks.get_mock_actions("alerts") == [{"event": "custom", "label": "custom"}]

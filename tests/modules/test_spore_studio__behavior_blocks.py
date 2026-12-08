@@ -137,12 +137,37 @@ def test_simple_actions():
 def test_show_for_variants():
     out = "\n".join(bb._compile_action("e", "show_for", {"seconds": "2.5", "anim_in": "slideIn",
                                                          "anim_out": "none"}))
-    assert 'sporeShow("e", {"animIn": "slideIn"});' in out and "}, 2500.0);" in out
+    # "none" is passed on, so the rule plays no exit even when the Motion tab has one.
+    assert 'sporeShow("e", {"animIn": "slideIn", "animOut": "none"});' in out and "}, 2500.0);" in out
     out = "\n".join(bb._compile_action("e", "show_for", {"seconds": "x", "anim_in": "", "anim_out": None}))
     assert 'sporeShow("e", null);' in out and "}, 5000.0);" in out
+    # Unset (and "motion") follow the element's Motion tab: no override (BH4).
     out = "\n".join(bb._compile_action("e", "show_for", {"seconds": -4}))
-    assert '{"animIn": "fade", "animOut": "fade"}' in out and "}, 0.0);" in out
+    assert 'sporeShow("e", null);' in out and "}, 0.0);" in out
+    out = "\n".join(bb._compile_action("e", "show_for", {"anim_in": "motion", "anim_out": "fade"}))
+    assert 'sporeShow("e", {"animOut": "fade"});' in out
     assert _balanced(out)
+
+
+def test_show_for_follows_the_motion_tab_in_the_compiled_overlay():
+    """BH4: a Show-for preset ({seconds: 5}) bounces in when the Motion tab says Bounce."""
+    el = {"id": "t5", "type": "text", "animations": {"anim_in": "bounce", "anim_in_ms": 800, "anim_out": "none"},
+          "bindings": [{"event": "instant_alert", "filter": {"alert_type": "follow"}, "action": "show_for",
+                        "args": {"seconds": 5}, "chain": []}]}
+    js = bb.compile_bindings([el])["js"]
+    assert 'sporeShow("t5", null);' in js and 'sporeHide("t5", null);' in js
+    assert "animIn" not in js
+
+
+def test_set_text_never_wipes_a_container():
+    """BH8: Set the text on a container would replace its nested blocks."""
+    assert bb._compile_action("box", "set_text", {"literal": "Hi"}, "container")[0].startswith("//")
+    js = bb.compile_bindings([{"id": "box", "type": "container", "bindings": [
+        {"event": "giveaway_winner", "action": "set_text", "args": {"from_payload": "winners"}}]}])["js"]
+    assert "sporeSetText" not in js
+    marquee = "\n".join(bb._compile_action("m", "set_text", {"from_payload": "username"}, "marquee"))
+    assert ".spore-marquee-text" in marquee and 'payload && payload["username"]' in marquee and _balanced(marquee)
+    assert bb._compile_action("t", "set_text", {"literal": "x"}, "text") == ['sporeSetText("t", "x");']
 
 
 def test_show_for_infinite_seconds_is_valid_js():
@@ -207,8 +232,11 @@ def test_transform_jitter():
 def test_flash_class():
     out = "\n".join(bb._compile_action("e", "flash_class", {"class_name": " sporePop ", "duration_ms": "99999"}))
     assert 'var __c = "sporePop";' in out and "}, 60000);" in out and _balanced(out)
+    # Unset settings play what the editor shows: a 0.42 s shake (BH2).
     out = "\n".join(bb._compile_action("e", "flash_class", {"duration_ms": "bad"}))
-    assert "}, 500);" in out and 'var __c = "";' in out
+    assert "}, 420);" in out and 'var __c = "sporeShake";' in out
+    out = "\n".join(bb._compile_action("e", "flash_class", {}))
+    assert "}, 420);" in out and 'var __c = "sporeShake";' in out
     assert "}, 0);" in "\n".join(bb._compile_action("e", "flash_class", {"duration_ms": -5}))
 
 
@@ -241,6 +269,23 @@ def test_list_and_wheel_actions():
     assert lines[1] == "if (typeof sporeWheelSpin === 'function') { sporeWheelSpin(\"e\", payload); }"
 
 
+def test_confetti_burst_action():
+    # VI1: a rule can fire a Confetti block's burst (spore_data_runtime window.sporeConfetti).
+    assert bb._compile_action("c", "confetti_burst", {"ignored": 1}) == [
+        "if (typeof sporeConfetti === 'function') { sporeConfetti(\"c\"); }"]
+
+
+def test_confetti_burst_rule_compiles_into_the_listener():
+    js = bb.compile_bindings([{
+        "id": "boom", "type": "confetti",
+        "bindings": [{"event": "instant_alert", "filter": {"alert_type": "follow"},
+                      "action": "confetti_burst", "args": {}, "chain": [
+                          {"delay_ms": 500, "action": "confetti_burst", "args": {}}]}],
+    }])["js"]
+    assert js.count("sporeConfetti(\"boom\")") == 2
+    assert "Unknown action" not in js
+
+
 # ---------------------------------------------------------------- steps / sequences
 
 def test_coerce_delay_ms():
@@ -259,7 +304,8 @@ def test_binding_action_steps():
 
 
 @pytest.mark.parametrize("action,args,expected", [
-    ("show_for", {}, True), ("show_for", {"anim_in": "none", "anim_out": ""}, False),
+    ("show_for", {}, False), ("show_for", {"anim_in": "none", "anim_out": ""}, False),
+    ("show_for", {"anim_in": "motion", "anim_out": "motion"}, False), ("show_for", {"anim_in": "fade"}, True),
     ("show_for", {"anim_in": "none", "anim_out": "fade"}, True),
     ("show", {}, False), ("show", {"anim_in": "fade"}, True), ("show", {"anim_out": "none"}, False),
     ("show", None, False)])
@@ -306,6 +352,15 @@ def test_need_detectors():
     assert bb._elements_need_progress_bar_css([{"type": "text"}]) is False
     assert bb._elements_need_marquee_css(["x", {"type": "marquee"}]) is True
     assert bb._elements_need_marquee_css([{"type": "text"}]) is False
+    # Counters and data displays scroll with the same marquee markup when Scroll is on.
+    assert bb._elements_need_marquee_css([{"type": "counter", "props": {"scroll": True}}]) is True
+    assert bb._elements_need_marquee_css([{"type": "data_display", "props": {"scroll": True}}]) is True
+    assert bb._elements_need_marquee_css([{"type": "counter", "props": {"scroll": False}}]) is False
+    assert bb._elements_need_divider_css(["x", {"type": "Divider"}]) is True
+    assert bb._elements_need_divider_css([{"type": "marquee"}]) is False
+    for etype in ("text", "marquee", "counter", "data_display"):
+        assert bb._elements_need_accent_css(["x", {"type": etype}]) is True, etype
+    assert bb._elements_need_accent_css([{"type": "image"}, {"type": "clock"}]) is False
     assert bb._bindings_need_preset_css(["x", {"animations": {"anim_in": "fade"}}]) is True
     assert bb._bindings_need_preset_css([{"bindings": ["x", {"action": "show", "chain": [
         {"action": "flash_class"}]}]}]) is True
@@ -370,9 +425,21 @@ def test_compile_bindings_css_parts():
     ]
     css = bb.compile_bindings(elements)["css"]
     for part in (bb.VALUE_CHANGE_ANIMATION_CSS, bb.COUNTER_IMAGE_TRANSITION_CSS, bb.PROGRESS_BAR_CSS,
-                 bb.WIDGET_CSS):
+                 bb.WIDGET_CSS, bb.ACCENT_CSS):
         assert part in css
-    assert bb.ANIMATION_CSS not in css and bb.ACCENT_CSS not in css
+    assert bb.ANIMATION_CSS not in css and bb.MARQUEE_CSS not in css and bb.DIVIDER_CSS not in css
+
+
+def test_scrolling_counter_gets_marquee_and_accent_css():
+    css = bb.compile_bindings([{"id": "c", "type": "counter", "props": {"scroll": True}}])["css"]
+    assert bb.MARQUEE_CSS in css and bb.ACCENT_CSS in css
+    assert ".spore-divider" not in css
+
+
+def test_divider_is_centred_without_any_marquee():
+    css = bb.compile_bindings([{"id": "d", "type": "divider"}])["css"]
+    assert bb.DIVIDER_CSS in css and bb.MARQUEE_CSS not in css
+    assert ".spore-divider" not in bb.MARQUEE_CSS
 
 
 def test_compile_bindings_animation_from_step_only():
@@ -397,7 +464,8 @@ def test_compile_bindings_only_primary_actions_without_steps(monkeypatch):
 # ---------------------------------------------------------------- CSS constants
 
 @pytest.mark.parametrize("css", [bb.ANIMATION_CSS, bb.VALUE_CHANGE_ANIMATION_CSS, bb.COUNTER_IMAGE_TRANSITION_CSS,
-                                 bb.PROGRESS_BAR_CSS, bb.MARQUEE_CSS, bb.WIDGET_CSS, bb.ACCENT_CSS])
+                                 bb.PROGRESS_BAR_CSS, bb.MARQUEE_CSS, bb.DIVIDER_CSS, bb.WIDGET_CSS,
+                                 bb.ACCENT_CSS])
 def test_css_constants_are_balanced(css):
     assert css and css.count("{") == css.count("}")
 

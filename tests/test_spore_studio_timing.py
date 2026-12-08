@@ -9,8 +9,9 @@ from modules.spore_studio.timing import (
 )
 
 
-def test_empty_model_defaults_to_five_seconds():
-    assert compute_min_duration_seconds({}) == 5.0
+def test_empty_model_has_no_minimum_and_defaults_to_five_seconds():
+    assert compute_min_duration_seconds({}) == 0.1
+    assert effective_duration_seconds({}) == 5.0
 
 
 def test_show_for_binding_sets_minimum():
@@ -59,6 +60,7 @@ def test_effective_duration_clamps_below_minimum():
             {
                 "id": "box",
                 "type": "text",
+                "animations": {"anim_out": "fade"},
                 "bindings": [
                     {
                         "action": "show_for",
@@ -68,7 +70,7 @@ def test_effective_duration_clamps_below_minimum():
             }
         ],
     }
-    # 8 s on screen, then the default 300 ms fade-out.
+    # 8 s on screen, then the Motion tab's 300 ms fade-out.
     assert effective_duration_seconds(model) == 8.3
 
 

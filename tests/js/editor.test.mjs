@@ -47,10 +47,12 @@ test("every block type can be added and inspected", async () => {
         const el = await s.add(type);
         assert.ok(el, type);
         assert.equal(el.type, type);
-        assert.equal(el.category, "Elements", "first category defaults to Elements");
+        assert.ok(el.category && el.category !== "Elements", "a layer group named after its type: " + type);
         assert.ok(s.$('.ss-element[data-spore-id="' + el.id + '"]'), "drawn: " + type);
     }
     assert.equal(s.E.state.model.elements.length, ELEMENT_TYPES.length);
+    assert.equal(s.E.state.model.elements.find((e) => e.type === "text").category, "Text");
+    assert.equal(s.E.state.model.elements.find((e) => e.type === "progress_bar").category, "Progress bar");
     for (const el of s.E.state.model.elements) {
         s.select(el.id);
         for (const tab of s.$$(".ss-tab")) { tab.click(); }
@@ -66,14 +68,34 @@ test("a missing requested template opens the first one and says why", async () =
 
 test("no templates shows the empty state; registry failures warn once", async () => {
     const s = await bootEditor({ templates: { spore_templates: [], legacy_templates: [] }, routes: [["/api/spore-studio/fonts", { status: 500, body: { error: "x" } }]] });
-    assert.equal(s.$("#ss-load-state").textContent, "No templates yet — click + New to create one.");
+    assert.equal(s.$("#ss-load-state").textContent, "No templates yet: pick a starter below.");
     assert.match(s.toast(), /Some Spore Studio lists didn't load/);
     assert.deepEqual(plain(s.E.state.defaultFonts), []);
 });
 
-test("a failing template list reports that the editor couldn't load", async () => {
+test("a failing template list leaves a lasting pill with Retry", async () => {
     const s = await bootEditor({ routes: [["/api/spore-studio/templates", new Error("down")]] });
-    assert.match(s.toast(), /Spore Studio couldn't load/);
+    assert.match(s.toast(), /Couldn't load the template list/);
+    assert.match(s.toast(), /the list is empty/, "nothing was listed before, so it isn't 'out of date'");
+    const pill = s.$("#ss-load-state");
+    assert.match(pill.textContent, /Couldn't load templates/);
+    assert.ok(pill.classList.contains("is-error") && pill.classList.contains("has-action"));
+    assert.equal(s.E.state.model, null);
+    assert.equal(s.$("#ss-btn-save").disabled, true, "nothing to save without a template");
+    s.clock.tick(60000); // still there later
+    assert.match(s.$("#ss-load-state").textContent, /Couldn't load templates/);
+    // the server is back: Retry fills the list and opens a template
+    s.fetch.on("/api/spore-studio/templates", { spore_templates: ["giveaway"], legacy_templates: [] });
+    buttonByText(pill, "Retry").click();
+    await settle(30);
+    assert.equal(s.E.state.model.template_name, "giveaway");
+    assert.equal(s.$("#ss-load-state").textContent, "");
+    assert.equal(s.$("#ss-btn-save").disabled, false);
+    // a later failure while the list is filled says it may be out of date
+    s.fetch.on("/api/spore-studio/templates", { status: 500, body: { error: "x" } });
+    s.clock.tick(60000);
+    await s.E.refreshTemplateList().catch(() => {});
+    assert.match(s.toast(), /may be out of date/);
 });
 
 /* ------------------------------------------------------------------ notices and requests */
@@ -88,10 +110,11 @@ test("local notices: text, tone, dedupe and auto-hide", async () => {
     const s = await blank();
     const toast = s.$("#ss-toast");
     s.E.notify({ type: "warning", title: "T", message: "M", hint: "H", dedupe: "k" });
-    assert.equal(toast.textContent, "T M H");
+    assert.equal(toast.textContent, "T — M H");
+    assert.equal(toast.querySelector("strong.ss-toast__title").textContent, "T", "the title stands out");
     assert.equal(toast.style.borderColor, "var(--ss-warn)");
     s.E.notify({ type: "error", title: "Again", dedupe: "k" });
-    assert.equal(toast.textContent, "T M H", "deduped within 30s");
+    assert.equal(toast.textContent, "T — M H", "deduped within 30s");
     s.clock.tick(7000);
     assert.ok(!toast.classList.contains("visible"));
     s.E.notify({ type: "success", title: "Saved" });
@@ -156,7 +179,7 @@ test("load state pill and dirty indicator", async () => {
     assert.match(pill.title, /not made in Spore Studio/);
     s.E.setLoadState("Failed", "error");
     assert.ok(pill.classList.contains("is-error"));
-    assert.equal(pill.title, "");
+    assert.equal(pill.title, "Failed", "full text in the tooltip when the pill is cut short");
     s.E.setLoadState();
     assert.equal(pill.textContent, "");
     pill.remove();
@@ -244,6 +267,132 @@ test("tooltips: bubble placement, hide delay and native title upgrade", async ()
     s.E.upgradeNativeTitles(null);
 });
 
+test("tooltips: ``code`` marks dropped, keyboard focus only, hidden on Esc, scroll, dialog close and re-render", async () => {
+    const s = await blank({}, { innerWidth: 1000, innerHeight: 600 });
+    const a = s.doc.createElement("button");
+    a._rect = { left: 500, top: 100, width: 50, height: 20 };
+    s.doc.body.appendChild(a);
+    s.E.bindTip(a, "Use ``{{ amount }}`` here");
+    fire(s.win, a, "mouseenter", { bubbles: false });
+    const bubble = s.$(".ss-tip-bubble");
+    assert.equal(bubble.textContent, "Use {{ amount }} here", "XC9");
+    // XC8: a click or a focus handed back by a dialog shows nothing; keyboard focus does
+    s.E.hideTipNow();
+    fire(s.win, a, "focusin");
+    assert.equal(bubble.hidden, true);
+    const realMatches = a.matches;
+    a.matches = (sel) => sel === ":focus-visible" || realMatches.call(a, sel);
+    fire(s.win, a, "focusin");
+    // A17: a keyboard-focus tip waits until focus rests, then sits below the control (not over its neighbours)
+    assert.equal(bubble.hidden, true, "tabbing past shows no tip");
+    s.clock.tick(600);
+    assert.equal(bubble.hidden, false);
+    bubble._rect = { width: 100, height: 30 };
+    fire(s.win, a, "focusin");
+    s.clock.tick(600);
+    assert.deepEqual([bubble.style.left, bubble.style.top], ["500px", "128px"], "below the focused control, left-aligned");
+    fire(s.win, s.doc.body, "keydown", { key: "Shift" });
+    assert.equal(bubble.hidden, false, "a modifier alone keeps it");
+    fire(s.win, s.doc.body, "keydown", { key: "a" });
+    assert.equal(bubble.hidden, true, "typing hides a focus tip");
+    fire(s.win, a, "focusin");
+    fire(s.win, a, "focusout");
+    s.clock.tick(600);
+    assert.equal(bubble.hidden, true, "focus moved on before the delay: no tip");
+    fire(s.win, a, "focusin");
+    s.clock.tick(600);
+    a.matches = realMatches;
+    fire(s.win, s.doc.body, "keydown", { key: "Escape" });
+    assert.equal(bubble.hidden, true, "Esc");
+    fire(s.win, a, "mouseenter", { bubbles: false });
+    fire(s.win, s.win, "scroll");
+    assert.equal(bubble.hidden, false, "the scroll that brings a tabbed-to field into view keeps (and moves) its tip");
+    s.clock.tick(400);
+    fire(s.win, s.win, "scroll");
+    assert.equal(bubble.hidden, true, "scroll");
+    fire(s.win, a, "mouseenter", { bubbles: false });
+    s.doc.dispatchEvent(new s.win.Event("ss-modal-release"));
+    assert.equal(bubble.hidden, true, "a SporeUI dialog closed");
+    fire(s.win, a, "mouseenter", { bubbles: false });
+    a.remove(); // re-rendered away without a mouseleave
+    s.clock.tick(300);
+    assert.equal(bubble.hidden, true, "anchor gone");
+    // a real dialog release fires that event
+    const b = s.doc.createElement("button");
+    s.doc.body.appendChild(b);
+    s.E.bindTip(b, "Opener");
+    b.focus();
+    s.E.deleteAsset({ name: "x" });
+    fire(s.win, b, "mouseenter", { bubbles: false });
+    assert.equal(bubble.hidden, false);
+    fire(s.win, s.doc.body, "keydown", { key: "Escape" });
+    await settle();
+    assert.equal(bubble.hidden, true);
+});
+
+test("upgraded titles keep an accessible name; form rows name their controls", async () => {
+    const s = await blank();
+    // toolbar: the selects and icon-only buttons kept a name when their title moved to the tooltip
+    assert.equal(s.$("#ss-template-select").getAttribute("aria-label"), "Open template");
+    assert.equal(s.$("#mc-container-select").getAttribute("aria-label"), "Open scene");
+    assert.equal(s.$("#ss-template-select").getAttribute("title"), null);
+    assert.equal(s.$("#ss-btn-undo").getAttribute("aria-label"), "Undo", "existing names are kept");
+    assert.equal(s.$("#ss-btn-create").getAttribute("aria-label"), null, "visible text is the name");
+    const host = s.doc.createElement("div");
+    host.innerHTML = "<button title='Zoom ``in``'></button><span title='Plain'></span>" +
+        "<label>Size <input title='Pixels'></label><input title='Alone'><input id='withfor' title='Has label'>" +
+        "<label for='withfor'>Width</label>";
+    s.doc.body.appendChild(host);
+    s.E.upgradeNativeTitles(host);
+    const [btn, span] = [host.querySelector("button"), host.querySelector("span")];
+    assert.equal(btn.getAttribute("aria-label"), "Zoom in");
+    assert.equal(span.getAttribute("aria-label"), null, "no aria-label on non-controls");
+    const inputs = host.querySelectorAll("input");
+    assert.equal(inputs[0].getAttribute("aria-label"), null, "wrapped in a label with text");
+    assert.equal(inputs[1].getAttribute("aria-label"), "Alone");
+    assert.equal(inputs[2].getAttribute("aria-label"), null, "label[for]");
+    // formRow / formRowInline: aria-labelledby points at the visible label
+    const input = s.doc.createElement("input");
+    const row = s.E.formRow("Opacity", input, "tip");
+    s.doc.body.appendChild(row);
+    const lblId = row.querySelector("label").getAttribute("id");
+    assert.ok(lblId);
+    assert.equal(input.getAttribute("aria-labelledby"), lblId);
+    const wrap = s.doc.createElement("div");
+    wrap.innerHTML = "<label class='ss-toggle'><input type='checkbox'><span></span></label>";
+    const inline = s.E.formRowInline("Loop", wrap);
+    assert.equal(wrap.querySelector("input").getAttribute("aria-labelledby"), inline.lastChild.getAttribute("id"));
+    const named = s.doc.createElement("select");
+    named.setAttribute("aria-label", "Font");
+    s.E.formRow("Font family", named);
+    assert.equal(named.getAttribute("aria-labelledby"), null, "an existing name wins");
+    const textBtn = s.doc.createElement("button");
+    textBtn.textContent = "Choose";
+    s.E.formRow("Image", textBtn);
+    assert.equal(textBtn.getAttribute("aria-labelledby"), null);
+    const colour = s.doc.createElement("div");
+    colour.innerHTML = "<button type='button' class='ss-color__swatch'></button><input class='ss-color__text'>";
+    s.E.formRow("Fill", colour);
+    assert.ok(colour.querySelector("input").getAttribute("aria-labelledby"), "the field, not the swatch, takes the row label");
+    assert.equal(colour.querySelector("button").getAttribute("aria-labelledby"), null);
+    s.E.formRow("Empty", null);
+    s.E.formRow("", s.doc.createElement("input"));
+});
+
+test("Mac: Undo / Redo / Save tooltips show ⌘ keys; other platforms keep Ctrl", async () => {
+    const s = await blank(); // the test navigator is MacIntel
+    assert.equal(s.$("#ss-btn-undo").getAttribute("data-ss-tip"), "Undo (⌘Z)");
+    assert.equal(s.$("#ss-btn-redo").getAttribute("data-ss-tip"), "Redo (⇧⌘Z)");
+    assert.equal(s.$("#ss-btn-save").getAttribute("data-ss-tip"), "Save (⌘S)");
+    assert.equal(s.$("#mc-btn-redo").getAttribute("data-ss-tip"), "Redo (⇧⌘Z)");
+    assert.equal(s.E.macShortcutText("Plain"), "Plain");
+    const pc = await blank({}, { extra: { navigator: { platform: "Win32", userAgent: "x", language: "en-US", languages: ["en-US"] } } });
+    assert.equal(pc.win.navigator.platform, "Win32");
+    assert.equal(pc.$("#ss-btn-undo").getAttribute("data-ss-tip"), "Undo (Ctrl+Z)");
+    assert.equal(pc.$("#ss-btn-redo").getAttribute("data-ss-tip"), "Redo (Ctrl+Shift+Z)");
+    assert.equal(pc.$(".ss-kbd").textContent, "Ctrl S");
+});
+
 test("form building blocks", async () => {
     const s = await blank();
     const E = s.E;
@@ -307,6 +456,312 @@ test("undo/redo walk the history; pending debounced edits undo first", async () 
     E.pushHistory();
 });
 
+test("IB8: undo/redo bring back the selection, or clear it when that element is gone", async () => {
+    const s = await blank();
+    const E = s.E;
+    const a = await s.add("text");
+    await s.add("shape");
+    s.select(a.id);
+    E.undo(); // back to "text added", which was made with the text selected
+    assert.equal(E.state.selectedId, a.id);
+    assert.match(s.$("#ss-properties-host .ss-elhead").textContent, new RegExp(a.id));
+    E.undo(); // the loaded baseline has no elements
+    assert.equal(E.state.selectedId, null);
+    assert.match(s.$("#ss-properties-host").textContent, /Select an element/, "inspector shows the empty state, not a blank");
+    E.redo();
+    assert.equal(E.state.selectedId, a.id);
+    // a rename: undo selects the element under its old id, redo under its new one
+    E.redo();
+    s.select(a.id);
+    E.state.model.elements.find((e) => e.id === a.id).id = "renamed";
+    E.state.selectedId = "renamed";
+    E.pushHistory();
+    E.undo();
+    assert.equal(E.state.selectedId, a.id);
+    E.redo();
+    assert.equal(E.state.selectedId, "renamed");
+    // undoing an edit selects the element it touched
+    s.select(null);
+    E.state.model.elements.find((e) => e.id === "renamed").props.text = "edited";
+    s.select("renamed");
+    E.pushHistory();
+    s.select(null);
+    E.undo();
+    assert.equal(E.state.selectedId, "renamed");
+    // a stored selection that no longer exists is cleared
+    E.state.history.at(-1).sel = "ghost";
+    E.state.history.at(-2).sel = "ghost";
+    E.undo();
+    assert.equal(E.state.selectedId, null);
+});
+
+test("undo/redo back to the saved state clears 'Unsaved changes'", async () => {
+    const s = await blank();
+    const E = s.E;
+    const dirtyText = () => s.$("#ss-dirty-indicator").textContent;
+    await s.add("text");
+    assert.equal(E.state.dirty, true);
+    E.undo();
+    assert.equal(E.state.dirty, false, "back to what was loaded");
+    assert.equal(dirtyText(), "");
+    E.redo();
+    assert.equal(E.state.dirty, true);
+    E.saveCurrent();
+    await settle();
+    assert.equal(E.state.dirty, false);
+    E.undo();
+    assert.equal(E.state.dirty, true, "the loaded state is no longer what is on disk");
+    E.redo();
+    assert.equal(E.state.dirty, false, "back to what was saved");
+    // server-side preview mocks don't count as an edit
+    E.state.model.preview_mocks = [{ label: "x" }];
+    E.state.model.duration_seconds = 42;
+    E.pushHistory();
+    E.undo();
+    assert.equal(E.state.dirty, false);
+});
+
+test("TB11: Undo and Redo are disabled when there is nothing to undo or redo", async () => {
+    const s = await blank();
+    const E = s.E;
+    const undoBtn = s.$("#ss-btn-undo");
+    const redoBtn = s.$("#ss-btn-redo");
+    assert.deepEqual([undoBtn.disabled, redoBtn.disabled], [true, true]);
+    await s.add("text");
+    assert.deepEqual([undoBtn.disabled, redoBtn.disabled], [false, true]);
+    E.undo();
+    assert.deepEqual([undoBtn.disabled, redoBtn.disabled], [true, false]);
+    E.redo();
+    assert.deepEqual([undoBtn.disabled, redoBtn.disabled], [false, true]);
+    E.undo();
+    E.state.model.duration_seconds = 9; // a typed edit still waiting for its snapshot
+    E.pushHistoryDebounced();
+    assert.equal(undoBtn.disabled, false);
+    s.clock.tick(250);
+    assert.deepEqual([undoBtn.disabled, redoBtn.disabled], [false, true], "a new edit drops the redo stack");
+    await E.loadTemplate("zz");
+    assert.deepEqual([undoBtn.disabled, redoBtn.disabled], [true, true], "a freshly opened template has no history");
+});
+
+test("PV3: undo/redo refresh the preview's mock event buttons", async () => {
+    const s = await bootEditor({ template: "giveaway", routes: [["/api/spore-studio/preview/mocks", { preview_mocks: [{ label: "Mock A", event: "x" }] }]] });
+    s.E.state.model.duration_seconds = 77;
+    s.E.pushHistory();
+    s.E.undo();
+    s.clock.tick(400);
+    await settle();
+    assert.match(s.$("#ss-preview-mocks").textContent, /Mock A/);
+    s.E.state.model.preview_mocks = [{ label: "Stale", event: "y" }];
+    s.E.redo();
+    assert.doesNotMatch(s.$("#ss-preview-mocks").textContent, /Stale/);
+});
+
+test("TB15: without a template, Save, Undo, Redo, Preview, Upload and Reveal are off", async () => {
+    const s = await blank();
+    await s.E.loadTemplate("");
+    for (const id of ["#ss-btn-save", "#ss-btn-undo", "#ss-btn-redo", "#ss-btn-preview", "#ss-asset-upload", "#ss-asset-reveal"]) {
+        assert.equal(s.$(id).disabled, true, id);
+    }
+    s.$("#ss-btn-preview").click();
+    assert.equal(s.E.previewDialogOpen(), false, "no preview stuck on Loading");
+    await s.E.loadTemplate("zz");
+    for (const id of ["#ss-btn-save", "#ss-btn-preview", "#ss-asset-upload", "#ss-asset-reveal"]) {
+        assert.equal(s.$(id).disabled, false, id);
+    }
+});
+
+test("Save shows 'Saving…' and is disabled while the request is out", async () => {
+    let release;
+    const s = await blank();
+    s.fetch.on("/api/spore-studio/save", () => new Promise((r) => { release = () => r({ ok: true }); }));
+    await s.add("text");
+    const save = s.$("#ss-btn-save");
+    s.E.saveCurrent();
+    await settle();
+    assert.equal(save.disabled, true);
+    assert.match(save.textContent, /Saving…/);
+    assert.equal(save.getAttribute("aria-busy"), "true");
+    release();
+    await settle();
+    assert.equal(save.disabled, false);
+    assert.match(save.textContent, /^Save/);
+    assert.equal(s.E.state.dirty, false);
+});
+
+test("TB9/TB10: a failed open is not remembered and keeps the Legacy pill", async () => {
+    const s = await blank({}, { models: { zz: blankModel("zz"), yy: blankModel("yy", { legacy: true }) } });
+    const sel = s.$("#ss-template-select");
+    const opt = s.doc.createElement("option");
+    opt.value = "gone";
+    opt.textContent = "gone";
+    sel.appendChild(opt);
+    sel.value = "gone";
+    sel.dispatchEvent(new s.win.Event("change"));
+    await settle();
+    assert.equal(s.E.state.model.template_name, "zz");
+    assert.equal(s.win.localStorage.getItem("mycelian-spore-last-template"), "zz", "failed open not stored");
+    await s.E.loadTemplate("yy");
+    assert.equal(s.$("#ss-load-state").textContent, "Legacy");
+    assert.equal(s.win.localStorage.getItem("mycelian-spore-last-template"), "yy");
+    await s.E.loadTemplate("gone");
+    assert.equal(s.E.state.model.template_name, "yy");
+    assert.equal(s.$("#ss-load-state").textContent, "Legacy", "the open legacy template keeps its pill");
+    assert.ok(s.$("#ss-load-state").classList.contains("is-warn"));
+});
+
+test("?template= in the address follows the open template", async () => {
+    const s = await blank({}, { models: { zz: blankModel("zz"), yy: blankModel("yy") } });
+    await s.E.loadTemplate("yy");
+    const last = s.win.history._stack.filter((e) => e[0] === "replace").at(-1);
+    assert.match(last[2], /[?&]template=yy(&|$)/);
+    assert.doesNotMatch(last[2], /template=zz/);
+});
+
+test("TB13: layout prefs are mirrored to /api/spore-studio/ui-prefs and the server copy wins on start", async () => {
+    // desktop app: localStorage is empty at launch, the server remembers
+    const groupsKey = "mycelian-spore-blocks-collapsed";
+    const s = await bootEditor({
+        models: { zz: blankModel("zz"), yy: blankModel("yy") },
+        localStorage: { "mycelian-spore-last-template": "" },
+        uiPrefs: {
+            "mycelian-spore-last-template": "yy",
+            "spore-studio-inspector-width": "400",
+            "mycelian-spore-canvas-outlines": "0",
+        },
+    });
+    assert.equal(s.E.state.model.template_name, "yy", "last template from the server");
+    assert.equal(s.doc.documentElement.style.getPropertyValue("--ss-inspector-width"), "400px");
+    assert.ok(!s.$("#ss-stage").classList.contains("ss-show-bounds"));
+    assert.equal(s.win.localStorage.getItem("spore-studio-inspector-width"), "400", "cached locally for next time");
+    // a change is written locally at once and posted (debounced) to the server
+    s.E.applyInspectorWidth(300);
+    const group = s.$("#ss-blocks-list .ss-block-group");
+    const groupName = group.querySelector(".ss-block-group__title span:nth-child(2)").textContent;
+    group.querySelector(".ss-block-group__title").click();
+    await s.E.loadTemplate("zz");
+    s.clock.tick(600);
+    await settle();
+    assert.equal(s.uiPrefs["spore-studio-inspector-width"], "300");
+    assert.equal(s.uiPrefs["mycelian-spore-last-template"], "zz");
+    assert.ok(groupName in JSON.parse(s.uiPrefs[groupsKey]));
+    const posts = s.fetch.calls.filter((c) => c.url.includes("/ui-prefs") && c.method === "POST");
+    assert.equal(posts.length, 1, "one batched request");
+
+    // browser with local values the server doesn't have yet: they are sent up
+    const b = await bootEditor({ template: "zz", models: { zz: blankModel("zz") }, localStorage: { "mycelian-spore-canvas-outlines": "0", "mycelian-spore-last-template": "zz" } });
+    b.clock.tick(600);
+    await settle();
+    assert.equal(b.uiPrefs["mycelian-spore-canvas-outlines"], "0");
+
+    // block groups from the server open/close the palette already on screen
+    const c = await bootEditor({ template: "zz", models: { zz: blankModel("zz") }, uiPrefs: { [groupsKey]: JSON.stringify({ [groupName]: true }) } });
+    const g = c.$("#ss-blocks-list .ss-block-group");
+    assert.ok(g.classList.contains("is-collapsed"));
+    assert.equal(g.querySelector(".ss-block-group__title").getAttribute("aria-expanded"), "false");
+
+    // the containers editor shares the helper
+    assert.equal(typeof c.win.SporeUiPrefs.set, "function");
+    let seen = null;
+    c.win.SporeUiPrefs.on("mycelian-container-placeholders", (v) => { seen = v; });
+    c.win.SporeUiPrefs.set("mycelian-container-placeholders", "1");
+    assert.equal(c.win.SporeUiPrefs.get("mycelian-container-placeholders"), "1");
+    assert.equal(seen, null, "handlers run for server values only");
+
+    // an unreachable prefs endpoint changes nothing and sends nothing
+    const d = await bootEditor({ template: "zz", models: { zz: blankModel("zz") }, routes: [["/api/spore-studio/ui-prefs", new Error("down")]] });
+    assert.equal(d.E.state.model.template_name, "zz");
+});
+
+test("TB18/TB12: Reload asks before discarding edits; Reload and Open externally keep the template", async () => {
+    const s = await blank();
+    s.$("#ss-btn-open-external").click();
+    assert.deepEqual(plain(s.win.__opened.at(-1)), ["/spore-studio?external=1&template=zz", "_blank"]);
+    await s.add("text");
+    const before = s.win.location._assigned.length;
+    s.$("#ss-btn-reload").click();
+    assert.match(s.doc.body.textContent, /Discard unsaved changes\?/);
+    buttonByText(s.doc.body, "Keep editing").click();
+    await settle();
+    assert.equal(s.win.location._assigned.length, before, "kept editing: no reload");
+    s.$("#ss-btn-reload").click();
+    buttonByText(s.doc.body, "Discard changes").click();
+    await settle();
+    assert.match(s.win.location._assigned.at(-1), /^\/spore-studio\?_cb=\d+&template=zz(&external=1)?$/);
+    const ev = fire(s.win, s.win, "beforeunload");
+    assert.equal(ev.defaultPrevented, false, "already confirmed: no second browser prompt");
+    // unsaved container edits count too
+    const c = await blank();
+    c.win.MycelianContainerEditor = { isDirty: () => true };
+    c.$("#ss-btn-reload").click();
+    assert.match(c.doc.body.textContent, /Discard unsaved changes\?/);
+    // VN7: only the scene has unsaved changes: the scene's own question (it names the scene)
+    const d = await blank();
+    let asked = 0;
+    d.win.MycelianContainerEditor = { isDirty: () => true, confirmDiscard: () => { asked++; return Promise.resolve(true); } };
+    const was = d.win.location._assigned.length;
+    d.$("#ss-btn-reload").click();
+    await settle();
+    assert.equal(asked, 1);
+    assert.equal(d.win.location._assigned.length, was + 1, "discarded: reloads");
+});
+
+test("top bar Reload / Open in browser: in the app they ask the app (with template and scene); in a browser tab Open is hidden", async () => {
+    // In the app's frame: a parent window to ask.
+    const posted = [];
+    const parent = { postMessage: (data, origin) => posted.push([data, origin]) };
+    const s = await bootEditor({ template: "zz", models: { zz: blankModel("zz") }, extra: { top: {}, parent },
+        routes: [["/api/spore-studio/notify", { ok: true }]] });
+    assert.deepEqual(plain(posted[0]), [{ type: "mycelian-spore-host", action: "ready" }, "*"], "says it loaded first thing");
+    const right = s.$(".ss-topbar__right");
+    const reload = s.$("#ss-btn-reload");
+    const open = s.$("#ss-btn-open-external");
+    assert.ok(right.contains(reload) && right.contains(open), "both in the top bar");
+    const kids = Array.from(right.children);
+    assert.ok(kids.indexOf(reload) < kids.indexOf(s.$("#ss-btn-more")), "before ⋯ / Preview / Save");
+    assert.equal(open.hidden, false);
+    const opened = s.win.__opened.length;
+    open.click();
+    assert.equal(s.win.__opened.length, opened, "no window.open inside the app");
+    assert.deepEqual(plain(posted.at(-1)[0]), { type: "mycelian-spore-host", action: "open-external", template: "zz", scene: "" });
+    const assigned = s.win.location._assigned.length;
+    reload.click();
+    await settle();
+    assert.equal(s.win.location._assigned.length, assigned, "the app reloads the frame, not the page itself");
+    assert.deepEqual(plain(posted.at(-1)[0]), { type: "mycelian-spore-host", action: "reload", template: "zz", scene: "" });
+    // unsaved edits: asks first, and only then asks the app
+    await s.add("text");
+    const n = posted.length;
+    reload.click();
+    assert.match(s.doc.body.textContent, /Discard unsaved changes\?/);
+    buttonByText(s.doc.body, "Keep editing").click();
+    await settle();
+    assert.equal(posted.filter((p) => p[0].action === "reload").length, 1, "kept editing: no reload asked");
+    assert.ok(posted.length >= n);
+    // A browser tab (?external=1): Open in browser is hidden, Reload reloads the page.
+    const ext = await bootEditor({ template: "zz", models: { zz: blankModel("zz") }, url: "http://127.0.0.1:5000/spore-studio?template=zz&external=1", extra: { top: {}, parent } });
+    assert.equal(ext.$("#ss-btn-open-external").hidden, true);
+    assert.equal(ext.$("#ss-btn-reload").hidden, false);
+});
+
+test("delete failure: the OBS hint only for files in use, otherwise the server's message", async () => {
+    const s = await blank();
+    s.fetch.on("/api/spore-studio/delete", { status: 500, body: { error: "[WinError 32] The process cannot access the file because it is being used by another process" } });
+    s.E.deleteTemplateNow("zz");
+    await settle();
+    assert.match(s.toast(), /Close anything that might be using its files/);
+    s.clock.tick(60000);
+    s.fetch.on("/api/spore-studio/delete", { status: 500, body: { error: "Template sidecar is malformed" } });
+    s.E.deleteTemplateNow("zz");
+    await settle();
+    assert.match(s.toast(), /Template sidecar is malformed/);
+    assert.doesNotMatch(s.toast(), /OBS/);
+    s.clock.tick(60000);
+    s.fetch.on("/api/spore-studio/delete", () => new Error("offline"));
+    s.E.deleteTemplateNow("zz");
+    await settle();
+    assert.match(s.toast(), /Make sure Mycelian is running/);
+});
+
 test("preview mocks refresh after edits (and ignore stale or failed replies)", async () => {
     const s = await bootEditor({ template: "giveaway", routes: [["/api/spore-studio/preview/mocks", { preview_mocks: [{ label: "Mock A" }] }]] });
     s.E.modelTouch();
@@ -359,12 +814,15 @@ test("preview draft posts while the preview is open and warns once when it fails
 
 /* ------------------------------------------------------------------ element tree */
 
-test("uniqueElementId skips taken ids", async () => {
+test("uniqueElementId takes the first free number for its own prefix", async () => {
     const s = await blank();
-    s.E.state.idCounter = 0;
     s.E.state.model.elements = [{ id: "text1" }, { id: "text3" }];
     assert.equal(s.E.uniqueElementId("text"), "text2");
-    assert.equal(s.E.uniqueElementId(), "el4");
+    // counted per prefix: other types' numbers don't push it up (no shape1, shape3, image7)
+    assert.equal(s.E.uniqueElementId("shape"), "shape1");
+    assert.equal(s.E.uniqueElementId(), "el1");
+    s.E.state.model.elements.push({ id: "text2" });
+    assert.equal(s.E.uniqueElementId("text"), "text4");
 });
 
 test("parent links: invalid parents and cycles are dropped, children follow parents", async () => {
@@ -407,6 +865,48 @@ test("removing an element removes its subtree and timer controls", async () => {
     s.E.removeTimerDynamicControls({});
 });
 
+test("deleting an element clears what pointed at it; renaming a timer renames its control", async () => {
+    const s = await blank();
+    const counter = await s.add("counter");
+    const logo = await s.add("text");
+    const keep = await s.add("text");
+    const dc = s.E.state.model.dynamic_controls.elements;
+    const cid = counter.counter.counter_id;
+    dc.push(
+        { type: "counter_control", id: "cc", action: "counter_adjust", target_counter_id: cid },
+        { type: "button", id: "adj", action: "counter_adjust", target_counter_id: cid },
+        { type: "button", id: "show", action: "element_show", element_id: logo.id },
+        { type: "button", id: "other", action: "element_show", element_id: keep.id },
+    );
+    s.E.removeElementAndDescendants(counter.id);
+    const ids = () => s.E.state.model.dynamic_controls.elements.map((c) => c.id);
+    assert.deepEqual(plain(ids()), ["adj", "show", "other"], "the counter control for the deleted counter is gone");
+    const byId = (id) => s.E.state.model.dynamic_controls.elements.find((c) => c.id === id);
+    assert.equal(byId("adj").target_counter_id, undefined, "a button's counter is cleared");
+    s.E.removeElementAndDescendants(logo.id);
+    assert.equal(byId("show").element_id, "");
+    assert.equal(byId("other").element_id, keep.id);
+    // a counter id another counter still uses is kept
+    const c2 = await s.add("counter");
+    const c3 = await s.add("counter");
+    c3.counter.counter_id = c2.counter.counter_id;
+    s.E.state.model.dynamic_controls.elements.push({ type: "counter_control", id: "shared", target_counter_id: c2.counter.counter_id });
+    s.E.removeElementAndDescendants(c2.id);
+    assert.ok(byId("shared"));
+    s.E.clearRefsToRemovedElements([]);
+    // timer rename: id and default label follow, a custom label stays
+    const t = await s.add("timer");
+    const tc = () => s.E.state.model.dynamic_controls.elements.find((c) => c.type === "timer_control");
+    s.E.updateBindingsForRename(t.id, "round");
+    assert.deepEqual([tc().target_timer_id, tc().id, tc().label], ["round", s.E.timerControlIdFor("round"), "Timer round"]);
+    tc().label = "Round clock";
+    s.E.updateBindingsForRename("round", "round2");
+    assert.deepEqual([tc().id, tc().label], [s.E.timerControlIdFor("round2"), "Round clock"]);
+    s.E.state.model.dynamic_controls.elements.push({ type: "button", id: s.E.timerControlIdFor("round3") });
+    s.E.updateBindingsForRename("round2", "round3");
+    assert.equal(tc().id, s.E.timerControlIdFor("round2"), "an id another control has is not taken");
+});
+
 test("a subathon timer gets a Start/Stop/Reset control card like a timer", async () => {
     const s = await blank();
     const t = await s.add("subathon_timer");
@@ -439,6 +939,18 @@ test("timer controls are created once per timer", async () => {
     assert.deepEqual(plain(s.E.listTimersInModel()), [{ id: t.id, label: t.id }]);
     s.E.ensureTimerDynamicControl({ type: "text" });
     s.E.ensureTimerDynamicControl(null);
+});
+
+test("a subathon timer's own control lists it as its timer (rpolish 7)", async () => {
+    const s = await blank();
+    const sub = await s.add("subathon_timer");
+    const ctrl = s.E.state.model.dynamic_controls.elements.find((c) => c.type === "timer_control");
+    assert.equal(ctrl.target_timer_id, sub.id);
+    assert.deepEqual(plain(s.E.listTimersInModel()), [{ id: sub.id, label: sub.id + " (Subathon timer)" }]);
+    s.E.renderSourceControlsPanel();
+    const sel = control(s.$("#ss-sourcecontrols-host .ss-binding-row"), "Timer");
+    assert.equal(sel.value, sub.id, "shown as set, not as broken");
+    assert.ok(!/no timers in template/.test(sel.textContent));
 });
 
 test("drop targets pick the smallest container under the pointer, never the dragged subtree", async () => {
@@ -556,7 +1068,16 @@ test("counters: lookup, initial values, progressive previews and formatting", as
     assert.equal(E.formatCounterPreview({ progressive: true, goals: [5, 10], initial_value: 7 }, "{value}/{max}"), "7/10");
     assert.equal(E.formatCounterPreview({ progressive: true, goals: [], initial_value: 7 }), "7");
     assert.equal(E.formatCounterPreview({}, "{value}{min}{max}"), "0");
-    assert.deepEqual(plain(E.listCountersInModel()), [{ id: c.counter.counter_id, label: c.id + " (" + c.counter.counter_id + ")" }]);
+    // The counter's name once, in words ("counter1", not "counter1 (counter1)").
+    const words = c.id.charAt(0).toUpperCase() + c.id.slice(1).replace(/_/g, " ");
+    assert.deepEqual(plain(E.listCountersInModel()), [{ id: c.counter.counter_id, label: words }]);
+    c.id = "bit_counter";
+    assert.equal(E.listCountersInModel()[0].label, "Bit counter");
+    c.label = "Bits so far";
+    assert.equal(E.listCountersInModel()[0].label, "Bits so far", "a block label wins");
+    // Two counters that read the same say which counter is which.
+    E.state.model.elements.push({ id: "c2", type: "counter", label: "Bits so far", counter: { counter_id: "other" } });
+    assert.deepEqual(plain(E.listCountersInModel().map((r) => r.label)), ["Bits so far (" + c.counter.counter_id + ")", "Bits so far (other)"]);
 });
 
 test("data sources for pickers filter delta and display-only rows", async () => {
@@ -603,7 +1124,10 @@ test("ensure*Defaults fill missing fields without overwriting set ones", async (
     const t = { type: "timer", props: { mode: "weird", duration_seconds: "90", limit_seconds: "-5" } };
     E.ensureTimerDefaults(t);
     assert.deepEqual(plain(t.props), { mode: "count_down", duration_seconds: 90, start_seconds: 90, limit_seconds: 0, auto_start: true, format: "{mm}:{ss}" });
-    assert.deepEqual(plain(t.timer), { running: true, elapsed: 0 });
+    assert.equal(t.timer, undefined, "the preview state is not stored in the model");
+    const legacyTimer = { type: "timer", id: "old_t", timer: { running: false, elapsed: 3 } };
+    E.ensureTimerDefaults(legacyTimer);
+    assert.equal("timer" in legacyTimer, false, "old saves lose the preview state on the next save");
     const t2 = { type: "timer" };
     E.ensureTimerDefaults(t2);
     assert.equal(t2.props.start_seconds, 300);
@@ -684,12 +1208,12 @@ test("stage previews tick clocks and timers and poll live poll state", async () 
     const up = await s.add("timer");
     up.props.mode = "count_up";
     up.props.limit_seconds = 2;
-    up.timer = { running: true, elapsed: 0 };
+    Object.assign(s.E.timerPreviewState(up), { running: true, elapsed: 0 });
     const down = await s.add("timer");
     down.props.start_seconds = 1;
-    down.timer = { running: true, elapsed: 0 };
+    Object.assign(s.E.timerPreviewState(down), { running: true, elapsed: 0 });
     const paused = await s.add("timer");
-    paused.timer = { running: false, elapsed: 30 };
+    Object.assign(s.E.timerPreviewState(paused), { running: false, elapsed: 30 });
     const poll = await s.add("poll");
     poll.props.rotator_enabled = true;
     poll.props.rotator_seconds = 1;
@@ -700,10 +1224,10 @@ test("stage previews tick clocks and timers and poll live poll state", async () 
     s.clock.tick(1500);
     await settle();
     assert.equal(node(down).textContent, "00:00");
-    assert.equal(down.timer.running, false);
+    assert.equal(s.E.timerPreviewState(down).running, false);
     s.clock.tick(1000);
     assert.equal(node(up).textContent, "00:02");
-    assert.equal(up.timer.running, false);
+    assert.equal(s.E.timerPreviewState(up).running, false);
     assert.ok(s.fetch.calls.some((c) => c.url.startsWith("/api/spore-studio/poll-state/zz")));
     const before = s.clock.pending();
     s.E.clearStagePreviewIntervals();
@@ -716,19 +1240,20 @@ test("stage previews tick clocks and timers and poll live poll state", async () 
 
 const pane = (s) => s.$("#ss-pane-properties");
 
-test("block palette: groups start collapsed, toggles are remembered, search filters", async () => {
+test("block palette: groups start open, toggles are remembered, search ranks", async () => {
     const s = await blank();
     const groups = s.$$("#ss-blocks-list .ss-block-group");
-    assert.ok(groups.length >= 4);
-    assert.ok(groups.every((g) => g.classList.contains("is-collapsed")));
+    assert.ok(groups.length >= 6);
+    assert.ok(groups.every((g) => !g.classList.contains("is-collapsed")), "groups start open");
     assert.equal(s.$("#ss-count-blocks").textContent, String(s.$$("#ss-blocks-list .ss-block").length));
     const title = groups[0].querySelector(".ss-block-group__title");
-    title.click();
     assert.equal(title.getAttribute("aria-expanded"), "true");
+    title.click();
+    assert.equal(title.getAttribute("aria-expanded"), "false");
     const saved = JSON.parse(s.win.localStorage.getItem("mycelian-spore-blocks-collapsed"));
-    assert.equal(saved[groups[0].querySelector(".ss-block-group__title span:nth-child(2)").textContent], false);
+    assert.equal(saved[groups[0].querySelector(".ss-block-group__title span:nth-child(2)").textContent], true);
     s.E.renderBlockPalette();
-    assert.ok(!s.$$("#ss-blocks-list .ss-block-group")[0].classList.contains("is-collapsed"), "remembered open");
+    assert.ok(s.$$("#ss-blocks-list .ss-block-group")[0].classList.contains("is-collapsed"), "remembered closed");
     const search = s.$("#ss-block-search");
     search.value = "qr";
     fire(s.win, search, "input");
@@ -736,7 +1261,8 @@ test("block palette: groups start collapsed, toggles are remembered, search filt
     const visible = s.$$("#ss-blocks-list .ss-block:not(.is-filtered)").map((b) => b.dataset.blockType);
     assert.deepEqual(visible, ["qr"]);
     assert.ok(s.$$("#ss-blocks-list .ss-block-group.is-empty").length > 0);
-    assert.equal(s.E.blockGroupIsCollapsed(null, "x"), true);
+    assert.equal(s.E.blockGroupIsCollapsed(null, "x"), false);
+    assert.equal(s.E.blockGroupIsCollapsed({ x: true }, "x"), true);
     assert.equal(s.E.blockGroupIsCollapsed({ x: false }, "x"), false);
     s.win.localStorage.setItem("mycelian-spore-blocks-collapsed", "{bad");
     s.E.renderBlockPalette();
@@ -790,7 +1316,7 @@ test("buildColorPicker: typed values apply, the popover applies live and Cancel 
     s.$(".mcp-pop .mcp-btn.is-primary").click();
     const plainPicker = s.E.buildColorPicker(null, () => {}, { noText: true });
     assert.ok((plainPicker.querySelector(".ss-color__text")) === null);
-    assert.equal(plainPicker.querySelector(".ss-color__swatch").title, "Pick a colour");
+    assert.equal(plainPicker.querySelector(".ss-color__swatch").title, "Pick a color");
     s.win.MycelianColorPicker = undefined;
     const fallback = s.E.buildColorPicker("#123", () => {});
     s.doc.body.appendChild(fallback);
@@ -847,9 +1373,21 @@ test("font select: list, custom names and change callbacks", async () => {
     setValue(s.win, custom, "My Font", ["change"]);
     setValue(s.win, sel, "", ["change"]);
     assert.deepEqual(got, ["My Font", ""]);
-    const w2 = s.E.buildFontFamilySelect("Mystery", () => {});
-    assert.equal(w2.querySelector("select").value, "__custom__");
-    assert.equal(w2.querySelector("input").style.display, "block");
+    // A font that is not a default asset (the "Arial" default, a system font, an earlier custom
+    // name) shows as a normal choice rather than "(custom name…)".
+    const w2 = s.E.buildFontFamilySelect("Arial", () => {});
+    assert.equal(w2.querySelector("select").value, "Arial");
+    assert.equal(w2.querySelector("select").options.find((o) => o.value === "Arial").textContent, "Arial");
+    assert.equal(w2.querySelector("input").style.display, "none");
+    // The font's own name ("Calibri Bold") shows when the server read it; the file stays the value.
+    s.E.state.defaultFonts = [{ filename: "calibrib.ttf", label: "calibrib", name: "Calibri Bold" }];
+    const named = s.E.buildFontFamilySelect("calibrib", () => {}).querySelector("select");
+    assert.equal(named.value, "calibrib.ttf", "an old stem value still finds its file");
+    assert.equal(named.options.find((o) => o.value === "calibrib.ttf").textContent, "Calibri Bold");
+    // The Style section's summary line uses that name too; other fonts read as their value.
+    assert.equal(s.E.appearanceSummary({ props: { font_family: "calibrib.ttf", font_size: 28 } }), "Calibri Bold · 28px");
+    assert.equal(s.E.appearanceSummary({ props: { font_family: "Other.otf" } }), "Other");
+    assert.equal(s.E.appearanceSummary({ props: { font_family: "Arial" } }), "Arial");
     s.E.state.defaultFonts = [];
     assert.equal(s.E.buildFontFamilySelect("", () => {}).querySelector("option").textContent, "(no fonts in default assets)");
 });
@@ -868,8 +1406,12 @@ test("image source picker lists template images and supports custom URLs", async
     setValue(s.win, sel, "__custom__", ["change"]);
     const input = w.querySelector("input");
     assert.equal(input.style.display, "block");
-    setValue(s.win, input, "https://x/y.png", ["input", "change"]);
-    assert.deepEqual(got, ["/b.png", "https://x/y.png", "https://x/y.png"]);
+    // Typing commits once, on change (D1): no update (or undo step) per keystroke.
+    setValue(s.win, input, "https://x/y", ["input"]);
+    setValue(s.win, input, "https://x/y.png", ["input"]);
+    assert.deepEqual(got, ["/b.png"], "typing alone changes nothing yet");
+    setValue(s.win, input, "https://x/y.png", ["change"]);
+    assert.deepEqual(got, ["/b.png", "https://x/y.png"]);
     const custom = s.E.buildImageSrcPicker("https://elsewhere", () => {});
     assert.equal(custom.querySelector("select").value, "__custom__");
     s.E.state.assetSnapshot = null;
@@ -883,7 +1425,7 @@ test("image defaults and counter-range image source section", async () => {
     assert.equal(img.src_mode, "static");
     assert.deepEqual(plain(img.counter_src), { counter_id: "", ranges: [], default_src: "/x.png" });
     s.select(img.id);
-    setValue(s.win, control(pane(s), "Image source mode"), "from_counter", ["change"]);
+    setValue(s.win, control(pane(s), "Show"), "from_counter", ["change"]);
     assert.equal(img.src_mode, "from_counter");
     assert.deepEqual(plain(img.counter_image_transition), { enabled: false, type: "fade", duration_ms: 400, easing: "ease-out" });
     setValue(s.win, control(pane(s), "Counter"), c.counter.counter_id, ["change"]);
@@ -918,9 +1460,15 @@ test("image defaults and counter-range image source section", async () => {
 test("gradient stops: add, edit position (clamped) and remove", async () => {
     const s = await blank();
     const g = await s.add("gradient");
-    const sec = () => sectionByTitle(pane(s), "Color stops");
+    const sec = () => {
+        const sum = pane(s).querySelectorAll("summary.ss-collapse__summary").find((x) => x.dataset.section === "Content");
+        return sum ? sum.parentNode.querySelector(".ss-collapse__body") : null;
+    };
+    const stopSummary = () => pane(s).querySelectorAll("summary.ss-collapse__summary").find((x) => x.dataset.section === "Content").querySelector(".ss-collapse__sum").textContent;
+    assert.equal(stopSummary(), "2 stops", "the stops sit in the Content card, counted on its header");
     buttonByText(sec(), "+ Add stop").click();
     assert.equal(g.props.color_stops.length, 3);
+    assert.equal(stopSummary(), "3 stops");
     const pos = sec().querySelectorAll('input[type="number"]');
     setValue(s.win, pos[2], "150", ["change"]);
     assert.equal(g.props.color_stops[2].stop, 100);
@@ -942,26 +1490,47 @@ test("timer section: mode, start/limit, format presets and custom format, previe
     assert.equal(t.props.mode, "count_up");
     setValue(s.win, prop(pane(s), "Limit (seconds)").control, "30", ["change"]);
     assert.equal(t.props.limit_seconds, 30);
-    setValue(s.win, control(pane(s), "Format"), "{hh}:{mm}:{ss}", ["change"]);
+    setValue(s.win, field(pane(s), "Format"), "{hh}:{mm}:{ss}", ["change"]);
     assert.equal(t.props.format, "{hh}:{mm}:{ss}");
-    setValue(s.win, control(pane(s), "Format"), "custom", ["change"]);
-    assert.equal(control(pane(s), "Format").value, "custom", "custom stays open even when it matches a preset");
+    const histBefore = s.E.state.history.length;
+    setValue(s.win, field(pane(s), "Format"), "custom", ["change"]);
+    assert.equal(field(pane(s), "Format").value, "custom", "custom stays open even when it matches a preset");
+    assert.equal(s.E.state.history.length, histBefore, "picking Custom changes nothing, so it adds no undo step");
     setValue(s.win, prop(pane(s), "Custom format").control, "", ["change"]);
     assert.equal(t.props.format, "{mm}:{ss}");
     setValue(s.win, prop(pane(s), "Custom format").control, "{total}s", ["change"]);
     assert.equal(t.props.format, "{total}s");
-    setValue(s.win, control(pane(s), "Format"), "{mm}:{ss}", ["change"]);
+    setValue(s.win, field(pane(s), "Format"), "{mm}:{ss}", ["change"]);
     const auto = prop(pane(s), "Auto start").control;
     setValue(s.win, auto, false, ["change"]);
     assert.equal(t.props.auto_start, false);
+    // the preview buttons play the canvas copy only: no model change, no undo step, not dirty
+    s.E.setDirty(false);
+    const histPreview = s.E.state.history.length;
+    const before = JSON.stringify(t);
     const preview = sectionByTitle(pane(s), "Preview");
     buttonByText(preview, "Start").click();
-    assert.equal(t.timer.running, true);
+    assert.equal(s.E.timerPreviewState(t).running, true);
     buttonByText(sectionByTitle(pane(s), "Preview"), "Pause").click();
-    assert.equal(t.timer.running, false);
-    t.timer.elapsed = 12;
+    assert.equal(s.E.timerPreviewState(t).running, false);
+    s.E.timerPreviewState(t).elapsed = 12;
     buttonByText(sectionByTitle(pane(s), "Preview"), "Reset").click();
-    assert.deepEqual(plain(t.timer), { running: false, elapsed: 0 });
+    assert.deepEqual(plain(s.E.timerPreviewState(t)), { running: false, elapsed: 0 });
+    assert.equal(JSON.stringify(t), before, "the element is untouched");
+    assert.equal(s.E.state.history.length, histPreview);
+    assert.equal(s.E.state.dirty, false);
+});
+
+test("timer custom format: an undo since picking Custom shows the model's preset again", async () => {
+    const s = await blank();
+    const t = await s.add("timer");
+    setValue(s.win, field(pane(s), "Format"), "{hh}:{mm}:{ss}", ["change"]);
+    setValue(s.win, field(pane(s), "Format"), "custom", ["change"]);
+    assert.equal(field(pane(s), "Format").value, "custom");
+    s.E.undo();
+    assert.equal(t.props === undefined ? null : s.E.elementByIdFromModel(t.id).props.format, "{mm}:{ss}");
+    s.E.renderProperties();
+    assert.equal(field(pane(s), "Format").value, "{mm}:{ss}", "the select follows the model after undo");
 });
 
 test("progress bar section: value counter, goal counter, fixed max and progressive note", async () => {
@@ -969,21 +1538,21 @@ test("progress bar section: value counter, goal counter, fixed max and progressi
     const c = await s.add("counter");
     const goal = await s.add("counter");
     const bar = await s.add("progress_bar");
-    setValue(s.win, control(pane(s), "Value counter"), c.counter.counter_id, ["change"]);
+    setValue(s.win, control(pane(s), "Counter that fills the bar"), c.counter.counter_id, ["change"]);
     assert.equal(bar.progress_source.counter_id, c.counter.counter_id);
     setValue(s.win, prop(pane(s), "Max value").control, "250", ["change"]);
     assert.equal(bar.progress_source.max, 250);
-    setValue(s.win, prop(pane(s), "Max kind").control, "counter", ["change"]);
-    setValue(s.win, control(pane(s), "Goal counter"), goal.counter.counter_id, ["change"]);
+    setValue(s.win, prop(pane(s), "Where 100% comes from").control, "counter", ["change"]);
+    setValue(s.win, control(pane(s), "Full at this counter"), goal.counter.counter_id, ["change"]);
     assert.deepEqual([bar.progress_source.max_kind, bar.progress_source.max_counter_id], ["counter", goal.counter.counter_id]);
-    setValue(s.win, prop(pane(s), "Max kind").control, "fixed", ["change"]);
+    setValue(s.win, prop(pane(s), "Where 100% comes from").control, "fixed", ["change"]);
     c.counter.progressive = true;
     c.counter.goals = [10, 20];
     s.select(bar.id);
     assert.match(pane(s).textContent, /This counter uses progressive goals/);
     const empty = await blank();
     await empty.add("progress_bar");
-    assert.equal(control(pane(empty), "Value counter").options[0].textContent, "(no counters in template)");
+    assert.equal(control(pane(empty), "Counter that fills the bar").options[0].textContent, "(no counters in template)");
 });
 
 test("counter section: id rename rewrites references, bounds, progressive goals, persistence", async () => {
@@ -992,10 +1561,27 @@ test("counter section: id rename rewrites references, bounds, progressive goals,
     const bar = await s.add("progress_bar");
     bar.progress_source.counter_id = c.counter.counter_id;
     s.select(c.id);
-    setValue(s.win, control(pane(s), "Counter id"), "Deaths Total!", ["change"]);
+    setValue(s.win, control(pane(s), "Counter name (used in code)"), "Deaths Total!", ["change"]);
     assert.equal(c.counter.counter_id, "Deaths_Total");
     assert.equal(c.counter.database_key, "Deaths_Total");
     assert.equal(bar.progress_source.counter_id, "Deaths_Total", "references follow the rename");
+    assert.equal(control(pane(s), "Counter name (used in code)").value, "Deaths_Total", "the field shows the cleaned id");
+    // a custom database key is kept; a duplicate id warns
+    c.counter.database_key = "my_db_key";
+    const other = await s.add("counter");
+    s.select(c.id);
+    setValue(s.win, control(pane(s), "Counter name (used in code)"), other.counter.counter_id, ["change"]);
+    assert.equal(c.counter.database_key, "my_db_key", "a custom DB key survives a rename");
+    assert.match(s.toast(), /already uses/);
+    setValue(s.win, control(pane(s), "Counter name (used in code)"), "Deaths_Total", ["change"]);
+    c.counter.database_key = "Deaths_Total";
+    // other panels list the new id at once (the progress bar's counter menu)
+    setValue(s.win, control(pane(s), "Counter name (used in code)"), "kills", ["change"]);
+    assert.equal(c.counter.database_key, "kills", "a DB key that followed the id keeps following it");
+    s.select(bar.id);
+    const counterMenu = pane(s).querySelectorAll("select").find((sel) => sel.options.some((o) => o.value === "kills"));
+    assert.ok(counterMenu, "the progress bar lists the renamed counter");
+    s.select(c.id);
     setValue(s.win, control(pane(s), "Initial value"), "x", ["change"]);
     assert.equal(c.counter.initial_value, 0);
     setValue(s.win, control(pane(s), "Min"), "", ["change"]);
@@ -1032,7 +1618,7 @@ test("counter section: id rename rewrites references, bounds, progressive goals,
     const prog2 = pane(s).querySelectorAll(".ss-form-row--inline").find((r) => r.textContent === "Progressive goals").querySelector("input");
     setValue(s.win, prog2, true, ["change"]);
     assert.deepEqual(plain(c.counter.goals), [100], "non-numeric max seeds 100");
-    const persist = pane(s).querySelectorAll(".ss-form-row--inline").find((r) => r.textContent === "Persist (database)").querySelector("input");
+    const persist = pane(s).querySelectorAll(".ss-form-row--inline").find((r) => r.textContent === "Remember the value").querySelector("input");
     setValue(s.win, persist, true, ["change"]);
     setValue(s.win, control(pane(s), "DB path"), " zz/my ", ["change"]);
     setValue(s.win, control(pane(s), "DB key"), " k ", ["change"]);
@@ -1136,8 +1722,9 @@ test("config field ids and Twitch binding ids are listed from the model", async 
     const counterText = await s.add("text");
     counterText.text_mode = "counter";
     t.source_settings_expose.color = false;
-    t.bindings.push({ event: "twitch-api-response", twitch_api: { endpoint: "/users" } }, { event: "follow" });
-    timer.bindings.push({ event: "twitch-api-response" });
+    // Twitch API rules (data feeds with a twitch_api source): the request id uses the rule's id.
+    t.data_feed = [{ id: "r1", source: { kind: "twitch_api", twitch_api: { endpoint: "/users" } } }, { id: "r2", source: { kind: "event", events: ["follow"] } }];
+    timer.data_feed = [{ id: "feed3", source: { kind: "twitch_api" } }, { source: { kind: "twitch_api" } }];
     const ids = s.E.listConfigFieldIds().map((r) => r.id);
     for (const id of ["DesignWidth", t.id + "Text", t.id + "_font_size", timer.id + "_mode", timer.id + "_auto_start", bar.id + "_max_kind", "LogoSrc", counterText.id + "_format"]) {
         assert.ok(ids.includes(id), id);
@@ -1145,8 +1732,8 @@ test("config field ids and Twitch binding ids are listed from the model", async 
     assert.ok(!ids.includes(t.id + "_color"), "unexposed fields are left out");
     assert.equal(new Set(ids).size, ids.length, "no duplicates");
     assert.deepEqual(plain(s.E.listTwitchBindingIds()), [
-        { id: "spore_tw_" + t.id + "_0", label: "spore_tw_" + t.id + "_0 — /users" },
-        { id: "spore_tw_" + timer.id + "_0", label: "spore_tw_" + timer.id + "_0" },
+        { id: "spore_tw_" + t.id + "_r1", label: "/users (" + t.id + ")" },
+        { id: "spore_tw_" + timer.id + "_feed3", label: "spore_tw_" + timer.id + "_feed3" },
     ]);
 });
 
@@ -1194,8 +1781,8 @@ test("data source detail fields for each source kind", async () => {
     assert.ok(counter.source_id);
     const config = { source: "config" };
     host = render(config);
-    setValue(s.win, control(host, "Config field"), "DesignWidth", ["change"]);
-    setValue(s.win, control(host, "Field id"), " Custom ", ["change"]);
+    setValue(s.win, control(host, "Setting"), "DesignWidth", ["change"]);
+    setValue(s.win, control(host, "Or type its name"), " Custom ", ["change"]);
     assert.equal(config.source_id, "Custom");
     const runtime = { source: "runtime" };
     host = render(runtime);
@@ -1204,12 +1791,12 @@ test("data source detail fields for each source kind", async () => {
     assert.deepEqual([runtime.runtime_path, runtime.runtime_key], ["doc", "key"]);
     const tw = { source: "twitch" };
     host = render(tw);
-    setValue(s.win, control(host, "Binding"), "", ["change"]);
+    setValue(s.win, control(host, "Twitch API rule"), "", ["change"]);
     setValue(s.win, control(host, "Response path"), " data.0.login ", ["change"]);
     assert.equal(tw.twitch_path, "data.0.login");
     const stats = { source: "stats" };
     host = render(stats);
-    setValue(s.win, control(host, "Statistic"), control(host, "Statistic").options[1].value, ["change"]);
+    setValue(s.win, control(host, "Which total"), control(host, "Which total").options[1].value, ["change"]);
     assert.ok(stats.source_id);
     const months = { source: "alert.months", alert_type_filter: "raid" };
     host = render(months);
@@ -1240,22 +1827,24 @@ test("delta editor: fixed, random and data source kinds", async () => {
     s.doc.body.appendChild(w);
     setValue(s.win, control(w, "Value"), "abc", ["change"]);
     assert.equal(seen.at(-1).value, 0);
-    setValue(s.win, control(w, "Delta kind"), "random_float", ["change"]);
+    assert.equal(control(w, "Amount").options.map((o) => o.textContent).join(" | "),
+        "A set number | A random whole number | A random number with decimals | A live value");
+    setValue(s.win, control(w, "Amount"), "random_float", ["change"]);
     setValue(s.win, control(w, "Min"), "2", ["change"]);
     setValue(s.win, control(w, "Max"), "6", ["change"]);
     setValue(s.win, control(w, "Decimals"), "1", ["change"]);
     assert.deepEqual(seen.at(-1), { kind: "random_float", value: 0, min: 2, max: 6, decimals: 1 });
-    setValue(s.win, control(w, "Delta kind"), "random_int", ["change"]);
+    setValue(s.win, control(w, "Amount"), "random_int", ["change"]);
     assert.ok((control(w, "Decimals")) === null);
-    setValue(s.win, control(w, "Delta kind"), "data_source", ["change"]);
+    setValue(s.win, control(w, "Amount"), "data_source", ["change"]);
     setValue(s.win, control(w, "Source"), "sub.gift_sub", ["change"]);
     assert.equal(seen.at(-1).fallback, 0, "sub sources default the fallback to 0");
     assert.match(control(w, "Fallback").closest(".ss-form-row").getAttribute("data-ss-tip"), /does not match/);
     setValue(s.win, control(w, "Source"), "stats.x", ["change"]);
     setValue(s.win, control(w, "Fallback"), "5", ["change"]);
     assert.deepEqual([seen.at(-1).source, seen.at(-1).source_id, seen.at(-1).fallback], ["stats", "x", 5], "stats.x is split into source + id");
-    assert.ok(control(w, "Statistic"));
-    setValue(s.win, control(w, "Statistic"), "total_bits", ["change"]);
+    assert.ok(control(w, "Which total"));
+    setValue(s.win, control(w, "Which total"), "total_bits", ["change"]);
     assert.equal(seen.at(-1).source_id, "total_bits");
     const preset = s.E.buildDeltaEditor({ kind: "data_source", source: "counter.abc" }, () => {});
     assert.ok(control(preset, "Counter"));

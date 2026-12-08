@@ -150,6 +150,62 @@ def test_save_uploaded_asset_empty_name(assets):
         aw.save_uploaded_asset("tpl", None, b"x")
 
 
+def test_scan_urls_are_percent_encoded_per_segment(assets):
+    d = assets / "tpl" / "sub dir"
+    d.mkdir(parents=True)
+    for name in ("a#b.png", "100%.png", "my pic.png", "q?.png" if os.name != "nt" else "q.png"):
+        (d / name).write_bytes(b"1")
+    urls = {f["name"]: f["url"] for f in aw._scan_template("tpl")["files"]}
+    assert urls["a#b.png"] == "/assets/tpl/sub%20dir/a%23b.png"
+    assert urls["100%.png"] == "/assets/tpl/sub%20dir/100%25.png"
+    assert urls["my pic.png"] == "/assets/tpl/sub%20dir/my%20pic.png"
+    assert aw.asset_url("my tpl", "x/y.png") == "/assets/my%20tpl/x/y.png"
+
+
+def test_save_uploaded_asset_never_overwrites(assets):
+    aw.save_uploaded_asset("tpl", "logo.png", b"one")
+    snap = aw.save_uploaded_asset("tpl", "logo.png", b"two")
+    assert snap["saved_as"] == "logo-1.png"
+    assert (assets / "tpl" / "logo.png").read_bytes() == b"one"
+    assert (assets / "tpl" / "logo-1.png").read_bytes() == b"two"
+    # names differing only in case collide on Windows/macOS: treated as taken everywhere
+    assert aw.save_uploaded_asset("tpl", "LOGO.png", b"3")["saved_as"] == "LOGO-2.png"
+    assert aw.save_uploaded_asset("tpl", "fresh.png", b"4")["saved_as"] == "fresh.png"
+
+
+def test_save_uploaded_asset_race_falls_through_to_next_name(assets, monkeypatch):
+    (assets / "tpl").mkdir()
+    real_listdir = os.listdir
+    # the listing misses a file that appears before the write: exclusive create catches it
+    monkeypatch.setattr(aw.os, "listdir", lambda p: [])
+    (assets / "tpl" / "a.png").write_bytes(b"old")
+    snap = aw.save_uploaded_asset("tpl", "a.png", b"new")
+    monkeypatch.setattr(aw.os, "listdir", real_listdir)
+    assert snap["saved_as"] == "a-1.png" and (assets / "tpl" / "a.png").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("bad", ["evil.html", "x.js", "noext", ".png", "run.exe", "a.png.php", ""])
+def test_save_uploaded_asset_refuses_other_types(assets, bad):
+    with pytest.raises(ValueError):
+        aw.save_uploaded_asset("tpl", bad, b"x")
+    assert not (assets / "tpl").exists() or not list((assets / "tpl").iterdir())
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ("C:\\Users\\me\\Pictures\\cat.PNG", "cat.PNG"),
+    ("../../etc/evil.png", "evil.png"),
+    ('we<i>rd:na"me|?*.png', "we_i_rd_na_me___.png"),
+    ("CON.png", "_CON.png"),
+    ("lpt1.tar.mp3", "_lpt1.tar.mp3"),
+    ("trailing. .png", "trailing.png"),
+    ("dots.png. . ", "dots.png"),
+    ("cafe\u0301.ttf", "caf\u00e9.ttf"),
+    ("x" * 300 + ".webm", "x" * 120 + ".webm"),
+])
+def test_clean_upload_name(raw, clean):
+    assert aw._clean_upload_name(raw) == clean
+
+
 def test_delete_asset(assets):
     aw.save_uploaded_asset("tpl", "a.png", b"x")
     snap = aw.delete_asset("tpl", "a.png")

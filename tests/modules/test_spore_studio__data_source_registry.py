@@ -70,5 +70,13 @@ def test_get_data_source():
     row = dsr.get_data_source("alert.amount")
     assert row["category"] == "Alert payload"
     row["label"] = "x"
-    assert dsr.get_data_source("alert.amount")["label"] == "Donation amount"
+    assert dsr.get_data_source("alert.amount")["label"] == "Amount"
     assert dsr.get_data_source("nope") == {}
+
+
+def test_live_value_labels_are_plain_words():
+    # The rule window lists these as they are: no "Runtime database field" or "Session statistic".
+    labels = {r["id"]: r["label"] for r in dsr.get_data_source_registry()["sources"]}
+    assert labels["alert.amount"] == "Amount"
+    for sid in ("stats", "config", "runtime", "twitch", "chat.message_text"):
+        assert not any(w in labels[sid] for w in ("Runtime", "statistic", "field", "Connector message")), labels[sid]

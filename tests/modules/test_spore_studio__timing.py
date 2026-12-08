@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -69,30 +70,46 @@ def test_element_animations_negative_delay_clamped():
 
 
 def test_binding_step_show_for_uses_element_anim_lengths():
-    el = {"animations": {"anim_delay_ms": 200, "anim_in_ms": 400, "anim_out_ms": 600}}
+    el = {"animations": {"anim_in": "fade", "anim_out": "zoom", "anim_delay_ms": 200, "anim_in_ms": 400,
+                         "anim_out_ms": 600}}
     # seconds window (1000) > delay+in (600); then out 600
     assert t._binding_step_ms("show_for", {"seconds": 1}, el) == 1600
+    # The rule's own "none" wins over the Motion tab; "motion" follows it.
+    assert t._binding_step_ms("show_for", {"seconds": 1, "anim_out": "none"}, el) == 1000
+    assert t._binding_step_ms("show_for", {"seconds": 1, "anim_in": "motion", "anim_out": "motion"}, el) == 1600
 
 
 def test_binding_step_show_for_entrance_longer_than_window():
-    el = {"animations": {"anim_delay_ms": 900, "anim_in_ms": 400, "anim_out_ms": 0}}
+    el = {"animations": {"anim_in": "bounce", "anim_delay_ms": 900, "anim_in_ms": 400, "anim_out_ms": 0}}
     assert t._binding_step_ms("show_for", {"seconds": 0.5, "anim_out": "none"}, el) == 1300
 
 
 def test_binding_step_show_for_defaults_and_bad_values():
-    # default seconds 5 + default fade out 300
-    assert t._binding_step_ms("show_for", {}, None) == 5300
+    # default seconds 5; no Motion tab animation, so nothing after it
+    assert t._binding_step_ms("show_for", {}, None) == 5000
     # infinite seconds falls back to 5
     assert t._binding_step_ms("show_for", {"seconds": "inf", "anim_in": "", "anim_out": ""}) == 5000
-    # negative seconds -> 0 window; fade in 300 (delay 0) wins, then fade out 300
-    assert t._binding_step_ms("show_for", {"seconds": -3}, {"animations": "bad"}) == 600
+    # negative seconds -> 0 window; the rule's fade in 300 (delay 0) wins, then fade out 300
+    assert t._binding_step_ms("show_for", {"seconds": -3, "anim_in": "fade", "anim_out": "fade"},
+                              {"animations": "bad"}) == 600
 
 
 def test_binding_step_flash_and_other():
-    assert t._binding_step_ms("flash_class", {}) == 500
+    # Unset length = the 0.42 s the editor shows and the overlay plays.
+    assert t._binding_step_ms("flash_class", {}) == 420
     assert t._binding_step_ms("flash_class", {"duration_ms": "1200"}) == 1200
     assert t._binding_step_ms("set_text", {"x": 1}) == 0
     assert t._binding_step_ms("show", None) == 0
+
+
+def test_binding_step_confetti_burst_lasts_the_blocks_duration():
+    # VI1: one burst runs for the Confetti block's Duration (default 5 s, runtime clamps 0.2-60 s).
+    assert t._binding_step_ms("confetti_burst", {}) == 5000
+    assert t._binding_step_ms("confetti_burst", {}, {"props": {"duration_s": 2.5}}) == 2500
+    assert t._binding_step_ms("confetti_burst", {}, {"props": {"duration_s": "x"}}) == 5000
+    assert t._binding_step_ms("confetti_burst", {}, {"props": {"duration_s": 900}}) == 60000
+    assert t._binding_step_ms("confetti_burst", {}, {"props": {"duration_s": 0}}) == 200
+    assert t._binding_step_ms("confetti_burst", {}, {"props": "bad"}) == 5000
 
 
 def test_chain_timeline_non_dict():
@@ -112,14 +129,14 @@ def test_chain_timeline_overlapping_steps():
             {"delay_ms": 50, "action": "flash_class", "args": {"duration_ms": 100}},
         ],
     }
-    # starts: 100 -> end 1100; 300 (no action); nan->0 => 300, flash default 500 -> 800;
+    # starts: 100 -> end 1100; 300 (no action); nan->0 => 300, flash default 420 -> 720;
     # -50 -> 0, invalid action; +50 = 350 -> 450.  Max = 1100
     assert t._binding_chain_timeline_ms(binding) == 1100
 
 
 def test_chain_timeline_no_top_action_args_non_dict():
     binding = {"action": "flash_class", "args": ["x"], "chain": None}
-    assert t._binding_chain_timeline_ms(binding) == 500
+    assert t._binding_chain_timeline_ms(binding) == 420
     assert t._binding_chain_timeline_ms({"action": 3}) == 0
 
 
@@ -153,10 +170,34 @@ def test_compute_min_duration_rounds_up_to_tenth():
 
 
 def test_compute_min_duration_floor_and_non_dict():
-    assert t.compute_min_duration_seconds("x") == 5.0
-    assert t.compute_min_duration_seconds({"elements": None}) == 5.0
+    # Nothing timed: no minimum (the 0.1s floor), not the 5s default.
+    assert t.compute_min_duration_seconds("x") == 0.1
+    assert t.compute_min_duration_seconds({"elements": None}) == 0.1
     model = {"elements": [{"type": "audio", "props": {"fade_in_ms": 1}}]}
     assert t.compute_min_duration_seconds(model) == 0.1
+
+
+def test_compute_min_duration_caps_at_600():
+    model = {"elements": [{"type": "audio", "props": {"fade_in_ms": 900000}}]}
+    assert t.compute_min_duration_seconds(model) == 600.0
+    model["duration_seconds"] = 5
+    assert t.effective_duration_seconds(model) == 600.0
+
+
+def test_default_is_not_a_floor_that_moves_when_a_short_animation_is_added():
+    model = {"duration_seconds": 2, "elements": [{"type": "text"}]}
+    assert t.effective_duration_seconds(model) == 2.0
+    model["elements"][0]["animations"] = {"anim_in": "fade", "anim_in_ms": 300, "anim_out": "none"}
+    assert t.compute_min_duration_seconds(model) == 0.3
+    assert t.effective_duration_seconds(model) == 2.0
+    # Unset still means the 5s default.
+    del model["duration_seconds"]
+    assert t.effective_duration_seconds(model) == 5.0
+
+
+@pytest.mark.parametrize("raw,expected", [(9999, 600.0), (-3, 0.1), (float("nan"), 5.0), ("inf", 5.0)])
+def test_effective_duration_stays_in_range(raw, expected):
+    assert t.effective_duration_seconds({"duration_seconds": raw, "elements": []}) == expected
 
 
 @pytest.mark.parametrize(
@@ -171,3 +212,12 @@ def test_effective_duration(raw, expected):
 
 def test_effective_duration_non_dict():
     assert t.effective_duration_seconds(None) == 5.0
+
+
+# The same cases and answers as editor.js elementTimelineMs (tests/js/editor_rules_glue.test.mjs).
+_RULE_TIMING = json.loads((ROOT / "tests" / "js" / "fixtures" / "rule_timing_cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", _RULE_TIMING["cases"], ids=lambda c: c["element"]["id"])
+def test_rule_timelines_match_the_editor(case):
+    assert t.element_timeline_ms(case["element"]) == case["expected_ms"], case["name"]

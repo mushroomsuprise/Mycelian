@@ -511,6 +511,32 @@ def test_container_preview_drafts(engine, client, containers, monkeypatch):
     assert client.post("/api/spore-studio/containers/preview", json={"container": {}}).status_code == 500
 
 
+def test_container_preview_open_in_browser(engine, client, monkeypatch):
+    import webbrowser
+
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", lambda url, new=0: opened.append((url, new)) or True)
+    engine._container_drafts.clear()
+    engine._container_drafts["tok_1-A"] = "<html></html>"
+    url = "/api/spore-studio/containers/preview/open"
+    res = client.post(url, json={"token": "tok_1-A"})
+    expected = f"http://127.0.0.1:{engine.port}/_spore_container_preview/tok_1-A"
+    assert res.status_code == 200 and _json(res) == {"ok": True, "url": expected}
+    assert opened == [(expected, 1)]
+    # Only existing draft tokens: never an arbitrary URL or path
+    for bad in ({}, {"token": "missing"}, {"token": "../x"}, {"token": "http://evil.example"},
+                {"token": 5}, {"url": "http://evil.example"}):
+        assert client.post(url, json=bad).status_code == 400
+    assert len(opened) == 1
+    monkeypatch.setattr(webbrowser, "open", lambda url, new=0: False)
+    res = client.post(url, json={"token": "tok_1-A"})
+    assert res.status_code == 500 and _json(res)["url"] == expected
+    monkeypatch.setattr(webbrowser, "open", mock.Mock(side_effect=RuntimeError("no browser")))
+    assert client.post(url, json={"token": "tok_1-A"}).status_code == 500
+    res = client.post(url, json={"token": "tok_1-A"}, environ_base={"REMOTE_ADDR": "192.168.1.20"})
+    assert res.status_code == 403, "only this computer may open a browser window"
+
+
 def test_container_save(client, containers, monkeypatch):
     save = mock.Mock(return_value={"route": "s"})
     monkeypatch.setattr(containers, "save_container", save)
@@ -700,6 +726,28 @@ def test_preview_release(engine, client):
     assert "t" not in engine._preview_sessions and "t" not in engine._preview_iframe_sids
     engine._bump_preview_sessions_rev = mock.Mock(side_effect=RuntimeError)
     assert client.post("/api/spore-studio/preview/release", json={"token": "t"}).status_code == 500
+
+
+def test_preview_release_from_beacon_drops_sids_and_clears_its_cookie(engine, client):
+    """PV12/PV13: sendBeacon posts text/plain on pagehide; the shared cookie is cleared."""
+    engine._preview_sessions["t"] = {"template": "a"}
+    engine._register_preview_iframe_sid("t", "sid1")
+    engine._register_preview_iframe_sid("other", "sid2")
+    client.set_cookie("mycelian_preview_token", "t")
+    res = client.post("/api/spore-studio/preview/release", data='{"token": "t"}',
+                      content_type="text/plain")
+    assert _json(res) == {"ok": True}
+    assert "t" not in engine._preview_sessions
+    assert engine._preview_token_for_sid("sid1") is None
+    assert engine._preview_token_for_sid("sid2") == "other"
+    cookie = res.headers.get("Set-Cookie", "")
+    assert cookie.startswith("mycelian_preview_token=;") and "Path=/" in cookie
+    # Another preview's cookie (e.g. Custom Sources) is left alone.
+    client.set_cookie("mycelian_preview_token", "cs")
+    res = client.post("/api/spore-studio/preview/release", json={"token": "t"})
+    assert "Set-Cookie" not in res.headers
+    assert _json(client.post("/api/spore-studio/preview/release", data="junk",
+                             content_type="text/plain")) == {"ok": True}
 
 
 # --------------------------------------------------------------------------- preview resolution
@@ -1216,3 +1264,20 @@ def test_spore_js_popout_open(engine, client, monkeypatch):
     res = client.post(url, json={"channel": "abcdef123456", "template": "a"},
                       environ_base={"REMOTE_ADDR": "192.168.1.20"})
     assert res.status_code == 403, "only this computer may open a browser window"
+
+
+def test_streamdeck_dynamic_control_actions_name_their_control():
+    """Two Source Controls on one action: each Stream Deck key carries its own control id."""
+    actions: list = []
+    first = {"action_key": "tpl_element_hide", "default_data": {}}
+    we._finish_dynamic_control_action(first, {"id": "hide_a"}, actions)
+    actions.append(first)
+    second = {"action_key": "tpl_element_hide", "default_data": None}
+    we._finish_dynamic_control_action(second, {"id": "hide_b"}, actions)
+    assert first == {"action_key": "tpl_element_hide", "default_data": {"control_id": "hide_a"}}
+    assert second["action_key"] == "tpl_element_hide__hide_b"
+    assert second["default_data"] == {"control_id": "hide_b"}
+    # no id: left as it was
+    third = {"action_key": "tpl_x", "default_data": {"v": 1}}
+    we._finish_dynamic_control_action(third, {}, actions)
+    assert third == {"action_key": "tpl_x", "default_data": {"v": 1}}

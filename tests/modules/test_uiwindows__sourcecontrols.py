@@ -172,6 +172,22 @@ def test_spore_counter_payload_decrement():
         "target_counter_id": "", "operation": "decrement", "delta": {"kind": "fixed", "value": 4}}
 
 
+@pytest.mark.parametrize(
+    "element,payload",
+    [
+        ({"id": "b1", "data": {"k": 1}}, {"k": 1, "control_id": "b1"}),
+        ({"id": 7}, {"control_id": "7"}),
+        ({"data": {"k": 1}}, {"k": 1}),
+        ({"id": "", "data": "junk"}, {}),
+        ({"id": "b1", "data": {"control_id": "own"}}, {"control_id": "own"}),
+    ],
+)
+def test_button_payload_names_its_control(element, payload):
+    data = element.get("data")
+    assert sc._button_payload(element) == payload
+    assert element.get("data") == data, "the template config is not changed"
+
+
 def test_attr_escapes():
     assert sc._attr('a "b" & c') == "a &quot;b&quot; &amp; c"
     assert sc._attr(5) == "5"

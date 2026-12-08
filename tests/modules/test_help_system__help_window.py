@@ -270,6 +270,8 @@ def test_register_help_page_once(monkeypatch):
         return deco
 
     monkeypatch.setattr(ui, "page", fake_page)
+    shots = []
+    monkeypatch.setattr(help_window, "register_shot_files", lambda: shots.append(1) or True)
     from nicegui.native import event_manager as em_mod
 
     handlers = []
@@ -278,14 +280,52 @@ def test_register_help_page_once(monkeypatch):
     help_window.register_help_page()
     assert pages == [(help_window.HELP_PATH, help_window.HELP_WINDOW_TITLE, help_window._help_page)]
     assert handlers == [("mycelian_help_geometry", help_window._save_geometry)]
+    assert shots == [1]
     assert help_window._registered is True
 
 
 def test_register_help_page_without_native_event_manager(monkeypatch):
     monkeypatch.setattr(ui, "page", lambda path, title=None: (lambda fn: fn))
+    monkeypatch.setattr(help_window, "register_shot_files", lambda: False)
     monkeypatch.setitem(sys.modules, "nicegui.native.event_manager", None)  # import -> ImportError
     help_window.register_help_page()
     assert help_window._registered is True
+
+
+def test_register_shot_files_serves_folder(monkeypatch, tmp_path):
+    from nicegui import app
+
+    from modules.help_system import help_render
+
+    added = []
+    monkeypatch.setattr(app, "add_static_files", lambda url, folder, **kw: added.append((url, folder, kw)))
+    monkeypatch.setattr(help_render, "shots_dir", lambda: tmp_path)
+    assert help_window.register_shot_files() is True
+    assert added == [(help_render.SHOTS_URL, str(tmp_path), {"max_cache_age": 300})]
+
+
+def test_register_shot_files_without_folder(monkeypatch, tmp_path):
+    from nicegui import app
+
+    from modules.help_system import help_render
+
+    monkeypatch.setattr(app, "add_static_files", lambda *a, **kw: pytest.fail("nothing to serve"))
+    monkeypatch.setattr(help_render, "shots_dir", lambda: tmp_path / "missing")
+    assert help_window.register_shot_files() is False
+
+
+def test_register_shot_files_error(monkeypatch, tmp_path, caplog):
+    from nicegui import app
+
+    from modules.help_system import help_render
+
+    def boom(*a, **kw):
+        raise RuntimeError("route clash")
+
+    monkeypatch.setattr(app, "add_static_files", boom)
+    monkeypatch.setattr(help_render, "shots_dir", lambda: tmp_path)
+    assert help_window.register_shot_files() is False
+    assert "route clash" in caplog.text
 
 
 # ----------------------------------------------------------------- opening helpers

@@ -1,0 +1,406 @@
+/*
+ * Spore Studio — Template settings sheet: General section and Stream Deck data rows
+ * (studio_settings.js). Uses the --ss-* tokens from editor.css, so dark and light themes follow.
+ */
+
+.ss-sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* ------------------------------------------------------------------ General */
+
+#ss-gen.ss-pane-card { padding: 16px 18px 18px !important; }
+#ss-gen .ss-callout { margin-bottom: 14px; }
+.ss-gen-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ss-gen-pair > .ss-form-row { margin-bottom: 0; min-width: 0; }
+#ss-gen .ss-form-row > label { font-size: 12px; font-weight: 650; color: var(--ss-text); }
+.ss-gen-help { margin: 2px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ss-text-muted); }
+.ss-gen-help code,
+.ss-gen-card code,
+.ss-kv__tech {
+    font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ss-text-muted);
+    background: var(--ss-soft-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+.ss-gen-help--indent { margin-left: 44px; }
+.ss-gen-help--warn { color: var(--ss-text); }
+.ss-gen-help--warn::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--ss-warn);
+    vertical-align: 1px;
+}
+
+/* Name with its address shown at the end */
+.ss-gen-affix {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding-right: 10px;
+    box-sizing: border-box;
+    border: 1px dashed var(--ss-border-strong);
+    border-radius: var(--ss-radius);
+}
+.ss-gen-affix:focus-within { border-color: var(--ss-accent-line); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
+#ss-gen .ss-gen-affix input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    box-shadow: none;
+    color: var(--ss-text-2);
+    background: transparent;
+    cursor: default;
+    text-overflow: ellipsis;
+}
+.ss-gen-affix__end {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ss-text-muted);
+    pointer-events: none;
+}
+
+.ss-gen-block { margin-top: 20px; }
+#ss-gen .ss-gen-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--ss-text); letter-spacing: 0; text-transform: none; }
+.ss-gen-sub { margin: 3px 0 10px; font-size: 12px; line-height: 1.45; color: var(--ss-text-muted); }
+
+/* Size cards */
+.ss-gen-presets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.ss-gen-preset {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    min-width: 0;
+    min-height: 88px;
+    padding: 8px 4px 9px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: 10px;
+    background: var(--ss-soft);
+    color: var(--ss-text);
+    font-family: inherit;
+    cursor: pointer;
+}
+.ss-gen-preset:hover:not(:disabled) { border-color: var(--ss-accent-line); }
+.ss-gen-preset:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-gen-preset.is-on { border-color: var(--ss-accent); background: var(--ss-accent-soft); box-shadow: 0 0 0 1px var(--ss-accent) inset; }
+.ss-gen-preset:disabled { opacity: 0.5; cursor: not-allowed; }
+.ss-gen-preset__frame { display: flex; align-items: center; justify-content: center; width: 58px; height: 36px; margin-bottom: 3px; }
+.ss-gen-preset__shape {
+    display: block;
+    box-sizing: border-box;
+    border: 1.5px solid var(--ss-border-strong);
+    border-radius: 3px;
+    background: var(--ss-soft-2);
+}
+.ss-gen-preset.is-on .ss-gen-preset__shape { border-color: var(--ss-accent); background: var(--ss-accent-line); }
+.ss-gen-preset__name { font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ss-gen-preset__dims { font-size: 11px; color: var(--ss-text-muted); font-variant-numeric: tabular-nums; min-height: 1em; }
+
+/* W / H / seconds boxes: label and unit inside the field */
+.ss-gen-wh { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+#ss-gen .ss-gen-num {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    margin: 0;
+    width: 150px;
+}
+#ss-gen .ss-gen-num > label {
+    position: absolute;
+    left: 11px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ss-text-muted);
+    pointer-events: none;
+}
+#ss-gen .ss-gen-num input {
+    padding-left: 30px;
+    padding-right: 34px;
+    min-height: 36px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+#ss-gen .ss-gen-num--sec { width: 104px; }
+#ss-gen .ss-gen-num--sec input { padding-left: 11px; padding-right: 36px; }
+.ss-gen-unit {
+    position: absolute;
+    right: 11px;
+    font-size: 11.5px;
+    color: var(--ss-text-muted);
+    pointer-events: none;
+}
+#ss-canvas-match-root-wrap { display: inline-flex; }
+#ss-canvas-match-root-wrap[hidden] { display: none; }
+#ss-canvas-match-root { min-height: 36px; }
+
+/* Duration slider + number + reset */
+.ss-gen-dur { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ss-gen-slider { position: relative; flex: 1 1 260px; min-width: 200px; display: flex; align-items: center; height: 28px; --ss-min: 0; }
+#ss-duration-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    --ss-fill: 0%;
+}
+#ss-duration-slider:disabled { cursor: not-allowed; opacity: 0.5; }
+#ss-duration-slider:focus { outline: none; }
+#ss-duration-slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--ss-accent) 0, var(--ss-accent) var(--ss-fill), var(--ss-soft-2) var(--ss-fill));
+}
+#ss-duration-slider::-moz-range-track { height: 6px; border-radius: 999px; background: var(--ss-soft-2); }
+#ss-duration-slider::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--ss-accent); }
+#ss-duration-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: #fff;
+    border: 0;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+#ss-duration-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 0;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+#ss-duration-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--ss-accent-line), 0 1px 4px rgba(0, 0, 0, 0.45); }
+#ss-duration-slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--ss-accent-line), 0 1px 4px rgba(0, 0, 0, 0.45); }
+/* Minimum marker: the thumb's centre runs from 9px to (width - 9px). */
+.ss-gen-slider__mark {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: calc(9px + (100% - 18px) * var(--ss-min));
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--ss-warn);
+    pointer-events: none;
+}
+.ss-gen-slider__mark[hidden] { display: none; }
+
+/* When an alert is already playing */
+.ss-gen-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ss-gen-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: 12px;
+    background: var(--ss-soft);
+    color: var(--ss-text);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ss-gen-card:hover:not(:disabled) { border-color: var(--ss-accent-line); }
+.ss-gen-card:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-gen-card.is-on { border-color: var(--ss-accent); background: var(--ss-accent-soft); box-shadow: 0 0 0 1px var(--ss-accent) inset; }
+.ss-gen-card:disabled { opacity: 0.5; cursor: not-allowed; }
+.ss-gen-card__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--ss-soft-2);
+    color: var(--ss-text-2);
+}
+.ss-gen-card__icon .ss-ic { width: 18px; height: 18px; }
+.ss-gen-card.is-on .ss-gen-card__icon { background: var(--ss-accent); color: var(--color-text-inverse, #fff); }
+.ss-gen-card__text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.ss-gen-card__text b { font-size: 13.5px; font-weight: 700; }
+.ss-gen-card__text small { font-size: 12px; line-height: 1.45; color: var(--ss-text-2); }
+.ss-gen-card__text code { margin-top: 2px; }
+/* On the tinted selected card the muted chip text drops below AA in the light theme. */
+.ss-gen-card.is-on code { color: var(--ss-text-2); }
+
+#ss-gen .ss-gen-queued { margin: 14px 0 0; gap: 10px; }
+#ss-gen .ss-gen-queued > label[for] { font-size: 12.5px; font-weight: 550; line-height: 1.4; }
+#ss-gen .ss-gen-queued > .ss-toggle { margin-left: 0; }
+#ss-gen .ss-gen-help--indent { margin-left: 44px; margin-top: 2px; }
+
+/* Narrow window: three size cards per row */
+@media (max-width: 1000px) {
+    .ss-gen-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ss-gen-preset { min-height: 78px; }
+}
+@media (max-width: 720px) {
+    .ss-gen-pair, .ss-gen-cards { grid-template-columns: 1fr; }
+}
+
+/* ------------------------------------------------------------------ Stream Deck data rows */
+
+.ss-kv {
+    margin-top: 4px;
+    padding: 10px;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius);
+    background: var(--ss-soft);
+}
+.ss-kv__head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ss-kv__title { font-size: 12px; font-weight: 650; color: var(--ss-text); }
+.ss-kv__mode { margin-left: auto; }
+.ss-kv__mode[aria-pressed="true"] { background: var(--ss-accent-soft); border-color: var(--ss-accent-line); }
+.ss-kv__view[hidden], .ss-kv__json[hidden] { display: none; }
+.ss-kv__cols,
+.ss-kv__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) 118px minmax(0, 1.4fr) 28px;
+    gap: 6px;
+    align-items: center;
+}
+.ss-kv__cols { margin-bottom: 4px; font-size: 10.5px; font-weight: 650; color: var(--ss-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.ss-kv__cols > span { padding-left: 2px; }
+.ss-kv__rows { display: flex; flex-direction: column; gap: 6px; }
+.ss-kv__row input,
+.ss-kv__row select {
+    width: 100%;
+    min-width: 0;
+    min-height: 30px;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: 7px;
+    background: var(--ss-bg-input);
+    color: var(--ss-text);
+    font: 12.5px inherit;
+    font-family: inherit;
+    outline: none;
+}
+.ss-kv__row select {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 24px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 12px;
+}
+.ss-kv__row input:focus,
+.ss-kv__row select:focus { border-color: var(--ss-accent-line); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
+.ss-kv__key, .ss-kv__json-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; font-size: 12px !important; }
+.ss-kv__remove { width: 28px; height: 28px; }
+.ss-kv__remove .ss-ic { width: 14px; height: 14px; }
+.ss-kv__remove:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+.ss-kv__empty { margin: 2px 0 6px; font-size: 11.5px; color: var(--ss-text-muted); }
+.ss-kv__empty[hidden] { display: none; }
+.ss-kv__error { margin: 6px 2px 0; }
+.ss-kv__add { margin-top: 8px; }
+.ss-kv .ss-kv__json { margin: 0; }
+.ss-kv .ss-kv__json textarea { min-height: 96px; }
+.ss-kv > .ss-field-error { margin: 6px 2px 0; }
+@media (max-width: 1100px) {
+    .ss-kv__cols, .ss-kv__row { grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr) 28px; }
+}
+
+/* Name: the overlay's full address under the field (it wraps rather than clips). */
+.ss-gen-url { font-size: 11px; word-break: break-all; }
+/* No spin arrows in the seconds box: they sat in the middle of it, so a click there changed the
+   value. The slider, arrow keys and typing still set it. */
+#ss-duration-seconds { -moz-appearance: textfield; appearance: textfield; }
+#ss-duration-seconds::-webkit-inner-spin-button,
+#ss-duration-seconds::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#ss-duration-reset[hidden] { display: none; }
+
+/* Stream Deck and Source Controls: help you can read without hovering, technical names in small print. */
+.ss-form-help { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ss-text-muted); }
+.ss-form-tech {
+    flex: none;
+    font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ss-text-muted);
+    background: var(--ss-soft-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+.ss-howto { margin-bottom: 14px; font-size: 12px; }
+.ss-howto__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ss-howto__body b { color: var(--ss-text); font-size: 12.5px; }
+.ss-howto__body ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.ss-howto__tech { font-size: 11px; color: var(--ss-text-muted); }
+.ss-sheet-tech { margin-top: 8px; border-top: 1px solid var(--ss-border); padding-top: 6px; }
+.ss-sheet-tech > summary {
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ss-text-muted);
+    padding: 4px 0;
+    border-radius: 6px;
+}
+.ss-sheet-tech > summary:hover { color: var(--ss-text); }
+.ss-sheet-tech > summary:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-sheet-tech[open] > summary { margin-bottom: 6px; }
+
+/* General → Transformations: a header that opens the block ("Advanced", and what's set while closed). */
+#ss-canvas-transforms h3.ss-pane-head--fold { margin: 0; }
+.ss-pane-fold {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 8px;
+}
+.ss-pane-fold:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 3px; }
+.ss-pane-fold__tag {
+    font-size: 10px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ss-text-muted);
+    border: 1px solid var(--ss-border);
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+.ss-pane-fold__sum { margin-left: auto; font-size: 11.5px; font-weight: 500; color: var(--ss-text-muted); }
+.ss-pane-fold__chev { width: 14px; height: 14px; color: var(--ss-text-muted); transition: transform 0.15s ease; }
+.ss-pane-fold[aria-expanded="true"] .ss-pane-fold__chev { transform: rotate(180deg); }
+#ss-canvas-transforms-body { margin-top: 10px; }
+#ss-canvas-transforms-body[hidden] { display: none; }
+
+/* Footer: Save (the topbar's save; the sheet stays open) next to Done. */
+.ss-sheet__footbtns { display: inline-flex; align-items: center; gap: 8px; flex: none; }

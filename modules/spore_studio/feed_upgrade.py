@@ -175,10 +175,10 @@ def notify_upgrade_result(result: Dict[str, Any]) -> None:
     details = "\n".join(lines)
     needs_look = sorted(set(problems) | {row["name"] for row in failed})
     if len(upgraded) == 1 and not failed:
-        title = f"“{upgraded[0]}” now uses the new data feeds"
+        title = f"“{upgraded[0]}” now uses the new rules"
     else:
-        title = f"{len(upgraded)} Spore templates now use the new data feeds"
-    message = "Spore Studio converted their feeds to the Source → Filter → Value → Action setup. "
+        title = f"{len(upgraded)} Spore templates now use the new rules"
+    message = "Spore Studio converted their rules to the Source → Filter → Value → Action setup. "
     message += "A backup of each is in templates/_spore/_backup."
     if needs_look:
         shown = ", ".join(needs_look[:5]) + (f" and {len(needs_look) - 5} more" if len(needs_look) > 5 else "")
@@ -189,8 +189,8 @@ def notify_upgrade_result(result: Dict[str, Any]) -> None:
         type="warning" if needs_look else "success",
         source="spore_studio",
         title=title,
-        hint="Open a template in Spore Studio to see its feeds." if not needs_look
-        else "Open these in Spore Studio; the feed dialog shows what needs fixing.",
+        hint="Open a template in Spore Studio to see its rules (Behavior tab)." if not needs_look
+        else "Open these in Spore Studio; the rule window shows what needs fixing.",
         details=details,
         actions=nav_spore_template(target) if target else nav_actions_main_tab("Spore Studio"),
         dedupe_key="spore:feed_upgrade",

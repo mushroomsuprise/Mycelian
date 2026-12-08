@@ -132,7 +132,7 @@ _CONTROL_ACTIONS: List[Dict[str, Any]] = [
         handler="websocket_emit",
         params=[
             {"key": "event_name", "label": "Event name", "type": "string"},
-            {"key": "payload_json", "label": "Payload JSON", "type": "text"},
+            {"key": "payload", "label": "Payload JSON", "type": "json"},
         ],
     ),
     _act(
@@ -140,17 +140,17 @@ _CONTROL_ACTIONS: List[Dict[str, Any]] = [
         "Forward Stream Deck action",
         handler="streamdeck_forward",
         params=[
-            {"key": "action_name", "label": "Action name", "type": "string"},
+            {"key": "action_name", "label": "Stream Deck key", "type": "string"},
         ],
     ),
     _act(
         "custom_template_action",
         "Custom template socket event",
         handler="template_socket",
-        description="Emits {template_name}_{action} with optional data JSON.",
+        description="Sends <template>_custom_template_action to the overlay; listen for it in Advanced JS.",
         params=[
-            {"key": "action", "label": "Action suffix", "type": "string"},
-            {"key": "payload_json", "label": "Payload JSON", "type": "text"},
+            # Sent as the event's payload by Source Controls (the control's "data").
+            {"key": "data", "label": "Payload JSON", "type": "json"},
         ],
     ),
 ]
@@ -161,15 +161,18 @@ _CONTROL_TYPES: List[Dict[str, Any]] = [
     {"type": "text_input", "label": "Text input"},
     {"type": "number_input", "label": "Number input"},
     {"type": "slider", "label": "Slider"},
-    {"type": "select", "label": "Select"},
     {"type": "counter_control", "label": "Counter control"},
     {"type": "timer_control", "label": "Timer control"},
 ]
 
 
+# Known (old controls still load) but not offered: nothing runs them yet.
+_UNOFFERED_ACTIONS = {"set_config_value"}
+
+
 def get_control_action_registry() -> Dict[str, Any]:
     return {
-        "actions": [dict(a) for a in _CONTROL_ACTIONS],
+        "actions": [dict(a) for a in _CONTROL_ACTIONS if a["action"] not in _UNOFFERED_ACTIONS],
         "control_types": [dict(t) for t in _CONTROL_TYPES],
     }
 

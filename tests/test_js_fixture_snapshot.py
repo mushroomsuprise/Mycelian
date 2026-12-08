@@ -28,12 +28,16 @@ REGISTRY_ROUTES = {
     "data_sources": "data-sources",
     "data_catalog": "data-catalog",
     "control_actions": "control-actions",
+    "style_rules": "style-rules",
 }
 
 
 def live_registries() -> dict:
+    from modules.spore_studio import template_outputs
     from modules.web_engine import WebEngine
 
+    # Another test may have scanned a temp templates folder moments ago (the scan is cached ~2 s).
+    template_outputs.invalidate_cache()
     client = WebEngine(port=5996).app.test_client()
     return {key: client.get(f"/api/spore-studio/{route}").get_json() for key, route in REGISTRY_ROUTES.items()}
 

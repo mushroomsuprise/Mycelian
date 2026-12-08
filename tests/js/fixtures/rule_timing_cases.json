@@ -1,0 +1,55 @@
+{
+  "about": "Element timelines with rules (feeds). The same cases and answers are checked against modules/spore_studio/timing.py (tests/modules/test_spore_studio__timing.py) and editor.js elementTimelineMs (tests/js/editor_rules_glue.test.mjs).",
+  "cases": [
+    {
+      "name": "a wait, then overlapping actions that each start after the previous one",
+      "expected_ms": 5500,
+      "element": {
+        "id": "a", "type": "text",
+        "animations": {"anim_in": "fade", "anim_out": "fade", "anim_in_ms": 200, "anim_out_ms": 300},
+        "data_feed": [{"enabled": true, "timing": {"delay_ms": 250}, "actions": [
+          {"target": "show_for", "options": {"seconds": 3}},
+          {"target": "flash_class", "options": {}, "delay_ms": 1250.9},
+          {"target": "set_text", "options": {}, "delay_ms": 4000}
+        ]}]
+      }
+    },
+    {
+      "name": "a rule that is off counts for nothing; bad waits count as 0; an empty action still waits",
+      "expected_ms": 900,
+      "element": {
+        "id": "b", "type": "text",
+        "data_feed": [
+          {"enabled": false, "actions": [{"target": "show_for", "options": {"seconds": 9}}]},
+          {"timing": {"delay_ms": "x"}, "actions": [
+            {"target": "flash_class", "options": {"duration_ms": 100}, "delay_ms": -50},
+            {"target": "", "delay_ms": 700},
+            {"target": "flash_class", "options": {"duration_ms": "200"}}
+          ]}
+        ]
+      }
+    },
+    {
+      "name": "a migrated Show for 0 s without animations, then confetti in the next tick",
+      "expected_ms": 2500,
+      "element": {
+        "id": "c", "type": "confetti", "props": {"duration_s": 2.5},
+        "data_feed": [{"timing": {"delay_ms": 0}, "actions": [
+          {"target": "show_for", "options": {"seconds": 0, "anim_in": "none", "anim_out": "none"}},
+          {"target": "confetti_burst", "options": {}, "delay_ms": 0}
+        ]}]
+      }
+    },
+    {
+      "name": "old bindings and rules together: the longer one wins",
+      "expected_ms": 3300,
+      "element": {
+        "id": "d", "type": "text",
+        "bindings": [{"action": "show_for", "args": {"seconds": 2}}],
+        "data_feed": [{"timing": {"delay_ms": 1500}, "actions": [
+          {"target": "show_for", "options": {"seconds": "1.5", "anim_out": "zoom"}}
+        ]}]
+      }
+    }
+  ]
+}

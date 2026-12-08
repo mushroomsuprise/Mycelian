@@ -49,8 +49,8 @@ def test_prediction_compiles_settings_into_data_attributes_and_source_settings()
     tag = re.search(r'<div id="pred1"[^>]*>', html).group(0)
     assert 'data-spore-type="prediction"' in tag and "spore-widget spore-prediction" in tag
     for attr in ('data-spore-pred-title="{{ pred1_title|default("Boss?") }}"',
-                 'data-spore-pred-top="{{ pred1_show_top|default("true") }}"',
-                 'data-spore-pred-ratio="{{ pred1_show_ratio|default("false") }}"',
+                 'data-spore-pred-top="{{ pred1_show_top|default("true")|string|lower }}"',
+                 'data-spore-pred-ratio="{{ pred1_show_ratio|default("false")|string|lower }}"',
                  'data-spore-pred-won-text="{{ pred1_won_text|default("{winner} takes it") }}"',
                  'data-spore-pred-autohide="{{ pred1_autohide_seconds|default(30) }}"',
                  'data-spore-pred-extra-colors="{{ pred1_extra_colors|default("#111,#222") }}"'):
@@ -131,7 +131,7 @@ def test_installer_payload_ships_the_predictions_template():
 
 def test_editor_and_css_know_the_prediction_widget():
     editor = (ROOT / "assets/default_assets/spore_studio/editor.js").read_text(encoding="utf-8")
-    for needle in ('prediction: "Prediction"', '"poll", "prediction", "progress_bar"', "function paintPredictionPreview",
+    for needle in ('prediction: "Prediction"', '"poll", "prediction", "wheel"', "function paintPredictionPreview",
                    "/api/spore-studio/prediction-state/"):
         assert needle in editor, needle
     css = (ROOT / "assets/default_assets/spore_studio/editor.css").read_text(encoding="utf-8")
@@ -149,7 +149,9 @@ def test_prediction_settings_stay_out_of_the_inline_style():
     for leaked in ("show-points", "show-users", "show-ratio", "show-top", "locked-text", "won-text",
                    "refund-text", "color-1", "color-2", "extra-colors"):
         assert leaked not in style, leaked
-    assert "padding: 16px" in style
+    # Padding is a Source Settings field now, written as a config-driven #pred1 rule.
+    assert "padding" not in style
+    assert "padding: {{ (pred1_padding|default(16))" in html
 
 
 def test_shipped_predictions_keeps_settings_out_of_the_inline_style():

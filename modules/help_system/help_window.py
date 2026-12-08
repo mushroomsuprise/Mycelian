@@ -159,6 +159,29 @@ def _save_geometry(event) -> None:
         logger.debug("help window: could not save geometry: %s", e)
 
 
+def register_shot_files() -> bool:
+    """Serve ``assets/shots`` at ``help_render.SHOTS_URL`` for ``{{shot:}}`` images.
+
+    Used by the help window and the in-app help dialog (same server). The folder is
+    resolved like every other help asset, so it works from source and from the
+    PyInstaller bundle (build.py ships ``modules/help_system/assets`` whole).
+    """
+    from .help_render import SHOTS_URL, shots_dir
+
+    folder = shots_dir()
+    if not folder.is_dir():
+        logger.debug("help window: no screenshot folder at %s", folder)
+        return False
+    try:
+        from nicegui import app
+
+        app.add_static_files(SHOTS_URL, str(folder), max_cache_age=300)
+        return True
+    except Exception as e:
+        logger.warning("help window: could not serve help screenshots: %s", e)
+        return False
+
+
 def register_help_page() -> None:
     """Add the ``/help`` route and the geometry listener. Call before ``ui.run``."""
     global _registered
@@ -167,6 +190,7 @@ def register_help_page() -> None:
     from nicegui import ui
 
     ui.page(HELP_PATH, title=HELP_WINDOW_TITLE)(_help_page)
+    register_shot_files()
     try:
         from nicegui.native.event_manager import event_manager
 

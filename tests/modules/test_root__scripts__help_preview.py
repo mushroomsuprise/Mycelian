@@ -193,7 +193,7 @@ def test_build_page_renders_topic(theme, dark):
     assert f"· {theme}</div>" in page
     assert topic.category.value.replace("_", " ").title() in page
     assert ('<body class="body--dark">' in page) is dark
-    assert ('<body class="">' in page) is (not dark)
+    assert ('<body class="body--light">' in page) is (not dark)
     assert '<div class="help-doc">' in page
     assert "window.MycelianHelp.enhance" in page
     assert (hp._nicegui_static() / "fonts.css").as_uri() in page
@@ -215,6 +215,28 @@ def test_build_page_escapes_text(monkeypatch):
     assert '<div class="pv-toc-h3">&lt;toc&gt;</div>' in page
     assert "<p>body</p>" in page
     assert "Getting Started · dark" in page
+
+
+def test_build_page_loads_shots_from_disk(monkeypatch, tmp_path):
+    """Screenshots resolve to file:// URLs (the page is opened from disk) and load eagerly."""
+    from modules.help_system import help_render
+
+    shots = tmp_path / "shots"
+    shots.mkdir()
+    (shots / "pv_demo.dark.png").write_bytes(b"x")
+    (shots / "pv_demo.light.png").write_bytes(b"x")
+    monkeypatch.setattr(help_render, "shots_dir", lambda: shots)
+    monkeypatch.setattr(hp, "shots_dir", lambda: shots)
+    monkeypatch.setattr(hp, "render_topic_html",
+                        lambda tid: (help_render.expand_tokens("{{shot:pv_demo|Demo}}"), ()))
+    try:
+        page = hp.build_page(FIRST_TOPIC, "light", 500)
+    finally:
+        help_render.set_shots_base_url(help_render.SHOTS_URL)
+    assert f'src="{shots.resolve().as_uri()}/pv_demo.dark.png"' in page
+    assert f'src="{shots.resolve().as_uri()}/pv_demo.light.png"' in page
+    assert 'loading="lazy"' not in page and 'loading="eager"' in page
+    assert '<body class="body--light">' in page
 
 
 def test_build_page_unknown_topic_raises():

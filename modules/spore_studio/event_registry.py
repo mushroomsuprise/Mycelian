@@ -43,12 +43,12 @@ _EVENTS: List[Dict[str, Any]] = [
         "event": "next_alert",
         "label": "Alert (queue)",
         "alert_system": "queue",
+        # Alert queue: only overlays named in the alert's queue_holders may answer with
+        # alert_playing / alert_complete (the main alerts overlay plus a matching queued
+        # point-reward template); bars and counters only watch.
         "description": (
-            "Fired by the alert processor for queued alerts (follows, subs, "
-            "raids, donations, etc.). Only overlays listed in ``queue_holders`` "
-            "may emit ``alert_playing`` / ``alert_complete`` for that item "
-            "(typically ``alerts`` plus a matching Queued point-reward template). "
-            "Spectator overlays such as bars and counters must not handshake."
+            "Every alert (follows, subs, raids, tips and more) when its turn comes in the "
+            "alert queue, one after another. Use it for alerts that show on screen."
         ),
         "payload": [
             {"key": "queue_seq", "label": "Queue completion id", "type": "number",
@@ -92,9 +92,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Alert (instant)",
         "alert_system": "instant",
         "description": (
-            "Fired by the alert processor for non-blocking alerts that do "
-            "not participate in the queue handshake. Use this for sub bars, "
-            "counters, and anything that updates without holding the queue."
+            "Every alert the moment it arrives, without waiting for its turn in the alert "
+            "queue. Use it for sub bars, counters and anything that just updates."
         ),
         "payload": [
             {"key": "alert_type", "label": "Alert type", "type": "string",
@@ -102,7 +101,7 @@ _EVENTS: List[Dict[str, Any]] = [
                           "donation", "raid", "hype_train", "point", "streak"]},
             {"key": "username", "label": "Username", "type": "string"},
             {"key": "message", "label": "Message", "type": "string"},
-            {"key": "amount", "label": "Donation amount", "type": "number"},
+            {"key": "amount", "label": "Amount", "type": "number"},
             {"key": "currency", "label": "Currency", "type": "string"},
             {"key": "tier", "label": "Sub tier", "type": "string",
              "examples": ["1000", "2000", "3000"]},
@@ -128,7 +127,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "event": "giveaway_start",
         "label": "Giveaway started",
         "alert_system": "either",
-        "description": "Fired when entries open (Start giveaway or Reopen entries). keyword is what viewers type.",
+        "description": "Fired when entries open (Start giveaway or Reopen entries). Keyword is what viewers type to enter.",
         "payload": [
             {"key": "keyword", "label": "Keyword", "type": "string"},
         ],
@@ -178,9 +177,9 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Hype train update",
         "alert_system": "either",
         "description": (
-            "Fired when a Twitch hype train starts, progresses and ends. event_type is start, "
-            "progress or end; active is false once it ends. expires_at is when the train runs "
-            "out unless it gets more contributions."
+            "Fired when a Twitch hype train starts, progresses and ends. Stage is start, "
+            "progress or end; Running is no once it ends. Runs out at is when the train ends "
+            "unless it gets more contributions."
         ),
         "payload": [
             {"key": "event_type", "label": "Stage", "type": "string", "examples": ["start", "progress", "end"]},
@@ -199,7 +198,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "Fired when winners are drawn. Winners is a list of names; "
-            "pool_entries is every name that was in the pool."
+            "Pool entries is every name that was in the pool."
         ),
         "payload": [
             {"key": "winners", "label": "Winners", "type": "array"},
@@ -246,8 +245,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Mini-game update",
         "alert_system": "either",
         "description": (
-            "Fired whenever a chat mini-game (trivia, marble_race, bar_race, plinko) changes: joins, answers, "
-            "the next stage, results. kind is empty and phase is idle when no game runs."
+            "Fired whenever a chat mini-game (trivia, marble race, bar race, Plinko) changes: joins, answers, "
+            "the next stage, results. Game is empty and Stage is idle when no game runs."
         ),
         "payload": [
             {"key": "kind", "label": "Game", "type": "string", "examples": ["trivia", "marble_race", "bar_race", "plinko"]},
@@ -282,7 +281,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "The next Twitch ad and the break in progress, from the ad manager (Chatbot → Ads): every few "
-            "seconds while it is on. state is idle, warning (an ad is coming soon) or break."
+            "seconds while it is on. State is idle, warning (an ad is coming soon) or break."
         ),
         "payload": [
             {"key": "state", "label": "State", "type": "string", "examples": ["idle", "warning", "break"]},
@@ -299,7 +298,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "Fired when a Spotify song request is added, starts playing, is skipped or removed (Chatbot → Songs), "
-            "and when an overlay loads. playing is true while a requested song plays."
+            "and when an overlay loads. “A request is playing” is yes while a requested song plays."
         ),
         "payload": [
             {"key": "playing", "label": "A request is playing", "type": "boolean"},
@@ -316,7 +315,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "Your live heart rate from Pulsoid or HypeRate (Settings → Heart Rate), about once a second. "
-            "bpm is empty when there is no fresh reading."
+            "Heart rate (BPM) is empty when there is no fresh reading."
         ),
         "payload": [
             {"key": "bpm", "label": "Heart rate (BPM)", "type": "number"},
@@ -332,7 +331,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "Fired when Instant replay saves the OBS replay buffer (or replays the last save). "
-            "url plays the file from Mycelian's overlay server."
+            "Video address plays the saved clip from Mycelian's overlay server."
         ),
         "payload": [
             {"key": "url", "label": "Video address", "type": "string"},
@@ -346,7 +345,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "Fired when the Q&A queue changes (a question asked, approved, shown or hidden) and "
-            "when an overlay loads. showing is false when no question is on screen."
+            "when an overlay loads. “A question is on screen” is no when none is showing."
         ),
         "payload": [
             {"key": "showing", "label": "A question is on screen", "type": "boolean"},
@@ -382,8 +381,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Prediction ended",
         "alert_system": "either",
         "description": (
-            "Fired when a Twitch prediction is resolved (status resolved, with a winner) "
-            "or refunded (status canceled)."
+            "Fired when a Twitch prediction is resolved (Status is resolved, with a winner) "
+            "or refunded (Status is canceled)."
         ),
         "payload": [
             {"key": "template", "label": "Template", "type": "string"},
@@ -522,8 +521,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "alert_system": "either",
         "description": (
             "Fired for each change the Games Tracker finds after its first import: a trophy or achievement "
-            "unlocked (kind unlock), a game completed (completed), a new game (started), a completion "
-            "milestone (milestone), or a game goal that moved (goal_progress) or got done (goal_completed)."
+            "unlocked, a game completed, a new game, a completion milestone, or a game goal that moved "
+            "or got done. What happened says which one."
         ),
         "payload": [
             {"key": "kind", "label": "What happened", "type": "string",
@@ -584,7 +583,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Games Tracker games (reply)",
         "alert_system": "either",
         "description": (
-            "The reply to a Game panel's request (game_tracker_request_games): the chosen games, every game "
+            "The games a Game panel asks for when it loads: the chosen games, every game "
             "with goals, or the last played game, each with its goals."
         ),
         "payload": [
@@ -620,8 +619,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Refresh alerts",
         "alert_system": "either",
         "description": (
-            "Broadcast when alert settings change. Bind to this if your "
-            "overlay needs to reset state or reload assets."
+            "Sent when alert settings change. Use it when something on the "
+            "overlay should start over or load its files again."
         ),
         "payload": [],
     },
@@ -647,7 +646,7 @@ _EVENTS: List[Dict[str, Any]] = [
         "event": "pause_status_update",
         "label": "Pause status update",
         "alert_system": "either",
-        "description": "Sent on every pause/resume toggle and at startup.",
+        "description": "Sent each time alerts are paused or resumed, and when Mycelian starts.",
         "payload": [
             {"key": "paused", "label": "Paused", "type": "boolean"},
         ],
@@ -657,9 +656,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Chat message (Twitch)",
         "alert_system": "either",
         "description": (
-            "Fired for every Twitch chat message ingested by Mycelian. "
-            "Carries the full message payload — username, message body, "
-            "user color, badges, emote map, and message type."
+            "Every Twitch chat message: who sent it, the message, their "
+            "name color, badges, emotes and the kind of message."
         ),
         "payload": [
             {"key": "username", "label": "Username", "type": "string"},
@@ -678,9 +676,9 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Chat banner",
         "alert_system": "either",
         "description": (
-            "Overlay banner on the chat template. Twitch announcements, "
-            "connectors, chatbot, giveaways, Source Controls, and other "
-            "templates all use this payload. Style fields override Banner Options."
+            "A banner on the chat overlay, from Twitch announcements, "
+            "connectors, the chatbot, giveaways, Source Controls or other "
+            "templates. Its style settings win over the chat's Banner Options."
         ),
         "payload": [
             {"key": "message", "label": "Message", "type": "string"},
@@ -700,9 +698,9 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Chat message (connector)",
         "alert_system": "either",
         "description": (
-            "Connector-driven chat message — fired by the chat "
-            "template's 'Add message' connector action (handy for "
-            "bot replies, Stream Deck shoutouts, etc.)."
+            "A chat message added by the chat template's “Add message” "
+            "connector action (handy for bot replies, Stream Deck "
+            "shoutouts and so on)."
         ),
         "payload": [
             {"key": "username", "label": "Username", "type": "string"},
@@ -731,11 +729,9 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Twitch API call (response)",
         "alert_system": "either",
         "description": (
-            "Configure the Helix URL and optional query/body JSON in the inspector. "
-            "The overlay emits ``twitch-api-request`` after connect using a binding id "
-            "as ``requestId`` (also applied to response filters automatically). "
-            "Add filters for fields on the socket payload — e.g. ``success`` with value "
-            "``true`` (JSON)."
+            "Twitch's answer to a request this overlay sends when it loads. Set the "
+            "request on the rule's Source step (Twitch API), then add checks on the "
+            "answer, for example Worked is yes."
         ),
         "payload": [],
     },
@@ -752,15 +748,14 @@ _ACTIONS: List[Dict[str, Any]] = [
     {
         "action": "hide",
         "label": "Hide element",
-        "description": "Hide the element (sets data-spore-hidden=true).",
+        "description": "Hide the element.",
         "args": [],
     },
     {
         "action": "toggle",
         "label": "Toggle visibility",
         "description": (
-            "Show the element if it is hidden, or hide it if it is visible "
-            "(toggles data-spore-hidden)."
+            "Show the element if it is hidden, or hide it if it is visible."
         ),
         "args": [],
     },
@@ -771,12 +766,17 @@ _ACTIONS: List[Dict[str, Any]] = [
         "args": [
             {"key": "seconds", "label": "Seconds", "type": "number",
              "default": 5, "min": 0.1, "max": 600},
+            # "motion" (the default) plays the element's own Motion tab entrance / exit.
             {"key": "anim_in", "label": "Entrance animation", "type": "select",
-             "options": ["none", "fade", "slideIn", "scaleIn", "bounce", "typewriter", "flip", "zoom", "spring", "blur"],
-             "default": "fade"},
+             "options": ["motion", "none", "fade", "slideIn", "scaleIn", "bounce", "typewriter", "flip", "zoom",
+                         "spring", "blur"],
+             "default": "motion",
+             "description": "motion = the element's Motion tab entrance; none = no animation."},
             {"key": "anim_out", "label": "Exit animation", "type": "select",
-             "options": ["none", "fade", "slideOut", "scaleOut", "bounce", "typewriter", "flip", "zoom", "spring", "blur"],
-             "default": "fade"},
+             "options": ["motion", "none", "fade", "slideOut", "scaleOut", "bounce", "typewriter", "flip", "zoom",
+                         "spring", "blur"],
+             "default": "motion",
+             "description": "motion = the element's Motion tab exit; none = no animation."},
         ],
     },
     {
@@ -899,12 +899,12 @@ _ACTIONS: List[Dict[str, Any]] = [
         "action": "counter_adjust",
         "label": "Adjust counter",
         "description": (
-            "Increment, decrement, set, or reset a Spore Studio counter on this "
-            "template (text element in Counter mode)."
+            "Increment, decrement, set, or reset a Counter block on this "
+            "template, picked by its counter id."
         ),
         "args": [
             {"key": "counter_id", "label": "Counter id", "type": "string",
-             "default": "", "description": "counter_id from the text element."},
+             "default": "", "description": "The Counter block's counter id (Design tab → Content → Counter)."},
             {"key": "operation", "label": "Operation", "type": "select",
              "options": ["increment", "decrement", "set", "reset"],
              "default": "increment"},
@@ -915,6 +915,10 @@ _ACTIONS: List[Dict[str, Any]] = [
              "default": 1},
             {"key": "delta_source", "label": "Data source id", "type": "string",
              "default": "", "description": "When delta kind is data_source."},
+            {"key": "delta_source_id", "label": "Data source detail", "type": "string",
+             "default": "", "description": (
+                 "Which counter or session statistic, when the data source is "
+                 "'counter' or 'stats'.")},
             {"key": "delta_min", "label": "Random min", "type": "number", "default": 1},
             {"key": "delta_max", "label": "Random max", "type": "number", "default": 5},
         ],
@@ -964,6 +968,15 @@ _ACTIONS: List[Dict[str, Any]] = [
         ),
         "args": [],
     },
+    {
+        "action": "confetti_burst",
+        "label": "Burst confetti",
+        "description": (
+            "Fire one burst from this Confetti block, using its own count, "
+            "duration, spread and colors (sporeConfetti). Bursts can overlap."
+        ),
+        "args": [],
+    },
 ]
 
 
@@ -981,6 +994,21 @@ def _annotate_alert_fields() -> None:
 
 
 _annotate_alert_fields()
+
+# Alert fields that only steer the alert queue (which overlay may hold it, the completion id,
+# the GIF folder): never useful in a rule's checks, text or test event. Field pickers hide
+# them (catalog ``plumbing_fields``; each payload row is also tagged ``plumbing``).
+PLUMBING_FIELDS = frozenset({"queue_seq", "queue_holders", "gif_dir", "hold_queue_only"})
+
+
+def _tag_plumbing_fields() -> None:
+    for ev in _EVENTS:
+        for field in ev.get("payload", []):
+            if field.get("key") in PLUMBING_FIELDS:
+                field["plumbing"] = True
+
+
+_tag_plumbing_fields()
 
 
 def get_event_registry() -> Dict[str, Any]:

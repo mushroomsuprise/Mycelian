@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import json
+import re
 
 import pytest
 
@@ -33,7 +34,9 @@ def test_registry_shape_and_json_serializable(no_outputs):
     assert names[0] == "next_alert" and "instant_alert" in names
     assert len(names) == len(set(names))
     actions = [a["action"] for a in reg["actions"]]
-    assert {"show_for", "wheel_spin", "list_clear"} <= set(actions)
+    assert {"show_for", "wheel_spin", "list_clear", "confetti_burst"} <= set(actions)
+    assert er.get_action("confetti_burst")["label"] == "Burst confetti"
+    assert er.get_action("confetti_burst")["args"] == []
     assert len(actions) == len(set(actions))
     for ev in reg["events"]:
         assert ev["label"] and isinstance(ev.get("payload", []), list)
@@ -86,3 +89,27 @@ def test_get_event_and_action():
     act["label"] = "x"
     assert er.get_action("show_for")["label"] != "x"
     assert er.get_action("nope") == {}
+
+
+def test_event_descriptions_are_plain_words(no_outputs):
+    # Shown as tooltips in the rule window and the transform event list.
+    for ev in er.get_event_registry()["events"]:
+        text = ev.get("description") or ""
+        for jargon in ("``", "binding", "Bind to", "payload", "Emitted by", "queue_holders", "requestId", "Helix",
+                       " equals ", " true", " false"):
+            assert jargon not in text, (ev["event"], jargon)
+        # U10: fields by their label, never their key ("keyword is…", "event_type is…", "bpm is…"):
+        # no snake_case words, and no sentence that starts with a field's lower-case key.
+        assert not re.search(r"\b[a-z]+_[a-z_]+\b", text), (ev["event"], text)
+        for field in ev.get("payload") or []:
+            key = str(field.get("key") or "")
+            if key.lower() == str(field.get("label") or "").lower():
+                continue
+            assert not re.search(r"(?:^|[.;:] )" + re.escape(key) + r" ", text), (ev["event"], key)
+
+
+def test_queue_plumbing_fields_are_tagged(no_outputs):
+    assert er.PLUMBING_FIELDS == {"queue_seq", "queue_holders", "gif_dir", "hold_queue_only"}
+    for ev in er.get_event_registry()["events"]:
+        for field in ev.get("payload") or []:
+            assert bool(field.get("plumbing")) == (field["key"] in er.PLUMBING_FIELDS), (ev["event"], field["key"])

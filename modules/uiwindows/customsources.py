@@ -1569,8 +1569,11 @@ def _push_hot_preview_overrides() -> None:
         _notify_preview_push_failed(config_name, e)
 
 
-def _emit_preview_mock(event_name: str, mock_alert_type: Any, config_name: str) -> None:
-    """Send one sample event to the preview (mock toolbar button)."""
+def _emit_preview_mock(event_name: str, mock_alert_type: Any, config_name: str, data: Any = None) -> None:
+    """Send one sample event to the preview (mock toolbar button).
+
+    ``data``: the button's own payload (Stream Deck key and Twitch API rule buttons), sent as it is.
+    """
     eng = getattr(web_engine_module, "web_engine_instance", None)
     if not eng or not getattr(eng, "is_running", False):
         notify(
@@ -1585,7 +1588,7 @@ def _emit_preview_mock(event_name: str, mock_alert_type: Any, config_name: str) 
     ok, err, _ = eng.emit_preview_mock(
         CUSTOM_SOURCES_PREVIEW_TOKEN,
         event_name,
-        None,
+        data if isinstance(data, dict) else None,
         alert_type=mock_alert_type,
     )
     if ok:
@@ -1657,8 +1660,9 @@ def _rebuild_preview_mock_toolbar(config_name: str) -> None:
                 _e: Any = None,
                 event_name: str = ev,
                 mock_alert_type: Any = alert_type,
+                mock_data: Any = act.get("data"),
             ) -> None:
-                _emit_preview_mock(event_name, mock_alert_type, config_name)
+                _emit_preview_mock(event_name, mock_alert_type, config_name, mock_data)
 
             btn = ui.element("button").classes("ssx-mock").props('type="button"')
             with btn:
@@ -1690,8 +1694,9 @@ def _rebuild_popout_mock_toolbar(config_name: str) -> None:
             def _emit_mock(
                 event_name: str = ev,
                 mock_alert_type: Any = alert_type,
+                mock_data: Any = act.get("data"),
             ) -> None:
-                _emit_preview_mock(event_name, mock_alert_type, config_name)
+                _emit_preview_mock(event_name, mock_alert_type, config_name, mock_data)
 
             ui.button(label, on_click=_emit_mock).props("dense flat size=sm").tooltip(
                 str(act.get("tooltip") or f"Emit mock «{ev}»")

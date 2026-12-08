@@ -83,15 +83,15 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
     # counter deltas (a username cannot be added to a number).
     _src(
         "alert.amount",
-        "Donation amount",
+        "Amount",
         category="Alert payload",
-        description="Numeric amount on donation alerts.",
+        description="The amount of a donation or tip.",
     ),
     _src(
         "alert.quantity",
-        "Alert quantity",
+        "Quantity",
         category="Alert payload",
-        description="Generic quantity. Gift subs also expose alert.gift_qty.",
+        description="How many, on alerts that have a count. Gift subs also send Gift sub quantity.",
     ),
     _src(
         "alert.gift_qty",
@@ -248,11 +248,11 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
     ),
     _src(
         "chat.message_text",
-        "Connector message text",
+        "Message text (added by a connector)",
         category="Connector chat",
         value_type="string",
         display_only=True,
-        description="message_text on chat_add_message (connector), not Twitch chat.",
+        description="The text of the last chat message a connector sent (not Twitch chat).",
     ),
     # Alert system
     _src(
@@ -265,7 +265,7 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
     # One session-stat source; the editor asks which key (statistics/session).
     _src(
         "stats",
-        "Session statistic",
+        "A total from this stream",
         category="Session stats",
         description=(
             "A key from the statistics/session snapshot. Pick the key in the "
@@ -282,24 +282,24 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
     ),
     _src(
         "config",
-        "Source Settings field",
+        "A Source Settings value",
         category="Template",
         value_type="string",
         description="Reads an exposed config value. Pick the field id in the next field.",
     ),
     _src(
         "runtime",
-        "Runtime database field",
+        "A value saved in the Database",
         category="Runtime database",
         value_type="string",
         description="User-defined database path and key.",
     ),
     _src(
         "twitch",
-        "Twitch API response field",
+        "Part of a Twitch API answer",
         category="Twitch API",
         value_type="string",
-        description="Dot path into the last twitch-api-response for a binding.",
+        description="A part of the last Twitch API answer, such as the first user's display name (data.0.display_name).",
     ),
 ]
 

@@ -454,11 +454,103 @@ def test_round_trip_save_then_parse_existing(sb):
     assert loaded["streamdeck_options"]["actions"]["go"]["event"] == "rt_go"
     assert loaded["elements"] == saved["elements"]
     assert [e["id"] for e in loaded["elements"]] == ["title", "pic", "box", "inner"]
-    assert loaded["elements"][0]["bindings"][0]["chain"][0]["action"] == "flash_class"
+    # The old rule (binding) was saved as a rule on the feed model: same steps and wait.
+    assert loaded["elements"][0]["bindings"] == []
+    rule = loaded["elements"][0]["data_feed"][0]
+    assert [a["target"] for a in rule["actions"]] == ["show_for", "flash_class"]
+    assert rule["actions"][1]["delay_ms"] == 100 and rule["actions"][1]["options"]["duration_ms"] == 300
+    assert loaded["rules_version"] == 2
     # Saving what was loaded produces the same overlay again
     html1 = sb.html("rt").read_text(encoding="utf-8")
     save_pipeline.save_template(copy.deepcopy(loaded))
     assert sb.html("rt").read_text(encoding="utf-8") == html1
+
+
+def _edit_config(sb, name, edits):
+    cfg = json.loads(sb.config(name).read_text(encoding="utf-8"))
+    for row in cfg["elements"]:
+        if row.get("id") in edits:
+            row["value"] = edits[row["id"]]
+    sb.write_config(name, cfg)
+    return cfg
+
+
+def _config_values(sb, name):
+    cfg = json.loads(sb.config(name).read_text(encoding="utf-8"))
+    return {row["id"]: row["value"] for row in cfg["elements"] if "id" in row}
+
+
+def test_source_settings_edits_are_pulled_into_the_model_and_survive_a_save(sb):
+    # PA18 / TB16: a save used to regenerate the config and silently undo Source Settings edits.
+    model = _rich_model("ss")
+    model["elements"] += [
+        {"id": "subs", "type": "counter", "position": {"x": 0, "y": 200}, "size": {"w": 100, "h": 30},
+         "props": {"text": "{value}"}, "counter": {"counter_id": "subs", "format": "{value}", "initial_value": 0}},
+        {"id": "goal", "type": "progress_bar", "position": {"x": 0, "y": 300}, "size": {"w": 100, "h": 20},
+         "props": {"track_color": "#111", "fill_color": "#222"},
+         "progress_source": {"counter_id": "subs", "max": 100}},
+        {"id": "vid", "type": "video", "position": {"x": 0, "y": 400}, "size": {"w": 100, "h": 50},
+         "props": {"src": "/a.mp4", "autoplay": True, "muted": True, "loop": False}},
+        {"id": "ad", "type": "ad_countdown", "position": {"x": 0, "y": 500}, "size": {"w": 100, "h": 50},
+         "props": {"show_bar": True, "warn_format": "Ad in {time}"}},
+        {"id": "ring", "type": "shape", "position": {"x": 0, "y": 600}, "size": {"w": 10, "h": 10},
+         "props": {"border_radius": 4, "background_color": "#000"},
+         "source_settings_expose": {"border_radius": False}},
+    ]
+    save_pipeline.save_template(copy.deepcopy(model))
+    edits = {
+        "titleText": "Edited in OBS", "title_color": "#ff0000", "title_font_size": 50.0,
+        "subs_format": "{value} subs", "goal_max": 500, "goal_fill_color": "#00ff00",
+        "vid_autoplay": False, "ad_show_bar": False, "ad_warn_format": "Soon: {time}",
+        "DesignWidth": 1000, "Duration": 12, "inner_background_color": "#0000ff",
+    }
+    _edit_config(sb, "ss", edits)
+    loaded = pb.parse_existing("ss")
+    by_id = {e["id"]: e for e in loaded["elements"]}
+    assert by_id["title"]["props"]["text"] == "Edited in OBS"
+    assert by_id["title"]["props"]["color"] == "#ff0000"
+    assert by_id["title"]["props"]["font_size"] == 50 and isinstance(by_id["title"]["props"]["font_size"], int)
+    assert by_id["subs"]["counter"]["format"] == "{value} subs" and by_id["subs"]["props"]["text"] == "{value} subs"
+    assert by_id["goal"]["progress_source"]["max"] == 500
+    assert by_id["goal"]["props"]["fill_color"] == "#00ff00"
+    assert by_id["vid"]["props"]["autoplay"] is False
+    assert by_id["ad"]["props"]["show_bar"] is False and by_id["ad"]["props"]["warn_format"] == "Soon: {time}"
+    assert by_id["inner"]["props"]["background_color"] == "#0000ff"
+    assert loaded["design"]["width"] == 1000 and loaded["duration_seconds"] == 12
+    # Untouched values stay as designed.
+    assert by_id["pic"]["props"]["src"] == "/assets/rt/pic.png"
+    assert by_id["ring"]["props"]["border_radius"] == 4
+    # The next Spore Studio save keeps every Source Settings edit.
+    save_pipeline.save_template(copy.deepcopy(loaded))
+    values = _config_values(sb, "ss")
+    for fid, value in edits.items():
+        assert values[fid] == value, fid
+    # And loading again changes nothing more.
+    assert pb.parse_existing("ss")["elements"] == loaded["elements"]
+
+
+def test_source_settings_pull_ignores_unknown_and_broken_configs(sb):
+    model = _rich_model("ss2")
+    save_pipeline.save_template(copy.deepcopy(model))
+    _edit_config(sb, "ss2", {"not_a_field": 1})
+    cfg = json.loads(sb.config("ss2").read_text(encoding="utf-8"))
+    cfg["elements"].append({"type": "text", "id": "stranger", "value": "x"})
+    sb.write_config("ss2", cfg)
+    assert pb.parse_existing("ss2")["elements"][0]["props"]["text"] == "Hello {username}"
+    sb.write_config("ss2", "{broken")
+    assert pb.parse_existing("ss2")["elements"][0]["props"]["text"] == "Hello {username}"
+    sb.config("ss2").unlink()
+    assert pb.parse_existing("ss2")["elements"][0]["props"]["text"] == "Hello {username}"
+
+
+def test_set_model_path_edges():
+    root = {"counter_src": {"ranges": [{"min": 1}]}}
+    assert pb._set_model_path(root, ("counter_src", "ranges", 0, "min"), 5.0) is True
+    assert root["counter_src"]["ranges"][0]["min"] == 5
+    assert pb._set_model_path(root, ("counter_src", "ranges", 3, "min"), 5) is False
+    assert pb._set_model_path(root, ("props", "a"), 1.5) is True and root["props"]["a"] == 1.5
+    assert pb._set_model_path({"x": 1}, ("x", "ranges", 0, "y"), 1) is False
+    assert pb._set_model_path({"x": [1]}, ("x", 0), 1) is False
 
 
 def test_round_trip_lost_sidecar_reverse_parses_geometry(sb):

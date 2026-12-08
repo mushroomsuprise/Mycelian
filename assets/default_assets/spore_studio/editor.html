@@ -4,7 +4,10 @@
     <meta charset="utf-8">
     <title>Spore Studio</title>
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/editor.css">
+    <link rel="stylesheet" href="/assets/default_assets/spore_studio/studio_settings.css">
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/container_editor.css">
+    <link rel="stylesheet" href="/assets/default_assets/spore_studio/studio_home.css">
+    <link rel="stylesheet" href="/assets/default_assets/spore_studio/command_palette.css">
     <link rel="stylesheet" href="/assets/default_assets/mycelian_color_picker.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"
             crossorigin="anonymous"></script>
@@ -15,86 +18,140 @@
 <body>
     <div id="ss-root">
         <div class="ss-toolbar">
-            <div class="ss-mode" role="tablist" aria-label="Editor mode">
+            <!-- Kept for code that switches modes by clicking them; the rail's Scenes item drives them. -->
+            <div class="ss-mode" role="tablist" aria-label="Editor mode" hidden>
                 <button type="button" class="ss-mode__btn is-active" id="ss-mode-templates"
                         role="tab" aria-selected="true" data-ss-icon="layers"><span>Templates</span></button>
                 <button type="button" class="ss-mode__btn" id="ss-mode-containers"
-                        role="tab" aria-selected="false" data-ss-icon="grid"><span>Containers</span></button>
+                        role="tab" aria-selected="false" data-ss-icon="scenes"><span>Scenes</span></button>
             </div>
-            <span class="ss-tsep" aria-hidden="true"></span>
-            <select id="ss-template-select" class="ss-toolbar__name ss-template-only"
-                    title="Active template"></select>
-            <button class="ss-btn ss-template-only" id="ss-btn-create" data-ss-icon="plus"
-                    title="Create a new template"><span>New</span></button>
-            <button class="ss-btn ss-btn--icon ss-btn--danger ss-template-only" id="ss-btn-delete"
-                    disabled title="Open a Spore template to delete" aria-label="Delete template" data-ss-icon="trash"></button>
-            <span class="ss-tsep ss-template-only" aria-hidden="true"></span>
-            <span class="ss-btn-pair ss-template-only">
-                <button class="ss-btn ss-btn--icon" id="ss-btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-ss-icon="undo"></button>
-                <button class="ss-btn ss-btn--icon" id="ss-btn-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" data-ss-icon="redo"></button>
-            </span>
-            <select id="mc-container-select" class="ss-toolbar__name ss-container-only"
-                    title="Active container"></select>
-            <button type="button" class="ss-btn ss-container-only" id="mc-btn-create" data-ss-icon="plus"
-                    title="Create a new container"><span>New</span></button>
-            <button type="button" class="ss-btn ss-btn--icon ss-container-only" id="mc-btn-duplicate"
-                    title="Duplicate this container" aria-label="Duplicate container" data-ss-icon="layers"></button>
-            <button type="button" class="ss-btn ss-btn--icon ss-btn--danger ss-container-only" id="mc-btn-delete"
-                    title="Delete this container" aria-label="Delete container" data-ss-icon="trash"></button>
-            <span class="ss-tsep ss-container-only" aria-hidden="true"></span>
-            <span class="ss-btn-pair ss-container-only">
-                <button type="button" class="ss-btn ss-btn--icon" id="mc-btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo container" data-ss-icon="undo"></button>
-                <button type="button" class="ss-btn ss-btn--icon" id="mc-btn-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo container" data-ss-icon="redo"></button>
-            </span>
-            <span class="ss-spacer"></span>
-            <span id="ss-dirty-indicator" class="ss-dirty-indicator ss-template-only"></span>
-            <span id="mc-dirty" class="ss-dirty-indicator ss-container-only"></span>
-            <span class="ss-tsep" aria-hidden="true"></span>
-            <button class="ss-btn ss-btn--icon ss-btn--ghost" id="ss-btn-tour"
-                    title="Tour: walk through the editor" aria-label="Tour" data-ss-icon="compass"></button>
-            <button class="ss-btn ss-btn--icon ss-btn--ghost" id="ss-btn-reload"
-                    title="Reload editor" aria-label="Reload editor" data-ss-icon="refresh"></button>
-            <button class="ss-btn ss-btn--icon ss-btn--ghost" id="ss-btn-open-external"
-                    title="Open externally: open the editor in your default browser" aria-label="Open externally" data-ss-icon="external"></button>
-            <span class="ss-tsep" aria-hidden="true"></span>
-            <button class="ss-btn ss-template-only" id="ss-btn-preview" data-ss-icon="play"
-                    title="Open live preview window"><span>Preview</span></button>
-            <button class="ss-btn ss-btn--primary ss-template-only" id="ss-btn-save" data-ss-icon="check"
-                    title="Save (Ctrl+S)"><span>Save</span><kbd class="ss-kbd">Ctrl S</kbd></button>
-            <label class="mc-simulate ss-container-only"
-                   title="Pretend every “Fits its content” box is empty or full to see how the other boxes react. Only in the editor; nothing is saved.">
-                <span class="mc-simulate__icon" data-ss-icon="beaker"></span>
-                <select id="mc-simulate" aria-label="Simulate content sizes">
-                    <option value="live">Live content</option>
-                    <option value="empty">Pretend all empty</option>
-                    <option value="half">Pretend all half full</option>
-                    <option value="full">Pretend all full</option>
-                    <option value="mixed" disabled>Pretend: per box</option>
-                </select>
-            </label>
-            <button type="button" class="ss-btn ss-container-only" id="mc-btn-placeholders" data-ss-icon="box"
-                    title="Show template names instead of live previews"><span>Placeholders</span></button>
-            <button type="button" class="ss-btn ss-container-only" id="mc-btn-preview" data-ss-icon="play"
-                    title="Open the container route"><span>Preview</span></button>
-            <button type="button" class="ss-btn ss-btn--primary ss-container-only" id="mc-btn-save" data-ss-icon="check"
-                    title="Save (Ctrl+S)"><span>Save</span><kbd class="ss-kbd">Ctrl S</kbd></button>
+            <div class="ss-topbar__left">
+                <button type="button" class="ss-btn ss-btn--ghost ss-topbar__home" id="ss-btn-home" data-ss-icon="chevron_left"
+                        title="All templates: see and open your templates"><span>All templates</span></button>
+                <span class="ss-tsep" aria-hidden="true"></span>
+                <div class="ss-switcher ss-template-only" id="ss-template-switcher">
+                    <span class="ss-switcher__icon" data-ss-icon="file" aria-hidden="true"></span>
+                    <span class="ss-switcher__text" aria-hidden="true">
+                        <span class="ss-switcher__name" id="ss-switcher-name">No template</span>
+                        <span class="ss-switcher__meta" id="ss-switcher-meta"></span>
+                    </span>
+                    <span class="ss-switcher__chev" data-ss-icon="chevron_down" aria-hidden="true"></span>
+                    <select id="ss-template-select" class="ss-toolbar__name ss-switcher__select"
+                            title="Open another template" aria-label="Open template"></select>
+                </div>
+                <div class="ss-switcher ss-container-only" id="mc-container-switcher">
+                    <span class="ss-switcher__icon" data-ss-icon="scenes" aria-hidden="true"></span>
+                    <span class="ss-switcher__text" aria-hidden="true">
+                        <span class="ss-switcher__name" id="mc-switcher-name">No scene</span>
+                        <span class="ss-switcher__meta" id="mc-switcher-meta"></span>
+                    </span>
+                    <span class="ss-switcher__chev" data-ss-icon="chevron_down" aria-hidden="true"></span>
+                    <select id="mc-container-select" class="ss-toolbar__name ss-switcher__select"
+                            title="Open another scene" aria-label="Open scene"></select>
+                </div>
+                <span class="ss-btn-pair ss-template-only">
+                    <button class="ss-btn ss-btn--icon" id="ss-btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-ss-icon="undo"></button>
+                    <button class="ss-btn ss-btn--icon" id="ss-btn-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" data-ss-icon="redo"></button>
+                </span>
+                <span class="ss-btn-pair ss-container-only">
+                    <button type="button" class="ss-btn ss-btn--icon" id="mc-btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo scene change" data-ss-icon="undo"></button>
+                    <button type="button" class="ss-btn ss-btn--icon" id="mc-btn-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo scene change" data-ss-icon="redo"></button>
+                </span>
+            </div>
+            <button type="button" class="ss-cmdk" id="ss-cmdk-open" aria-label="Search or jump to"
+                    title="Search for actions, blocks, elements and settings">
+                <span class="ss-cmdk__icon" data-ss-icon="search" aria-hidden="true"></span>
+                <span class="ss-cmdk__text">Search or jump to…</span>
+                <kbd class="ss-cmdk__kbd" id="ss-cmdk-kbd">Ctrl K</kbd>
+            </button>
+            <div class="ss-topbar__right">
+                <span id="ss-dirty-indicator" class="ss-dirty-indicator ss-template-only"></span>
+                <span id="mc-dirty" class="ss-dirty-indicator ss-container-only"></span>
+                <!-- Reload and Open in browser: inside the app they ask the app to do it (editor.js). -->
+                <button type="button" class="ss-btn ss-btn--ghost ss-topbar__aux" id="ss-btn-reload" data-ss-icon="refresh"
+                        title="Reload the editor and the open template from disk" aria-label="Reload editor"><span>Reload</span></button>
+                <button type="button" class="ss-btn ss-btn--ghost ss-topbar__aux" id="ss-btn-open-external" data-ss-icon="external"
+                        title="Open the editor in your default browser" aria-label="Open in browser"><span>Open in browser</span></button>
+                <button type="button" class="ss-btn ss-btn--icon ss-btn--ghost" id="ss-btn-more" data-ss-icon="dots"
+                        aria-label="More actions" aria-haspopup="menu" aria-expanded="false"
+                        title="More: new, duplicate, tour and delete"></button>
+                <button class="ss-btn ss-template-only" id="ss-btn-preview" data-ss-icon="play"
+                        title="Open live preview window"><span>Preview</span></button>
+                <button class="ss-btn ss-btn--primary ss-template-only" id="ss-btn-save" data-ss-icon="check"
+                        title="Save (Ctrl+S)"><span>Save</span><kbd class="ss-kbd">Ctrl S</kbd></button>
+                <button type="button" class="ss-btn ss-container-only" id="mc-btn-preview" data-ss-icon="play"
+                        title="Preview this scene in your browser, including unsaved changes"><span>Preview</span></button>
+                <button type="button" class="ss-btn ss-btn--primary ss-container-only" id="mc-btn-save" data-ss-icon="check"
+                        title="Save (Ctrl+S)"><span>Save</span><kbd class="ss-kbd">Ctrl S</kbd></button>
+            </div>
+            <!-- The ⋯ menu runs these (their handlers live in editor.js / container_editor.js / walkthrough.js). -->
+            <div class="ss-menu-park" id="ss-menu-park" hidden>
+                <button class="ss-btn" id="ss-btn-create" data-ss-icon="plus"
+                        title="Create a new template"><span>New template</span></button>
+                <button class="ss-btn ss-btn--danger" id="ss-btn-delete"
+                        disabled title="Open a Spore template to delete" aria-label="Delete template" data-ss-icon="trash"><span>Delete template</span></button>
+                <button class="ss-btn" id="ss-btn-tour"
+                        title="Tour: walk through the editor" aria-label="Tour" data-ss-icon="compass"><span>Take the tour</span></button>
+                <button type="button" class="ss-btn" id="mc-btn-create" data-ss-icon="plus"
+                        title="Create a new scene"><span>New scene</span></button>
+                <button type="button" class="ss-btn" id="mc-btn-duplicate"
+                        title="Duplicate this scene" aria-label="Duplicate scene" data-ss-icon="copy"><span>Duplicate scene</span></button>
+                <button type="button" class="ss-btn ss-btn--danger" id="mc-btn-delete"
+                        title="Delete this scene" aria-label="Delete scene" data-ss-icon="trash"><span>Delete scene</span></button>
+            </div>
         </div>
 
-        <div class="ss-panel-blocks ss-template-only">
-            <div class="ss-section ss-rail-card">
-                <h3 class="ss-rail-head" data-ss-icon="blocks"><span>Blocks</span><span class="ss-count" id="ss-count-blocks"></span></h3>
+        <nav class="ss-rail" id="ss-rail" aria-label="Studio tools">
+            <button type="button" class="ss-rail__item" id="ss-rail-add" data-rail="add" data-ss-icon="plus"
+                    aria-pressed="false" aria-controls="ss-panel-host" title="Add blocks to the template"><span>Add</span></button>
+            <button type="button" class="ss-rail__item" id="ss-rail-layers" data-rail="layers" data-ss-icon="layers"
+                    aria-pressed="false" aria-controls="ss-panel-host" title="Layers: every element in the template"><span>Layers</span></button>
+            <button type="button" class="ss-rail__item" id="ss-rail-media" data-rail="media" data-ss-icon="folder"
+                    aria-pressed="false" aria-controls="ss-panel-host" title="Media: images, sounds and videos for this template"><span>Media</span></button>
+            <button type="button" class="ss-rail__item" id="ss-rail-settings" data-rail="settings" data-ss-icon="gear"
+                    aria-haspopup="dialog" title="Template settings: size, timing, Stream Deck, Source Controls and custom code"><span>Settings</span></button>
+            <span class="ss-rail__sep" aria-hidden="true"></span>
+            <button type="button" class="ss-rail__item" id="ss-rail-scenes" data-rail="scenes" data-ss-icon="scenes"
+                    aria-pressed="false" title="Scenes: put several templates together on one browser source"><span>Scenes</span></button>
+            <span class="ss-rail__spacer" aria-hidden="true"></span>
+            <button type="button" class="ss-rail__item" id="ss-rail-help" data-rail="help" data-ss-icon="question"
+                    title="Help: how Spore Studio works (F1)"><span>Help</span></button>
+        </nav>
+
+        <aside class="ss-panelhost" id="ss-panel-host" aria-label="Side panel">
+            <section class="ss-shell-panel ss-template-only is-active" data-panel="add" id="ss-panel-add" aria-labelledby="ss-panel-add-title">
+                <div class="ss-shell-panel__head">
+                    <span class="ss-shell-panel__icon" data-ss-icon="plus" aria-hidden="true"></span>
+                    <h2 class="ss-shell-panel__title" id="ss-panel-add-title">Add to template</h2>
+                    <span class="ss-count" id="ss-count-blocks"></span>
+                    <button type="button" class="ss-icon-btn ss-shell-panel__close" data-panel-close
+                            aria-label="Close panel" title="Close panel" data-ss-icon="chevron_left"></button>
+                </div>
                 <label class="ss-search">
                     <span class="ss-search__icon" data-ss-icon="search"></span>
-                    <input type="search" id="ss-block-search" placeholder="Search blocks" aria-label="Search blocks" autocomplete="off">
+                    <input type="search" id="ss-block-search" placeholder="Search: “goal”, “timer”, “vote”…" aria-label="Search blocks" autocomplete="off">
                 </label>
-                <div id="ss-blocks-list"></div>
-            </div>
-            <div class="ss-section ss-rail-card">
-                <h3 class="ss-rail-head" data-ss-icon="tree"><span>Outline</span><span class="ss-count" id="ss-count-outline"></span></h3>
-                <div id="ss-outline-list"></div>
-            </div>
-            <div class="ss-section ss-rail-card">
-                <h3 class="ss-rail-head" data-ss-icon="folder"><span>Assets</span><span class="ss-count" id="ss-count-assets"></span></h3>
+                <p class="ss-addp-hint">Click a block to add it, or drag it onto the canvas.</p>
+                <div class="ss-shell-panel__body" id="ss-blocks-list"></div>
+            </section>
+            <section class="ss-shell-panel ss-template-only" data-panel="layers" id="ss-panel-layers" aria-labelledby="ss-panel-layers-title">
+                <div class="ss-shell-panel__head">
+                    <span class="ss-shell-panel__icon" data-ss-icon="layers" aria-hidden="true"></span>
+                    <h2 class="ss-shell-panel__title" id="ss-panel-layers-title">Layers</h2>
+                    <span class="ss-count" id="ss-count-outline"></span>
+                    <button type="button" class="ss-icon-btn ss-shell-panel__close" data-panel-close
+                            aria-label="Close panel" title="Close panel" data-ss-icon="chevron_left"></button>
+                </div>
+                <div class="ss-shell-panel__body" id="ss-outline-list"></div>
+            </section>
+            <section class="ss-shell-panel ss-template-only" data-panel="media" id="ss-panel-media" aria-labelledby="ss-panel-media-title">
+                <div class="ss-shell-panel__head">
+                    <span class="ss-shell-panel__icon" data-ss-icon="folder" aria-hidden="true"></span>
+                    <h2 class="ss-shell-panel__title" id="ss-panel-media-title">Media</h2>
+                    <span class="ss-count" id="ss-count-assets"></span>
+                    <button type="button" class="ss-icon-btn ss-shell-panel__close" data-panel-close
+                            aria-label="Close panel" title="Close panel" data-ss-icon="chevron_left"></button>
+                </div>
                 <div class="ss-asset-tools">
                     <button type="button" class="ss-btn ss-btn--sm" id="ss-asset-upload" data-ss-icon="upload"
                             title="Add files to this template's assets folder"><span>Upload</span></button>
@@ -102,9 +159,24 @@
                             title="Open this template's assets folder"><span>Reveal folder</span></button>
                     <input type="file" id="ss-asset-file" multiple hidden>
                 </div>
-                <div id="ss-asset-grid" class="ss-asset-grid"></div>
-            </div>
-        </div>
+                <div id="ss-asset-grid" class="ss-asset-grid ss-shell-panel__body"></div>
+            </section>
+            <section class="ss-shell-panel ss-panel-container-blocks ss-container-only" data-panel="scenes" id="mc-library" aria-labelledby="mc-library-title">
+                <div class="ss-shell-panel__head">
+                    <span class="ss-shell-panel__icon" data-ss-icon="scenes" aria-hidden="true"></span>
+                    <h2 class="ss-shell-panel__title" id="mc-library-title">Add to scene</h2>
+                    <button type="button" class="ss-icon-btn ss-shell-panel__close" data-panel-close
+                            aria-label="Close panel" title="Close panel" data-ss-icon="chevron_left"></button>
+                </div>
+                <label class="ss-search">
+                    <span class="ss-search__icon" data-ss-icon="search"></span>
+                    <input type="search" id="mc-template-search" placeholder="Search templates"
+                           aria-label="Search templates" autocomplete="off">
+                </label>
+                <div class="ss-shell-panel__body" id="mc-template-list"></div>
+                <p class="mc-hint">Click a template to add it to the scene, or drag it to where you want it. Any template works, including ones not made in Spore Studio.</p>
+            </section>
+        </aside>
 
         <div class="ss-panel-canvas ss-template-only">
             <div class="ss-canvas-wrap" id="ss-canvas-wrap">
@@ -119,17 +191,21 @@
                 </div>
             </div>
             <div class="ss-zoom-bar" id="ss-zoom-bar" role="toolbar" aria-label="Canvas zoom">
-                <span class="ss-zoom-bar__pos" id="ss-zoom-pos" aria-live="off"></span>
+                <span class="ss-zoom-bar__pos" id="ss-zoom-pos" aria-live="off" title="Pointer position on the canvas, in pixels from the top-left corner (x, y)"></span>
+                <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-hand" aria-pressed="false" aria-label="Hand tool"
+                        title="Hand tool (H): drag anywhere on the canvas to move around it, even over blocks; blocks can't be picked while it's on. Esc or H turns it off. You can also hold Space and drag, or drag with the middle mouse button."><span class="ss-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span></button>
                 <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-bounds"
                         aria-pressed="true" data-ss-icon="frame"
-                        title="Show element outlines and handles. Turn off to see the canvas the way the overlay looks."><span>Outlines</span></button>
+                        title="Show block outlines, animation badges and the stand-ins for sound and effect blocks (confetti, emote rain). Turn off for a cleaner view. Blocks that start hidden still show faintly so you can edit them; Preview shows the overlay as it plays."><span>Outlines</span></button>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-snap" aria-pressed="true"
+                        title="Snap blocks to the canvas edges and center and to each other while you drag or resize, with pink guides. Hold Alt (Option on a Mac) while dragging to place freely for a moment."><span class="ss-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/></svg></span><span>Snap</span></button>
                 <span class="ss-zoom-bar__sep" aria-hidden="true"></span>
                 <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-out" data-ss-icon="minus"
-                        aria-label="Zoom out" title="Zoom out (Ctrl or Cmd and minus)"></button>
+                        aria-label="Zoom out" title="Zoom out (Ctrl+-)"></button>
                 <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__value" id="ss-zoom-value"
-                        title="Back to 100% (Shift+0)">100%</button>
+                        title="Back to 100% (Ctrl+0 or Shift+0)">100%</button>
                 <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-in" data-ss-icon="plus"
-                        aria-label="Zoom in" title="Zoom in (Ctrl or Cmd and plus)"></button>
+                        aria-label="Zoom in" title="Zoom in (Ctrl++)"></button>
                 <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-fit"
                         data-ss-icon="fit_content" title="Fit the canvas in the window (Shift+1)"><span>Fit</span></button>
             </div>
@@ -138,6 +214,8 @@
         <div class="ss-panel-inspector ss-template-only">
             <div id="ss-inspector-resize" class="ss-inspector-resize"
                  title="Drag to resize the inspector panel"></div>
+            <!-- Nothing selected: what this template is, with shortcuts into Template settings (studio_shell.js). -->
+            <div id="ss-template-summary" class="ss-tsum" hidden></div>
             <div class="ss-tabs-wrap">
                 <button type="button" class="ss-tabs-scroll ss-tabs-scroll--left"
                         id="ss-tabs-scroll-left" aria-label="Scroll tabs left"
@@ -147,13 +225,10 @@
                               stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </button>
-                <div class="ss-tabs" id="ss-tabs-scroll">
-                    <div class="ss-tab active" data-tab="properties" title="Properties" data-ss-icon="sliders" role="tab"><span>Properties</span></div>
-                    <div class="ss-tab" data-tab="bindings" title="Bindings" data-ss-icon="zap" role="tab"><span>Bindings</span></div>
-                    <div class="ss-tab" data-tab="streamdeck" title="Stream Deck" data-ss-icon="keypad" role="tab"><span>Stream Deck</span></div>
-                    <div class="ss-tab" data-tab="sourcecontrols" title="Source Controls" data-ss-icon="toggle" role="tab"><span>Source Controls</span></div>
-                    <div class="ss-tab" data-tab="advanced" title="Advanced JS" data-ss-icon="code" role="tab"><span>Advanced JS</span></div>
-                    <div class="ss-tab" data-tab="canvas" title="Canvas" data-ss-icon="frame" role="tab"><span>Canvas</span></div>
+                <div class="ss-tabs" id="ss-tabs-scroll" aria-label="Element settings">
+                    <div class="ss-tab active" data-tab="properties" title="Design: content, style, position and visibility" data-ss-icon="palette" role="tab" aria-controls="ss-pane-properties"><span>Design</span></div>
+                    <div class="ss-tab" data-tab="bindings" title="Behavior: what this element does when something happens" data-ss-icon="zap" role="tab" aria-controls="ss-pane-bindings"><span>Behavior</span></div>
+                    <div class="ss-tab" data-tab="motion" title="Motion: entrance, exit and follow-up animations" data-ss-icon="sparkles" role="tab" aria-controls="ss-pane-motion"><span>Motion</span></div>
                 </div>
                 <button type="button" class="ss-tabs-scroll ss-tabs-scroll--right"
                         id="ss-tabs-scroll-right" aria-label="Scroll tabs right"
@@ -164,108 +239,23 @@
                     </svg>
                 </button>
             </div>
-            <div class="ss-tab-pane active" id="ss-pane-properties">
+            <div class="ss-tab-pane active" id="ss-pane-properties" role="tabpanel">
                 <div class="ss-section" id="ss-properties-host">
                     <div class="ss-empty">Select an element on the canvas.</div>
                 </div>
             </div>
-            <div class="ss-tab-pane" id="ss-pane-bindings">
+            <div class="ss-tab-pane" id="ss-pane-bindings" role="tabpanel">
                 <div class="ss-section" id="ss-bindings-host">
-                    <div class="ss-empty">Select an element to attach event bindings.</div>
+                    <div class="ss-empty">Select an element to choose what it reacts to.</div>
                 </div>
             </div>
-            <div class="ss-tab-pane" id="ss-pane-streamdeck">
-                <div class="ss-section" id="ss-streamdeck-host">
-                    <div class="ss-empty">Load a template to configure Stream Deck actions.</div>
+            <div class="ss-tab-pane" id="ss-pane-motion" role="tabpanel">
+                <div class="ss-section" id="ss-motion-host">
+                    <div class="ss-empty">Select an element to animate it.</div>
                 </div>
-            </div>
-            <div class="ss-tab-pane" id="ss-pane-sourcecontrols">
-                <div class="ss-section" id="ss-sourcecontrols-host">
-                    <div class="ss-empty">Load a template to configure dynamic Source Controls.</div>
-                </div>
-            </div>
-            <div class="ss-tab-pane" id="ss-pane-advanced">
-                <div class="ss-section ss-pane-card">
-                    <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="code"></span><span>Advanced JS</span></h3>
-                    <p class="ss-callout"><span class="ss-callout__icon" data-ss-icon="info"></span><span>
-                        Hand-written JavaScript inserted between the
-                        <code>SPORE_STUDIO:user-begin</code> /
-                        <code>SPORE_STUDIO:user-end</code> markers in the saved
-                        HTML. Persists across saves.</span>
-                    </p>
-                    <button type="button" class="ss-btn ss-btn--block" id="ss-btn-js-expand" data-ss-icon="external"
-                            title="Open a larger editor for this script"><span>Expand editor</span></button>
-                    <textarea id="ss-advanced-js" class="ss-code-area" rows="20" spellcheck="false"
-                              placeholder="// Place advanced custom JavaScript here.&#10;// You can call sporeShow(id), sporeHide(id), sporeSetText(id, value),&#10;// sporePlayMediaAudio(id, { volume?, fade_in_ms? }),&#10;// or attach additional socket.on(...) handlers."></textarea>
-                    <button type="button" id="ss-advanced-js-lint" class="ss-js-lint-chip" hidden
-                            title="Open the editor to see the problems"></button>
-                </div>
-            </div>
-            <div class="ss-tab-pane" id="ss-pane-canvas">
-                <div class="ss-section ss-pane-card">
-                    <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="frame"></span><span>Canvas</span></h3>
-                    <div class="ss-row">
-                        <div class="ss-form-row">
-                            <label>Width (px)</label>
-                            <input type="number" id="ss-canvas-w" min="50" max="7680">
-                        </div>
-                        <div class="ss-form-row">
-                            <label>Height (px)</label>
-                            <input type="number" id="ss-canvas-h" min="50" max="4320">
-                        </div>
-                    </div>
-                    <button type="button" class="ss-btn ss-btn--block" id="ss-canvas-match-root" data-ss-icon="box"
-                            title="Set canvas size to the sole top-level container's width and height">
-                        <span>Match canvas to root container</span>
-                    </button>
-                    <div class="ss-form-row">
-                        <label>Alert system</label>
-                        <select id="ss-alert-system">
-                            <option value="queue">Queue (next_alert; emit alert_complete in Advanced JS if you use the alert queue)</option>
-                            <option value="instant">Instant (instant_alert)</option>
-                        </select>
-                    </div>
-                    <div class="ss-form-row">
-                        <label>Title</label>
-                        <input type="text" id="ss-template-title">
-                    </div>
-                    <div class="ss-form-row">
-                        <label>Duration (seconds)</label>
-                        <input type="number" id="ss-duration-seconds" min="0.1" max="600" step="0.1">
-                    </div>
-                    <div class="ss-duration-min">
-                        <p id="ss-duration-min-label" class="ss-duration-min-hint">
-                            Minimum from layout: 5.0s
-                        </p>
-                        <button type="button" class="ss-btn ss-btn--sm ss-duration-reset"
-                                id="ss-duration-reset" title="Set duration to the computed minimum">
-                            Reset to minimum
-                        </button>
-                    </div>
-                    <div class="ss-form-row ss-form-row--inline">
-                        <label class="ss-toggle" title="Hold the main alert queue when a point reward title matches this template name">
-                            <input type="checkbox" class="ss-toggle__input" id="ss-queued">
-                            <span class="ss-toggle__track" aria-hidden="true"></span>
-                        </label>
-                        <label for="ss-queued">Queued</label>
-                    </div>
-                </div>
-                <div class="ss-section ss-pane-card" id="ss-canvas-transforms"></div>
             </div>
         </div>
 
-        <div class="ss-panel-blocks ss-panel-container-blocks ss-container-only" id="mc-library">
-            <div class="ss-section ss-rail-card">
-                <h3 class="ss-rail-head" data-ss-icon="layers"><span>Templates</span></h3>
-                <p class="mc-hint">Drag a template onto the canvas. Any template can be placed, including ones not made in Spore Studio.</p>
-                <label class="ss-search">
-                    <span class="ss-search__icon" data-ss-icon="search"></span>
-                    <input type="search" id="mc-template-search" placeholder="Search templates"
-                           aria-label="Search templates" autocomplete="off">
-                </label>
-                <div id="mc-template-list"></div>
-            </div>
-        </div>
         <div class="ss-panel-canvas ss-panel-container-canvas ss-container-only" id="mc-stage-wrap">
             <div id="mc-warnings" class="mc-warnings" hidden></div>
             <div id="mc-simulating" class="mc-simulating" hidden>
@@ -273,12 +263,253 @@
                 <button type="button" class="ss-btn ss-btn--ghost" id="mc-btn-simulate-live">Back to live</button>
             </div>
             <div id="mc-canvas-scroll">
-                <div id="mc-canvas" tabindex="0"></div>
+                <div id="mc-canvas" tabindex="0" role="application" aria-roledescription="canvas" aria-label="Scene canvas: arrow keys move the selected box"></div>
+            </div>
+            <div class="ss-zoom-bar mc-bottom-bar" id="mc-bottom-bar" role="toolbar" aria-label="Scene preview options">
+                <div class="mc-simulate"
+                     title="Pretend every “Fits its content” box is empty, half full or full to see how the other boxes react. Only in the editor; nothing is saved.">
+                    <span class="mc-simulate__icon" data-ss-icon="beaker"></span>
+                    <span class="mc-simulate__label" id="mc-simulate-label">Pretend content is</span>
+                    <!-- The buttons below drive this list (container_editor.js keeps both in step). -->
+                    <select id="mc-simulate" aria-label="Pretend content is" hidden>
+                        <option value="live">Live</option>
+                        <option value="empty">Empty</option>
+                        <option value="half">Half full</option>
+                        <option value="full">Full</option>
+                        <option value="mixed" disabled>Different per box</option>
+                    </select>
+                    <span class="mc-sim-seg" id="mc-simulate-seg" role="radiogroup" aria-labelledby="mc-simulate-label">
+                        <button type="button" class="mc-sim-seg__opt" data-sim="live" role="radio" aria-checked="true">Live</button>
+                        <button type="button" class="mc-sim-seg__opt" data-sim="empty" role="radio" aria-checked="false">Empty</button>
+                        <button type="button" class="mc-sim-seg__opt" data-sim="half" role="radio" aria-checked="false">Half</button>
+                        <button type="button" class="mc-sim-seg__opt" data-sim="full" role="radio" aria-checked="false">Full</button>
+                    </span>
+                </div>
+                <span class="ss-zoom-bar__sep" aria-hidden="true"></span>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="mc-btn-placeholders" data-ss-icon="box"
+                        aria-pressed="false" title="Show template names instead of live previews"><span>Placeholders</span></button>
+                <span class="ss-zoom-bar__sep" aria-hidden="true"></span>
+                <button type="button" class="ss-zoom-bar__btn" id="mc-zoom-out" data-ss-icon="minus"
+                        aria-label="Zoom out" title="Zoom out (Ctrl+- or Ctrl+scroll)"></button>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__value mc-zoom-value" id="mc-zoom-value" aria-live="polite"
+                        title="Back to 100% (Ctrl+0 or Shift+0)">100%</button>
+                <button type="button" class="ss-zoom-bar__btn" id="mc-zoom-in" data-ss-icon="plus"
+                        aria-label="Zoom in" title="Zoom in (Ctrl++ or Ctrl+scroll)"></button>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="mc-zoom-fit" data-ss-icon="fit_content"
+                        aria-pressed="true" title="Fit the whole scene in the window"><span>Fit</span></button>
             </div>
         </div>
         <div class="ss-panel-inspector ss-panel-container-inspector ss-container-only">
             <div class="ss-section ss-pane-card" id="mc-inspector-host">
-                <div class="ss-empty">Create a container to combine templates on one route.</div>
+                <div class="ss-empty">No scene yet. A scene puts several templates on one OBS browser source.</div>
+            </div>
+        </div>
+
+        <!-- "All templates": a later phase builds the full home screen here (studio_shell.js shows a simple list). -->
+        <div id="ss-home" class="ss-home" hidden></div>
+    </div>
+
+    <!-- Template settings (studio_shell.js). The panes keep their ids and editor.js fills them. -->
+    <div id="ss-settings" class="ss-sheet-overlay" hidden>
+        <div class="ss-modal ss-sheet" role="dialog" aria-modal="true" aria-labelledby="ss-settings-title">
+            <div class="ss-modal__head ss-sheet__head">
+                <div class="ss-modal__icon" data-ss-icon="gear"></div>
+                <div class="ss-modal__titles">
+                    <h2 class="ss-modal__title" id="ss-settings-title">Template settings <span class="ss-sheet__tname" id="ss-settings-tname"></span></h2>
+                </div>
+                <button type="button" class="ss-modal__x" data-modal-close title="Close" aria-label="Close" data-ss-icon="x"></button>
+            </div>
+            <div class="ss-sheet__body">
+                <div class="ss-sheet__nav" role="tablist" aria-orientation="vertical" aria-label="Template settings sections">
+                    <button type="button" class="ss-sheet__navitem" role="tab" data-section="general" id="ss-settings-nav-general"
+                            aria-controls="ss-settings-general" data-ss-icon="frame"><span class="ss-sheet__navlabel">General</span><span class="ss-sheet__count" data-count="general"></span></button>
+                    <button type="button" class="ss-sheet__navitem" role="tab" data-section="streamdeck" id="ss-settings-nav-streamdeck"
+                            aria-controls="ss-settings-streamdeck" data-ss-icon="keypad"><span class="ss-sheet__navlabel">Stream Deck</span><span class="ss-sheet__count" data-count="streamdeck"></span></button>
+                    <button type="button" class="ss-sheet__navitem" role="tab" data-section="sourcecontrols" id="ss-settings-nav-sourcecontrols"
+                            aria-controls="ss-settings-sourcecontrols" data-ss-icon="toggle"><span class="ss-sheet__navlabel">Source Controls</span><span class="ss-sheet__count" data-count="sourcecontrols"></span></button>
+                    <button type="button" class="ss-sheet__navitem" role="tab" data-section="code" id="ss-settings-nav-code"
+                            aria-controls="ss-settings-code" data-ss-icon="code"><span class="ss-sheet__navlabel">Custom code</span><span class="ss-sheet__count" data-count="code"></span></button>
+                    <button type="button" class="ss-sheet__navitem" role="tab" data-section="share" id="ss-settings-nav-share"
+                            aria-controls="ss-settings-share" data-ss-icon="share"><span class="ss-sheet__navlabel">Share &amp; export</span><span class="ss-sheet__count" data-count="share"></span></button>
+                    <span class="ss-sheet__navspacer" aria-hidden="true"></span>
+                    <button type="button" class="ss-sheet__delete" id="ss-settings-delete" data-ss-icon="trash"><span>Delete template</span></button>
+                </div>
+                <div class="ss-sheet__main" id="ss-settings-main">
+                    <section class="ss-sheet__section" id="ss-settings-general" data-section="general" role="tabpanel" aria-labelledby="ss-settings-nav-general">
+                        <div class="ss-sheet-pane" id="ss-pane-canvas">
+                            <div class="ss-section ss-pane-card ss-gen" id="ss-gen">
+                                <p class="ss-callout ss-callout--warn" id="ss-canvas-legacy-note" hidden><span class="ss-callout__icon" data-ss-icon="alert"></span><span>
+                                    Not saved for legacy (advanced mode) templates. Change these in the
+                                    template's own HTML and settings instead.</span>
+                                </p>
+                                <div class="ss-gen-pair">
+                                    <div class="ss-form-row">
+                                        <label for="ss-gen-name">Name</label>
+                                        <div class="ss-gen-affix">
+                                            <input type="text" id="ss-gen-name" readonly aria-describedby="ss-gen-name-help">
+                                        </div>
+                                        <p class="ss-gen-help" id="ss-gen-name-help">Overlay address: <code class="ss-gen-url" id="ss-gen-name-url"></code><br>To rename it, open <b>Source Settings</b> in Mycelian, pick this template and click its rename (pencil) button.</p>
+                                    </div>
+                                    <div class="ss-form-row">
+                                        <label for="ss-template-title">Page title</label>
+                                        <input type="text" id="ss-template-title" aria-describedby="ss-gen-title-help">
+                                        <p class="ss-gen-help" id="ss-gen-title-help">Shown in the browser tab after "Mycelian". Empty uses the name.</p>
+                                    </div>
+                                </div>
+                                <section class="ss-gen-block" aria-labelledby="ss-gen-size-title">
+                                    <h3 class="ss-gen-title" id="ss-gen-size-title">Canvas size</h3>
+                                    <p class="ss-gen-sub">Match the size of the browser source in OBS.</p>
+                                    <div class="ss-gen-presets" id="ss-gen-presets" role="radiogroup" aria-labelledby="ss-gen-size-title"></div>
+                                    <div class="ss-gen-wh">
+                                        <div class="ss-form-row ss-gen-num">
+                                            <label for="ss-canvas-w"><span aria-hidden="true">W</span><span class="ss-sr-only">Width in pixels</span></label>
+                                            <input type="number" id="ss-canvas-w" min="50" max="7680">
+                                            <span class="ss-gen-unit" aria-hidden="true">px</span>
+                                        </div>
+                                        <div class="ss-form-row ss-gen-num">
+                                            <label for="ss-canvas-h"><span aria-hidden="true">H</span><span class="ss-sr-only">Height in pixels</span></label>
+                                            <input type="number" id="ss-canvas-h" min="50" max="4320">
+                                            <span class="ss-gen-unit" aria-hidden="true">px</span>
+                                        </div>
+                                        <div id="ss-canvas-match-root-wrap" data-ss-tip-side="below">
+                                            <button type="button" class="ss-btn ss-btn--sm" id="ss-canvas-match-root" data-ss-icon="box"
+                                                    aria-describedby="ss-canvas-match-root-why">
+                                                <span>Fit canvas to the outer Container</span>
+                                            </button>
+                                            <span id="ss-canvas-match-root-why" hidden></span>
+                                        </div>
+                                    </div>
+                                </section>
+                                <section class="ss-gen-block" aria-labelledby="ss-gen-dur-title">
+                                    <h3 class="ss-gen-title" id="ss-gen-dur-title">How long it stays on screen</h3>
+                                    <p class="ss-gen-sub"><span id="ss-duration-min-label">Nothing is timed, so any length works (default 5.0 s).</span> <span id="ss-gen-dur-use"></span></p>
+                                    <div class="ss-gen-dur">
+                                        <div class="ss-gen-slider" id="ss-gen-slider">
+                                            <input type="range" id="ss-duration-slider" min="0" max="30" step="0.1" value="5"
+                                                   aria-labelledby="ss-gen-dur-title" aria-describedby="ss-duration-min-label">
+                                            <span class="ss-gen-slider__mark" id="ss-duration-mark" aria-hidden="true" hidden></span>
+                                        </div>
+                                        <div class="ss-form-row ss-gen-num ss-gen-num--sec">
+                                            <label for="ss-duration-seconds" class="ss-sr-only">How long it stays on screen, in seconds</label>
+                                            <input type="number" id="ss-duration-seconds" min="0.1" max="600" step="0.1">
+                                            <span class="ss-gen-unit" aria-hidden="true">sec</span>
+                                        </div>
+                                        <button type="button" class="ss-btn ss-btn--sm ss-duration-reset"
+                                                id="ss-duration-reset" title="Set duration to the computed minimum">
+                                            Reset to minimum
+                                        </button>
+                                    </div>
+                                </section>
+                                <section class="ss-gen-block" aria-labelledby="ss-gen-alert-title">
+                                    <h3 class="ss-gen-title" id="ss-gen-alert-title">When an alert is already playing</h3>
+                                    <p class="ss-gen-sub">Only matters if this template shows alerts. Widgets that are always on screen can ignore it.</p>
+                                    <div class="ss-gen-cards" id="ss-gen-alert-cards" role="radiogroup" aria-labelledby="ss-gen-alert-title">
+                                        <button type="button" class="ss-gen-card" role="radio" aria-checked="false" data-value="queue" aria-describedby="ss-gen-card-queue-desc">
+                                            <span class="ss-gen-card__icon" data-ss-icon="queue"></span>
+                                            <span class="ss-gen-card__text">
+                                                <b>Wait its turn</b>
+                                                <small id="ss-gen-card-queue-desc">Shows each alert when its turn comes in the alert queue, after the one before it finishes. Best for most alerts.</small>
+                                                <code>next_alert</code>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ss-gen-card" role="radio" aria-checked="false" data-value="instant" aria-describedby="ss-gen-card-instant-desc">
+                                            <span class="ss-gen-card__icon" data-ss-icon="zap"></span>
+                                            <span class="ss-gen-card__text">
+                                                <b>Play right away</b>
+                                                <small id="ss-gen-card-instant-desc">Shows each alert the moment it arrives, even while another alert is on screen. Good for counters and bars.</small>
+                                                <code>instant_alert</code>
+                                            </span>
+                                        </button>
+                                    </div>
+                                    <div class="ss-form-row ss-sr-only" aria-hidden="true">
+                                        <label for="ss-alert-system">Alert system</label>
+                                        <select id="ss-alert-system" tabindex="-1">
+                                            <option value="queue">Wait its turn (next_alert)</option>
+                                            <option value="instant">Play right away (instant_alert)</option>
+                                        </select>
+                                    </div>
+                                    <div class="ss-form-row ss-form-row--inline ss-gen-queued">
+                                        <label class="ss-toggle">
+                                            <input type="checkbox" class="ss-toggle__input" id="ss-queued" aria-describedby="ss-queued-help">
+                                            <span class="ss-toggle__track" aria-hidden="true"></span>
+                                        </label>
+                                        <label for="ss-queued">A channel point reward with this name waits its turn in the alert queue</label>
+                                    </div>
+                                    <p class="ss-gen-help ss-gen-help--indent" id="ss-queued-help">When a viewer redeems a reward whose title matches this template's name, it lines up behind the alert on screen, then holds your other alerts back for the time set above. Capitals, spaces and symbols don't count, so a reward called "Sub Counter!" matches <code>subcounter</code>. Source Settings calls this <code>Queued</code>.</p>
+                                    <p class="ss-gen-help ss-gen-help--indent ss-gen-help--warn" id="ss-queued-instant-note" hidden>Use this with "Wait its turn". A "Play right away" template doesn't listen to the alert queue, so it may not show these rewards.</p>
+                                </section>
+                            </div>
+                            <div class="ss-section ss-pane-card" id="ss-canvas-transforms"></div>
+                        </div>
+                    </section>
+                    <section class="ss-sheet__section" id="ss-settings-streamdeck" data-section="streamdeck" role="tabpanel" aria-labelledby="ss-settings-nav-streamdeck" hidden>
+                        <div class="ss-sheet-pane" id="ss-pane-streamdeck">
+                            <div class="ss-section" id="ss-streamdeck-host">
+                                <div class="ss-empty">Load a template to set up its Stream Deck keys.</div>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="ss-sheet__section" id="ss-settings-sourcecontrols" data-section="sourcecontrols" role="tabpanel" aria-labelledby="ss-settings-nav-sourcecontrols" hidden>
+                        <div class="ss-sheet-pane" id="ss-pane-sourcecontrols">
+                            <div class="ss-section" id="ss-sourcecontrols-host">
+                                <div class="ss-empty">Load a template to configure dynamic Source Controls.</div>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="ss-sheet__section" id="ss-settings-code" data-section="code" role="tabpanel" aria-labelledby="ss-settings-nav-code" hidden>
+                        <div class="ss-sheet-pane" id="ss-pane-advanced">
+                            <div class="ss-section ss-pane-card">
+                                <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="code"></span><span>Custom code (Advanced JS)</span></h3>
+                                <p class="ss-callout ss-howto"><span class="ss-callout__icon" data-ss-icon="info"></span><span class="ss-howto__body">
+                                    <span>Your own JavaScript for this overlay. It's kept when you save.</span>
+                                    <small class="ss-howto__tech">Saved between the SPORE_STUDIO:user-begin and SPORE_STUDIO:user-end markers in the template's HTML.</small></span>
+                                </p>
+                                <p class="ss-callout ss-callout--warn" id="ss-advjs-legacy-note" hidden><span class="ss-callout__icon" data-ss-icon="alert"></span><span>
+                                    Not saved for legacy (advanced mode) templates. Edit the template's
+                                    HTML file to change its script.</span>
+                                </p>
+                                <button type="button" class="ss-btn ss-btn--block" id="ss-btn-js-expand" data-ss-icon="external"
+                                        title="Open a larger editor for this script"><span>Expand editor</span></button>
+                                <textarea id="ss-advanced-js" class="ss-code-area" rows="20" spellcheck="false"
+                                          placeholder="// Place advanced custom JavaScript here.&#10;// You can call sporeShow(id), sporeHide(id), sporeSetText(id, value),&#10;// sporePlayMediaAudio(id, { volume?, fade_in_ms? }),&#10;// or attach additional socket.on(...) handlers."></textarea>
+                                <button type="button" id="ss-advanced-js-lint" class="ss-js-lint-chip" hidden
+                                        title="Open the editor to see the problems"></button>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="ss-sheet__section" id="ss-settings-share" data-section="share" role="tabpanel" aria-labelledby="ss-settings-nav-share" hidden>
+                        <div class="ss-section ss-pane-card" id="ss-share-host">
+                            <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="link"></span><span>Overlay address</span></h3>
+                            <p class="ss-sheet__lead">Add a Browser Source in OBS and paste this address. Set the source to the canvas size: <b id="ss-share-size">–</b>.</p>
+                            <div class="ss-share-url">
+                                <code id="ss-share-url" class="ss-share-url__text"></code>
+                                <button type="button" class="ss-btn ss-btn--sm" id="ss-share-copy" data-ss-icon="copy"><span>Copy</span></button>
+                                <button type="button" class="ss-btn ss-btn--sm" id="ss-share-open" data-ss-icon="external" hidden><span>Open in browser</span></button>
+                            </div>
+                            <p class="ss-sheet__note" id="ss-share-unsaved" hidden>The overlay shows the last saved version. Save first to see your latest changes there.</p>
+                        </div>
+                        <div class="ss-section ss-pane-card">
+                            <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="copy"></span><span>Make a copy</span></h3>
+                            <p class="ss-sheet__lead">Start a new template from this one. The copy keeps its blocks, size and alert system.</p>
+                            <button type="button" class="ss-btn" id="ss-share-duplicate" data-ss-icon="copy"><span>Duplicate template</span></button>
+                        </div>
+                        <div class="ss-section ss-pane-card">
+                            <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="share"></span><span>Share as a file</span></h3>
+                            <p class="ss-sheet__lead">To give this template to someone else or move it to another computer, open
+                                <b>Source Settings</b> in Mycelian, pick the template and click its share button (the box with an arrow, “Share this template as a .mycelian file”). That saves a
+                                <code>.mycelian</code> file with the template, its settings and its media. The same toolbar has
+                                <b>Import</b> for files you receive.</p>
+                        </div>
+                    </section>
+                </div>
+            </div>
+            <div class="ss-modal__foot ss-sheet__foot">
+                <span class="ss-sheet__foothint">Changes apply right away. Save the template to keep them.</span>
+                <span class="ss-sheet__footbtns">
+                    <button type="button" class="ss-btn" id="ss-settings-save"
+                            title="Save the template now. Template settings stays open."><span>Save</span><kbd class="ss-kbd">Ctrl S</kbd></button>
+                    <button type="button" class="ss-btn ss-btn--primary" id="ss-settings-done" data-ss-icon="check"><span>Done</span></button>
+                </span>
             </div>
         </div>
     </div>
@@ -300,6 +531,9 @@
             </div>
             <div id="ss-js-findbar" class="ss-js-findbar" hidden>
                 <input type="text" id="ss-js-find" placeholder="Find" aria-label="Find" spellcheck="false">
+                <button type="button" class="ss-btn ss-btn--ghost ss-js-find-case" id="ss-js-find-case"
+                        aria-pressed="false" title="Match case">Aa</button>
+                <span id="ss-js-find-status" class="ss-js-find-status" aria-live="polite"></span>
                 <input type="text" id="ss-js-replace" placeholder="Replace" aria-label="Replace" spellcheck="false">
                 <button type="button" class="ss-btn ss-btn--ghost" id="ss-js-find-prev">Prev</button>
                 <button type="button" class="ss-btn ss-btn--ghost" id="ss-js-find-next">Next</button>
@@ -313,6 +547,7 @@
                         <div class="ss-js-code" id="ss-js-code">
                             <div class="ss-js-linehl" id="ss-js-linehl"></div>
                             <div class="ss-js-marks" id="ss-js-marks" aria-hidden="true"></div>
+                            <div class="ss-js-findmarks" id="ss-js-findmarks" aria-hidden="true"></div>
                             <pre class="ss-js-highlight" id="ss-js-highlight" aria-hidden="true"></pre>
                             <textarea id="ss-js-input" class="ss-js-input" spellcheck="false" autocomplete="off"
                                       aria-label="Advanced JavaScript"></textarea>
@@ -342,7 +577,7 @@
     </div>
     <!-- SS_JS_DIALOG:end -->
 
-    <div id="ss-preview-dialog" class="ss-preview-dialog" hidden>
+    <div id="ss-preview-dialog" class="ss-preview-dialog" role="dialog" aria-label="Live preview" hidden>
         <div class="ss-preview-dialog__head" data-drag-handle>
             <span class="ss-preview-dialog__title"><span class="ss-live-dot" aria-hidden="true"></span>Live preview</span>
             <span class="ss-spacer" style="flex:1"></span>
@@ -352,32 +587,37 @@
                     title="Close the preview window" aria-label="Close the preview window" data-ss-icon="x"></button>
         </div>
         <div class="ss-preview-dialog__mocktools" id="ss-preview-mocks"
-             title="Click to emit one mock socket event into the preview">
+             role="group" aria-label="Send test events to the preview">
         </div>
         <div class="ss-preview-dialog__zoom" id="ss-preview-zoom">
-            <label class="ss-preview-dialog__zoom-label" for="ss-preview-size-w">Size</label>
-            <input type="number" id="ss-preview-size-w" class="ss-preview-dialog__size-input"
-                   min="320" max="7680" step="1" value="800"
-                   title="Preview width (px). Auto-matched from OBS when connected." />
-            <span class="ss-preview-dialog__size-x" aria-hidden="true">×</span>
-            <input type="number" id="ss-preview-size-h" class="ss-preview-dialog__size-input"
-                   min="240" max="4320" step="1" value="200"
-                   title="Preview height (px). Auto-matched from OBS when connected." />
-            <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-size-reset"
-                    title="Clear saved size and re-detect from OBS or canvas">Reset</button>
-            <span id="ss-preview-size-hint" class="ss-preview-dialog__size-hint"></span>
-            <label class="ss-preview-dialog__zoom-label" for="ss-preview-zoom-range">Zoom</label>
-            <input type="range" id="ss-preview-zoom-range" class="ss-preview-dialog__zoom-range"
-                   min="25" max="200" step="5" value="100"
-                   title="Preview zoom (% of design canvas size)" />
-            <span id="ss-preview-zoom-value" class="ss-preview-dialog__zoom-value">100%</span>
-            <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-zoom-reset"
-                    title="Reset zoom to 100%">Reset</button>
+            <span class="ss-preview-dialog__group">
+                <label class="ss-preview-dialog__zoom-label" for="ss-preview-size-w">Size</label>
+                <input type="number" id="ss-preview-size-w" class="ss-preview-dialog__size-input"
+                       min="50" max="7680" step="1" value="800" aria-label="Preview width"
+                       title="Preview width in pixels (50 to 7680). Matched from OBS when it has this overlay." />
+                <span class="ss-preview-dialog__size-x" aria-hidden="true">×</span>
+                <input type="number" id="ss-preview-size-h" class="ss-preview-dialog__size-input"
+                       min="25" max="4320" step="1" value="200" aria-label="Preview height"
+                       title="Preview height in pixels (25 to 4320). Matched from OBS when it has this overlay." />
+                <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-size-reset"
+                        title="Forget the saved size and use the OBS or canvas size again">Reset size</button>
+                <span id="ss-preview-size-hint" class="ss-preview-dialog__size-hint" aria-live="polite"></span>
+            </span>
+            <span class="ss-preview-dialog__group ss-preview-dialog__group--zoom">
+                <label class="ss-preview-dialog__zoom-label" for="ss-preview-zoom-range">Zoom</label>
+                <input type="range" id="ss-preview-zoom-range" class="ss-preview-dialog__zoom-range"
+                       min="10" max="200" step="5" value="100"
+                       title="Preview zoom (% of the preview size)" />
+                <span id="ss-preview-zoom-value" class="ss-preview-dialog__zoom-value">100%</span>
+                <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-zoom-fit" aria-pressed="false"
+                        title="Fit: zoom so the whole preview fits in this window">Fit</button>
+                <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-zoom-reset"
+                        title="Zoom to 100%">100%</button>
+            </span>
         </div>
         <div class="ss-preview-dialog__body">
             <div class="ss-preview-dialog__viewport" id="ss-preview-viewport">
-                <iframe id="ss-preview-iframe"
-                        sandbox="allow-scripts allow-same-origin"></iframe>
+                <iframe id="ss-preview-iframe" title="Live preview of the template"></iframe>
             </div>
         </div>
         <div class="ss-preview-dialog__resize" data-resize-handle></div>
@@ -430,24 +670,26 @@
                 <div class="ss-modal__body">
                     <div class="ss-field">
                         <label for="ss-create-name">Name</label>
-                        <input type="text" id="ss-create-name" data-create="name" autocomplete="off" placeholder="my_alert">
-                        <div class="ss-help" data-create="name-help">Letters, numbers, _ and -. It becomes the overlay's address, like <b>/my_alert</b>.</div>
+                        <input type="text" id="ss-create-name" data-create="name" autocomplete="off" placeholder="my_alert" aria-describedby="ss-create-name-help">
+                        <div class="ss-help" id="ss-create-name-help" data-create="name-help">Letters, numbers, _ and -, with single spaces between words. It can't start with _. It becomes the overlay's address, like <b>/my_alert</b>.</div>
                     </div>
                     <div class="ss-field">
-                        <label>Alert system</label>
-                        <div class="ss-radio-cards" data-create="alert-cards">
-                            <button type="button" class="ss-radio-card is-on" data-value="queue">
-                                <b data-ss-icon="queue">Queued</b>
-                                <small>Waits its turn behind other alerts (next_alert). Emit alert_complete in Advanced JS if you use the queue.</small>
+                        <label id="ss-create-alert-label">When an alert is already playing</label>
+                        <div class="ss-radio-cards" data-create="alert-cards" role="radiogroup" aria-labelledby="ss-create-alert-label">
+                            <button type="button" class="ss-radio-card is-on" data-value="queue" role="radio" aria-checked="true"
+                                    title="Uses the alert queue (next_alert)">
+                                <b data-ss-icon="queue">Wait its turn</b>
+                                <small>Shows each alert when its turn comes, after the one before it finishes. Best for most alerts.</small>
                             </button>
-                            <button type="button" class="ss-radio-card" data-value="instant">
-                                <b data-ss-icon="zap">Instant</b>
-                                <small>Plays the moment the event arrives (instant_alert).</small>
+                            <button type="button" class="ss-radio-card" data-value="instant" role="radio" aria-checked="false"
+                                    title="Skips the alert queue (instant_alert)">
+                                <b data-ss-icon="zap">Play right away</b>
+                                <small>Shows each alert the moment it arrives, even while another is on screen. Good for counters and bars.</small>
                             </button>
                         </div>
                         <select data-create="alert_system" hidden>
-                            <option value="queue">Queue</option>
-                            <option value="instant">Instant</option>
+                            <option value="queue">Wait its turn</option>
+                            <option value="instant">Play right away</option>
                         </select>
                     </div>
                     <div class="ss-field">
@@ -455,6 +697,7 @@
                         <select id="ss-create-copy" data-create="copy_from">
                             <option value="">Blank template</option>
                         </select>
+                        <div class="ss-help" data-create="copy-hint" hidden>Copies keep the source's alert system and size.</div>
                     </div>
                     <div class="ss-field">
                         <label>Canvas size (px)</label>
@@ -490,9 +733,17 @@
     <script src="/assets/default_assets/spore_studio/js_lint.js"></script>
     <script src="/assets/default_assets/spore_studio/advanced_js_editor.js"></script>
     <script src="/assets/default_assets/mycelian_color_picker.js"></script>
+    <script src="/assets/default_assets/spore_studio/studio_rules.js"></script>
     <script src="/assets/default_assets/spore_studio/spore_feed_core.js"></script>
     <script src="/assets/default_assets/spore_studio/spore_ui.js"></script>
+    <script src="/assets/default_assets/spore_studio/studio_shell.js"></script>
+    <script src="/assets/default_assets/spore_studio/block_catalog.js"></script>
+    <script src="/assets/default_assets/spore_studio/studio_settings.js"></script>
+    <script src="/assets/default_assets/spore_studio/canvas_tools.js"></script>
     <script src="/assets/default_assets/spore_studio/editor.js"></script>
+    <script src="/assets/default_assets/spore_studio/studio_floatbar.js"></script>
+    <script src="/assets/default_assets/spore_studio/studio_home.js"></script>
+    <script src="/assets/default_assets/spore_studio/command_palette.js"></script>
     <script src="/assets/default_assets/spore_studio/container_editor.js"></script>
     <script src="/assets/default_assets/spore_studio/walkthrough.js"></script>
 </body>

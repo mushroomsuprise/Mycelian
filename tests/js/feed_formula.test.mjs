@@ -67,6 +67,10 @@ test("filterReport explains each check", () => {
     const report = C.filterReport({ alert_type: "bit", rules: [{ field: "amount", op: "gte", value: "100" }], users_block: "nightbot" },
         { alert_type: "bit", amount: 50, username: "Ann" });
     assert.deepEqual(report.map((r) => r.ok), [true, false, true]);
+    assert.equal(report[1].check, "amount is at least 100");
+    const words = C.filterReport({ rules: [{ field: "success", op: "eq", value: "true" }, { field: "x", op: "empty" }] }, { success: true });
+    assert.deepEqual(words.map((r) => r.check), ["success is true", "x is empty"]);
+    assert.deepEqual(words.map((r) => r.ok), [true, true]);
 });
 
 test("alert filters accept any of several alert kinds", () => {

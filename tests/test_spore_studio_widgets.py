@@ -87,7 +87,7 @@ class SporeStudioWidgetTests(unittest.TestCase):
             'data-spore-type="stat_card"',
             "sporeInitWidgets",
             "qrcode.js",
-            "__sporeStatCards",
+            "sporeApplyStatCard",
             "__sporeFeeds",
             "sporeWheelSpin",
         ):
@@ -105,8 +105,11 @@ class SporeStudioWidgetTests(unittest.TestCase):
         self.assertIn("frame_url", ids)
         self.assertIn("bits_label", ids)
         self.assertIn("spin_spin_ms", ids)
+        # The wheel's old rule is now a rule on the feed model (compiled into __sporeFeeds).
+        spin = next(el for el in model["elements"] if el["id"] == "spin")
+        self.assertEqual(spin["bindings"], [])
+        self.assertEqual(spin["data_feed"][0]["actions"][0]["target"], "wheel_spin")
         bindings = compile_bindings(model["elements"])
-        self.assertIn("sporeWheelSpin", bindings["js"])
         self.assertIn("spore-list", bindings["css"])
 
     def test_list_actions_compile(self):
@@ -248,7 +251,8 @@ class SporeStudioWidgetFollowUpTests(unittest.TestCase):
             ],
         }
         html, _cfg = compile_model(model)
-        self.assertIn("data-spore-list-alert-type=", html)
+        # The alert type filter lives on the list's Data feed; the old attribute is gone.
+        self.assertNotIn("data-spore-list-alert-type=", html)
         self.assertIn("donation", html)
         self.assertIn("data-spore-list-lifetime=", html)
         self.assertIn("#112233", html)

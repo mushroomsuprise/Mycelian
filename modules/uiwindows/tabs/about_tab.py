@@ -501,7 +501,7 @@ class AboutTab:
         badges = []
         if kind == "container":
             n = int(info.get("template_count") or 0)
-            badges.append(f'<span class="source-url-card-badge is-accent">{_icon("layers")}Container</span>')
+            badges.append(f'<span class="source-url-card-badge is-accent">{_icon("layers")}Scene</span>')
             badges.append(f'<span class="source-url-card-badge">{n} template{"s" if n != 1 else ""}</span>')
         else:
             n = int(info.get("control_count") or 0)

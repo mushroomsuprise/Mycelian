@@ -78,6 +78,142 @@ def test_inject_data_runtime_block_variants(monkeypatch):
     assert sdc.inject_data_runtime_block(html) == html
 
 
+# The helpers as saved overlays carried them before the entrance-delay / 0 ms / video-radius fixes.
+_OLD_HELPERS = """        .spore-element > .spore-video-visual {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+            var ms = Math.max(0, cfg.animInMs || 300);
+            var ms = Math.max(0, cfg.animOutMs || 300);
+        function sporeShow(id, override) {
+            var el = document.getElementById(id);
+            if (!el) { return; }
+            el._sporeVisToken = (el._sporeVisToken || 0) + 1;
+            el.removeAttribute('data-spore-hidden');
+            var cfg = sporeReadAnimConfig(el, override);
+            var run = function () { sporeAnimateIn(el, override, null); };
+            if (cfg.delayMs > 0) {
+                setTimeout(run, cfg.delayMs);
+            } else {
+                run();
+            }
+        }
+"""
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_upgrade_boilerplate_helpers_fixes_old_overlays(eol):
+    old = _OLD_HELPERS.replace("\n", eol)
+    new = sdc.upgrade_boilerplate_helpers(old)
+    assert "border-radius: inherit;" + eol + "        }" in new
+    assert "cfg.animInMs || 300" not in new and "cfg.animOutMs || 300" not in new
+    assert "var ms = cfg.animInMs == null ? 300 : Math.max(0, cfg.animInMs);" in new
+    assert "var ms = cfg.animOutMs == null ? 300 : Math.max(0, cfg.animOutMs);" in new
+    assert "el.style.visibility = cfg.delayMs > 0 ? 'hidden' : '';" in new
+    assert "            var run = function () {" + eol + "                if (el._sporeVisToken !== showToken) {" in new
+    assert new.count("\r\n") == (new.count("\n") if eol == "\r\n" else 0), "line endings kept"
+    assert sdc.upgrade_boilerplate_helpers(new) == new, "idempotent"
+
+
+def test_boilerplates_carry_the_current_helpers():
+    """The boilerplates match what the upgrade produces, and their show/animate helpers match
+    the reference copy in spore_anim_runtime.js (apart from the skip bookkeeping line)."""
+    bp = ROOT / "templates" / "_boilerplates"
+    ref = (bp / "spore_anim_runtime.js").read_text(encoding="utf-8")
+
+    def funcs(text):
+        text = text.replace("\r\n", "\n")
+        out = {}
+        for name in ("sporeAnimateIn", "sporeAnimateOut", "sporeShow", "sporeHide"):
+            start = text.index("        function " + name + "(")
+            end = text.index("\n        }\n", start)
+            body = text[start:end]
+            out[name] = "\n".join(ln for ln in body.split("\n") if "sporeShownIds" not in ln)
+        return out
+
+    for name in ("instant_alert.html", "queue_alert.html"):
+        html = (bp / name).read_text(encoding="utf-8")
+        assert sdc.upgrade_boilerplate_helpers(html) == html, name
+        assert funcs(html) == funcs(ref), name
+        assert "border-radius: inherit;" in html
+
+
+def test_inject_data_runtime_block_upgrades_helpers(monkeypatch):
+    monkeypatch.setattr(sdc, "load_data_runtime_js", lambda: "RUNTIME();")
+    html = _OLD_HELPERS + "// SPORE_STUDIO:data-runtime-begin\n// SPORE_STUDIO:data-runtime-end\n"
+    out = sdc.inject_data_runtime_block(html)
+    assert "RUNTIME();" in out and "var showToken = el._sporeVisToken;" in out
+
+
+# The queue overlay's hold and header as saved overlays carried them before duration 0 meant
+# "not set" (a payload with duration 0 held the alert for 0 s instead of the template Duration).
+_OLD_QUEUE_HEADER = (
+    "    Alert system: queue (next_alert + local timing; emit alert_complete in user JS if you "
+    "use the server alert queue)\n"
+)
+_OLD_QUEUE_HOLD = """            var hold = sporeQueueDuration;
+            if (data && data.duration != null && data.duration !== '') {
+                var parsedHold = parseFloat(data.duration);
+                if (!isNaN(parsedHold)) { hold = parsedHold; }
+            }
+            if (typeof hold !== 'number' || isNaN(hold) || hold < 0) { hold = 5; }
+"""
+
+
+def _queue_boilerplate():
+    return (ROOT / "templates" / "_boilerplates" / "queue_alert.html").read_bytes().decode("utf-8")
+
+
+def _current_queue_hold(text):
+    text = text.replace("\r\n", "\n")
+    start = text.index("            /* The alert's own duration wins.")
+    end = text.index("{ hold = 5; }\n", start) + len("{ hold = 5; }\n")
+    return text[start:end]
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_upgrade_boilerplate_helpers_fixes_old_queue_hold(eol):
+    old = (_OLD_QUEUE_HEADER + "x();\n" + _OLD_QUEUE_HOLD + "y();\n").replace("\n", eol)
+    new = sdc.upgrade_boilerplate_helpers(old)
+    assert "parsedHold" not in new and "emit alert_complete in user JS" not in new
+    assert "as a queue holder it sends alert_playing/alert_progress/alert_complete itself)" in new
+    assert "if (!(hold > 0 && isFinite(hold))) { hold = parseFloat(sporeQueueDuration); }" in new
+    # Exactly what the boilerplate now carries, so saved overlays end up like new ones.
+    assert _current_queue_hold(new) == _current_queue_hold(_queue_boilerplate())
+    assert new.replace("\r\n", "\n").startswith(sdc._NEW_QUEUE_HEADER.join(["    ", "\nx();\n"]))
+    assert new.count("\r\n") == (new.count("\n") if eol == "\r\n" else 0), "line endings kept"
+    assert sdc.upgrade_boilerplate_helpers(new) == new, "idempotent"
+
+
+def test_queue_boilerplate_header_says_it_completes_itself():
+    """The boilerplate sends alert_complete itself (alertQueueClient.complete), so its header must
+    not tell users to emit it from Advanced JS."""
+    html = _queue_boilerplate()
+    assert "    " + sdc._NEW_QUEUE_HEADER + "\r\n" in html
+    assert "alertQueueClient.complete(seq);" in html
+    assert "alertQueueClient.complete(sporeHandshakeSeq);" in html
+
+
+def test_saving_an_old_queue_overlay_upgrades_its_hold():
+    """Saves start from the overlay's existing HTML (only the generated blocks are rebuilt), so
+    the hold fix reaches existing queue templates through upgrade_boilerplate_helpers."""
+    from modules.spore_studio import template_codegen as tc
+
+    current = _queue_boilerplate()
+    old_hold = _OLD_QUEUE_HOLD.replace("\n", "\r\n")
+    new_hold = _current_queue_hold(current).replace("\n", "\r\n")
+    assert new_hold in current
+    old_html = current.replace(new_hold, old_hold).replace(
+        "    " + sdc._NEW_QUEUE_HEADER, _OLD_QUEUE_HEADER.rstrip("\n"))
+    assert "parsedHold" in old_html and "emit alert_complete in user JS" in old_html
+    model = {"template_name": "qt", "alert_system": "queue", "elements": []}
+    html, _config = tc.compile_model(model, existing_html=old_html)
+    assert "parsedHold" not in html and "emit alert_complete in user JS" not in html
+    assert new_hold in html
+
+
 # ---------------------------------------------------------------- ids
 
 def test_id_helpers():
@@ -329,6 +465,25 @@ def test_compile_progress_bars_without_counters():
     assert rows[1]["max_kind"] == "counter" and rows[1]["near_goal_threshold"] == 90
     assert rows[1]["near_goal_effect"] == "shimmer" and rows[1]["max_counter_id"] == "m"
     assert "if (typeof sporeUpdateAllProgressBars === 'function') { sporeUpdateAllProgressBars(); }" in js
+    # Source Settings values (config ids <id>_near_goal_threshold / <id>_max_kind) win at render time;
+    # the max kind only when a max counter is set to switch to.
+    pushes = _line(js, "window.__sporeProgressBars.push(")
+    cut = len("window.__sporeProgressBars.push(")
+    live = json.loads(_render(pushes[0], bar_near_goal_threshold=60, bar_max_kind="counter")[cut:-2])
+    assert live["near_goal_threshold"] == 60 and live["max_kind"] == "fixed"
+    live2 = json.loads(_render(pushes[1], bar2_max_kind="fixed", bar2_near_goal_threshold=75)[cut:-2])
+    assert live2["max_kind"] == "fixed" and live2["near_goal_threshold"] == 75
+    assert sdc.progress_bar_max_kind_config_id("bar2") == "bar2_max_kind"
+
+
+def test_set_text_is_patched_before_counters_hydrate():
+    """Counters render while hydrating; the scroll/[[accent]]-aware setter must already be in place."""
+    model = {"template_name": "t", "elements": [
+        {"type": "counter", "id": "c", "props": {"scroll": True}, "counter": {"counter_id": "c"}}]}
+    js = sdc.compile_spore_data_features(model)
+    patch = "if (typeof sporePatchSetText === 'function') { sporePatchSetText(); }"
+    assert js.count(patch) == 1
+    assert js.index(patch) < js.index("sporeCounterHydrate(") < js.index("sporeInitWidgets")
 
 
 def test_compile_progress_bar_follows_progressive_counter():
@@ -402,23 +557,84 @@ def test_compile_dynamic_controls():
         "junk",
         {"action": ""},
         {"type": "timer_control", "action": "t_start"},
-        {"type": "counter_control", "action": "bump", "target_counter_id": "c"},
-        {"type": "button", "action": "counter_adjust", "operation": "set", "delta": {"kind": "fixed", "value": 4}},
-        {"type": "button", "action": "counter_adjust", "target_counter_id": "dup"},
-        {"type": "slider", "action": "level"},
+        {"type": "counter_control", "id": "cc", "action": "bump", "target_counter_id": "c"},
+        {"type": "button", "id": "set4", "action": "counter_adjust", "operation": "set", "delta": {"kind": "fixed", "value": 4}},
+        {"type": "button", "id": "dup", "action": "counter_adjust", "target_counter_id": "dup"},
+        {"type": "slider", "id": "lvl", "action": "pause_alerts"},
+        {"type": "button", "action": "skip_alert", "data": {"k": 1}},
         {"type": "button", "action": "go", "data": {"k": 1}},
-        {"type": "button", "action": "plain"},
+        {"type": "button", "action": "custom_template_action", "data": {"k": 1}},
+        {"type": "button", "action": "set_config_value", "field_id": "f"},
+        {"type": "button", "action": "element_show"},
     ]}}
     js = sdc.compile_spore_data_features(model)
     blocks = js.split("var __tn = ")[1:]
-    assert len(blocks) == 5
-    assert 'socket.on("tpl_bump"' in js and 'var __act = "counter_adjust";' in blocks[0]
-    assert 'var __base = {"target_counter_id": "c"};' in blocks[0]
-    assert '"operation": "set"' in blocks[1] and '"value": 4' in blocks[1]
-    assert 'var __base = {"value": "\\u007b\\u007bvalue}}"};' in blocks[2]
-    assert 'var __base = {"k": 1};' in blocks[3]
-    assert 'var __base = {};' in blocks[4]
-    assert "tpl_t_start" not in js
+    assert len(blocks) == 4
+    assert 'socket.on("tpl_bump"' in blocks[0]
+    assert 'var __first = ["counter_adjust", {"target_counter_id": "c"}];' in blocks[0]
+    assert 'var __byId = {"cc": ["counter_adjust", {"target_counter_id": "c"}]};' in blocks[0]
+    # two Adjust counter buttons share one listener but keep their own settings
+    assert 'socket.on("tpl_counter_adjust"' in blocks[1]
+    assert '"set4": ["counter_adjust", {"target_counter_id": "", "operation": "set", "delta": {"kind": "fixed", "value": 4}}]' in blocks[1]
+    assert '"dup": ["counter_adjust", {"target_counter_id": "dup", "operation": "increment", "delta": {"kind": "fixed", "value": 1}}]' in blocks[1]
+    assert '["pause_alerts", {"value": "\\u007b\\u007bvalue}}"}]' in blocks[2]
+    assert 'var __first = ["skip_alert", {"k": 1}];' in blocks[3] and "var __byId = {};" in blocks[3]
+    # no overlay handler (or a required setting missing): no listener that would echo the event
+    for gone in ("tpl_t_start", "tpl_go", "tpl_custom_template_action", "tpl_set_config_value", "tpl_element_show"):
+        assert gone not in js
+
+
+def test_control_base_payload_from_registry_params():
+    bp = sdc.control_base_payload
+    assert bp({"type": "button", "element_id": "logo", "data": {"element_id": "x", "extra": 1}}, "element_toggle") == {
+        "element_id": "logo", "extra": 1}
+    assert bp({"type": "button", "data": {"element_id": "x"}}, "element_hide") == {"element_id": "x"}
+    assert bp({"type": "button"}, "element_hide") is None
+    assert bp({"type": "button", "endpoint": "https://api.twitch.tv/helix/users"}, "twitch_api_request") == {
+        "endpoint": "https://api.twitch.tv/helix/users"}
+    assert bp({"type": "button", "endpoint": "e", "method": "POST"}, "twitch_api_request") == {"endpoint": "e", "method": "POST"}
+    assert bp({"type": "button", "event_name": "ev", "payload": {"a": 1}}, "websocket_emit") == {
+        "event_name": "ev", "payload": {"a": 1}}
+    # older controls kept the payload as JSON text
+    assert bp({"type": "button", "event_name": "ev", "payload_json": '{"b": 2}'}, "websocket_emit") == {
+        "event_name": "ev", "payload": {"b": 2}}
+    assert bp({"type": "button", "event_name": "ev", "payload_json": "[1]"}, "websocket_emit") == {"event_name": "ev"}
+    assert bp({"type": "button", "event_name": "ev", "payload_json": "{bad"}, "websocket_emit") == {"event_name": "ev"}
+    assert bp({"type": "button", "action_name": "go"}, "streamdeck_forward") == {"action_name": "go"}
+    assert bp({"type": "button"}, "custom_template_action") is None
+    assert bp({"type": "button"}, "nope") is None
+
+
+def test_dynamic_control_listeners_pick_the_control_that_was_clicked():
+    """Two Show element buttons in one template each show their own element (runs the JS)."""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    model = {"template_name": "tpl", "dynamic_controls": {"elements": [
+        {"type": "button", "id": "a", "action": "element_show", "element_id": "logo"},
+        {"type": "button", "id": "b", "action": "element_show", "element_id": "title"},
+        {"type": "button", "id": "c", "action": "element_show"},
+    ]}}
+    js = sdc.compile_spore_data_features(model)
+    start = js.index("(function () {\n    var __tn")
+    block = js[start:js.index("})();", start) + len("})();")]
+    harness = (
+        "var calls = [], handlers = {};\n"
+        "var socket = { on: function (ev, fn) { handlers[ev] = fn; } };\n"
+        "function sporeDispatchControlAction(a, d, t) { calls.push([a, d, t]); }\n"
+        + block + "\n"
+        "var h = handlers['tpl_element_show'];\n"
+        "h({ control_id: 'b' }); h({ control_id: 'a' }); h({}); h(null);\n"
+        "h({ control_id: 'c' }); h({ control_id: 'missing' }); h({ control_id: 'b', element_id: 'over' });\n"
+        "console.log(JSON.stringify(calls));\n"
+    )
+    out = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=True).stdout
+    calls = json.loads(out)
+    assert [c[1].get("element_id") for c in calls] == ["title", "logo", "logo", "logo", "over"]
+    assert all(c[0] == "element_show" and c[2] == "tpl" and "control_id" not in c[1] for c in calls)
 
 
 def test_compile_dynamic_controls_non_dict():

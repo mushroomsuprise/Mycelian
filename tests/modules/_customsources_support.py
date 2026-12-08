@@ -34,6 +34,7 @@ class FakeEngine:
         self.pushed: List[tuple] = []
         self.refreshed: List[str] = []
         self.mocks: List[tuple] = []
+        self.mock_payloads: List[Any] = []
         self.mock_result = (True, None, None)
         self.push_error: Optional[Exception] = None
         self.invalidated = 0
@@ -50,6 +51,7 @@ class FakeEngine:
 
     def emit_preview_mock(self, token, event, payload, alert_type=None):
         self.mocks.append((event, alert_type))
+        self.mock_payloads.append(payload)
         return self.mock_result
 
     def invalidate_all_template_configs_cache(self):

@@ -104,6 +104,9 @@ def _load_preview_mocks_from_config(config_name: str) -> List[Dict[str, Any]]:
             act["alert_type"] = at.strip()
         if entry.get("tooltip"):
             act["tooltip"] = str(entry["tooltip"])
+        # Stream Deck key / Twitch API rule buttons carry their own payload, sent as it is.
+        if isinstance(entry.get("data"), dict):
+            act["data"] = entry["data"]
         out.append(act)
     return out
 

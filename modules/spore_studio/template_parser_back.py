@@ -148,6 +148,114 @@ def _hydrate_canvas_timing_from_public_config(
             sidecar["queued"] = bool(q)
 
 
+def _coerce_like(value: Any, current: Any) -> Any:
+    """A Source Settings value in the shape the model keeps (8.0 -> 8 for a whole number)."""
+    if isinstance(value, float) and value.is_integer() and not isinstance(current, float):
+        return int(value)
+    return value
+
+
+def _set_model_path(root: Dict[str, Any], path: Tuple[Any, ...], value: Any) -> bool:
+    """Write ``value`` at ``path`` (dict keys / list indexes), creating dicts on the way."""
+    node: Any = root
+    for i, key in enumerate(path[:-1]):
+        nxt = path[i + 1]
+        if isinstance(key, int):
+            if not isinstance(node, list) or key >= len(node) or not isinstance(node[key], dict):
+                return False
+            node = node[key]
+            continue
+        if not isinstance(node, dict):
+            return False
+        child = node.get(key)
+        if isinstance(nxt, int):
+            if not isinstance(child, list):
+                return False
+        elif not isinstance(child, dict):
+            child = {}
+            node[key] = child
+        node = child
+    last = path[-1]
+    if isinstance(last, int) or not isinstance(node, dict):
+        return False
+    node[last] = _coerce_like(value, node.get(last))
+    return True
+
+
+def _hydrate_source_settings_edits(template_name: str, sidecar: Dict[str, Any]) -> None:
+    """Pull values changed in Source Settings back into the editor model.
+
+    Every save regenerates the public config from the model, so a value the user changed
+    in Source Settings (or a connector wrote) would silently go back on the next save.
+    A field whose saved value differs from what the model generates was edited outside
+    the editor: the model takes that value, so the editor shows what OBS shows and the
+    next save keeps it.
+    """
+    try:
+        from ..template_config_parser import TemplateConfigParser
+        from .fonts_registry import resolve_font_filename
+        from .template_codegen import (
+            _derived_json_config,
+            _normalize_model_font_families,
+            source_settings_field_targets,
+        )
+    except ImportError:  # pragma: no cover
+        return
+    cfg_path = TemplateConfigParser().get_config_path(template_name)
+    if not os.path.isfile(cfg_path):
+        return
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("elements"), list):
+        return
+    on_disk = {
+        str(row["id"]): row["value"]
+        for row in cfg["elements"]
+        if isinstance(row, dict) and "id" in row and "value" in row
+    }
+    model = json.loads(json.dumps(sidecar))
+    _normalize_model_font_families(model)
+    generated = {
+        str(row["id"]): row["value"]
+        for row in _derived_json_config(json.loads(json.dumps(model))).get("elements") or []
+        if isinstance(row, dict) and "id" in row and "value" in row
+    }
+    changed = [fid for fid, value in generated.items() if fid in on_disk and on_disk[fid] != value]
+    if not changed:
+        return
+    targets = source_settings_field_targets(model)
+    elements = sidecar.get("elements") if isinstance(sidecar.get("elements"), list) else []
+    pulled: list = []
+    for fid in changed:
+        target = targets.get(fid)
+        if target is None:
+            continue
+        index, path = target
+        value = on_disk[fid]
+        if str(path[-1]).endswith("font_family") and isinstance(value, str):
+            value = resolve_font_filename(value) or value
+        if index is None:
+            ok = _set_model_path(sidecar, path, value)
+        elif index < len(elements) and isinstance(elements[index], dict):
+            ok = _set_model_path(elements[index], path, value)
+            if ok and path == ("counter", "format"):
+                # The counter's format box edits both (editor.js renderCounterSection).
+                _set_model_path(elements[index], ("props", "text"), value)
+        else:
+            ok = False
+        if ok:
+            pulled.append(fid)
+    if pulled:
+        logger.info(
+            "Spore Studio: %s picked up Source Settings changes: %s",
+            template_name,
+            ", ".join(pulled),
+        )
+
+
 # Sidecars used to live next to the public JSON in ``template_configs/`` —
 # the dual ``.json`` extension caused them to leak into the Source Settings
 # dropdown via ``TemplateConfigParser.get_config_files()``. They now live
@@ -431,6 +539,7 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
         # Older models wire data per widget; give each block an explicit data_feed.
         try:
             from .data_feed_registry import (
+                migrate_bindings_to_feeds,
                 migrate_counter_rules,
                 migrate_legacy_element_types,
                 migrate_model_feeds,
@@ -440,8 +549,14 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
             migrate_model_feeds(sidecar)
             migrate_legacy_element_types(sidecar)
             migrate_counter_rules(sidecar)
+            # Old rules (bindings) become rules on the feed model.
+            migrate_bindings_to_feeds(sidecar)
         except Exception as e:  # pragma: no cover - migration must not block loading
             logger.warning("Data feed migration failed for %s: %s", template_name, e)
+        try:
+            _hydrate_source_settings_edits(template_name, sidecar)
+        except Exception as e:  # must not block loading
+            logger.warning("Could not read Source Settings changes for %s: %s", template_name, e)
         return sidecar
 
     html_path = get_template_path(f"{template_name}.html")

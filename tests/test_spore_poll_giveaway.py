@@ -72,11 +72,21 @@ def test_list_replace_target_and_formatters():
 
 
 def test_text_highlight_colours_become_css_variables():
-    html, _cfg = compile_model(_model(_el("kw", "text", {"text": "Type [[!enter]]", "accent_color": "#fff", "accent_background": "#7c3aed"})))
+    props = {"text": "Type [[!enter]]", "accent_color": "#fff", "accent_background": "#7c3aed"}
+    off = {"accent_color": False, "accent_background": False}
+    html, _cfg = compile_model(_model(_el("kw", "text", props, source_settings_expose=off)))
     style = re.search(r'style="([^"]*)"', _tag(html, "kw")).group(1)
     assert "--spore-accent: #fff" in style and "--spore-accent-bg: #7c3aed" in style
     assert "accent-color" not in style
     assert ".spore-accent" in html
+    # Exposed (the default), they follow Source Settings through a #kw rule.
+    html, cfg = compile_model(_model(_el("kw", "text", props)))
+    style = re.search(r'style="([^"]*)"', _tag(html, "kw")).group(1)
+    assert "--spore-accent" not in style
+    assert '--spore-accent: {{ (kw_accent_color|default("#fff"))' in html
+    assert '--spore-accent-bg: {{ (kw_accent_background|default("#7c3aed"))' in html
+    ids = {row.get("id"): row for row in cfg["elements"]}
+    assert ids["kw_accent_color"]["type"] == "color" and ids["kw_accent_background"]["value"] == "#7c3aed"
 
 
 def test_hidden_rule_beats_inline_display():

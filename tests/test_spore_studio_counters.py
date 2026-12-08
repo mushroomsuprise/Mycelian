@@ -21,6 +21,14 @@ from modules.spore_studio.behavior_blocks import (
 
 
 
+def _first_paint(html, cfg):
+    """The compiled page as the overlay first shows it (Source Settings values filled in)."""
+    import jinja2
+
+    values = {el["id"]: el.get("value") for el in cfg.get("elements", []) if isinstance(el, dict) and "id" in el}
+    return jinja2.Environment(autoescape=True).from_string(html).render(**values)
+
+
 def _migrated(model):
     """The model as compile_model sees it: old counter rules turned into data feeds."""
     import copy
@@ -170,6 +178,37 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
         ]
         out = compile_bindings(elements)
         self.assertIn("sporeCounterAdjust", out["js"])
+
+    def _adjust_js(self, args):
+        elements = [{"id": "btn", "type": "text", "bindings": [{
+            "event": "instant_alert", "filter": {}, "action": "counter_adjust", "args": args}]}]
+        return compile_bindings(elements)["js"]
+
+    def test_counter_adjust_live_value_names_the_counter_or_statistic(self):
+        # A rule's "Another counter" / "Session statistic" live value keeps which one in
+        # delta_source_id; the runtime reads it as the delta's source_id.
+        js = self._adjust_js({"counter_id": "subs", "operation": "increment", "delta_kind": "data_source",
+                              "delta_source": "counter", "delta_source_id": "bits", "delta_value": 0})
+        self.assertIn('"source": "counter"', js)
+        self.assertIn('"source_id": "bits"', js)
+        self.assertNotIn("statistics/session", js)
+        js = self._adjust_js({"counter_id": "subs", "operation": "set", "delta_kind": "data_source",
+                              "delta_source": "stats", "delta_source_id": "total_bits"})
+        self.assertIn('"source": "stats"', js)
+        self.assertIn('"source_id": "total_bits"', js)
+        # Session statistics are read again before the counter changes.
+        self.assertIn("sporeDbGet('statistics/session'", js)
+        self.assertLess(js.index("sporeDbGet('statistics/session'"), js.index("sporeCounterAdjust("))
+
+    def test_counter_adjust_live_value_detail_only_for_counter_and_stats(self):
+        js = self._adjust_js({"counter_id": "subs", "delta_kind": "data_source",
+                              "delta_source": "alert.amt_cheered", "delta_source_id": "stale"})
+        self.assertIn('"source": "alert.amt_cheered"', js)
+        self.assertNotIn("source_id", js)
+        js = self._adjust_js({"counter_id": "subs", "delta_kind": "fixed", "delta_value": 2,
+                              "delta_source": "stats", "delta_source_id": "total_bits"})
+        self.assertNotIn("source_id", js)
+        self.assertNotIn("statistics/session", js)
 
     def test_value_animation_and_counter_image_features(self):
         model = {
@@ -380,7 +419,10 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
         js = spore_data_codegen.compile_spore_data_features(model)
         self.assertIn("__sporeProgressBars", js)
         self.assertIn('"counter_id": "bit_count"', js)
-        self.assertIn('"near_goal_threshold": 90', js)
+        # Live from Source Settings when exposed, compiled value as the default.
+        self.assertIn('"near_goal_threshold": {{ cheer_bar_near_goal_threshold|default(90)|tojson }}', js)
+        # No max counter to switch to, so the max kind stays fixed.
+        self.assertIn('"max_kind": "fixed"', js)
         self.assertIn('"near_goal_effect"', js)
         self.assertIn("spore-progress-near-pulse", PROGRESS_BAR_CSS)
         self.assertIn("spore-progress-near-shimmer", PROGRESS_BAR_CSS)
@@ -432,7 +474,7 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
             ],
         }
         html, _cfg = template_codegen.compile_model(model)
-        self.assertIn("5/100", html)
+        self.assertIn(">5/100</div>", _first_paint(html, _cfg))
         js = spore_data_codegen.compile_spore_data_features(model)
         self.assertIn("sporeFormatCounterDisplay", html)
         self.assertIn('"min": 0', js)
@@ -497,12 +539,12 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
             ],
         }
         js = spore_data_codegen.compile_spore_data_features(model)
-        self.assertIn('"max_kind": "counter"', js)
+        self.assertIn('"max_kind": {{ goal_bar_max_kind|default("counter")|tojson }}', js)
         self.assertIn('"max_counter_id": "goal_val"', js)
 
         html, _cfg = template_codegen.compile_model(model)
         self.assertIn('data-spore-max-counter-id="goal_val"', html)
-        self.assertIn('data-spore-max-kind="counter"', html)
+        self.assertIn('data-spore-max-kind="{{ goal_bar_max_kind|default("counter") }}"', html)
 
     def test_sub_delta_counter_rule_compile(self):
         model = {
@@ -701,9 +743,10 @@ class SporeStudioDataFeaturesTests(unittest.TestCase):
             ],
         }
         html, _cfg = template_codegen.compile_model(model)
-        self.assertIn("150/200", html)
-        self.assertNotIn("150/75", html)
-        self.assertNotIn("150/9999", html)
+        shown = _first_paint(html, _cfg)
+        self.assertIn(">150/200</div>", shown)
+        self.assertNotIn("150/75", shown)
+        self.assertNotIn("150/9999", shown)
         js = spore_data_codegen.compile_spore_data_features(model)
         self.assertIn('"progressive": true', js)
         self.assertIn('"goals": [100, 200, 300]', js)

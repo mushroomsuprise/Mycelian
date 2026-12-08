@@ -431,7 +431,9 @@
                 const wide = buttons.length % 2 === 1 && i === buttons.length - 1 ? ' is-wide' : '';
                 const text = spin && !element.button_text ? 'Spin' : resolveButtonText(element);
                 let action = element.action || '';
-                let payload = element.data || {};
+                let payload = Object.assign({}, element.data || {});
+                // Names the control so a Spore Studio overlay runs its own settings.
+                if (element.id && payload.control_id === undefined) { payload.control_id = String(element.id); }
                 let tip = buttonTooltip(element);
                 if (element.type === 'spin_control') {
                     action = element.action || 'spin';

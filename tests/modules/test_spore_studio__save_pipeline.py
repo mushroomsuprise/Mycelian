@@ -176,7 +176,7 @@ def test_validate_name_container_route(sb):
     path = containers.container_path("scene")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text("x")
-    with pytest.raises(sp.SporeStudioError, match="container route"):
+    with pytest.raises(sp.SporeStudioError, match="already the web address of a scene"):
         sp._validate_name("scene")
 
 
@@ -391,6 +391,34 @@ def test_save_template_writes_all_files(sb):
     assert side["alert_system"] == "instant"
 
 
+def test_save_template_switching_alert_system_rebuilds_the_saved_overlay(sb):
+    """T1: switching "When an alert is already playing" changes the overlay already on disk."""
+    from modules.spore_studio import template_codegen as tc
+
+    user = "socket.on('chat_message', function () { window.kept = true; });"
+    sp.save_template(_model(alert_system="instant", advanced_js=user))
+    html = sb.html("demo").read_text(encoding="utf-8")
+    assert tc.html_alert_system(html) == "instant"
+
+    # The live preview of the unsaved switch is built on the new system too.
+    draft, _ = sp.compile_preview_draft(_model(alert_system="queue", advanced_js=user))
+    assert "socket.on('next_alert'" in draft and "socket.on('instant_alert'" not in draft
+
+    sp.save_template(_model(alert_system="queue", advanced_js=user))
+    html = sb.html("demo").read_text(encoding="utf-8")
+    cfg = json.loads(sb.config("demo").read_text(encoding="utf-8"))
+    assert cfg["alert_system"] == "queue" and tc.html_alert_system(html) == "queue"
+    assert "socket.on('next_alert'" in html and "sporeProcessNext" in html
+    assert "socket.on('instant_alert'" not in html
+    assert tc.extract_user_js(html) == user
+    assert 'id="title"' in html and 'data-mycelian-template="demo"' in html
+
+    sp.save_template(_model(alert_system="instant", advanced_js=user))
+    html = sb.html("demo").read_text(encoding="utf-8")
+    assert tc.html_alert_system(html) == "instant" and "sporeProcessNext" not in html
+    assert tc.extract_user_js(html) == user
+
+
 def test_save_template_sidecar_failure_raises_after_writing(sb, monkeypatch):
     monkeypatch.setattr(template_parser_back, "save_sidecar", lambda n, m: False)
     with pytest.raises(sp.SporeStudioError, match="couldn't write its own copy"):
@@ -514,11 +542,23 @@ def test_save_legacy_config_without_elements_list(sb):
 # ---------------------------------------------------------------- create_template
 
 def test_create_template_fresh(sb):
-    model = sp.create_template("fresh", alert_system="instant", design_width=0, design_height=300)
+    model = sp.create_template("fresh", alert_system="instant", design_width=None, design_height=300)
     assert model["design"] == {"width": 800, "height": 300}
     assert model["alert_system"] == "instant"
     assert sb.html("fresh").exists() and sb.sidecar("fresh").exists()
     assert (sb.assets / "fresh").is_dir()
+
+
+@pytest.mark.parametrize("w,h,expected", [
+    (0, 1, {"width": 50, "height": 50}),
+    (99999, 99999, {"width": 7680, "height": 4320}),
+    ("1280", 720.9, {"width": 1280, "height": 720}),
+    ("x", float("nan"), {"width": 800, "height": 200}),
+])
+def test_create_template_clamps_the_canvas_size(sb, w, h, expected):
+    model = sp.create_template("sized", design_width=w, design_height=h)
+    assert model["design"] == expected
+    assert json.loads(sb.sidecar("sized").read_text())["design"] == expected
 
 
 def test_create_template_rejects(sb):

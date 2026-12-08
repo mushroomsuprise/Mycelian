@@ -136,6 +136,22 @@ def test_sweep_stops_watching_assets_of_closed_previews():
     assert set(eng._preview_sessions) == {"live", "fresh", "closed"}  # not idle long enough to drop
 
 
+def test_sweep_keeps_templates_open_in_an_editor():
+    eng = _preview_engine()
+    eng._assets_watch_editor_sids = {}
+    eng.set_editor_assets_watch("ed1", "alerts")
+    eng.set_editor_assets_watch("ed2", "alerts")
+    eng._assets_watch_templates.add("stale")
+    eng._sweep_preview_sessions(10_000.0)
+    assert eng.get_assets_watch_templates() == ["alerts"]
+    eng.set_editor_assets_watch("ed1", None)  # one editor left: still watched
+    assert eng.get_assets_watch_templates() == ["alerts"]
+    eng.set_editor_assets_watch("ed2", "  ")
+    assert eng.get_assets_watch_templates() == []
+    eng.set_editor_assets_watch("", "x")  # no sid: ignored
+    assert eng.get_assets_watch_templates() == []
+
+
 def test_sweep_drops_idle_sessions():
     eng = _preview_engine()
     now = 10_000.0

@@ -65,13 +65,23 @@ def test_slugify_id():
 
 @pytest.mark.parametrize(
     "default,literal,rendered",
-    [(True, "true", "True"), (False, "false", "False"), (5, "5", "5"), (2.5, "2.5", "2.5"),
-     ("it's \\ ok", "'it\\'s \\\\ ok'", "it&#39;s \\ ok")],
+    [(True, "true)|string|lower", "true"), (False, "false)|string|lower", "false"), (5, "5)", "5"),
+     (2.5, "2.5)", "2.5"), ("it's \\ ok", "'it\\'s \\\\ ok')", "it&#39;s \\ ok")],
 )
 def test_html_jinja_default(default, literal, rendered):
     expr = tc._html_jinja_default("v", default)
-    assert expr == "{{ v|default(" + literal + ") }}"
+    assert expr == "{{ v|default(" + literal + " }}"
     assert _jinja(expr) == rendered
+
+
+def test_checkbox_config_values_render_lowercase():
+    # PA1: config checkboxes are JSON booleans; Jinja would print True/False.
+    assert _jinja(tc._html_jinja_default("v", True), v=False) == "false"
+    assert _jinja(tc._widget_jinja("e", "show_bar", "true"), e_show_bar=False) == "false"
+    assert _jinja(tc._widget_jinja("e", "show_bar", "false"), e_show_bar=True) == "true"
+    assert _jinja(tc._widget_jinja("e", "show_bar", "false")) == "false"
+    # Text fields keep their case.
+    assert _jinja(tc._widget_jinja("e", "title", "Hi"), e_title="Mixed") == "Mixed"
 
 
 def test_apply_counter_format_tokens():
@@ -104,8 +114,14 @@ def test_emit_result_font_face_variants(fonts):
     assert len(lines) == 1  # already emitted
     el = {"id": "w3"}  # exposed by default
     tc._emit_result_font_face(lines, seen, el, {"result_font_family": "Body"})
-    assert lines[-1].startswith('@font-face { font-family: "spore-el-w3-result"; ')
-    assert '{{ w3_result_font_family|default("Body.otf") }}' in lines[-1]
+    face = '@font-face { font-family: "spore-el-w3-result"; src: url("/assets/default_assets/fonts/{}"); }'
+    assert _jinja(lines[-1]) == face.replace("{}", "Body.otf")
+    assert _jinja(lines[-1], w3_result_font_family="Renogare.ttf") == face.replace("{}", "Renogare.ttf")
+    # A system font name from Source Settings loads no file.
+    assert _jinja(lines[-1], w3_result_font_family="Courier New") == ""
+    # Exposed but not a font file: still follows Source Settings.
+    tc._emit_result_font_face(lines, seen, {"id": "w4"}, {"result_font_family": "Arial"})
+    assert _jinja(lines[-1], w4_result_font_family="Body.otf") == face.replace("w3", "w4").replace("{}", "Body.otf")
 
 
 def test_compile_spore_font_css(fonts):
@@ -122,12 +138,41 @@ def test_compile_spore_font_css(fonts):
     rules = css.split("\n")
     assert rules[0] == ('@font-face { font-family: "spore-font-Renogare_ttf"; '
                         'src: url("/assets/default_assets/fonts/Renogare.ttf"); }')
-    assert rules[1].startswith('@font-face { font-family: "spore-el-d"; ')
-    assert len(rules) == 2
-    assert lookup["Renogare"] == lookup["Renogare.ttf"] == "spore-font-Renogare_ttf"
-    assert lookup["Body"] == "spore-el-d"
-    assert "Arial" not in lookup and "Ghost" not in lookup
+    # Exposed fonts are per element, never in the file-keyed lookup (PA2).
+    assert lookup == {"Renogare": "spore-font-Renogare_ttf", "Renogare.ttf": "spore-font-Renogare_ttf"}
+    out = _jinja(css)
+    assert '@font-face { font-family: "spore-el-d"; src: url("/assets/default_assets/fonts/Body.otf"); }' in out
+    assert '#d { font-family: "spore-el-d"; }' in out
+    # A non-file font (PA3) is written from its Source Settings value.
+    assert "#e { font-family: Ghost; }" in out
+    out = _jinja(css, d_font_family="Courier New", e_font_family="Renogare.ttf")
+    assert "#d { font-family: Courier New; }" in out and "spore-el-d" not in out
+    assert '@font-face { font-family: "spore-el-e"; src: url("/assets/default_assets/fonts/Renogare.ttf"); }' in out
+    assert '#e { font-family: "spore-el-e"; }' in out
+    # Quotes and braces can't break out of the rule.
+    out = _jinja(css, e_font_family='x"; } body { color: red')
+    assert "#e { font-family: x  body  color: red; }" in out
     assert tc._compile_spore_font_css(None) == ("", {})
+
+
+def test_shared_font_file_follows_each_element(fonts):
+    # PA2: two elements on the same font file keep separate families and fields.
+    model = {"template_name": "t", "alert_system": "instant", "elements": [
+        {"id": "a", "type": "text", "props": {"text": "A", "font_family": "Renogare.ttf"}},
+        {"id": "b", "type": "text", "props": {"text": "B", "font_family": "Renogare.ttf"}},
+        {"id": "c", "type": "text", "props": {"text": "C", "font_family": "Renogare.ttf"},
+         "source_settings_expose": {"font_family": False}},
+    ]}
+    html_text, cfg = tc.compile_model(model)
+    out = _jinja(html_text, a_font_family="Body.otf", DesignWidth=800, DesignHeight=200)
+    assert '#a { font-family: "spore-el-a"; }' in out and '#b { font-family: "spore-el-b"; }' in out
+    assert 'src: url("/assets/default_assets/fonts/Body.otf")' in out
+    assert 'font-family: "spore-el-b"; src: url("/assets/default_assets/fonts/Renogare.ttf")' in out
+    assert "font-family: spore-font-Renogare_ttf" in out  # c is baked in
+    fields = {row["id"]: row for row in cfg["elements"] if "id" in row}
+    assert fields["a_font_family"]["type"] == "select"
+    assert fields["a_font_family"]["options_from"] == "fonts"
+    assert "c_font_family" not in fields
 
 
 # ---------------------------------------------------------------- gradients / fills
@@ -286,9 +331,12 @@ def test_resolve_child_position():
 def test_element_style():
     el = {"position": {"x": 1, "y": 2}, "size": {"w": 3}, "props": {"accent_color": "#f00",
                                                                     "accent_background": "#0f0"},
-          "source_settings_expose": {}}
+          "source_settings_expose": {"accent_color": False, "accent_background": False}}
     assert tc._element_style(el) == ("left: 1px; top: 2px; width: 3px; --spore-accent: #f00; "
                                      "--spore-accent-bg: #0f0")
+    # Exposed accents come from a config-driven #eid rule instead (IW2 / PA7).
+    el["source_settings_expose"] = {}
+    assert tc._element_style(el) == "left: 1px; top: 2px; width: 3px"
     assert tc._element_style({"size": {"h": 4}}) == "left: 0px; top: 0px; height: 4px"
 
 
@@ -299,7 +347,10 @@ def test_element_style():
     ("shape", {"border_color": "#fff"}, False),
     ("shape", {"border_width": ""}, False),
     ("progress_bar", {"border_width": 2}, False),
-    ("poll", {"border_width": 2}, False),
+    ("poll", {"border_width": 2}, True),  # PA10
+    ("prediction", {"border_width": 2}, True),
+    ("stat_card", {"border_width": 2}, True),  # PA11
+    ("wheel", {"border_width": 2}, False),
 ])
 def test_element_style_border_defaults_to_solid(etype, props, solid):
     el = {"props": props, "source_settings_expose": {}}
@@ -454,7 +505,7 @@ def test_render_widget_subathon_timer():
     assert 'data-spore-type="subathon_timer"' in html
     assert 'data-spore-subathon-initial="{{ w_initial_s|default(7200) }}"' in html
     assert 'data-spore-subathon-cap="{{ w_cap_s|default(0) }}"' in html
-    assert 'data-spore-subathon-autostart="{{ w_subathon_autostart|default("true") }}"' in html
+    assert 'data-spore-subathon-autostart="{{ w_subathon_autostart|default("true")|string|lower }}"' in html
     assert '<div class="spore-subathon-time"></div><div class="spore-subathon-added"></div>' in html
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["subathon_timer"]} <= tc._NON_STYLE_PROP_KEYS
 
@@ -462,7 +513,7 @@ def test_render_widget_subathon_timer():
 def test_render_widget_minigames():
     trivia = _widget("trivia", {"show_board": False})
     assert 'data-spore-type="trivia"' in trivia and 'class="is-hidden ' in trivia
-    assert 'data-spore-mg-board="{{ w_show_board|default("false") }}"' in trivia
+    assert 'data-spore-mg-board="{{ w_show_board|default("false")|string|lower }}"' in trivia
     assert '<div class="spore-trivia-q"></div><div class="spore-trivia-choices"></div><div class="spore-mg-foot"></div></div>' in trivia
     marble = _widget("marble_race", {"join_text": "Say !hop"})
     assert 'data-spore-marble-join="{{ w_join_text|default("Say !hop") }}"' in marble
@@ -479,9 +530,9 @@ def test_render_widget_minigames():
 def test_render_widget_plinko():
     html = _widget("plinko", {"show_names": False, "peg_color": "#ff0000"})
     assert 'data-spore-type="plinko"' in html and 'class="is-hidden ' in html
-    assert 'data-spore-plinko-names="{{ w_show_names|default("false") }}"' in html
+    assert 'data-spore-plinko-names="{{ w_show_names|default("false")|string|lower }}"' in html
     assert 'data-spore-plinko-pegs="{{ w_peg_color|default("#ff0000") }}"' in html
-    assert 'data-spore-mg-board="{{ w_show_board|default("true") }}"' in html
+    assert 'data-spore-mg-board="{{ w_show_board|default("true")|string|lower }}"' in html
     assert '<canvas class="spore-plinko-canvas"></canvas><div class="spore-mg-foot"></div></div>' in html
     assert '<div class="spore-mg-timer"><i></i></div>' in html
 
@@ -489,7 +540,7 @@ def test_render_widget_plinko():
 def test_render_widget_qa_card():
     html = _widget("qa_card", {"hide_empty": False, "empty_text": ""})
     assert 'data-spore-type="qa_card"' in html and 'class="is-empty ' in html
-    assert 'data-spore-qa-hide-empty="{{ w_hide_empty|default("false") }}"' in html
+    assert 'data-spore-qa-hide-empty="{{ w_hide_empty|default("false")|string|lower }}"' in html
     assert 'data-spore-qa-empty="{{ w_empty_text|default("") }}"' in html
     assert '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div>' in html
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["qa_card"]} <= tc._NON_STYLE_PROP_KEYS
@@ -500,7 +551,7 @@ def test_render_widget_song_queue():
     assert 'data-spore-type="song_queue"' in html and 'class="is-empty ' in html
     assert 'data-spore-sq-title="{{ w_sq_title|default("") }}"' in html
     assert 'data-spore-sq-rows="{{ w_sq_rows|default(5) }}"' in html
-    assert 'data-spore-sq-hide-empty="{{ w_hide_empty|default("true") }}"' in html
+    assert 'data-spore-sq-hide-empty="{{ w_hide_empty|default("true")|string|lower }}"' in html
     assert '<div class="spore-sq-list"></div></div>' in html
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["song_queue"]} <= tc._NON_STYLE_PROP_KEYS
 
@@ -519,7 +570,7 @@ def test_render_widget_shoutout_card():
     html = _widget("shoutout_card", {"so_seconds": 30, "show_clip": False})
     assert 'data-spore-type="shoutout_card"' in html and 'class="is-hidden ' in html
     assert 'data-spore-so-seconds="{{ w_so_seconds|default(30) }}"' in html
-    assert 'data-spore-so-clip="{{ w_show_clip|default("false") }}"' in html
+    assert 'data-spore-so-clip="{{ w_show_clip|default("false")|string|lower }}"' in html
     assert '<div class="spore-so-clip"></div></div>' in html
     assert html.split(">", 1)[0].count("style=") == 1
     assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS["shoutout_card"]} <= tc._NON_STYLE_PROP_KEYS
@@ -532,8 +583,8 @@ def test_render_widget_leaderboard_and_credits():
     assert 'data-spore-lb-first="{{ w_first_color|default("#ff0000") }}"' in lb
     assert '<div class="spore-lb-rows"></div>' in lb
     cr = _widget("credits", {"loop": True, "auto_start": False, "credits_title": ""})
-    assert 'data-spore-credits-loop="{{ w_loop|default("true") }}"' in cr
-    assert 'data-spore-credits-autostart="{{ w_auto_start|default("false") }}"' in cr
+    assert 'data-spore-credits-loop="{{ w_loop|default("true")|string|lower }}"' in cr
+    assert 'data-spore-credits-autostart="{{ w_auto_start|default("false")|string|lower }}"' in cr
     assert 'data-spore-credits-title="{{ w_credits_title|default("") }}"' in cr
     for html in (lb, cr):
         assert html.split(">", 1)[0].count("style=") == 1  # colours ride on data attributes, not a 2nd style
@@ -544,7 +595,7 @@ def test_render_widget_leaderboard_and_credits():
 def test_render_widget_train_meter():
     html = _widget("train_meter", {"train_title": "", "hide_when_idle": "off", "per_level": 4})
     assert 'data-spore-type="train_meter"' in html
-    assert 'data-spore-train-hide-idle="{{ w_hide_when_idle|default("false") }}"' in html
+    assert 'data-spore-train-hide-idle="{{ w_hide_when_idle|default("false")|string|lower }}"' in html
     assert 'data-spore-train-per-level="{{ w_per_level|default(4) }}"' in html
     assert '<span class="spore-train-title">{{ w_train_title|default("") }}</span>' in html  # empty title kept
     for part in ("spore-train-level", "spore-train-fill", "spore-train-count", "spore-train-time", "spore-train-timer-fill"):
@@ -570,8 +621,10 @@ def test_render_widget_wheel(fonts):
     html = _widget("wheel", {"spin_ms": "bad", "variance": "no", "result_font_family": "Renogare"},
                    wheel_segments=[{"label": "A"}, "junk", {"label": 5, "color": "#123456"}])
     assert 'data-spore-wheel-ms="{{ w_spin_ms|default(4000) }}"' in html
-    assert 'data-spore-wheel-variance="{{ w_variance|default("false") }}"' in html
-    assert 'data-spore-wheel-result-font="spore-el-w-result"' in html
+    assert 'data-spore-wheel-variance="{{ w_variance|default("false")|string|lower }}"' in html
+    assert 'data-spore-wheel-result-font="spore-el-w-result"' in _jinja(html)
+    # A system font from Source Settings is used by name (PA3).
+    assert 'data-spore-wheel-result-font="Courier New"' in _jinja(html, w_result_font_family="Courier New")
     segs = json.loads(_jinja(html.split('data-spore-wheel-segments="')[1].split('">')[0]).replace("&#34;", '"')
                       .replace("&quot;", '"'))
     assert segs == [{"label": "A", "color": "#a855f7"}, {"label": "5", "color": "#123456"}]
@@ -581,8 +634,8 @@ def test_render_widget_wheel(fonts):
 
 def test_render_widget_now_playing_qr_embed_stat():
     np = _widget("now_playing", {"show_art": False})
-    assert 'data-spore-np-art="{{ w_show_art|default("false") }}"' in np
-    assert 'data-spore-np-title="{{ w_show_title|default("true") }}"' in np
+    assert 'data-spore-np-art="{{ w_show_art|default("false")|string|lower }}"' in np
+    assert 'data-spore-np-title="{{ w_show_title|default("true")|string|lower }}"' in np
     qr = _widget("qr", {"text": "https://x"})
     assert 'data-spore-qr-text="{{ w_text|default("https://x") }}"' in qr
     emb = _widget("embed", {"scale": "x", "refresh_seconds": "y", "url": "https://e"})
@@ -597,10 +650,10 @@ def test_render_widget_now_playing_qr_embed_stat():
 
 def test_render_widget_poll():
     html = _widget("poll", {"rotator_enabled": "off", "show_rank": True, "max_items": "4"})
-    assert 'data-spore-poll-rotator="{{ w_rotator_enabled|default("false") }}"' in html
-    assert 'data-spore-poll-rank="{{ w_show_rank|default("true") }}"' in html
+    assert 'data-spore-poll-rotator="{{ w_rotator_enabled|default("false")|string|lower }}"' in html
+    assert 'data-spore-poll-rank="{{ w_show_rank|default("true")|string|lower }}"' in html
     assert 'data-spore-poll-max="{{ w_max_items|default(4) }}"' in html
-    assert 'data-spore-poll-dim="{{ w_dim_losers|default("true") }}"' in html
+    assert 'data-spore-poll-dim="{{ w_dim_losers|default("true")|string|lower }}"' in html
     assert html.endswith("</div>")
     rendered = _jinja(html)
     assert 'data-spore-poll-layout="vertical"' in rendered
@@ -620,9 +673,30 @@ def test_render_text_counter_data_display():
     assert html.endswith('data-spore-type="text" data-spore-text-mode="static">'
                          '{{ e1Text|default("Hello")|safe }}</div>')
     c = tc._render_element(_el("counter", counter={"format": "{value} pts", "initial_value": 2}))
-    assert '{{ e1_format|default("2 pts")|safe }}' in c and 'data-spore-text-mode="counter"' in c
+    assert 'data-spore-text-mode="counter"' in c
+    assert _jinja(c).endswith(">2 pts</div>")
     d = tc._render_element(_el("data_display", data_display={"default_text": "?"}))
-    assert '{{ e1_format|default("?")|safe }}' in d
+    assert _jinja(d, e1_format="{value} bits").endswith(">?</div>")
+    hidden = tc._render_element(_el("text", start_hidden=True))
+    assert ' data-spore-hidden="true" ' in hidden
+
+
+def test_counter_first_paint_never_shows_raw_tokens():
+    # The page prints the counter's format from Source Settings with its start value filled
+    # in: a saved counter waits for the database before the script repaints it.
+    c = tc._render_element(_el("counter", counter={"format": "{value}/{max}", "initial_value": 3,
+                                                   "max": 75.0, "min": 0, "persist": True}))
+    assert _jinja(c).endswith(">3/75</div>")
+    assert _jinja(c, e1_format="{value} of {max} (from {min})").endswith(">3 of 75 (from 0)</div>")
+    goals = tc._render_element(_el("counter", counter={"format": "{value}/{max}", "progressive": True,
+                                                       "goals": [10, 20], "initial_value": 15}))
+    assert _jinja(goals, e1_format="{value}/{max}").endswith(">15/20</div>")
+    sc = _jinja(tc._render_element(_el("counter", {"scroll": True}, counter={"format": "{value}/{max}", "max": 5})),
+                e1_format="{value}/{max}")
+    assert "{value}" not in sc and "0/5" in sc
+
+
+def test_render_text_hidden_flag():
     hidden = tc._render_element(_el("text", start_hidden=True))
     assert ' data-spore-hidden="true" ' in hidden
 
@@ -640,38 +714,89 @@ def test_render_image_static_and_counter():
     assert 'data-spore-counter-id="el"' in html
 
 
+def test_image_without_a_file_draws_nothing():
+    # CV15: an Image block with no file rendered src="" and the browser drew a broken-image
+    # frame in the overlay, where the canvas shows nothing. A stylesheet rule hides it while
+    # its src is empty (also when the counter-image runtime clears it), never once set.
+    model = {"template_name": "t", "alert_system": "instant", "elements": [
+        {"id": "pic", "type": "image", "props": {"src": ""}},
+    ]}
+    html_text, _cfg = tc.compile_model(model)
+    out = _jinja(html_text, DesignWidth=800, DesignHeight=200)
+    assert 'id="pic"' in out and 'src=""' in out
+    # The generated block (the boilerplate's own base styles come first, with the same id).
+    styles = out.rsplit('<style id="spore-studio-styles">', 1)[1].split("</style>", 1)[0]
+    assert 'img.spore-element[data-spore-type="image"][src=""]' in styles
+    assert 'img.spore-element[data-spore-type="image"]:not([src]) { visibility: hidden; }' in styles
+    # A file set in Source Settings shows as usual (the rule only matches an empty src).
+    assert 'src="/x.png"' in _jinja(html_text, picSrc="/x.png", DesignWidth=800, DesignHeight=200)
+    # Templates without an Image block don't get the rule.
+    plain, _ = tc.compile_model({"template_name": "t", "alert_system": "instant", "elements": [
+        {"id": "t1", "type": "text", "props": {"text": "Hi"}}]})
+    assert tc.EMPTY_IMAGE_CSS not in plain
+
+
 def test_render_video_variants():
     html = tc._render_element(_el("video", {"src": "/v.mp4", "autoplay": True, "loop": True,
                                             "audio_src": "/a.mp3", "audio_volume": 0.5}))
-    assert '<video class="spore-video-visual" data-spore-type="video" autoplay loop muted playsinline>' in html
+    out = _jinja(html)
+    assert '<video class="spore-video-visual" data-spore-type="video" autoplay loop muted playsinline>' in out
     assert '<source src="{{ e1Src|default("/v.mp4") }}">' in html
-    assert '<audio id="e1_sporeAudio"' in html and 'data-spore-audio-volume="0.5"' in html
+    assert '<audio id="e1_sporeAudio"' in out and 'data-spore-audio-volume="0.5"' in out
     assert '{{ e1AudioSrc|default("/a.mp3") }}' in html
+    # PA6: every exported video field drives the markup.
+    out = _jinja(html, e1_muted=False, e1_loop=False, e1_audio_volume=0.2, e1_audio_fade_in_ms=300)
+    assert 'data-spore-type="video" autoplay playsinline>' in out
+    assert 'data-spore-audio-volume="0.2" data-spore-audio-fade-in="300"' in out
+    out = _jinja(html, e1_visual_kind="image")
+    assert '<img class="spore-video-visual" src="/v.mp4"' in out and "<video" not in out
+    assert 'data-spore-visual-kind="image"' in out
     gif = tc._render_element(_el("video", {"visual_kind": "IMAGE", "muted": False, "src": "/g.gif"}))
     assert '<img class="spore-video-visual" src="{{ e1Src|default("/g.gif") }}"' in gif
-    assert 'data-spore-visual-kind="image"' in gif
-    odd = tc._render_element(_el("video", {"visual_kind": "hologram", "muted": False}))
+    assert 'data-spore-visual-kind="image"' in _jinja(gif)
+    assert "<video" in _jinja(gif, e1_visual_kind="video")
+    odd = _jinja(tc._render_element(_el("video", {"visual_kind": "hologram", "muted": False})))
     assert 'data-spore-visual-kind="video"' in odd and " muted " not in odd
+    # Not exposed: baked in, no template syntax.
+    off = tc._render_element(_el("video", {"autoplay": False, "muted": True},
+                                 source_settings_expose={"autoplay": False, "muted": False, "loop": False,
+                                                         "visual_kind": False, "audio_volume": False}))
+    assert 'data-spore-type="video" muted playsinline>' in off and 'data-spore-visual-kind="video"' in off
+    assert 'data-spore-audio-volume="1.0"' in off
 
 
 def test_render_audio():
     html = tc._render_element(_el("audio", {"src": "/s.mp3", "volume": 0.3, "fade_in_ms": 100}))
     assert html.startswith('<audio id="e1" class="spore-element" data-spore-anim-in')
-    assert 'data-spore-audio-volume="0.3" data-spore-audio-fade-in="100"' in html
+    assert 'data-spore-audio-volume="0.3" data-spore-audio-fade-in="100"' in _jinja(html)
     assert "style=" not in html
+    out = _jinja(html, e1_volume=0.7, e1_fade_in_ms=0, e1_fade_out_ms=250)
+    assert ('data-spore-audio-volume="0.7" data-spore-audio-fade-in="0" '
+            'data-spore-audio-fade-out="250"') in out
 
 
 def test_render_progress_bar():
     html = tc._render_element(_el("progress_bar", {"border_radius": "x", "border_width": "y",
                                                    "fill_animation_duration_ms": "z"},
                                   progress_source={"counter_id": "c", "max_kind": "bogus"}))
-    assert 'data-spore-counter-id="c" data-spore-max-kind="fixed">' in html
-    assert "border-radius:8px" in html and "border:" not in html
+    out = _jinja(html)
+    assert ('data-spore-counter-id="c" data-spore-max-kind="fixed" data-spore-near-goal-threshold="90" '
+            'data-spore-near-goal-effect="none">') in out
+    assert "border-radius:8px" in out and "border:0px solid" in out
     assert "{{ e1_fill_animation_duration_ms|default(500) }}ms" in html
     html = tc._render_element(_el("progress_bar", {"border_width": 2, "border_color": "#f00"},
                                   progress_source={"max_kind": "counter", "max_counter_id": "goal"}))
     assert 'data-spore-max-counter-id="goal"' in html
-    assert 'border:2px solid {{ e1_border_color|default("#f00") }};' in html
+    assert "border:2px solid #f00;" in _jinja(html)
+    # PA6: radius, border width and the near-goal / max kind values follow Source Settings.
+    out = _jinja(html, e1_border_width=5, e1_border_radius=3, e1_near_goal_threshold=75,
+                 e1_near_goal_effect="pulse", e1_max_kind="fixed")
+    assert "border:5px solid #f00;" in out and out.count("border-radius:3px") == 2
+    assert 'data-spore-max-kind="fixed"' in out and 'data-spore-near-goal-threshold="75"' in out
+    assert 'data-spore-near-goal-effect="pulse"' in out
+    baked = tc._render_element(_el("progress_bar", {"border_width": 0, "border_radius": 4},
+                                   source_settings_expose={"border_width": False, "border_radius": False}))
+    assert "border:" not in baked and "border-radius:4px" in baked
     html = tc._render_element(_el("progress_bar", {}, progress_source={"max_kind": "counter"}))
     assert 'data-spore-max-counter-id="el"' in html
     rendered = _jinja(tc._render_element(_el("progress_bar", {"track_color": "#111", "fill_color": "#222"})))
@@ -679,32 +804,59 @@ def test_render_progress_bar():
 
 
 def test_render_shape():
-    assert "border-radius:50%;" in tc._render_element(_el("shape", {"shape_kind": "ELLIPSE"}))
-    assert "border-radius:6px;" in tc._render_element(_el("shape", {"border_radius": "6.4"}))
-    plain = tc._render_element(_el("shape", {"shape_kind": "star", "border_radius": "x"}))
+    assert "border-radius:50%;" in _jinja(tc._render_element(_el("shape", {"shape_kind": "ELLIPSE"})))
+    rect = tc._render_element(_el("shape", {"border_radius": "6.4"}))
+    assert "border-radius:6px;" in _jinja(rect)
+    # PA6: the Source Settings radius wins over the designed one; kind follows Source Settings.
+    assert "border-radius:20px;" in _jinja(rect, e1_border_radius=20)
+    out = _jinja(rect, e1_shape_kind="ellipse")
+    assert "border-radius:50%;" in out and 'data-spore-shape-kind="ellipse"' in out
+    plain = _jinja(tc._render_element(_el("shape", {"shape_kind": "star", "border_radius": "x"})))
     assert 'data-spore-shape-kind="rectangle"' in plain and "border-radius:" not in plain.split("style=")[1].split('"')[1]
+    # Only the radius exposed: the inline radius is dropped so the #eid rule applies.
+    only_radius = tc._render_element(_el("shape", {"border_radius": 9}, source_settings_expose={"shape_kind": False}))
+    assert "border-radius" not in only_radius
+    baked = tc._render_element(_el("shape", {"border_radius": 9},
+                                   source_settings_expose={"shape_kind": False, "border_radius": False}))
+    assert "border-radius: 9px" in baked and "{%" not in baked
 
 
 def test_render_divider():
-    h = tc._render_element(_el("divider", {"thickness": 0}))
+    h = _jinja(tc._render_element(_el("divider", {"thickness": 0})))
     assert 'data-spore-orientation="horizontal"' in h and "height:1px;width:100%;" in h
     v = tc._render_element(_el("divider", {"orientation": "Vertical", "thickness": "x", "color": "#abc"}))
-    assert "background:#abc;width:2px;height:100%;" in v
-    bad = tc._render_element(_el("divider", {"orientation": "diagonal"}))
+    assert "background:#abc;width:2px;height:100%;" in _jinja(v)
+    # PA6 / PA7: colour, thickness and orientation follow Source Settings.
+    out = _jinja(v, e1_color="#123456", e1_thickness=6, e1_orientation="horizontal")
+    assert "background:#123456;height:6px;width:100%;" in out and 'data-spore-orientation="horizontal"' in out
+    bad = _jinja(tc._render_element(_el("divider", {"orientation": "diagonal"})))
     assert 'data-spore-orientation="horizontal"' in bad
+    baked = tc._render_element(_el("divider", {"color": "#abc"}, source_settings_expose={
+        "color": False, "thickness": False, "orientation": False}))
+    assert "background:#abc;height:2px;width:100%;" in baked and "{{" not in baked
 
 
 def test_render_gradient():
     html = tc._render_element(_el("gradient", {"gradient_kind": "radial"}))
-    assert "background:radial-gradient(circle," in html and 'data-spore-type="gradient"' in html
+    assert "background:radial-gradient(circle," in _jinja(html) and 'data-spore-type="gradient"' in html
+    out = _jinja(html, e1_gradient_kind="linear", e1_angle=45)
+    assert "background:linear-gradient(45deg, #a855f7 0%, #1e293b 100%);" in out
+    baked = tc._render_element(_el("gradient", {"angle": 10}, source_settings_expose={
+        "gradient_kind": False, "angle": False}))
+    assert "background:linear-gradient(10deg, #a855f7 0%, #1e293b 100%);" in baked
 
 
 def test_render_marquee_and_scrolling_counter():
     html = tc._render_element(_el("marquee", {"text": "News", "speed": 0, "direction": "RIGHT", "gap": -5}))
-    assert 'data-spore-type="marquee"' in html and 'data-spore-marquee-speed="1"' in html
-    assert 'data-spore-marquee-direction="right"' in html and 'data-spore-marquee-gap="0"' in html
+    out = _jinja(html)
+    assert 'data-spore-type="marquee"' in out and 'data-spore-marquee-speed="1"' in out
+    assert 'data-spore-marquee-direction="right"' in out and 'data-spore-marquee-gap="0"' in out
     assert html.count('{{ e1Text|default("News")|safe }}') == 2
-    bad = tc._render_element(_el("marquee", {"speed": "x", "direction": "up", "gap": "y"}))
+    # PA7: speed, direction and gap follow Source Settings.
+    out = _jinja(html, e1_speed=20, e1_direction="left", e1_gap=12)
+    assert "--spore-marquee-duration:20s" in out and 'data-spore-marquee-direction="left"' in out
+    assert "--spore-marquee-gap:12px" in out
+    bad = _jinja(tc._render_element(_el("marquee", {"speed": "x", "direction": "up", "gap": "y"})))
     assert 'speed="8"' in bad and 'direction="left"' in bad and 'gap="48"' in bad
     sc = tc._render_element(_el("counter", {"scroll": True}, counter={"initial_value": 9}))
     assert 'data-spore-type="counter"' in sc and "spore-marquee" in sc and "e1_format" in sc
@@ -721,7 +873,8 @@ def test_render_clock_and_timer():
     rendered = _jinja(timer)
     assert 'data-spore-timer-mode="count_up"' in rendered
     assert 'data-spore-timer-limit="90"' in rendered and 'data-spore-timer-start="300"' in rendered
-    assert 'data-spore-timer-autostart="False"' in rendered and 'data-spore-timer-format="{m}m"' in rendered
+    assert 'data-spore-timer-autostart="false"' in rendered and 'data-spore-timer-format="{m}m"' in rendered
+    assert 'data-spore-timer-autostart="true"' in _jinja(timer, e1_auto_start=True)  # PA1
 
 
 def test_render_container_and_widget_dispatch():
@@ -775,12 +928,12 @@ def test_render_widget_viewer_queue_and_ad_countdown():
     vq = _widget("viewer_queue", {"vq_rows": 5, "show_notes": False})
     assert 'data-spore-type="viewer_queue"' in vq and 'class="is-closed ' in vq
     assert 'data-spore-vq-rows="{{ w_vq_rows|default(5) }}"' in vq
-    assert 'data-spore-vq-notes="{{ w_show_notes|default("false") }}"' in vq
+    assert 'data-spore-vq-notes="{{ w_show_notes|default("false")|string|lower }}"' in vq
     assert 'data-spore-vq-empty="{{ w_empty_text|default("Type {command} to get in line") }}"' in vq
     assert '<div class="spore-vq-playing"></div><div class="spore-vq-list"></div><div class="spore-vq-foot"></div></div>' in vq
     ad = _widget("ad_countdown", {"show_bar": False})
     assert 'data-spore-type="ad_countdown"' in ad and 'class="is-idle ' in ad
     assert 'data-spore-ad-warn="{{ w_warn_format|default("Ad break in {time}") }}"' in ad
-    assert 'data-spore-ad-bar="{{ w_show_bar|default("false") }}"' in ad
+    assert 'data-spore-ad-bar="{{ w_show_bar|default("false")|string|lower }}"' in ad
     for etype in ("viewer_queue", "ad_countdown"):
         assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS

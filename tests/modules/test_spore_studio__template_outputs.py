@@ -213,7 +213,25 @@ def test_scan_templates_combines_sources(tdir, monkeypatch):
         ("wheel", "spin_started", "scanned"),
     ]
     scanned = rows[0]
-    assert scanned["description"] == "Emitted by the plain template."
+    assert scanned["description"] == "Sent by the Plain template."
+    assert all(r["template_label"] == r["template"].capitalize() for r in rows)
+
+
+def test_template_display_name_and_older_generated_labels(tdir):
+    # U10: templates by their name in words; an older "<block id> <output>" label reads in words.
+    assert to.template_display_name("activity_feed") == "Activity feed"
+    assert to.template_display_name("myOverlay-2") == "MyOverlay 2"
+    assert to.template_display_name("") == ""
+    _write(tdir, "bitcounter", "", {"outputs": {
+        "bit_counter_changed": {"event": "counter_changed", "label": "bit_counter counter changed",
+                                "element_id": "bit_counter", "element_type": "counter", "generated": True},
+        "typed": {"event": "goal_reached", "label": "Big goal", "element_id": "bit_counter",
+                  "element_type": "counter", "generated": True},
+    }})
+    rows = {r["output_id"]: r for r in to._scan_templates()}
+    assert rows["bit_counter_changed"]["label"] == "Counter changed (Bit counter)"
+    assert rows["bit_counter_changed"]["template_label"] == "Bitcounter"
+    assert rows["typed"]["label"] == "Big goal"
 
 
 def test_scan_templates_unreadable_file_skipped(tdir, monkeypatch):
@@ -308,7 +326,7 @@ def test_merge_into_events(monkeypatch):
     assert len(core) == 1  # input list not mutated
     wheel = merged[1]
     assert wheel["origin"] == "template"
-    assert wheel["label"] == "Wheel result (w1)"
+    assert wheel["label"] == "W1 – Wheel result"  # the template's name in words first
     assert wheel["templates"] == ["w1", "w2"]
     assert [p["key"] for p in wheel["payload"]] == ["winner", "index"]
 

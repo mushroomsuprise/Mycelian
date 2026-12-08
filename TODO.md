@@ -18,7 +18,7 @@ Spore Studio:
     [x] - Redesign the Data Feed panel: Source > Filter > Value > Action, several feeds and several actions per feed, formula-based values (e.g. {gift_qty} * 60 added as seconds), a full-size dialog with a test panel, and read-only flow cards in the properties panel. Convert every shipped template and auto-convert user templates at startup (with backups).
     [ ] - Data feed cards: show "Fired N times this session / last fired" (needs the overlay or preview to report feed runs back to the editor)
     [ ] - Template codegen: elements that use the same font file share one font alias (the last element's), so per-element Font family settings stop working (seen in giveaway: keyword, count, closed and winner heading)
-    [ ] - Persisted counters: sporeDbGet returns the whole reply when it has no data field, so saved counter docs pick up junk keys (path, request_id, data: null). The counts are right
+    [x] - Persisted counters: sporeDbGet returns the whole reply when it has no data field, so saved counter docs pick up junk keys (path, request_id, data: null). The counts are right
     [ ] - List codegen still writes the old data-spore-list-source / -event / -alert-type attributes; remove them with the old list binder
 
 Chat Template:

@@ -633,7 +633,7 @@ def test_sources_cards(monkeypatch, timers):
         assert tab.sources_count.text == "4 sources" and tab.sources_count.visible
         big, bundle, alerts, chat = cards
         assert "is-container" in big.classes
-        assert "3 templates" in html_text(big) and "Container" in html_text(big)
+        assert "3 templates" in html_text(big) and "Scene" in html_text(big)
         assert "1 template<" in html_text(bundle)
         assert "2 controls" in html_text(alerts)
         assert "1 control<" in html_text(chat)

@@ -16,6 +16,7 @@
  *   .hm-switch, .hm-check   click toggles .is-on (illustration only).
  *   .hm-expansion      head click toggles .is-open.
  *   .hm-marker[data-n] <-> ol.hx-annotations li[data-n]  hover highlight.
+ *   figure.hx-shot .hx-shot-zoom  click enlarges the visible image; click or Esc closes.
  */
 (function () {
     if (window.MycelianHelp) return;
@@ -165,11 +166,45 @@
         save(key, state);
     }
 
+    /* ---- Screenshot lightbox ---------------------------------------- */
+
+    function closeLightbox() {
+        var box = document.querySelector('.hx-lightbox');
+        if (box) box.parentNode.removeChild(box);
+    }
+
+    function openLightbox(zoom) {
+        var imgs = zoom.querySelectorAll('img');
+        var shown = null;
+        for (var i = 0; i < imgs.length; i++) {
+            if (getComputedStyle(imgs[i]).display !== 'none') { shown = imgs[i]; break; }
+        }
+        if (!shown) return;
+        closeLightbox();
+        var box = document.createElement('div');
+        box.className = 'hx-lightbox';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', shown.getAttribute('alt') || 'Screenshot');
+        var big = document.createElement('img');
+        big.src = shown.currentSrc || shown.src;
+        big.alt = shown.alt;
+        box.appendChild(big);
+        document.body.appendChild(box);
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && document.querySelector('.hx-lightbox')) {
+            closeLightbox();
+            e.stopPropagation();
+        }
+    }, true);
+
     /* ---- Enhance a freshly rendered page ---------------------------- */
 
     function enhance(root) {
         root = root || document.querySelector('.help-doc');
         if (!root) return false;
+        closeLightbox();
 
         root.querySelectorAll('pre').forEach(function (pre) {
             if (pre.querySelector('.hx-copy-btn')) return;
@@ -194,7 +229,17 @@
 
     document.addEventListener('click', function (e) {
         var t = e.target;
+        if (t && t.closest && t.closest('.hx-lightbox')) {
+            closeLightbox();
+            return;
+        }
         if (!t || !t.closest || !t.closest('.help-doc')) return;
+
+        var zoom = t.closest('.hx-shot-zoom');
+        if (zoom) {
+            openLightbox(zoom);
+            return;
+        }
 
         var tab = t.closest('[data-tab]');
         if (tab) {

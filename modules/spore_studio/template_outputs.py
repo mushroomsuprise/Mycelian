@@ -178,6 +178,24 @@ def _humanize(name: str) -> str:
     return re.sub(r"[_\-]+", " ", name).strip().capitalize()
 
 
+def template_display_name(template_name: str) -> str:
+    """A template's name as a streamer reads it: "activity_feed" -> "Activity feed"."""
+    text = re.sub(r"[_\-\s]+", " ", str(template_name or "")).strip()
+    return text[:1].upper() + text[1:]
+
+
+def _in_words(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Adds ``template_label`` and puts an older generated "<block id> <output>" label in words."""
+    row["template_label"] = template_display_name(row.get("template") or "")
+    if row.get("generated") and row.get("element_id"):
+        try:
+            from .data_feed_registry import plain_output_label
+        except Exception:  # pragma: no cover - import cycles must not break discovery
+            return row
+        row["label"] = plain_output_label(row["label"], row["element_id"], row.get("element_type") or "")
+    return row
+
+
 def _normalize_payload(rows: Any) -> List[Dict[str, str]]:
     out: List[Dict[str, str]] = []
     if not isinstance(rows, list):
@@ -304,7 +322,7 @@ def _scan_templates() -> List[Dict[str, Any]]:
                     "output_id": event,
                     "event": event,
                     "label": _humanize(event),
-                    "description": f"Emitted by the {template_name} template.",
+                    "description": f"Sent by the {template_display_name(template_name)} template.",
                     "payload": [],
                     "match": {},
                     "element_id": "",
@@ -313,7 +331,7 @@ def _scan_templates() -> List[Dict[str, Any]]:
                     "origin": "scanned",
                 }
             )
-    return outputs
+    return [_in_words(row) for row in outputs]
 
 
 def _signature() -> Tuple[Any, ...]:
@@ -395,7 +413,8 @@ def merge_into_events(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if existing is None:
             entry = {
                 "event": name,
-                "label": f"{row['label']} ({row['template']})",
+                # "Bitcounter – Counter changed (Bit counter)", as the rule window's template list reads.
+                "label": f"{row.get('template_label') or template_display_name(row['template'])} – {row['label']}",
                 "alert_system": "either",
                 "description": row["description"],
                 "payload": [dict(p) for p in row["payload"]],

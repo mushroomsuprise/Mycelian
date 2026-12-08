@@ -57,7 +57,7 @@ def test_bad_numbers_dont_crash_the_timing():
 
 def test_saved_duration_keeps_the_users_choice():
     js = (STUDIO / "editor.js").read_text(encoding="utf-8")
-    assert "state.model.duration_seconds = Math.max(0.1, v);" in js
+    assert "state.model.duration_seconds = Math.min(DURATION_MAX_SECONDS, Math.max(DURATION_MIN_SECONDS, v));" in js
     src = (ROOT / "modules" / "spore_studio" / "save_pipeline.py").read_text(encoding="utf-8")
     assert 'model["duration_seconds"] = effective_duration_seconds(model)' not in src
     # The overlay still runs at least as long as the layout needs.
@@ -121,8 +121,8 @@ def test_create_size_input(value, expected):
 def test_editor_behaviour_fixes_are_in_place():
     js = (STUDIO / "editor.js").read_text(encoding="utf-8")
     # Drag listeners only live while the mouse is down.
-    assert 'document.addEventListener("mousemove", onDragMove);' in js
-    assert 'document.removeEventListener("mousemove", onDragMove);' in js
+    assert 'var fn = on ? "addEventListener" : "removeEventListener";' in js
+    assert 'document[fn]("mousemove", onDragMove);' in js
     # A click that doesn't move doesn't mark the template unsaved.
     assert "A click that didn't move anything is just a selection." in js
     # Undo decides by pending edits, not JSON equality.
@@ -134,10 +134,11 @@ def test_editor_behaviour_fixes_are_in_place():
     assert 'document.body.classList.contains("ss-tour-running")' in js
     # Renames and duplicates keep references straight.
     assert "rewriteModelRefs({ target_timer_id: 1" in js
-    assert "copy.counter.counter_id = cid;" in js
-    assert "nextControlId(dc.elements)" in js
+    assert "c.counter.counter_id = cid;" in js
+    assert "var id = nextControlId(controls);" in js
+    assert "newSourceControl(dc.elements)" in js
     # Timer "Custom" format and clock offset show their fields.
-    assert "customTimerFormat[el.id] = true;" in js
+    assert "customTimerFormat[el.id] = { future: state.future.length };" in js
     assert 'el.type === "clock" && entry.key === "timezone"' in js
     walkthrough = (STUDIO / "walkthrough.js").read_text(encoding="utf-8")
     assert 'document.body.classList.add("ss-tour-running");' in walkthrough
@@ -145,7 +146,9 @@ def test_editor_behaviour_fixes_are_in_place():
 
 def test_container_canvas_keeps_iframes_in_place():
     js = (STUDIO / "container_editor.js").read_text(encoding="utf-8")
-    assert 'canvas.textContent = "";' not in js
+    # The canvas is only emptied when no container is left; normal redraws restyle slots.
+    assert js.count('canvas.textContent = "";') <= 1
+    assert "// No container (the last one was deleted): nothing may stay drawn." in js
     assert "function createSlotFrame(slotId, src)" in js
     # Throttled measuring and per-axis offsets.
     assert "if (measureTimer) { return; }" in js

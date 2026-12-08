@@ -33,6 +33,35 @@ interactive pieces.
 |---|---|
 | `{{icon:settings}}` | Material icon (any name from fonts.google.com/icons) |
 | `{{brand:twitch}}` | Service mark: `twitch youtube spotify psn obs discord streamlabs streamelements internet` |
+| `{{shot:editor_canvas}}` | Screenshot, dark or light to match the theme (see Screenshots) |
+| `{{shot:editor_canvas\|Drag a block onto the canvas}}` | Same, with a caption (also the alt text) |
+
+## Screenshots
+
+Real screenshots live in `assets/shots/` as a pair, one per theme:
+
+```
+assets/shots/editor_canvas.dark.webp
+assets/shots/editor_canvas.light.webp
+```
+
+- **Names:** lowercase letters, digits, `_` and `-`; start with the area
+  (`spore_editor_toolbar`, `alerts_queue_list`). `.webp` is preferred, `.png`
+  works. If only one theme exists it shows in both, but capture both.
+- **Use:** put `{{shot:name}}` or `{{shot:name|Caption}}` on its own line, never
+  inside a `<p>` (it becomes a `<figure>`). Captions are plain text, no tokens.
+  Without a caption the alt text is the name humanized. The help window shows
+  the image for the active theme, sizes it from the file (no layout jump) and
+  enlarges it on click.
+- **Capture:** the app window at 1600×1000 (or the panel you are explaining,
+  cropped with some padding), device scale 1 or 2, in the default Dark and
+  Light themes. Keep callouts sparse and use the same numbers as the text.
+- **Save:** webp at quality ~85, under ~250 KB each (tests fail above 400 KB):
+  `.venv/bin/python -c "from PIL import Image; Image.open('x.png').save('x.webp', quality=85, method=6)"`.
+  Without webp, save an optimized PNG (`optimize=True`).
+- Tests fail when a page uses a shot with no image, when a file in
+  `assets/shots/` is badly named, or when no page uses it. Preview both themes
+  with `scripts/help_preview.py` (below).
 
 ## Document components (`hx-*`)
 

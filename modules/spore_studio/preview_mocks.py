@@ -850,7 +850,7 @@ def _collect_bound_events(model: Dict[str, Any]) -> List[str]:
         if not isinstance(element, dict):
             continue
         for binding in element.get("bindings") or []:
-            if isinstance(binding, dict):
+            if isinstance(binding, dict) and binding.get("enabled") is not False:
                 add(binding.get("event"))
         counter = element.get("counter")
         if isinstance(counter, dict):
@@ -931,7 +931,57 @@ def derive_preview_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "label": _registry_event_label(ev),
             }
         )
+    actions.extend(_rule_source_mocks(model, {a["event"] for a in actions}))
     return actions
+
+
+def _rule_source_mocks(model: Dict[str, Any], taken: set) -> List[Dict[str, Any]]:
+    """Test buttons for rules on a Stream Deck key or a Twitch API request.
+
+    Each carries ``data``: the press payload (the key's sample data) or a sample response
+    with the rule's ``requestId``, which the emit route sends as-is.
+    """
+    from .data_feed_registry import streamdeck_key_event, twitch_request_id
+
+    out: List[Dict[str, Any]] = []
+    sdo = model.get("streamdeck_options") if isinstance(model.get("streamdeck_options"), dict) else {}
+    keys = sdo.get("actions") if isinstance(sdo.get("actions"), dict) else {}
+    seen: set = set(taken)
+    for element in model.get("elements") or []:
+        if not isinstance(element, dict):
+            continue
+        for feed in element.get("data_feed") or []:
+            if not isinstance(feed, dict) or feed.get("enabled") is False:
+                continue
+            src = feed.get("source") if isinstance(feed.get("source"), dict) else {}
+            kind = src.get("kind")
+            if kind == "streamdeck":
+                key_id = str(src.get("streamdeck_action") or "").strip()
+                event = streamdeck_key_event(model, key_id)
+                if not event or event in seen:
+                    continue
+                seen.add(event)
+                spec = keys.get(key_id) if isinstance(keys.get(key_id), dict) else {}
+                data = spec.get("default_data") if isinstance(spec.get("default_data"), dict) else {}
+                name = str(spec.get("name") or key_id)
+                out.append({"event": event, "label": f"Stream Deck: {name}", "data": dict(data)})
+            elif kind == "twitch_api":
+                rid = twitch_request_id(element.get("id"), feed.get("id"))
+                if rid in seen:
+                    continue
+                seen.add(rid)
+                # Fixed sample (it is saved in the template's config).
+                sample = {
+                    "success": True,
+                    "requestId": rid,
+                    "data": {"data": [{"id": "12345678", "login": "previewuser", "display_name": "PreviewStreamer"}]},
+                }
+                out.append({
+                    "event": "twitch-api-response",
+                    "label": f"Twitch API response ({element.get('id')})",
+                    "data": sample,
+                })
+    return out
 
 
 def supported_events() -> Tuple[str, ...]:

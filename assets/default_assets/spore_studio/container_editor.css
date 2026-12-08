@@ -48,7 +48,7 @@
     display: inline-block;
 }
 
-#ss-root.ss-root--containers #mc-dirty:empty { display: none !important; }
+#ss-root.ss-root--containers #mc-dirty:empty:not(.is-saved) { display: none !important; }
 
 .ss-panel-container-blocks,
 .ss-panel-container-inspector {
@@ -70,10 +70,13 @@
     margin: 0 0 8px;
 }
 
-.mc-group { margin-bottom: 8px; }
+.mc-group { margin-bottom: 10px; }
 
 .mc-group h4 {
-    margin: 8px 2px 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 2px 6px;
     font-size: 10px;
     font-weight: 750;
     color: var(--ss-text-muted);
@@ -81,37 +84,87 @@
     letter-spacing: 0.06em;
 }
 
-.mc-template {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 30px;
-    padding: 0 8px;
-    border: 1px solid transparent;
-    border-radius: var(--ss-radius);
-    cursor: grab;
-    font-size: 12.5px;
-    font-weight: 550;
+.mc-group__count {
+    margin-left: auto;
+    font-weight: 650;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
 }
 
-.mc-template:hover { background: var(--ss-soft); border-color: var(--ss-border); }
-.mc-template__icon {
+/* Library cards: a proportional thumbnail, name, kind and size; click adds, drag places. */
+.mc-template {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 6px 8px 6px 6px;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius-lg);
+    background: var(--ss-card);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+.mc-template:hover { border-color: var(--ss-accent-line); background: var(--ss-soft); }
+.mc-template:focus { outline: none; }
+.mc-template:focus-visible { border-color: var(--ss-accent); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
+.mc-template:active { cursor: grabbing; }
+
+.mc-template__thumb {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 52px;
+    height: 34px;
     flex: none;
-    border-radius: 6px;
-    background: var(--ss-soft-2);
-    color: var(--ss-text-2);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--ss-text) 7%, var(--ss-bg));
+    color: var(--ss-text-muted);
+    overflow: hidden;
 }
-.mc-template__icon .ss-ic { width: 13px; height: 13px; }
-.mc-template__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mc-template__drag { width: 14px; height: 14px; color: var(--ss-text-muted); opacity: 0; }
-.mc-template:hover .mc-template__drag { opacity: 1; }
+.mc-template__thumb .ss-ic { width: 15px; height: 15px; }
+.mc-template__shape {
+    display: block;
+    box-sizing: border-box;
+    border: 1.5px solid var(--ss-accent);
+    border-radius: 2px;
+    background: var(--ss-accent-soft);
+}
+.mc-template[data-kind="legacy"] .mc-template__shape { border-color: var(--ss-text-muted); background: var(--ss-soft-2); }
 
-.mc-template:active { cursor: grabbing; }
+.mc-template__text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 1px; }
+.mc-template__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--ss-text);
+}
+.mc-template__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--ss-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.mc-template__used {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--ss-accent-soft);
+    /* The accent mixed toward the text colour: readable on the soft chip in both themes. */
+    color: color-mix(in srgb, var(--ss-accent) 45%, var(--ss-text));
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.mc-template__add { width: 15px; height: 15px; flex: none; color: var(--ss-text-muted); opacity: 0; transition: opacity 0.12s ease; }
+.mc-template:hover .mc-template__add,
+.mc-template:focus-visible .mc-template__add { opacity: 1; color: var(--ss-accent); }
 
 #mc-canvas-scroll {
     flex: 1;
@@ -120,63 +173,154 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    /* Room above the top boxes for their name tags. */
+    padding: 32px 16px 24px;
 }
+
+/* Zoomed past the window: scroll from the top-left corner instead of cutting the scene off. */
+#mc-canvas-scroll.mc-overflow-x { justify-content: flex-start; }
+#mc-canvas-scroll.mc-overflow-y { align-items: flex-start; }
 
 #mc-canvas {
     position: relative;
     transform-origin: top left;
     background-color: transparent;
     background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-    box-shadow: 0 0 0 1px var(--ss-checker-border);
+        linear-gradient(to right, color-mix(in srgb, var(--ss-text) 9%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--ss-text) 9%, transparent) 1px, transparent 1px);
+    box-shadow: 0 0 0 calc(1px / var(--mc-zoom, 1)) var(--ss-checker-border);
     flex-shrink: 0;
 }
 
+/* Not clipped, so the resize handles and the name tag stay whole; .mc-clip clips the template. */
 .mc-slot {
     position: absolute;
     box-sizing: border-box;
+    overflow: visible;
+    border: calc(1.5px / var(--mc-zoom, 1)) solid var(--ss-accent-line, color-mix(in srgb, var(--ss-accent) 55%, transparent));
+    background: color-mix(in srgb, var(--ss-accent) 7%, transparent);
+}
+
+.mc-slot:hover { border-color: color-mix(in srgb, var(--ss-accent) 75%, transparent); }
+
+.mc-slot .mc-clip {
+    position: absolute;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--ss-accent) 65%, white);
-    background: rgba(0, 0, 0, 0.2);
 }
 
+/* Sizes divided by the canvas zoom stay the same on screen at any zoom. */
 .mc-slot.is-selected {
-    outline: 2px solid var(--ss-accent);
+    border-color: var(--ss-accent);
+    outline: calc(1px / var(--mc-zoom, 1)) solid var(--ss-accent);
     outline-offset: 0;
-    box-shadow: 0 0 0 5px var(--ss-accent-soft);
+    box-shadow: 0 0 0 calc(4px / var(--mc-zoom, 1)) var(--ss-accent-soft);
 }
 
-.mc-slot.is-missing { border-color: var(--ss-error); }
+.mc-slot:focus { outline: none; }
+.mc-slot:focus-visible {
+    outline: calc(2px / var(--mc-zoom, 1)) dashed var(--ss-accent);
+    outline-offset: calc(2px / var(--mc-zoom, 1));
+}
+
+.mc-slot.is-missing { border-color: var(--ss-error); border-style: dashed; }
+
+/* A box that has closed up (0px) still shows where it is. */
+.mc-slot.is-collapsed {
+    min-width: calc(6px / var(--mc-zoom, 1));
+    min-height: calc(6px / var(--mc-zoom, 1));
+    border-style: dashed;
+    background: transparent;
+}
 
 .mc-slot iframe,
 .mc-slot .mc-clip {
     pointer-events: none;
 }
 
-.mc-slot__label {
+/*
+ * Name tags sit in their own layer above every box: a box drawn on top never hides another
+ * box's name, and a tiny or closed-up box stays easy to pick. A tag sits just above its box,
+ * so it never covers the template; boxes at the very top of the scene get it inside instead.
+ */
+.mc-tags {
     position: absolute;
-    left: 4px;
-    top: 4px;
-    z-index: 3;
-    max-width: calc(100% - 8px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 10.5px;
-    font-weight: 650;
-    padding: 2px 7px;
-    border-radius: 6px;
-    color: #fff;
-    background: rgba(0, 0, 0, 0.65);
+    inset: 0;
+    /* Boxes use their Z-order (0-999, a closed-up box 1000); the space drawings 1001-1006. */
+    z-index: 1100;
     pointer-events: none;
 }
 
-.mc-slot.is-selected .mc-slot__label {
+.mc-slot__tag {
+    position: absolute;
+    /* left/top are the box's corner; set by the editor. */
+    transform: translate(calc(-1.5px / var(--mc-zoom, 1)), calc(-100% - 8px / var(--mc-zoom, 1)));
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: calc(4px / var(--mc-zoom, 1));
+    box-sizing: border-box;
+    max-width: max(var(--mc-box-w, 100%), calc(240px / var(--mc-zoom, 1)));
+    height: calc(20px / var(--mc-zoom, 1));
+    padding: 0 calc(7px / var(--mc-zoom, 1));
+    border-radius: calc(6px / var(--mc-zoom, 1));
+    border: calc(1px / var(--mc-zoom, 1)) solid var(--ss-border-strong);
+    background: var(--ss-bg-elevated);
+    color: var(--ss-text);
+    font-size: calc(11px / var(--mc-zoom, 1));
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 calc(1px / var(--mc-zoom, 1)) calc(4px / var(--mc-zoom, 1)) rgba(0, 0, 0, 0.25);
+}
+
+/* Clear of the top-left resize handle and its hit area. */
+.mc-slot__tag.is-inside,
+.mc-slot__tag.is-nudged {
+    transform: translate(calc(9px / var(--mc-zoom, 1)), calc(9px / var(--mc-zoom, 1)));
+    max-width: max(calc(var(--mc-box-w, 100%) - 18px / var(--mc-zoom, 1)), calc(160px / var(--mc-zoom, 1)));
+}
+
+/* Still crowded inside its box: one line further down. */
+.mc-slot__tag.is-inside.is-stacked,
+.mc-slot__tag.is-nudged.is-stacked {
+    transform: translate(calc(9px / var(--mc-zoom, 1)), calc(33px / var(--mc-zoom, 1)));
+}
+
+/* Crowded: drop the sizing word and shorten the name... */
+.mc-slot__tag.is-compact {
+    max-width: max(min(var(--mc-box-w, 100%), calc(120px / var(--mc-zoom, 1))), calc(64px / var(--mc-zoom, 1)));
+}
+.mc-slot__tag.is-compact .mc-badge { display: none; }
+
+/* ...or, if it would still cover another tag, show it only while its box is hovered or focused. */
+.mc-slot__tag.is-tucked { visibility: hidden; }
+.mc-slot__tag.is-peek { z-index: 2; visibility: visible; max-width: none; }
+.mc-slot__tag.is-peek .mc-badge { display: inline; }
+.mc-slot__tag.is-selected { z-index: 1; }
+
+.mc-slot__tag.has-space { border-left: calc(3px / var(--mc-zoom, 1)) solid var(--mc-space-color, var(--ss-accent)); }
+
+.mc-slot__role { display: inline-flex; flex: none; color: var(--ss-text-muted); }
+.mc-slot__role .ss-ic { width: calc(11px / var(--mc-zoom, 1)); height: calc(11px / var(--mc-zoom, 1)); }
+.mc-slot__tag.has-space .mc-slot__role { color: var(--mc-space-color, var(--ss-accent)); }
+
+.mc-slot__label {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mc-slot__tag.is-selected {
     background: var(--ss-accent);
+    border-color: var(--ss-accent);
     color: var(--color-text-inverse, #fff);
 }
+.mc-slot__tag.is-selected .mc-slot__role,
+.mc-slot__tag.is-selected .mc-badge { color: inherit; }
+.mc-slot__tag.is-missing { border-color: var(--ss-error); color: var(--ss-error); }
+.mc-slot__tag.is-selected.is-missing { background: var(--ss-error); color: #fff; }
 
 .mc-placeholder {
     position: absolute;
@@ -184,10 +328,11 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     color: var(--ss-text);
-    font-size: 13px;
+    font-size: calc(13px / var(--mc-zoom, 1));
     text-align: center;
-    padding: 8px;
+    padding: calc(8px / var(--mc-zoom, 1));
 }
 
 .mc-designated {
@@ -199,7 +344,7 @@
 
 .mc-gutter {
     position: absolute;
-    z-index: 30;
+    z-index: 1004;
     background: color-mix(in srgb, var(--ss-accent) 40%, transparent);
 }
 
@@ -210,35 +355,84 @@
     position: absolute;
     background: var(--ss-warn);
     pointer-events: none;
-    z-index: 40;
+    z-index: 1006;
 }
 
 .mc-guide--v { width: 1px; top: 0; bottom: 0; }
 .mc-guide--h { height: 1px; left: 0; right: 0; }
 
+/* Resize handles: small white squares with an accent edge, like the template canvas. */
 .mc-handle {
+    --mc-h: calc(9px / var(--mc-zoom, 1));
     position: absolute;
-    width: 8px;
-    height: 8px;
-    background: var(--ss-accent);
-    border: 1px solid #fff;
-    z-index: 5;
+    box-sizing: border-box;
+    width: var(--mc-h);
+    height: var(--mc-h);
+    border-radius: calc(2px / var(--mc-zoom, 1));
+    background: #fff;
+    border: calc(1.5px / var(--mc-zoom, 1)) solid var(--ss-accent);
+    z-index: 7;
 }
 
-.mc-handle--e { right: -4px; top: 50%; margin-top: -4px; cursor: ew-resize; }
-.mc-handle--s { bottom: -4px; left: 50%; margin-left: -4px; cursor: ns-resize; }
-.mc-handle--se { right: -4px; bottom: -4px; cursor: nwse-resize; }
-.mc-handle--w { left: -4px; top: 50%; margin-top: -4px; cursor: ew-resize; }
-.mc-handle--n { top: -4px; left: 50%; margin-left: -4px; cursor: ns-resize; }
+/* A bigger invisible target than the drawn square. */
+.mc-handle::before {
+    content: "";
+    position: absolute;
+    inset: calc(-4px / var(--mc-zoom, 1));
+}
 
+.mc-handle--e { right: calc(var(--mc-h) / -2); top: 50%; margin-top: calc(var(--mc-h) / -2); cursor: ew-resize; }
+.mc-handle--s { bottom: calc(var(--mc-h) / -2); left: 50%; margin-left: calc(var(--mc-h) / -2); cursor: ns-resize; }
+.mc-handle--se { right: calc(var(--mc-h) / -2); bottom: calc(var(--mc-h) / -2); cursor: nwse-resize; }
+.mc-handle--w { left: calc(var(--mc-h) / -2); top: 50%; margin-top: calc(var(--mc-h) / -2); cursor: ew-resize; }
+.mc-handle--n { top: calc(var(--mc-h) / -2); left: 50%; margin-left: calc(var(--mc-h) / -2); cursor: ns-resize; }
+.mc-handle--ne { right: calc(var(--mc-h) / -2); top: calc(var(--mc-h) / -2); cursor: nesw-resize; }
+.mc-handle--sw { left: calc(var(--mc-h) / -2); bottom: calc(var(--mc-h) / -2); cursor: nesw-resize; }
+.mc-handle--nw { left: calc(var(--mc-h) / -2); top: calc(var(--mc-h) / -2); cursor: nwse-resize; }
+/* Short (or narrow) on screen: no top/bottom (left/right) handles, so the middle still moves the box. */
+.mc-slot.is-short > .mc-handle--n,
+.mc-slot.is-short > .mc-handle--s,
+.mc-slot.is-narrow > .mc-handle--e,
+.mc-slot.is-narrow > .mc-handle--w { display: none; }
+/* Thin on screen (a line): the corners would sit on the side handles, so dragging one sideways
+   also changed the height. Only the side handles stay. */
+.mc-slot.is-flat > .mc-handle--nw,
+.mc-slot.is-flat > .mc-handle--ne,
+.mc-slot.is-flat > .mc-handle--sw,
+.mc-slot.is-flat > .mc-handle--se,
+.mc-slot.is-slim > .mc-handle--nw,
+.mc-slot.is-slim > .mc-handle--ne,
+.mc-slot.is-slim > .mc-handle--sw,
+.mc-slot.is-slim > .mc-handle--se { display: none; }
+/* Tiny both ways: only the bottom-right corner, just outside the box with a smaller target,
+   so a press anywhere on the box moves it. */
+.mc-slot.is-short.is-narrow > .mc-handle:not(.mc-handle--se) { display: none; }
+.mc-slot.is-short.is-narrow > .mc-handle--se {
+    display: block;
+    right: calc(var(--mc-h) * -1 - 1px / var(--mc-zoom, 1));
+    bottom: calc(var(--mc-h) * -1 - 1px / var(--mc-zoom, 1));
+}
+.mc-slot.is-short.is-narrow > .mc-handle::before { inset: 0; }
+
+/* Panning: hold Space, use the middle button, or drag empty canvas. */
+#mc-canvas-scroll.mc-pan-ready,
+#mc-canvas-scroll.mc-pan-ready .mc-slot { cursor: grab; }
+#mc-canvas-scroll.mc-panning,
+#mc-canvas-scroll.mc-panning .mc-slot { cursor: grabbing; }
+
+/* Problems with the scene: one row each, icon + sentence + a button that points at the boxes. */
 .mc-warnings {
     margin: 10px 12px 0;
-    padding: 8px 10px;
-    border: 1px solid color-mix(in srgb, var(--ss-warn) 40%, transparent);
+    padding: 6px 8px 6px 10px;
+    max-height: 132px;
+    overflow-y: auto;
+    border: 1px solid color-mix(in srgb, var(--ss-warn) 45%, transparent);
+    border-left: 3px solid var(--ss-warn);
     border-radius: 10px;
-    background: color-mix(in srgb, var(--ss-warn) 12%, transparent);
+    background: color-mix(in srgb, var(--ss-warn) 10%, var(--ss-card));
     color: var(--ss-text);
-    font-size: 12px;
+    font-size: 12.5px;
+    line-height: 1.4;
 }
 
 .mc-inline {
@@ -292,38 +486,121 @@
 .mc-check input:checked::after { transform: translateX(14px); background: #fff; }
 .mc-check input:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
 
-.mc-sub {
+/* ------------------------------------------------------------------ scene inspector */
+
+/* The host is a plain column here: the header card and each section are their own cards,
+   like the template inspector. */
+#mc-inspector-host.ss-pane-card {
+    border: 0 !important;
+    background: transparent;
+    padding: 0 !important;
+    margin: 10px 10px 0;
+}
+#mc-inspector-host > .ss-empty { padding: 24px 12px; text-align: center; line-height: 1.5; }
+#mc-inspector-host > .ss-empty .ss-btn { margin-top: 12px; }
+.mc-head { margin-bottom: 8px; }
+.mc-head .ss-elhead__text { min-width: 0; }
+.mc-head__edit { flex: none; }
+.mc-inspector-hint { margin: 2px 4px 10px; font-size: 11.5px; line-height: 1.45; }
+.mc-section .ss-collapse__body > .ss-form-row:last-child,
+.mc-section .ss-collapse__body > .mc-check:last-child { margin-bottom: 0; }
+.mc-section .ss-collapse__title { white-space: nowrap; }
+
+/* "ADVANCED" between the everyday sections and the rest. */
+.mc-more {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 14px 0 8px;
-    padding-top: 12px;
-    border-top: 1px solid var(--ss-border);
+    gap: 8px;
+    margin: 14px 4px 8px;
     font-size: 10.5px;
     font-weight: 750;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ss-text-muted);
 }
+.mc-more::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--ss-border); }
 
-.mc-sub .ss-ic { width: 13px; height: 13px; }
+.mc-help {
+    margin: -2px 0 10px;
+    color: var(--ss-text-muted);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.mc-actions { margin: 0 0 10px; }
+.mc-remove { margin-top: 12px; gap: 6px; }
+.mc-remove .ss-ic { width: 14px; height: 14px; }
+.mc-inline--4 { gap: 6px; }
+
+/* Gap slider and its number on one line. */
+.mc-gap { display: flex; align-items: center; gap: 8px; }
+.mc-gap input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.mc-gap input[type="number"] { flex: 0 0 72px; width: 72px; }
+
+/* Sizing: three picture cards. */
+.mc-size-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.mc-size-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 4px 8px;
+    border: 1px solid var(--ss-border);
+    border-radius: 10px;
+    background: var(--ss-soft);
+    color: var(--ss-text-2);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 650;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+}
+.mc-size-card:hover:not(:disabled) { border-color: var(--ss-accent-line); color: var(--ss-text); }
+.mc-size-card.is-on { border-color: var(--ss-accent); background: var(--ss-accent-soft); color: var(--ss-text); }
+.mc-size-card:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.mc-size-card.is-disabled { opacity: 0.45; cursor: not-allowed; }
+.mc-size-card__name { display: block; overflow-wrap: anywhere; }
+
+.mc-pic { width: 48px; height: 32px; flex: none; overflow: visible; }
+.mc-pic rect, .mc-pic path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mc-pic__box { stroke: var(--ss-text-muted); fill: color-mix(in srgb, var(--ss-text-muted) 10%, transparent) !important; }
+.mc-pic__box--fill { fill: color-mix(in srgb, var(--ss-text-muted) 22%, transparent) !important; }
+.mc-pic__ghost { stroke: var(--ss-border-strong); stroke-dasharray: 2.5 2.5; }
+.mc-pic__other { stroke: var(--ss-border-strong); }
+.mc-pic__content { stroke: none; fill: var(--ss-text-2) !important; opacity: 0.55; }
+.mc-pic__pin, .mc-pic__arrow { stroke: var(--ss-text-muted); }
+.mc-size-card.is-on .mc-pic__box,
+.mc-size-card.is-on .mc-pic__pin,
+.mc-size-card.is-on .mc-pic__arrow { stroke: var(--ss-accent); }
+.mc-size-card.is-on .mc-pic__box { fill: color-mix(in srgb, var(--ss-accent) 14%, transparent) !important; }
+.mc-size-card.is-on .mc-pic__box--fill { fill: color-mix(in srgb, var(--ss-accent) 26%, transparent) !important; }
+.mc-size-card.is-on .mc-pic__content { fill: var(--ss-accent) !important; opacity: 0.8; }
 
 .mc-url {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: -2px 0 10px;
-    padding: 6px 8px;
+    margin: -2px 0 6px;
+    padding: 2px 2px 2px 8px;
     border-radius: 8px;
     background: var(--ss-soft);
     border: 1px solid var(--ss-border);
-    font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color: var(--ss-text-2);
     overflow: hidden;
 }
 
-.mc-url .ss-ic { width: 13px; height: 13px; color: var(--ss-accent); }
-.mc-url span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-url > .ss-ic { width: 13px; height: 13px; flex: none; color: var(--ss-accent); }
+.mc-url__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
+.mc-url__copy { flex: none; }
+.mc-url__copy .ss-ic { width: 14px; height: 14px; }
 
 .mc-pct {
     color: var(--ss-text-muted);
@@ -405,9 +682,14 @@
 
 .ss-form-row .mc-space-dot + select { width: calc(100% - 16px); }
 
+/* "Shares space with": label above, colour dot and list side by side. */
+.ss-form-row.mc-space-row { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.mc-space-row > label { flex: 1 0 100%; }
+.ss-form-row.mc-space-row > select { flex: 1 1 0; width: auto; min-width: 0; }
+
 .mc-limits { display: flex; flex-direction: column; gap: 0; }
 
-.mc-limit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ss-form-row.mc-limit { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mc-limit > label { flex: 1 0 100%; }
 .mc-limit input { flex: 1 1 0; min-width: 0; }
 .mc-limit .mc-unit { flex: 0 0 auto; width: auto; }
@@ -423,12 +705,61 @@
 
 .mc-space-card__head { display: flex; align-items: center; margin-bottom: 4px; }
 .mc-space-card__head input { flex: 1 1 auto; min-width: 0; }
+.mc-space-card__name {
+    min-height: 28px;
+    box-sizing: border-box;
+    background: var(--ss-soft);
+    color: var(--ss-text);
+    border: 1px solid var(--ss-border-strong);
+    border-radius: var(--ss-radius);
+    padding: 4px 8px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    outline: none;
+}
+.mc-space-card__name:focus { border-color: var(--ss-accent-line); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
 .mc-space-card__detail { margin-bottom: 6px; color: var(--ss-text-2); font-size: 11.5px; line-height: 1.4; }
 
-/* Toolbar: Simulate. */
-.mc-simulate { display: inline-flex; align-items: center; gap: 4px; }
+/* Scene bottom bar: Pretend content is · Placeholders · zoom. It lives inside #mc-stage-wrap,
+   which only Scenes mode shows, so nothing here can leak into Templates mode. */
+#mc-stage-wrap { padding-bottom: 58px; box-sizing: border-box; }
+.mc-bottom-bar { gap: 2px; max-width: calc(100% - 28px); box-sizing: border-box; }
+.mc-simulate { display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 0 6px; }
+.mc-simulate__label { font-weight: 600; color: var(--ss-text-2); white-space: nowrap; }
+#mc-btn-placeholders.ss-zoom-bar__btn.is-on { border: 0; background: var(--ss-accent-soft); color: var(--ss-accent-text, var(--ss-accent)); }
+@media (max-width: 1365px) { .mc-simulate__label { display: none; } }
+.mc-simulate__icon { line-height: 0; }
 .mc-simulate__icon .ss-ic { width: 15px; height: 15px; color: var(--ss-text-muted); }
-.mc-simulate select { max-width: 170px; }
+
+/* Live / Empty / Half / Full */
+.mc-sim-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--ss-soft);
+    border: 1px solid var(--ss-border);
+}
+.mc-sim-seg__opt {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ss-text-2);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mc-sim-seg__opt:hover:not(:disabled) { background: var(--ss-soft-2); color: var(--ss-text); }
+.mc-sim-seg__opt.is-on { background: var(--ss-accent-soft); color: var(--ss-accent-text, var(--ss-accent)); }
+.mc-sim-seg__opt:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+.mc-sim-seg__opt:disabled { cursor: not-allowed; }
+.mc-sim-seg.is-disabled { opacity: 0.5; }
+.mc-sim-seg.is-disabled .mc-sim-seg__opt.is-on { background: var(--ss-soft-2); color: var(--ss-text-2); }
+.mc-sim-seg.is-mixed { border-style: dashed; border-color: var(--ss-accent-line); }
+.mc-zoom-value { text-align: center; color: var(--ss-text); font-weight: 600; }
 
 .mc-simulating {
     display: flex;
@@ -447,35 +778,38 @@
 .mc-simulating[hidden] { display: none; }
 
 /* Warnings: one line each, with a button that points at the boxes. */
-.mc-warnings { display: flex; flex-direction: column; gap: 6px; }
+.mc-warnings { display: flex; flex-direction: column; gap: 4px; }
 .mc-warnings[hidden] { display: none; }
-.mc-warning { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.mc-warning__show { flex: none; padding: 2px 8px; font-size: 11px; }
+.mc-warning { display: flex; align-items: flex-start; gap: 8px; }
+.mc-warning__icon { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--ss-warn); }
+.mc-warning__text { flex: 1 1 auto; min-width: 0; }
+.mc-warning__show { flex: none; min-height: 24px; padding: 0 9px; font-size: 11.5px; }
 
-/* Canvas indicators (editor only). Text sizes undo the canvas zoom so they stay readable. */
+/* The sizing word in a box's name tag ("Fits content", "pretend empty"). */
 .mc-badge {
-    position: absolute;
-    right: 4px;
-    top: 4px;
-    z-index: 4;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: calc(100% - 8px);
-    padding: calc(2px / var(--mc-zoom, 1)) calc(7px / var(--mc-zoom, 1));
-    border-radius: calc(6px / var(--mc-zoom, 1));
-    border: calc(1.5px / var(--mc-zoom, 1)) solid transparent;
-    background: rgba(0, 0, 0, 0.72);
-    color: #fff;
-    font-size: calc(10.5px / var(--mc-zoom, 1));
-    font-weight: 650;
-    white-space: nowrap;
-    pointer-events: none;
+    /* When the tag runs out of room the sizing word gives way first; the box's name stays. */
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ss-text-muted);
+    font-weight: 600;
 }
+.mc-badge.is-simulated { color: color-mix(in srgb, var(--ss-accent) 45%, var(--ss-text)); }
+.mc-slot__tag.is-selected .mc-badge.is-simulated { color: inherit; text-decoration: underline dotted; }
 
-.mc-badge .ss-ic { width: 1.2em; height: 1.2em; }
-.mc-badge--fixed { opacity: 0.75; }
-.mc-badge.is-simulated { background: color-mix(in srgb, var(--ss-accent) 75%, black); }
+/* Read by screen readers, not shown (the pin icon already says "Fixed"). */
+.mc-sr {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
 
 .mc-slot.is-flagged {
     outline: calc(3px / var(--mc-zoom, 1)) solid var(--ss-warn);
@@ -484,20 +818,20 @@
 
 .mc-space {
     position: absolute;
-    z-index: 25;
+    z-index: 1001;
     box-sizing: border-box;
     border: calc(2px / var(--mc-zoom, 1)) dashed var(--mc-space-color, var(--ss-accent));
     border-radius: calc(4px / var(--mc-zoom, 1));
     pointer-events: none;
 }
 
-.mc-space::before {
-    content: attr(data-label);
+/* Under the space; name tags of the boxes below make room for it. */
+.mc-space__label {
     position: absolute;
-    left: -2px;
-    bottom: 100%;
+    left: calc(-2px / var(--mc-zoom, 1));
+    top: 100%;
     padding: calc(1px / var(--mc-zoom, 1)) calc(6px / var(--mc-zoom, 1));
-    border-radius: calc(4px / var(--mc-zoom, 1)) calc(4px / var(--mc-zoom, 1)) 0 0;
+    border-radius: 0 0 calc(4px / var(--mc-zoom, 1)) calc(4px / var(--mc-zoom, 1));
     background: var(--mc-space-color, var(--ss-accent));
     color: #111;
     font-size: calc(10.5px / var(--mc-zoom, 1));
@@ -506,7 +840,7 @@
 }
 
 .mc-designated {
-    z-index: 26;
+    z-index: 1002;
     border-width: calc(1.5px / var(--mc-zoom, 1));
 }
 
@@ -518,8 +852,9 @@
     bottom: 2px;
     padding: 0 calc(5px / var(--mc-zoom, 1));
     border-radius: calc(4px / var(--mc-zoom, 1));
-    background: rgba(0, 0, 0, 0.7);
-    color: var(--ss-warn);
+    border: calc(1px / var(--mc-zoom, 1)) solid var(--ss-warn);
+    background: var(--ss-bg-elevated);
+    color: var(--ss-text);
     font-size: calc(10px / var(--mc-zoom, 1));
     font-weight: 650;
     white-space: nowrap;
@@ -527,26 +862,26 @@
 
 .mc-min-line {
     position: absolute;
-    z-index: 26;
+    z-index: 1002;
     border-top: calc(1.5px / var(--mc-zoom, 1)) dashed var(--ss-info);
     pointer-events: none;
 }
 
 .mc-min-line--h { border-top: 0; border-left: calc(1.5px / var(--mc-zoom, 1)) dashed var(--ss-info); }
-.mc-min-line::after { top: 2px; bottom: auto; color: var(--ss-info); }
+.mc-min-line::after { top: 2px; bottom: auto; border-color: var(--ss-info); }
 .mc-min-line--h::after { left: 4px; right: auto; }
 
 /* Hatched edge where a fills-leftover box is being cropped. */
 .mc-crop {
     position: absolute;
-    z-index: 27;
+    z-index: 1003;
     background: repeating-linear-gradient(135deg, var(--ss-error) 0 4px, transparent 4px 8px);
     opacity: 0.85;
 }
 
 .mc-flow {
     position: absolute;
-    z-index: 31;
+    z-index: 1005;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -559,5 +894,5 @@
     font-size: 14px;
     font-weight: 800;
     line-height: 1;
-    cursor: help;
+    pointer-events: none;
 }

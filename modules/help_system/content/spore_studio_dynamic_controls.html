@@ -1,247 +1,243 @@
-<p class="hx-lead">Dynamic controls are buttons and counter boxes you add to a template in Spore Studio. They show up on Mycelian's <a href="help:source_controls">Source Controls</a> tab, so you can pause alerts, bump a score or start a timer during a stream without opening the editor.</p>
+<p class="hx-lead">Source Controls are buttons, switches, sliders, counter boxes and timer buttons that you add to a template. After you save, they appear on Mycelian's <strong>Source Controls</strong> tab, so during a stream you can show a logo, bump a score, start a countdown or pause alerts without opening Spore Studio.</p>
 
 <div class="hx-meta">
-  <span>{{icon:schedule}} About 3 minutes</span>
-  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Source Controls</span></span></span>
+  <span>{{icon:schedule}} About 4 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Settings</span><span>Source Controls</span></span></span>
 </div>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Layer</th><th>Where</th><th>What you do there</th></tr></thead>
+<thead><tr><th>Where</th><th>What you do there</th></tr></thead>
 <tbody>
-<tr><td><strong>Authoring</strong></td><td>Spore Studio → <strong>Source Controls</strong> inspector tab</td><td>Add controls and choose what each one does</td></tr>
-<tr><td><strong>Runtime</strong></td><td>Mycelian → <strong>Source Controls</strong> main tab</td><td>Click the controls while live</td></tr>
+<tr><td>Spore Studio → <strong>Template settings</strong> sheet → <strong>Source Controls</strong></td><td>Add controls and choose what each one does</td></tr>
+<tr><td>Mycelian → <strong>Source Controls</strong> tab (or the OBS dock)</td><td>Click the controls while you are live. See <a href="help:source_controls">Source Controls</a>.</td></tr>
 </tbody>
 </table></div>
 
-<p>Controls are saved as <code>dynamic_controls</code> in <code>templates/template_configs/&lt;name&gt;.json</code> when you click <strong>Save</strong>.</p>
+<h2>Find the Source Controls section</h2>
 
-<h2>Add controls</h2>
+<p>Source Controls belong to the whole template, not to one block, so they live in the <strong>Template settings</strong> sheet. There are three ways in:</p>
 
-<section class="hx-guide" data-guide="spore_studio_dynamic_controls_add" data-title="Dynamic controls">
+<ul>
+  <li>Click {{icon:settings}} <strong>Settings</strong> in the left rail, then <strong>Source Controls</strong> in the sheet's list. The number next to it is how many controls the template has.</li>
+  <li>Click an empty part of the canvas so nothing is selected. The inspector shows a summary of the template; click the <strong>Source Controls</strong> row.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on a Mac) to open the command palette and type <em>source controls</em>.</li>
+</ul>
 
+{{shot:spore_controls_summary|With nothing selected, the template summary shows how many Source Controls the template has. Click the row to open them.}}
+
+<p>The sheet's footer says <strong>Changes apply right away. Save the template to keep them.</strong> Controls are part of the template, so they only reach Mycelian when you click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>⌘</kbd>+<kbd>S</kbd>).</p>
+
+<h2>Add a control</h2>
+
+<section class="hx-guide" data-guide="spore_controls_add" data-title="Add a Source Control">
   <div class="hx-step">
-    <h3>Open the Source Controls tab</h3>
-    <p>Open a Spore Studio template and choose {{icon:toggle_on}} <strong>Source Controls</strong> in the inspector. A template without controls shows <em>No source controls yet</em>. Legacy templates show <em>"Source Controls are available for Spore Studio templates."</em> instead.</p>
+    <h3>Click Add control</h3>
+    <p>Each click of {{icon:add}} <strong>Add control</strong> adds a card. The new card already does something useful, so it works without custom code:</p>
+    <ul>
+      <li>If the template has a Counter block, you get a <strong>Counter control</strong> named <em>Counter</em> for the first counter, with a step of 1.</li>
+      <li>Otherwise you get a <strong>Button</strong> with the action <strong>Toggle element</strong> and button text <strong>Show / hide</strong>. It targets the block you had selected (or the first block) and is named after it, for example <em>Show or hide title</em>.</li>
+    </ul>
   </div>
-
   <div class="hx-step">
-    <h3>Click Add control and fill in the card</h3>
-    <p>Click {{icon:add}} <strong>Add control</strong>. Each click adds a card. A new card is a <strong>Button</strong> with id <code>control_N</code>, label <code>New control</code>, action <strong>Custom template socket event</strong> and button text <code>Run</code>. The fields change with the type.</p>
-
-    <div class="hx-split">
-      <div>
-    <figure class="hx-figure">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-insp">
-          <div class="hm-ssb-tabs">
-            <span title="Properties"><span class="hx-mi">tune</span><b>Properties</b></span><span title="Bindings"><span class="hx-mi">bolt</span><b>Bindings</b></span><span title="Stream Deck"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span><span class="is-active" title="Source Controls"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span><span title="Advanced JS"><span class="hx-mi">code</span><b>Advanced JS</b></span><span title="Canvas"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span>
-          </div>
-          <div class="hm-ssb-body">
-            <span class="hm-ssb-btn is-primary is-wide"><span class="hx-mi">add</span>Add control</span>
-            <div data-tabs>
-              <div class="hm-subtabs">
-                <span class="hm-subtab is-active" data-tab="btn">Button</span>
-                <span class="hm-subtab" data-tab="ctr">Counter control</span>
-                <span class="hm-subtab" data-tab="tmr">Timer control</span>
-              </div>
-              <div data-panel="btn">
-                <div class="hm-ssb-card">
-                  <div class="hm-ssb-fr"><label>Control id</label><span class="hm-ssb-in">pause_btn</span></div>
-                  <div class="hm-ssb-fr"><label>Type <span class="hm-marker" data-n="1"></span></label><span class="hm-ssb-in hm-ssb-sel">Button</span></div>
-                  <div class="hm-ssb-fr"><label>Label</label><span class="hm-ssb-in">Pause alerts</span></div>
-                  <div class="hm-ssb-fr"><label>Action <span class="hm-marker" data-n="2"></span></label><span class="hm-ssb-in hm-ssb-sel">Toggle alerts pause</span></div>
-                  <div class="hm-ssb-fr"><label>Button text</label><span class="hm-ssb-in">Pause / resume</span></div>
-                  <span class="hm-ssb-btn">Remove</span>
-                </div>
-              </div>
-              <div data-panel="ctr">
-                <div class="hm-ssb-card">
-                  <div class="hm-ssb-fr"><label>Control id</label><span class="hm-ssb-in">score_box</span></div>
-                  <div class="hm-ssb-fr"><label>Type</label><span class="hm-ssb-in hm-ssb-sel">Counter control</span></div>
-                  <div class="hm-ssb-fr"><label>Label</label><span class="hm-ssb-in">Score</span></div>
-                  <div class="hm-ssb-fr"><label>Counter <span class="hm-marker" data-n="3"></span></label><span class="hm-ssb-in hm-ssb-sel">score (game_score)</span></div>
-                  <div class="hm-ssb-fr"><label>Default step</label><span class="hm-ssb-in">1</span></div>
-                  <span class="hm-ssb-btn">Remove</span>
-                </div>
-              </div>
-              <div data-panel="tmr">
-                <div class="hm-ssb-card">
-                  <div class="hm-ssb-fr"><label>Control id</label><span class="hm-ssb-in">round_timer_timer_controls</span></div>
-                  <div class="hm-ssb-fr"><label>Type</label><span class="hm-ssb-in hm-ssb-sel">Timer control</span></div>
-                  <div class="hm-ssb-fr"><label>Label</label><span class="hm-ssb-in">Timer round_timer</span></div>
-                  <div class="hm-ssb-fr"><label>Timer <span class="hm-marker" data-n="4"></span></label><span class="hm-ssb-in hm-ssb-sel">round_timer</span></div>
-                  <span class="hm-ssb-btn">Remove</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>Spore Studio inspector, Source Controls tab. Click the tabs above the card to compare the three card layouts.</figcaption>
-    </figure>
-      </div>
-      <div>
-    <ol class="hx-annotations">
-      <li data-n="1"><strong>Type</strong> decides how the control looks in Source Controls. See the table below.</li>
-      <li data-n="2"><strong>Action</strong> is what the overlay does. Counter and timer controls have no Action field; they always adjust their counter or timer.</li>
-      <li data-n="3"><strong>Counter</strong> lists the Counter blocks in this template as <em>block id (counter id)</em>. It says "(no counters in template)" if there are none.</li>
-      <li data-n="4">Adding a <strong>Timer</strong> block creates this control for you, labelled <code>Timer &lt;block id&gt;</code>. Deleting the timer removes it.</li>
-    </ol>
-      </div>
-    </div>
+    <h3>Pick a type and an action</h3>
+    <p>Change <strong>Type</strong> to decide how the control looks in Mycelian, and <strong>Action</strong> to decide what it does. Until you type your own label or button text, they follow your choice: switch the action to <strong>Hide element</strong> and the label becomes <em>Hide title</em>.</p>
   </div>
-
   <div class="hx-step">
-    <h3>Save, then use it live</h3>
-    <p>Click <strong>Save</strong>. On Mycelian's <strong>Source Controls</strong> tab the template gets a card with your controls, in the order you added them:</p>
-
-    <div class="hx-split">
-      <div>
-        <figure class="hx-figure">
-          <div class="hm">
-            <div class="hm-sc-card hm-sc-solo">
-              <div class="hm-sc-card-head"><span class="hm-sc-name">game_hud</span><span class="hm-sc-count">3</span><span class="hm-sc-open"><span class="hx-mi">tune</span></span></div>
-              <div class="hm-sc-card-body">
-                <div class="hm-sc-btns"><span class="hm-sc-btn is-wide">Pause / resume</span></div>
-                <div class="hm-sc-row"><span class="hm-sc-label">Score</span><span class="hm-sc-tools"><span class="hm-sc-stepper"><span class="is-minus">−</span><span class="is-amount">1</span><span class="is-plus">+</span></span><span class="hm-sc-iconbtn"><span class="hx-mi">restart_alt</span></span></span></div>
-                <div class="hm-sc-row"><span class="hm-sc-label">Timer round_timer</span><span class="hm-sc-seg"><span class="is-go"><span class="hx-mi">play_arrow</span>Start</span><span class="is-pause"><span class="hx-mi">pause</span>Stop</span><span><span class="hx-mi">restart_alt</span></span></span></div>
-              </div>
-            </div>
-          </div>
-          <figcaption>The template's card on the Source Controls tab and in the OBS dock.</figcaption>
-        </figure>
-      </div>
-      <div>
-        <ul>
-          <li>The card is titled with the template name, exactly as saved, and shows how many controls it has.</li>
-          <li>A button shows its <strong>Button text</strong> (or its label when that is empty). Buttons in a row share a two-per-row grid.</li>
-          <li>A counter control has an amount box between <strong>−</strong> and <strong>+</strong>, filled with the <strong>Default step</strong>. <strong>−</strong> and <strong>+</strong> change the counter by that amount; {{icon:restart_alt}} resets it to its initial value. You can type a different amount before clicking.</li>
-          <li>A timer control has <strong>Start</strong>, <strong>Stop</strong> (pauses) and {{icon:restart_alt}} reset. It works in the OBS dock too.</li>
-        </ul>
-      </div>
-    </div>
+    <h3>Save and use it</h3>
+    <p>Click <strong>Save</strong>. On Mycelian's <strong>Source Controls</strong> tab the template gets a card with your controls, in the order they appear in the sheet.</p>
   </div>
-
 </section>
 
-<h2>Control types</h2>
+{{shot:spore_controls_sheet|The Source Controls section of the Template settings sheet. The new card is a Show / hide button for the selected text block.}}
+
+<p>A template without controls shows <strong>No source controls yet</strong>. The blue box at the top of the section repeats the three steps: add a control, save, then use it from Mycelian's Source Controls tab.</p>
+
+<h3>The fields on a card</h3>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Type</th><th>In Source Controls</th><th>Sends</th></tr></thead>
+<thead><tr><th>Field</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td><strong>Button</strong></td><td>One button</td><td>The action, once per click</td></tr>
-<tr><td><strong>Toggle</strong></td><td>A switch</td><td>The action with <code>enabled</code> true or false</td></tr>
-<tr><td><strong>Text input</strong></td><td>A text box</td><td>The action with the typed text as <code>text</code></td></tr>
-<tr><td><strong>Number input</strong></td><td>A number box</td><td>The action with the number as <code>value</code></td></tr>
-<tr><td><strong>Slider</strong></td><td>A slider</td><td>The action with the slider position as <code>value</code></td></tr>
-<tr><td><strong>Select</strong></td><td>Not drawn yet. The Source Controls tab shows <em>"Unknown control type: select"</em>.</td><td>Nothing</td></tr>
-<tr><td><strong>Counter control</strong></td><td><strong>−</strong>, amount box, <strong>+</strong> and a reset button</td><td>Adjust counter on the chosen counter</td></tr>
-<tr><td><strong>Timer control</strong></td><td><strong>Start</strong>, <strong>Stop</strong> and a reset button</td><td>Start, pause or reset the chosen timer</td></tr>
+<tr><td><strong>Label</strong></td><td>The control's heading in Source Controls.</td></tr>
+<tr><td><strong>Type</strong></td><td>Button, Toggle, Text input, Number input, Slider, Counter control or Timer control. See the next table.</td></tr>
+<tr><td><strong>Action</strong></td><td>What happens when the control is used: in this overlay, or in Mycelian itself. Counter and timer controls have no Action field; they always change their counter or timer.</td></tr>
+<tr><td><strong>Button text</strong></td><td>Buttons only. The words on the button. When it is empty the button shows the label.</td></tr>
+<tr><td><strong>Minimum</strong>, <strong>Maximum</strong>, <strong>Step</strong></td><td>Sliders (0, 100, 1 to start) and number inputs (0, 999999, 1).</td></tr>
+<tr><td><strong>Counter</strong>, <strong>Default step</strong></td><td>Counter controls. Pick a Counter block; the step is the amount the − and + buttons start with.</td></tr>
+<tr><td><strong>Timer</strong></td><td>Timer controls. The timer that the control starts, pauses or resets.</td></tr>
+<tr><td>The action's own fields</td><td>For example <strong>Element</strong> for Show, Hide and Toggle element, or <strong>Counter</strong> and <strong>Change</strong> for Adjust counter.</td></tr>
 </tbody>
 </table></div>
 
-<div class="hx-callout hx-note"><p>The editor sets the type, label and action for inputs, sliders, toggles and selects. It has no fields for ranges or option lists; those come from the template's JSON config. See <a href="help:template_configuration">Configuring Template Settings</a>.</p></div>
+<p>The × in a card's corner removes the control.</p>
+
+<h3>Control types</h3>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Type</th><th>In Mycelian</th><th>Sends</th></tr></thead>
+<tbody>
+<tr><td><strong>Button</strong></td><td>One button</td><td>The action, once per click</td></tr>
+<tr><td><strong>Toggle</strong></td><td>A switch</td><td>The action, with on or off</td></tr>
+<tr><td><strong>Text input</strong></td><td>A text box</td><td>The action with the text, a moment after you stop typing</td></tr>
+<tr><td><strong>Number input</strong></td><td>A number box</td><td>The action with the number, as you type</td></tr>
+<tr><td><strong>Slider</strong></td><td>A slider with its value in a chip</td><td>The action with the slider's value</td></tr>
+<tr><td><strong>Counter control</strong></td><td>−, an amount box, + and a {{icon:restart_alt}} reset button</td><td>Adds, subtracts or resets the chosen counter</td></tr>
+<tr><td><strong>Timer control</strong></td><td>{{icon:play_arrow}} <strong>Start</strong>, {{icon:pause}} <strong>Stop</strong> and {{icon:restart_alt}} reset</td><td>Starts, pauses or resets the chosen timer</td></tr>
+</tbody>
+</table></div>
+
+<p>Templates made before this version may have a <strong>Select</strong> control. The Type list shows it as <em>select (no longer supported)</em>; pick another type.</p>
 
 <h2>Actions</h2>
 
-<p>The <strong>Action</strong> list uses these labels. Pick one per control.</p>
+<p>The <strong>Action</strong> list is split into three groups.</p>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
-    <button data-tab="alerts" class="is-active">Alert queue</button>
-    <button data-tab="tmpl">Counters and elements</button>
-    <button data-tab="other">Other</button>
+    <button data-tab="overlay" class="is-active">In this overlay</button>
+    <button data-tab="mycelian">In Mycelian</button>
+    <button data-tab="advanced">Advanced</button>
   </div>
-  <div class="hx-tab-panel" data-panel="alerts">
+  <div class="hx-tab-panel" data-panel="overlay">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Label</th><th>Id</th><th>Effect</th></tr></thead>
+    <thead><tr><th>Action</th><th>What it does</th><th>Fields</th></tr></thead>
     <tbody>
-    <tr><td>Pause alerts</td><td><code>pause_alerts</code></td><td>Pause the alert queue</td></tr>
-    <tr><td>Resume alerts</td><td><code>resume_alerts</code></td><td>Resume it</td></tr>
-    <tr><td>Toggle alerts pause</td><td><code>toggle_alerts</code></td><td>Pause if running, resume if paused</td></tr>
-    <tr><td>Skip current alert</td><td><code>skip_alert</code></td><td>Stop the alert that is playing at once; the next one starts (same as <strong>Skip</strong> on the Activity Feed)</td></tr>
-    <tr><td>Clear alert queue</td><td><code>clear_alert_queue</code></td><td>Drop every waiting alert</td></tr>
-    <tr><td>Refresh alerts</td><td><code>refresh_alerts</code></td><td>Send <code>refresh-alerts</code> to overlays</td></tr>
-    <tr><td>Q&amp;A: show next question</td><td><code>qa_next</code></td><td>Answer the question on screen and show the next one in the <a href="help:chatbot_qa">Q&amp;A queue</a></td></tr>
-    <tr><td>Q&amp;A: hide question</td><td><code>qa_hide</code></td><td>Take the question off screen</td></tr>
-    <tr><td>Q&amp;A: approve oldest</td><td><code>qa_approve_next</code></td><td>Approve the oldest question waiting for a mod</td></tr>
-    <tr><td>Games: start trivia / marble race / bits race / Plinko</td><td><code>minigame_trivia</code>, <code>minigame_marble_race</code>, <code>minigame_bar_race</code>, <code>minigame_plinko</code></td><td>Start that <a href="help:chatbot_games">mini-game</a> with its saved settings</td></tr>
-    <tr><td>Games: skip ahead</td><td><code>minigame_skip</code></td><td>End the join phase, the current question, the bits race or Plinko drops now</td></tr>
-    <tr><td>Games: stop</td><td><code>minigame_stop</code></td><td>Stop the game without results</td></tr>
-    <tr><td>Spotify: play / pause, next song, previous song</td><td><code>spotify_toggle</code>, <code>spotify_next</code>, <code>spotify_previous</code></td><td>Control Spotify (Premium, and a sign-in that allows control: Settings → Spotify → Connect)</td></tr>
-    <tr><td>Queue: pick next / pick at random / open / close / clear</td><td><code>queue_next</code>, <code>queue_random</code>, <code>queue_open</code>, <code>queue_close</code>, <code>queue_clear</code></td><td>Run the <a href="help:chatbot_queue">viewer queue</a></td></tr>
-    <tr><td>Ads: snooze the next ad / run an ad</td><td><code>ad_snooze</code>, <code>ad_run_60</code>, <code>ad_run_90</code>, <code>ad_run_180</code></td><td>Snooze the next Twitch ad 5 minutes, or start one now (see <a href="help:chatbot_ads">Ad manager</a>)</td></tr>
-    <tr><td>Song requests: skip / clear the list</td><td><code>sr_skip</code>, <code>sr_clear</code></td><td>Skip the playing song, or drop the waiting <a href="help:chatbot_songs">song requests</a></td></tr>
-    <tr><td>Instant replay</td><td><code>instant_replay</code></td><td>Save the OBS replay buffer and play it on <em>Instant replay</em> blocks (OBS on this computer, replay buffer running)</td></tr>
-    <tr><td>Instant replay: play last again</td><td><code>instant_replay_last</code></td><td>Play the last saved replay again</td></tr>
+    <tr><td><strong>Adjust counter</strong></td><td>Changes a Counter block</td><td><strong>Counter</strong>; <strong>Change</strong>: Add, Subtract, Set to or Reset; and the amount: a set number, a random whole number, a random number with decimals, or a live value</td></tr>
+    <tr><td><strong>Show element</strong></td><td>Shows a block. It stays until something hides it.</td><td><strong>Element</strong></td></tr>
+    <tr><td><strong>Hide element</strong></td><td>Hides a block</td><td><strong>Element</strong></td></tr>
+    <tr><td><strong>Toggle element</strong></td><td>Each click shows the element if it's hidden and hides it if it's showing</td><td><strong>Element</strong></td></tr>
     </tbody>
     </table></div>
-    <p>These affect Mycelian's whole alert system (and Q&amp;A queue), not just this template.</p>
   </div>
-  <div class="hx-tab-panel" data-panel="tmpl">
+  <div class="hx-tab-panel" data-panel="mycelian">
+    <p>These change Mycelian itself, not only this template.</p>
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Label</th><th>Id</th><th>Extra fields in the card</th></tr></thead>
+    <thead><tr><th>Action</th><th>What it does</th></tr></thead>
     <tbody>
-    <tr><td>Adjust counter</td><td><code>counter_adjust</code></td><td><strong>Counter id</strong>, <strong>Operation</strong> (increment, decrement, set, reset), <strong>Delta kind</strong> and its values</td></tr>
-    <tr><td>Show element</td><td><code>element_show</code></td><td><strong>Element id</strong></td></tr>
-    <tr><td>Hide element</td><td><code>element_hide</code></td><td><strong>Element id</strong></td></tr>
-    <tr><td>Toggle element</td><td><code>element_toggle</code></td><td><strong>Element id</strong></td></tr>
+    <tr><td><strong>Pause alerts</strong>, <strong>Resume alerts</strong>, <strong>Toggle alerts pause</strong></td><td>Pause or resume the alert queue</td></tr>
+    <tr><td><strong>Skip current alert</strong></td><td>Stop the alert that is playing; the next one starts (same as Skip on the Activity Feed)</td></tr>
+    <tr><td><strong>Clear alert queue</strong></td><td>Drop every waiting alert</td></tr>
+    <tr><td><strong>Refresh alerts</strong></td><td>Tell the alert overlays to reload</td></tr>
+    <tr><td><strong>Q&amp;A: show next question</strong>, <strong>hide question</strong>, <strong>approve oldest</strong></td><td>Run the Q&amp;A queue</td></tr>
+    <tr><td><strong>Instant replay</strong>, <strong>Instant replay: play last again</strong></td><td>Save the OBS replay buffer and play it on Instant replay blocks, or play the last one again (OBS on this computer, replay buffer running)</td></tr>
+    <tr><td><strong>Spotify: play / pause</strong>, <strong>next song</strong>, <strong>previous song</strong></td><td>Control Spotify (Premium, and a sign-in that allows control)</td></tr>
+    <tr><td><strong>Song requests: skip</strong>, <strong>clear the list</strong></td><td>Skip the playing request or drop the waiting ones</td></tr>
+    <tr><td><strong>Queue: pick next</strong>, <strong>pick at random</strong>, <strong>open</strong>, <strong>close</strong>, <strong>clear</strong></td><td>Run the viewer queue</td></tr>
+    <tr><td><strong>Ads: snooze the next ad</strong>, <strong>run a 60-second / 90-second / 3-minute ad</strong></td><td>Snooze the next Twitch ad or start one now</td></tr>
+    <tr><td><strong>Games: start trivia / marble race / bits race / Plinko</strong></td><td>Start that chat game with its saved settings</td></tr>
+    <tr><td><strong>Games: skip ahead</strong>, <strong>Games: stop</strong></td><td>End the current phase now, or stop the game without results</td></tr>
     </tbody>
     </table></div>
-    <p>The delta fields are the same as a counter's: a fixed value, a random range, or a data source. See <a href="help:spore_studio_counters">Counters</a>.</p>
   </div>
-  <div class="hx-tab-panel" data-panel="other">
+  <div class="hx-tab-panel" data-panel="advanced">
+    <p>The group is called <strong>Advanced (needs setup or custom code)</strong>. Each action has its own fields on the card.</p>
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Label</th><th>Id</th></tr></thead>
+    <thead><tr><th>Action</th><th>Fields</th><th>What it does</th></tr></thead>
     <tbody>
-    <tr><td>Set Source Settings value</td><td><code>set_config_value</code></td></tr>
-    <tr><td>Twitch API request</td><td><code>twitch_api_request</code></td></tr>
-    <tr><td>Emit custom WebSocket event</td><td><code>websocket_emit</code></td></tr>
-    <tr><td>Forward Stream Deck action</td><td><code>streamdeck_forward</code></td></tr>
-    <tr><td>Custom template socket event</td><td><code>custom_template_action</code></td></tr>
+    <tr><td><strong>Twitch API request</strong></td><td><strong>Endpoint URL</strong>, <strong>HTTP method</strong></td><td>Calls the Twitch API with your Twitch sign-in. The answer comes back to the overlay as <code>twitch-api-response</code>.</td></tr>
+    <tr><td><strong>Send a custom event</strong></td><td><strong>Event name</strong>, <strong>Data (JSON)</strong></td><td>Sends your own socket event, for another overlay or tool to listen for</td></tr>
+    <tr><td><strong>Pass on a Stream Deck action</strong></td><td><strong>Action name</strong></td><td>Runs one of this template's Stream Deck actions, as if its key were pressed</td></tr>
+    <tr><td><strong>Send a signal to Custom code</strong></td><td><strong>Data (JSON)</strong>: data sent with the click</td><td>Sends a signal to this overlay. Nothing happens until your Custom code listens for it.</td></tr>
     </tbody>
     </table></div>
-    <p>The editor shows no extra fields for these. Their parameters (field id, endpoint, event name, action name) have to be added to the template's JSON by hand.</p>
-    <p><strong>Custom template socket event</strong>, the default for new buttons, sends <code>&lt;template&gt;_custom_template_action</code> to your overlay. Listen for it in <a href="help:spore_studio_advanced_js">Advanced JS</a>:</p>
-<pre><code>socket.on('my_hud_custom_template_action', function (data) {
-    sporeToggle('logo');
-});
-</code></pre>
   </div>
 </div>
 
-<h2>How a click reaches the overlay</h2>
-
-<p>Every control sends the socket event <code>&lt;template&gt;_&lt;action&gt;</code>, for example <code>game_hud_toggle_alerts</code>. The saved overlay listens for each action it uses and runs it with the settings from the control's card.</p>
-
-<div class="hx-callout hx-warning"><p>The overlay listens once per action. If two controls in one template use the same action, both run with the first control's settings. Use one counter control per counter, and avoid two <strong>Adjust counter</strong> buttons with different operations in the same template.</p></div>
+<p>The old <strong>Set Source Settings value</strong> action is no longer offered. A control that still uses it shows the action's id followed by <em>(custom)</em>.</p>
 
 <h2>Counter control or Adjust counter button</h2>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Use</th><th>When</th></tr></thead>
 <tbody>
-<tr><td><strong>Counter control</strong> type</td><td>One row per counter with <strong>−</strong>, <strong>+</strong> and reset. The amount is typed live. The usual choice.</td></tr>
-<tr><td><strong>Button</strong> with <strong>Adjust counter</strong></td><td>One labelled button that always does the same thing, for example "Add 100 bits".</td></tr>
+<tr><td><strong>Counter control</strong> type</td><td>One row with −, + and reset. You type the amount live. The usual choice.</td></tr>
+<tr><td><strong>Button</strong> with <strong>Adjust counter</strong></td><td>One labelled button that always does the same thing, for example "Add 100 bits" or "Set to 0".</td></tr>
 </tbody>
 </table></div>
 
-<p>Both target the counter id of a <strong>Counter</strong> block. A counter control uses Adjust counter under the hood; the operation comes from the button you click.</p>
+<p>Both change a Counter block. See <a href="help:spore_studio_counters">Counters</a> for counter names, goals and keeping the value between streams.</p>
 
-<h2>Example: game HUD</h2>
+<h2>Timer controls are added for you</h2>
+
+<p>Adding a <strong>Timer</strong> block adds a Timer control named <em>Timer</em> followed by the block's name, and a <strong>Subathon timer</strong> adds one named <em>Subathon</em> followed by its name. Deleting the block removes its control, and deleting a Counter block removes the counter controls that point at it.</p>
+
+{{shot:spore_examples_countdown_control|The Starting soon template's Countdown control: a Timer control for the countdown timer block.}}
+
+<div class="hx-callout hx-note"><p>A Subathon timer's control works from Source Controls, but its <strong>Timer</strong> list in the sheet only lists Timer blocks and shows <em>(no timers in template)</em>. Leave that list alone; choosing in it would point the control somewhere else.</p></div>
+
+<h2>In Mycelian's Source Controls tab</h2>
+
+<p>Each template with controls gets a card named after the template, with the number of controls. Buttons that follow each other share a two-per-row grid, and an odd last button takes the full width. The same cards are in the OBS dock at <span class="hx-copy" data-copy="http://127.0.0.1:5000/source_controls">http://127.0.0.1:5000/source_controls</span>.</p>
+
+<figure class="hx-figure hx-static">
+  <div class="hm">
+    <div class="hm-sc-shell">
+      <div class="hm-sc-head">
+        <span class="hm-sc-tile"><span class="hx-mi">gamepad</span></span>
+        <span><span class="hm-sc-title">Source Controls</span><span class="hm-sc-sub">Buttons and inputs from your templates · also available as an OBS dock</span></span>
+        <span class="hm-sc-spacer"></span>
+        <span class="hm-sc-search"><span class="hx-mi">search</span>Search templates and controls</span>
+        <span class="hm-sc-hbtn"><span class="hx-mi">content_copy</span>OBS dock link</span>
+        <span class="hm-sc-hbtn is-icon"><span class="hx-mi">refresh</span></span>
+      </div>
+      <div class="hm-sc-body">
+        <div class="hm-sc-card hm-sc-solo">
+          <div class="hm-sc-card-head"><span class="hm-sc-name">starting_soon</span><span class="hm-sc-count">3</span><span class="hm-sc-open"><span class="hx-mi">tune</span></span></div>
+          <div class="hm-sc-card-body">
+            <div class="hm-sc-row"><span class="hm-sc-label">Countdown</span><span class="hm-sc-seg"><span class="is-go"><span class="hx-mi">play_arrow</span>Start</span><span class="is-pause"><span class="hx-mi">pause</span>Stop</span><span><span class="hx-mi">restart_alt</span></span></span></div>
+            <div class="hm-sc-btns"><span class="hm-sc-btn">Show / hide</span><span class="hm-sc-btn">Pause / resume</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption>The starting_soon card after the example below: the Countdown timer control and two buttons. This picture is an illustration; its buttons do nothing.</figcaption>
+</figure>
+
+<p>{{icon:tune}} <strong>Open in Source Settings</strong> on the card jumps to the template's settings. If a click can't be delivered, Mycelian shows a notice saying it wasn't sent to the template.</p>
+
+<h2>Stream Deck</h2>
+
+<p>Source Controls also appear in the Stream Deck plugin's action list for the template, under their labels, so a physical key can press the same button. See <a href="help:spore_studio_streamdeck">Stream Deck Actions</a>.</p>
+
+<h2>Example: a starting-soon screen you can steer</h2>
 
 <ol>
-  <li><strong>Button</strong>, label <code>Pause alerts</code>, action <strong>Toggle alerts pause</strong>.</li>
-  <li><strong>Counter control</strong>, label <code>Score</code>, counter <code>game_score</code>, default step <code>1</code>.</li>
-  <li>Add a <strong>Timer</strong> block; its <strong>Timer control</strong> appears on its own.</li>
-  <li><strong>Save</strong>, then run all three from the Source Controls tab.</li>
+  <li>Open the built-in <strong>starting_soon</strong> template. It already has a <strong>Countdown</strong> timer control.</li>
+  <li>Select the subtitle text, open {{icon:settings}} <strong>Settings</strong> → <strong>Source Controls</strong> and click <strong>Add control</strong>. You get <em>Show or hide subtitle</em>.</li>
+  <li>Click <strong>Add control</strong> again and set <strong>Action</strong> to <strong>Toggle alerts pause</strong>; change <strong>Button text</strong> to <em>Pause / resume</em>.</li>
+  <li>Click <strong>Save</strong>. In Mycelian, open <strong>Source Controls</strong>: the <em>starting_soon</em> card has Start/Stop/reset for the countdown and your two buttons.</li>
 </ol>
 
-<p>Dynamic controls also appear in the Stream Deck plugin's <strong>Action</strong> list for this template, under their labels. See <a href="help:spore_studio_streamdeck">Stream Deck Actions</a>.</p>
+<h2>How a click reaches the overlay</h2>
+
+<p>This part is for people who write Custom code or want to know why a control did nothing.</p>
+
+<ul>
+  <li>Every control sends a socket event named <code>&lt;template&gt;_&lt;action&gt;</code>, for example <code>starting_soon_element_toggle</code>. The overlay listens for each action its controls use and runs it with that control's settings. Each click carries the control's id, so two controls with the same action keep their own settings.</li>
+  <li>The event goes to the overlay, and the overlay does the work, even for the <strong>In Mycelian</strong> actions (it passes those on to Mycelian). So the overlay has to be open, in OBS or a browser, for a control to do anything. If it is open in several places, each copy acts on the click.</li>
+  <li>Toggles send on or off, number inputs and sliders send the value, text inputs send the text. A counter control sends <strong>Adjust counter</strong> with the button's change and amount.</li>
+  <li>A timer control sends <code>&lt;template&gt;_&lt;timer&gt;_start</code>, <code>_pause</code> or <code>_reset</code>. Subathon timers listen to the same events.</li>
+  <li>Controls are saved in the template config as <code>dynamic_controls</code> when you click <strong>Save</strong>.</li>
+</ul>
+
+<details class="hx-details"><summary>Technical names</summary>
+<p>Each card has a <strong>Technical names</strong> fold. It holds the <strong>Control id</strong> (letters, numbers, <code>_</code> and <code>-</code>; it must be unique, and a control without one is not saved) and shows the exact socket event the control sends.</p>
+
+{{shot:spore_controls_tech|A Show / hide button with Technical names open: its control id and the socket event it sends.}}
+
+</details>
+
+<p>To react to <strong>Send a signal to Custom code</strong>, listen in <a href="help:spore_studio_advanced_js">Custom code</a>:</p>
+
+<pre><code>socket.on('starting_soon_custom_template_action', function (data) {
+    sporeToggle('logo');
+});</code></pre>
+
+<h2>See also</h2>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:source_controls">{{icon:tune}}<span><strong>Source Controls tab</strong><span class="hx-card-text">Using controls while live</span></span></a>
-  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Counter ids, goals and persistence</span></span></a>
+  <a class="hx-card" href="help:source_controls">{{icon:tune}}<span><strong>Source Controls tab</strong><span class="hx-card-text">Using controls while live, and the OBS dock</span></span></a>
+  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Counter names, goals and keeping the value</span></span></a>
   <a class="hx-card" href="help:spore_studio_streamdeck">{{icon:grid_view}}<span><strong>Stream Deck Actions</strong><span class="hx-card-text">Physical keys for the same template</span></span></a>
-  <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Examples</strong><span class="hx-card-text">Dynamic controls on stream, step by step</span></span></a>
+  <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Recipes</strong><span class="hx-card-text">Step-by-step builds, including a countdown with controls</span></span></a>
 </div>

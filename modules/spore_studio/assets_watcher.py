@@ -32,7 +32,9 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from typing import Any, Dict, List
+from urllib.parse import quote
 
 from ..path_utils import get_assets_path, ensure_directory_exists
 
@@ -106,7 +108,7 @@ def _scan_template(template_name: str) -> Dict[str, Any]:
                     {
                         "name": name,
                         "rel_path": rel,
-                        "url": f"/assets/{template_name}/{rel}",
+                        "url": asset_url(template_name, rel),
                         "kind": _classify(name),
                         "size": stat.st_size,
                         "mtime": stat.st_mtime,
@@ -133,15 +135,90 @@ def _safe_asset_destination(template_name: str, rel_path: str) -> str:
     return dest
 
 
+def asset_url(template_name: str, rel_path: str) -> str:
+    """``/assets/<template>/<rel>`` with each path segment percent-encoded.
+
+    Names with ``#``, ``%``, ``?`` or spaces otherwise break as a URL (``a#b.png``
+    loads ``a``). The ``/assets/`` route decodes them again.
+    """
+    parts = [template_name] + str(rel_path or "").split("/")
+    return "/assets/" + "/".join(quote(part, safe="") for part in parts)
+
+
+# Upload takes only the kinds the editor can use; anything else stays out of a
+# folder that is served from the app's own address.
+_UPLOAD_EXTS = _AUDIO_EXTS | _VIDEO_EXTS | _IMAGE_EXTS | _FONT_EXTS
+# Characters no Windows/macOS/Linux file name can safely hold, plus control characters.
+_BAD_FILENAME_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_WINDOWS_RESERVED_NAMES = frozenset(
+    ["CON", "PRN", "AUX", "NUL"]
+    + [f"COM{i}" for i in range(1, 10)]
+    + [f"LPT{i}" for i in range(1, 10)]
+)
+_MAX_UPLOAD_STEM = 120
+
+
+def _fold_name(name: str) -> str:
+    """Compare names the way case-insensitive (Windows/macOS) file systems do."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _clean_upload_name(filename: Any) -> str:
+    """One safe file name from an uploaded name, or ValueError.
+
+    Drops any folder part (``/`` or ``\\`` from any OS), replaces characters other
+    systems refuse, trims trailing dots/spaces (Windows drops them) and refuses
+    types the editor can't use.
+    """
+    raw = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = unicodedata.normalize("NFC", raw)
+    name = _BAD_FILENAME_CHARS_RE.sub("_", name).strip().rstrip(". ")
+    stem, ext = os.path.splitext(name)
+    if not stem or stem.startswith("."):
+        raise ValueError("Invalid file name")
+    if ext.lower() not in _UPLOAD_EXTS:
+        raise ValueError(
+            f"“{name}” can't be added: the assets folder takes images, sounds, videos and fonts."
+        )
+    if stem.split(".")[0].strip().upper() in _WINDOWS_RESERVED_NAMES:
+        stem = "_" + stem
+    return stem[:_MAX_UPLOAD_STEM].rstrip(". ") + ext
+
+
 def save_uploaded_asset(template_name: str, filename: str, data: bytes) -> Dict[str, Any]:
-    """Write one file into ``assets/<template>/`` and return a fresh snapshot."""
-    name = os.path.basename(filename or "").strip()
-    dest = _safe_asset_destination(template_name, name)
-    folder = os.path.dirname(dest)
+    """Write one file into ``assets/<template>/`` and return a fresh snapshot.
+
+    A name already in the folder is never overwritten: the new file is saved as
+    ``name-1.ext`` (``-2``, ...). The snapshot's ``saved_as`` is the name used.
+    """
+    name = _clean_upload_name(filename)
+    folder = _validated_template_assets_dir(template_name)
     ensure_directory_exists(folder)
-    with open(dest, "wb") as handle:
-        handle.write(data)
-    return request_snapshot(template_name)
+    try:
+        taken = {_fold_name(entry) for entry in os.listdir(folder)}
+    except OSError:
+        taken = set()
+    stem, ext = os.path.splitext(name)
+    for n in range(1000):
+        candidate = name if n == 0 else f"{stem}-{n}{ext}"
+        if _fold_name(candidate) in taken:
+            continue
+        dest = _safe_asset_destination(template_name, candidate)
+        try:
+            # "x": fail rather than replace a file that appeared since the listing.
+            with open(dest, "xb") as handle:
+                try:
+                    handle.write(data)
+                except BaseException:
+                    handle.close()
+                    os.remove(dest)
+                    raise
+        except FileExistsError:
+            continue
+        snapshot = request_snapshot(template_name)
+        snapshot["saved_as"] = candidate
+        return snapshot
+    raise ValueError("Too many files with that name. Rename the file and upload it again.")
 
 
 def delete_asset(template_name: str, rel_path: str) -> Dict[str, Any]:

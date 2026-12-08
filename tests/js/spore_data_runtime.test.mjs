@@ -226,17 +226,42 @@ test("sporeDbGet: error, raw response, timeout, no socket, off() failure", () =>
     s.I.sporeDbGet("p", (d) => got.push(d));
     s.socket._recv("get_data", { request_id: s.socket.emitted[0][1].request_id, error: "nope" });
     s.I.sporeDbGet("p", (d) => got.push(d));
-    s.socket._recv("get_data", { request_id: s.socket.emitted[1][1].request_id, value: 3 });
+    s.socket._recv("get_data", { request_id: s.socket.emitted[1][1].request_id, path: "p", value: 3 });
     s.I.sporeDbGet("p", (d) => got.push(d));
     s.clock.tick(8000);
     s.I.sporeDbGet("p");
     s.socket.off = () => { throw new Error("closed"); };
     s.clock.tick(8000);
-    assert.deepEqual(plain(got), [null, { request_id: s.socket.emitted[1][1].request_id, value: 3 }, null]);
+    assert.deepEqual(plain(got), [null, { value: 3 }, null], "the reply's path/request_id are not part of the doc");
     const n = setup({ socket: false });
     n.I.sporeDbGet("p", (d) => got.push(["nosock", d]));
     n.I.sporeDbGet("p");
     assert.deepEqual(got.at(-1), ["nosock", null]);
+});
+
+test("sporeDbGet: a missing doc is null and a plain doc loses the reply keys (no junk written back)", () => {
+    const s = setup();
+    const got = [];
+    const reply = (extra) => s.socket._recv("get_data", Object.assign({ request_id: s.socket.emitted.at(-1)[1].request_id }, extra));
+    s.I.sporeDbGet("t/counters", (d) => got.push(d));
+    reply({ path: "t/counters", data: null });
+    s.I.sporeDbGet("t/counters", (d) => got.push(d));
+    reply({ path: "t/counters", count: 4, etag: "e1", ok: true });
+    s.I.sporeDbGet("t/counters", (d) => got.push(d));
+    reply({ path: "t/counters", count: 5, data: null }); /* a doc that already picked up junk keys */
+    s.I.sporeDbGet("t/counters", (d) => got.push(d));
+    reply({ path: "t/counters", data: { count: 6 }, etag: "e2" });
+    assert.deepEqual(plain(got), [null, { count: 4 }, { count: 5 }, { count: 6 }]);
+});
+
+test("counter persist writes back only the counter keys", () => {
+    const s = setup({ html: '<div id="c"></div>' });
+    s.win.__sporeCounterMeta.c = { elementId: "c", persist: true, database_path: "t/counters", database_key: "c", initial_value: 0 };
+    s.win.__sporeCounters.c = 7;
+    s.I.sporeCounterPersist("c");
+    const req = s.socket.emitted.at(-1);
+    s.socket._recv("get_data", { request_id: req[1].request_id, path: "t/counters", other: 2 });
+    assert.deepEqual(plain(s.socket.emitted.at(-1)), ["set_data", { path: "t/counters", data: { other: 2, c: 7 } }]);
 });
 
 test("sporeDbSet emits set_data", () => {
@@ -298,6 +323,20 @@ test("sporeAnimateValueTick jumps straight to the end for 0ms or equal values", 
     s.I.sporeAnimateValueTick("v", 0, 10, null, {});
     s.clock.tick(600);
     assert.equal(s.doc.getElementById("v").textContent, "10");
+});
+
+test("sporeAnimateValueTick keeps a scrolling counter's copies and [[highlights]]", () => {
+    const s = setup({ html: '<div id="v" class="spore-marquee"><div class="spore-marquee-inner"><span class="spore-marquee-text">0</span><span class="spore-marquee-text">0</span></div></div>' });
+    s.I.sporeAnimateValueTick("v", 0, 10, "[[{value}]] subs", { duration_ms: 100, easing: "linear" });
+    s.clock.tick(16);
+    s.clock.tick(50);
+    const el = s.doc.getElementById("v");
+    assert.equal(el.querySelectorAll(".spore-marquee-text").length, 2, "mid-count frame keeps both copies");
+    s.clock.tick(200);
+    const copies = el.querySelectorAll(".spore-marquee-text");
+    assert.equal(copies.length, 2);
+    assert.equal(copies[0].querySelector(".spore-accent").textContent, "10");
+    assert.equal(copies[1].textContent, "10 subs");
 });
 
 test("sporePlayValueAnimation: fade-in swaps classes, slide/bounce add one, pulse stays", () => {
@@ -699,6 +738,27 @@ test("progress max from another counter, from progressive goals, overrides and z
     noCounter.I.sporeUpdateProgressBars("c");
 });
 
+test("near-goal threshold and max kind come from the (Source Settings) spec values", () => {
+    const s = barSetup({ near_goal_effect: "pulse", near_goal_threshold: "50" });
+    s.win.__sporeCounters.c = 30;
+    s.I.sporeUpdateProgressBars("c");
+    assert.ok(s.fill.classList.contains("spore-progress-near-pulse"), "60% passes a 50% threshold given as text");
+    s.win.__sporeProgressBars[0].near_goal_threshold = 95;
+    s.I.sporeUpdateProgressBars("c");
+    assert.equal(s.fill.className, "spore-progress-fill");
+    assert.equal(s.I.sporeNearGoalThreshold({}), 90);
+    assert.equal(s.I.sporeNearGoalThreshold({ near_goal_threshold: "" }), 90);
+    assert.equal(s.I.sporeNearGoalThreshold({ near_goal_threshold: "abc" }), 90);
+    assert.equal(s.I.sporeNearGoalThreshold({ near_goal_threshold: 150 }), 100);
+    assert.equal(s.I.sporeNearGoalThreshold({ near_goal_threshold: -5 }), 0);
+    assert.equal(s.I.sporeNearGoalThreshold(null), 90);
+    const k = barSetup({ max_kind: "Counter", max_counter_id: "m" });
+    k.win.__sporeCounterMeta.m = { initial_value: 20 };
+    k.win.__sporeCounters.c = 5;
+    k.I.sporeUpdateProgressBars("c");
+    assert.equal(k.fill.style.width, "25%", "max kind is case-insensitive");
+});
+
 test("near-goal effects", () => {
     const { I, doc } = setup({ html: '<i id="f"></i>' });
     assert.equal(I.sporeResolveNearGoalEffect(null), "none");
@@ -812,7 +872,8 @@ test("sporeDispatchControlAction maps actions to socket events and runtime calls
     const ev = s.socket.emitted.filter((e) => !["counter_changed", "get_data", "set_data"].includes(e[0])).map((e) => plain(e));
     assert.equal(ev[0][0], "pause_alerts");
     assert.deepEqual(ev.map((e) => e[0]), ["pause_alerts", "resume_alerts", "toggle_alerts", "skip_alert", "clear_alert_queue", "refresh-alerts",
-        "twitch-api-request", "twitch-api-request", "custom", "custom2", "custom3", "streamdeck_template_action", "streamdeck_template_action", "streamdeck_template_action", "poll_start_poll"]);
+        "twitch-api-request", "twitch-api-request", "custom", "custom2", "custom3", "streamdeck_template_action", "streamdeck_template_action", "streamdeck_template_action"]);
+    // unknown actions are not re-emitted (that would loop through the server back to this listener)
     assert.deepEqual(ev[6][1], { endpoint: "/users", method: "POST", requestId: "r1" });
     assert.equal(ev[7][1].method, "GET");
     assert.match(ev[7][1].requestId, /^spore_ctrl_\d+$/);
@@ -845,7 +906,7 @@ test("window exports", () => {
     for (const n of ["sporeFormatDisplay", "sporeFormatCounterDisplay", "sporeResolveSource", "sporeRandomDelta", "sporeCounterAdjust", "sporeCounterHydrate",
         "sporeCounterRender", "sporeUpdateProgressBars", "sporeUpdateAllProgressBars", "sporePlayValueAnimation", "sporeApplyCounterImages",
         "sporeResolveCounterImageSrc", "sporeRefreshDataDisplay", "sporeRefreshAllDataDisplays", "sporeLoadStatsCache", "sporeDispatchControlAction",
-        "sporeDbGet", "sporeDbSet", "sporeListAdd", "sporeListClear", "sporeWheelSpin", "sporeRefreshStatCards", "sporeInitWidgets", "sporeInitFeeds",
+        "sporeDbGet", "sporeDbSet", "sporeListAdd", "sporeListClear", "sporeWheelSpin", "sporeInitWidgets", "sporeInitFeeds",
         "sporeApplyTransforms", "sporeInitTransforms", "sporeFeedFilterPasses", "sporeFeedRender", "sporeFeedItem", "sporeFeedFire", "sporeEmitOutput",
         "sporePaintQr", "sporePatchSetText", "sporeInitClocks", "sporeInitTimers", "sporeTimerStart", "sporeTimerPause", "sporeTimerReset", "sporeConfetti"]) {
         assert.equal(typeof win[n], "function", n);

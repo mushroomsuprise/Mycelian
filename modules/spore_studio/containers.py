@@ -78,23 +78,23 @@ def suggest_route(name: str) -> str:
     text = re.sub(r"[^a-z0-9_-]", "", text)
     text = text.strip("_-")
     if not text or text in _RESERVED_ROUTES:
-        text = "container"
+        text = "scene"
     return text[:48]
 
 
 def validate_route_syntax(route: str) -> str:
     if not isinstance(route, str):
-        raise ContainerError("Route must be a string.")
+        raise ContainerError("The web address must be text.")
     cleaned = route.strip()
     if not cleaned:
-        raise ContainerError("Route cannot be empty.")
+        raise ContainerError("The web address can't be empty.")
     if not _ROUTE_RE.match(cleaned):
         raise ContainerError(
-            "Route may only contain letters, numbers, '_' and '-', "
-            "and cannot start with '_' or '-'."
+            "The web address may only contain letters, numbers, '_' and '-', "
+            "and can't start with '_' or '-'."
         )
     if cleaned.lower() in _RESERVED_ROUTES:
-        raise ContainerError(f"'{cleaned}' is reserved.")
+        raise ContainerError(f"'{cleaned}' is reserved by Mycelian. Pick another web address.")
     return cleaned
 
 
@@ -159,16 +159,16 @@ def _normalize_link(raw: Any) -> Optional[Dict[str, Any]]:
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        raise ContainerError("Size link must be an object.")
+        raise ContainerError("A box's shared space settings are invalid.")
     link_id = str(raw.get("id") or "").strip()
     if not link_id or "/" in link_id or len(link_id) > 64:
-        raise ContainerError("Size link id is invalid.")
+        raise ContainerError("Shared space names must be 1 to 64 characters, without '/'.")
     axis = raw.get("axis") or "vertical"
     if axis not in ("vertical", "horizontal"):
-        raise ContainerError("Size link axis must be vertical or horizontal.")
+        raise ContainerError("A shared space must stack its boxes top to bottom (vertical) or left to right (horizontal).")
     role = raw.get("role") or "flexible"
     if role not in ("locked", "flexible"):
-        raise ContainerError("Size link role must be locked or flexible.")
+        raise ContainerError("A box in a shared space must fit its content (locked) or fill leftover space (flexible).")
     when_empty = raw.get("when_empty") or "collapse"
     if when_empty not in ("collapse", "keep"):
         raise ContainerError("When nothing shows must be collapse or keep.")
@@ -186,13 +186,13 @@ def _normalize_link(raw: Any) -> Optional[Dict[str, Any]]:
 
 def _normalize_slot(raw: Any, index: int) -> Dict[str, Any]:
     if not isinstance(raw, dict):
-        raise ContainerError("Each template slot must be an object.")
+        raise ContainerError("Each box in the scene must be an object.")
     slot_id = str(raw.get("id") or f"slot{index + 1}").strip()
     if not slot_id or "/" in slot_id or "\\" in slot_id or len(slot_id) > 64:
-        raise ContainerError("Slot id is invalid.")
+        raise ContainerError("A box in the scene has an invalid id.")
     template = str(raw.get("template") or "").strip()
     if not template or "/" in template or "\\" in template or ".." in template:
-        raise ContainerError("Slot template name is invalid.")
+        raise ContainerError("A box in the scene has no valid template name.")
     fit = raw.get("fit") or "native"
     if fit not in ("native", "scale"):
         raise ContainerError("Fit must be native or scale.")
@@ -234,7 +234,7 @@ def normalize_container(raw: Any) -> Dict[str, Any]:
     the route collides with a file on disk.
     """
     if not isinstance(raw, dict):
-        raise ContainerError("Container must be a JSON object.")
+        raise ContainerError("The scene must be a JSON object.")
     name = str(raw.get("name") or "").strip()
     if not name or len(name) > _MAX_NAME:
         raise ContainerError(f"Name must be 1–{_MAX_NAME} characters.")
@@ -249,11 +249,11 @@ def normalize_container(raw: Any) -> Dict[str, Any]:
         raise ContainerError("Background must be transparent or a hex color.")
     slots_raw = raw.get("slots") if raw.get("slots") is not None else []
     if not isinstance(slots_raw, list):
-        raise ContainerError("Slots must be a list.")
+        raise ContainerError("The scene's boxes must be a list.")
     slots = [_normalize_slot(item, i) for i, item in enumerate(slots_raw)]
     ids = [slot["id"] for slot in slots]
     if len(ids) != len(set(ids)):
-        raise ContainerError("Slot ids must be unique.")
+        raise ContainerError("Two boxes in the scene have the same id. Reload the editor and try again.")
     axes: Dict[str, str] = {}
     for slot in slots:
         link = slot.get("link")
@@ -262,7 +262,7 @@ def normalize_container(raw: Any) -> Dict[str, Any]:
         prev = axes.get(link["id"])
         if prev and prev != link["axis"]:
             raise ContainerError(
-                f"Size link '{link['id']}' mixes vertical and horizontal."
+                f"Shared space '{link['id']}' mixes top-to-bottom and left-to-right boxes."
             )
         axes[link["id"]] = link["axis"]
     return {
@@ -322,13 +322,13 @@ def _warn_bad_container(path: str, route: str, exc: BaseException) -> None:
         from ..notification_engine import nav_actions_main_tab, notify
 
         notify(
-            "Its file is damaged or invalid, so it's missing from the Containers list "
+            "Its file is damaged or invalid, so it's missing from the Scenes list "
             "and its OBS address won't work.",
             type="warning",
             source="spore_studio",
-            title=f"Container \u201c/{route}\u201d couldn't be loaded",
-            hint="Fix or remove the file in the containers folder, or create the container "
-            "again in Spore Studio \u2192 Containers.",
+            title=f"Scene \u201c/{route}\u201d couldn't be loaded",
+            hint="Fix or remove the file in the templates/_containers folder, or create the scene "
+            "again in Spore Studio \u2192 Scenes.",
             details=f"{path}\n{type(exc).__name__}: {exc}",
             actions=nav_actions_main_tab("Spore Studio"),
             dedupe_key=f"spore:container_bad:{path}",
@@ -369,7 +369,7 @@ def container_source_record(model: Dict[str, Any], base_url: str) -> Dict[str, A
         "title": model["name"],
         "url": f"{base}/{model['route']}",
         "type": "container",
-        "description": f"Container combining {count} {noun}: {listed}",
+        "description": f"Scene combining {count} {noun}: {listed}",
         "template_count": count,
         "templates": templates,
         "width": model.get("width"),
@@ -396,9 +396,9 @@ def list_containers() -> List[Dict[str, Any]]:
 
 def _assert_route_free(route: str) -> None:
     if template_html_exists(route):
-        raise ContainerError(f"'{route}' is already a template.")
+        raise ContainerError(f"'{route}' is already a template. Pick another web address.")
     if container_route_exists(route):
-        raise ContainerError(f"'{route}' is already a container.")
+        raise ContainerError(f"'{route}' is already a scene. Pick another web address.")
 
 
 def save_container(
@@ -412,15 +412,15 @@ def save_container(
         try:
             prev = validate_route_syntax(prev)
         except ContainerError as exc:
-            raise ContainerError(f"Previous route: {exc}") from exc
+            raise ContainerError(f"Previous web address: {exc}") from exc
     if template_html_exists(route):
-        raise ContainerError(f"'{route}' is already a template.")
+        raise ContainerError(f"'{route}' is already a template. Pick another web address.")
     if container_route_exists(route) and prev != route:
-        raise ContainerError(f"'{route}' is already a container.")
+        raise ContainerError(f"'{route}' is already a scene. Pick another web address.")
     for slot in model["slots"]:
         if container_route_exists(slot["template"]):
             raise ContainerError(
-                f"'{slot['template']}' is a container and cannot be nested."
+                f"'{slot['template']}' is a scene. A scene can't contain another scene."
             )
     _atomic_write_json(container_path(route), model)
     if prev and prev != route:
@@ -461,7 +461,7 @@ def create_container(
 def duplicate_container(route: str, name: str, new_route: str) -> Dict[str, Any]:
     source = load_container(route)
     if source is None:
-        raise ContainerError(f"Container '{route}' was not found.")
+        raise ContainerError(f"The scene '/{route}' was not found.")
     chosen = validate_route_syntax(new_route)
     _assert_route_free(chosen)
     source["name"] = name
@@ -473,11 +473,11 @@ def delete_container(route: str) -> None:
     cleaned = validate_route_syntax(route)
     path = container_path(cleaned)
     if not os.path.isfile(path):
-        raise ContainerError(f"Container '{cleaned}' was not found.")
+        raise ContainerError(f"The scene '/{cleaned}' was not found.")
     try:
         os.remove(path)
     except OSError as exc:
-        raise ContainerError(f"Could not delete container: {exc}") from exc
+        raise ContainerError(f"Couldn't delete the scene: {exc}") from exc
 
 
 def list_member_templates() -> Dict[str, List[str]]:

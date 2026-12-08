@@ -552,12 +552,10 @@ test("embeds scale their frame and refresh with a cache-busting URL", () => {
     s.I.sporePaintEmbed(s.doc.getElementById("none"));
 });
 
-test("stat cards resolve, format and fall back to a dash", () => {
+test("stat cards format and fall back to a dash", () => {
     const s = setup({ html: '<div id="sc" data-spore-stat-format="{value} subs" data-spore-stat-label="Subs" data-spore-stat-icon="★"><b class="spore-stat-label"></b><i class="spore-stat-value"></i><u class="spore-stat-icon"></u></div>' });
-    s.win.__sporeStatCards = [{ elementId: "sc", source: { source: "alert.amount" } }, { elementId: "missing" }];
-    s.win.__sporeLastPayload.event = { amount: 5 };
-    s.win.sporeRefreshStatCards();
     const el = s.doc.getElementById("sc");
+    s.I.sporeApplyStatCard(el, 5);
     assert.equal(el.querySelector(".spore-stat-value").textContent, "5 subs");
     assert.equal(el.querySelector(".spore-stat-label").textContent, "Subs");
     assert.equal(el.querySelector(".spore-stat-icon").textContent, "★");
@@ -565,30 +563,19 @@ test("stat cards resolve, format and fall back to a dash", () => {
     assert.equal(el.querySelector(".spore-stat-value").textContent, "—");
     s.I.sporeApplyStatCard(el, 1, "custom");
     assert.equal(el.querySelector(".spore-stat-value").textContent, "custom");
-    s.win.__sporeStatCards = undefined;
-    s.win.__sporeLastPayload = {};
-    s.win.sporeRefreshStatCards();
     s.I.sporeApplyStatCard(s.doc.createElement("div"), 1);
+    assert.equal(s.win.sporeRefreshStatCards, undefined, "the old __sporeStatCards path is gone");
 });
 
-test("stat cards stay fresh: alert events, 1s refresh and stats polling", () => {
-    const s = setup({ html: '<div id="sc"><i class="spore-stat-value"></i></div>' });
-    s.win.__sporeStatCards = [{ elementId: "sc", source: { source: "stats.followers" } }];
-    s.I.sporeKeepStatCardsFresh();
-    s.I.sporeKeepStatCardsFresh();
-    assert.equal(s.socket.emitted.filter((e) => e[0] === "get_data").length, 1);
-    s.socket._recv("next_alert", { amount: 1 });
-    s.clock.tick(1500);
-    assert.equal(s.socket.emitted.filter((e) => e[0] === "get_data").length, 2);
-    s.clock.tick(15000);
-    assert.ok(s.socket.emitted.filter((e) => e[0] === "get_data").length >= 3);
-    s.socket._recv("instant_alert", null);
-    const n = setup({ socket: false });
-    n.win.__sporeStatCards = [{ elementId: "x", source: {} }];
-    n.I.sporeKeepStatCardsFresh();
-    const empty = setup();
-    empty.I.sporeKeepStatCardsFresh();
-    assert.equal(empty.win.__sporeStatCardsLive, undefined);
+test("stat cards paint label, icon and colours on load, before any feed fires", () => {
+    const s = setup({ html: '<div id="sc" data-spore-type="stat_card" data-spore-stat-label="Bits" data-spore-stat-icon="★" data-spore-stat-label-color="#ff0000" data-spore-stat-value-color="#00ff00"><b class="spore-stat-label"></b><i class="spore-stat-value">—</i><u class="spore-stat-icon"></u></div>' });
+    s.win.sporeInitWidgets();
+    const el = s.doc.getElementById("sc");
+    assert.equal(el.querySelector(".spore-stat-label").textContent, "Bits");
+    assert.equal(el.querySelector(".spore-stat-icon").textContent, "★");
+    assert.equal(el.querySelector(".spore-stat-value").textContent, "—");
+    assert.equal(el.querySelector(".spore-stat-label").style.color, "#ff0000");
+    assert.equal(el.querySelector(".spore-stat-value").style.color, "#00ff00");
 });
 
 /* ------------------------------------------------------------------ polls */

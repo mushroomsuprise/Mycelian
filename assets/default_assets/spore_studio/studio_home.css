@@ -1,0 +1,307 @@
+/*
+ * Spore Studio home screen (studio_home.js): starters, the Scenes entry and the
+ * "Your templates" cards. Uses editor.css's --ss-* tokens, so it follows the app theme.
+ */
+
+/* While home shows, the editor-only topbar controls step aside (the canvas is covered). */
+#ss-root.ss-root--home .ss-toolbar .ss-btn-pair,
+#ss-root.ss-root--home #ss-btn-preview { display: none; }
+#ss-btn-home.is-home-nothing-open { visibility: hidden; }
+
+.ss-hm {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 26px 36px 48px;
+    box-sizing: border-box;
+}
+.ss-hm__head { display: flex; align-items: center; gap: 12px; }
+.ss-hm__titles { min-width: 0; }
+.ss-hm__title { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -0.01em; }
+.ss-hm__sub { margin: 4px 0 0; color: var(--ss-text-muted); font-size: 13px; }
+.ss-hm__spacer { flex: 1 1 auto; }
+.ss-hm__back { max-width: 320px; }
+.ss-hm__backtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ss-hm__section { margin-top: 26px; }
+.ss-hm__h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+}
+.ss-hm__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--ss-soft-2);
+    color: var(--ss-text-2);
+    font-size: 11.5px;
+    font-weight: 650;
+    box-sizing: border-box;
+}
+
+/* Starters */
+.ss-hm__presets {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+.ss-hm-preset {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-height: 156px;
+    padding: 14px 16px 14px;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius-lg);
+    background: var(--ss-card);
+    color: var(--ss-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.ss-hm-preset:hover { border-color: var(--ss-accent-line); background: color-mix(in srgb, var(--ss-accent) 5%, var(--ss-card)); }
+.ss-hm-preset:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-hm-preset__art {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 58px;
+    margin-bottom: 8px;
+}
+.ss-hm-preset__shape {
+    display: block;
+    border: 2px solid var(--ss-accent);
+    border-radius: 5px;
+    background: var(--ss-accent-soft);
+    box-sizing: border-box;
+}
+.ss-hm-preset__shape.is-blank { border: 2px dashed var(--ss-border-strong); background: transparent; }
+.ss-hm-preset__name { font-size: 14px; font-weight: 700; }
+.ss-hm-preset__desc { color: var(--ss-text-muted); font-size: 12px; line-height: 1.35; }
+.ss-hm-preset__size {
+    margin-top: auto;
+    padding-top: 6px;
+    color: var(--ss-text-muted);
+    font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Scenes entry */
+.ss-hm-scenes {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px 16px;
+    border: 1px dashed var(--ss-border-strong);
+    border-radius: var(--ss-radius-lg);
+    background: transparent;
+    color: var(--ss-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+.ss-hm-scenes:hover { border-color: var(--ss-accent-line); background: var(--ss-soft); }
+.ss-hm-scenes:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-hm-scenes__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--ss-accent-soft);
+    color: color-mix(in srgb, var(--ss-accent) 70%, var(--ss-text));
+}
+.ss-hm-scenes__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.ss-hm-scenes__text b { font-size: 13.5px; }
+.ss-hm-scenes__text small { color: var(--ss-text-muted); font-size: 12px; }
+.ss-hm-scenes__chev { color: var(--ss-text-muted); line-height: 0; }
+
+/* Your templates */
+.ss-hm__bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ss-hm__bar .ss-hm__h2 { margin: 0; }
+.ss-hm__sort { color: var(--ss-text-muted); font-size: 12px; }
+.ss-hm__search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 260px;
+    max-width: 40vw;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: var(--ss-radius);
+    background: var(--ss-bg-input);
+    color: var(--ss-text-muted);
+    box-sizing: border-box;
+}
+.ss-hm__search:focus-within { border-color: var(--ss-accent); box-shadow: 0 0 0 2px var(--ss-accent-soft); }
+.ss-hm__search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ss-text);
+    font: inherit;
+}
+.ss-hm__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: 14px;
+}
+.ss-hm-card {
+    position: relative;
+    min-width: 0;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius-lg);
+    background: var(--ss-card);
+    overflow: hidden;
+    transition: border-color 0.12s ease;
+}
+.ss-hm-card:hover { border-color: var(--ss-accent-line); }
+.ss-hm-card.is-current { border-color: var(--ss-accent-line); box-shadow: 0 0 0 1px var(--ss-accent-line); }
+.ss-hm-card__open {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ss-radius-lg);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ss-hm-card__open:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: -2px; }
+/* The drawing sits on a dark "stream" backdrop in both themes, like the overlay in OBS. */
+.ss-hm-card__thumb {
+    position: relative;
+    display: block;
+    align-self: stretch;
+    width: 100%;
+    height: 138px;
+    overflow: hidden;
+    background-color: #191b22;
+    background-image:
+        linear-gradient(45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+        linear-gradient(45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.035) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+    border-bottom: 1px solid var(--ss-border);
+}
+.ss-hm-card__ph {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(231, 233, 238, 0.45);
+}
+.ss-hm-card__ph .ss-ic { width: 30px; height: 30px; }
+.ss-hm-card__ph.is-loading { animation: ss-hm-pulse 1.2s ease-in-out infinite; }
+@keyframes ss-hm-pulse { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .ss-hm-card__ph.is-loading { animation: none; } }
+.ss-hm-card__meta { display: flex; flex-direction: column; gap: 3px; box-sizing: border-box; width: 100%; min-width: 0; padding: 10px 40px 12px 14px; }
+.ss-hm-card__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.ss-hm-card__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ss-text-muted); font-size: 12px; }
+.ss-hm-card__badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--ss-accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 650;
+    pointer-events: none;
+}
+.ss-hm-card__more {
+    position: absolute;
+    right: 8px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ss-radius);
+    background: transparent;
+    color: var(--ss-text-2);
+    cursor: pointer;
+}
+.ss-hm-card__more:hover,
+.ss-hm-card__more[aria-expanded="true"] { background: var(--ss-soft-2); color: var(--ss-text); }
+.ss-hm-card__more:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+.ss-hm__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 22px;
+    border: 1px dashed var(--ss-border-strong);
+    border-radius: var(--ss-radius-lg);
+    color: var(--ss-text-muted);
+}
+.ss-hm__empty b { color: var(--ss-text); }
+
+/* Mini drawing of a template (design pixels, scaled by studio_home.js fitMini). */
+.ss-hm-mini {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+.ss-hm-mini.is-fitted { visibility: visible; }
+.ss-hm-mini__el { position: absolute; box-sizing: border-box; overflow: hidden; }
+.ss-hm-mini__el.is-text {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    color: #fff;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+.ss-hm-mini__el.is-text > span { overflow: hidden; text-overflow: ellipsis; }
+.ss-hm-mini__el.is-box { border: 1px dashed rgba(255, 255, 255, 0.16); }
+.ss-hm-mini__el.is-bar { background: #1e293b; border-radius: 999px; }
+.ss-hm-mini__fill { position: absolute; left: 0; top: 0; bottom: 0; width: 60%; border-radius: inherit; background: #a855f7; }
+.ss-hm-mini__el.is-block {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed rgba(196, 181, 253, 0.45);
+    background: rgba(168, 85, 247, 0.14);
+    color: rgba(221, 214, 254, 0.85);
+}
+.ss-hm-mini__icon { display: flex; }
+.ss-hm-mini__icon .ss-ic { width: 100%; height: 100%; }
+
+@media (max-width: 1365px) {
+    .ss-hm { padding: 22px 26px 40px; }
+    .ss-hm-preset { min-height: 146px; padding: 12px 14px; }
+    .ss-hm__grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+}
+@media (max-width: 1100px) {
+    .ss-hm__presets { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+}

@@ -81,13 +81,13 @@ def test_template_html_exists(tdir):
 
 
 @pytest.mark.parametrize("name,expected", [
-    ("My Cool Scene!", "my_cool_scene"), ("  ", "container"), ("API", "container"),
-    ("__x__", "x"), ("a" * 60, "a" * 48), (None, "container")])
+    ("My Cool Scene!", "my_cool_scene"), ("  ", "scene"), ("API", "scene"),
+    ("__x__", "x"), ("a" * 60, "a" * 48), (None, "scene")])
 def test_suggest_route(name, expected):
     assert c.suggest_route(name) == expected
 
 
-@pytest.mark.parametrize("route,msg", [(5, "must be a string"), ("  ", "cannot be empty"),
+@pytest.mark.parametrize("route,msg", [(5, "web address must be text"), ("  ", "can't be empty"),
                                        ("_x", "may only contain"), ("a b", "may only contain"),
                                        ("Socket.io", "may only contain"), ("API", "reserved")])
 def test_validate_route_syntax_errors(route, msg):
@@ -154,9 +154,9 @@ def test_normalize_link():
     assert out == {"id": "L", "axis": "vertical", "role": "flexible", "when_empty": "collapse",
                    "min_px": 0, "min_pct": 0, "max_px": None, "max_pct": 50}
     assert c._normalize_link({"id": "L", "when_empty": "keep"})["when_empty"] == "keep"
-    for bad, msg in [("x", "must be an object"), ({"id": ""}, "id is invalid"),
-                     ({"id": "a/b"}, "id is invalid"), ({"id": "x" * 65}, "id is invalid"),
-                     ({"id": "a", "axis": "diag"}, "axis"), ({"id": "a", "role": "boss"}, "role"),
+    for bad, msg in [("x", "shared space settings are invalid"), ({"id": ""}, "Shared space names must be"),
+                     ({"id": "a/b"}, "Shared space names must be"), ({"id": "x" * 65}, "Shared space names must be"),
+                     ({"id": "a", "axis": "diag"}, "top to bottom"), ({"id": "a", "role": "boss"}, "fit its content"),
                      ({"id": "a", "min_pct": 101}, "Minimum percent"),
                      ({"id": "a", "when_empty": "hide"}, "When nothing shows")]:
         with pytest.raises(c.ContainerError, match=msg):
@@ -182,10 +182,10 @@ def test_normalize_slot_full():
 
 
 @pytest.mark.parametrize("raw,msg", [
-    ("x", "must be an object"), ({"id": "a/b", "template": "t"}, "Slot id is invalid"),
-    ({"id": "x" * 65, "template": "t"}, "Slot id is invalid"),
-    ({"id": "a"}, "template name is invalid"), ({"id": "a", "template": "../x"}, "template name is invalid"),
-    ({"id": "a", "template": "a\\b"}, "template name is invalid"),
+    ("x", "must be an object"), ({"id": "a/b", "template": "t"}, "invalid id"),
+    ({"id": "x" * 65, "template": "t"}, "invalid id"),
+    ({"id": "a"}, "no valid template name"), ({"id": "a", "template": "../x"}, "no valid template name"),
+    ({"id": "a", "template": "a\\b"}, "no valid template name"),
     ({"id": "a", "template": "t", "fit": "stretch"}, "Fit must be"),
     ({"id": "a", "template": "t", "w": 0}, "Width"),
     ({"id": "a", "template": "t", "visible": "no"}, "boolean")])
@@ -210,9 +210,9 @@ def test_normalize_container_background_variants():
 
 @pytest.mark.parametrize("raw,msg", [
     ("x", "JSON object"), ({"name": ""}, "Name must be"), ({"name": "x" * 81}, "Name must be"),
-    (_base(route=""), "cannot be empty"), (_base(background=5), "must be a string"),
-    (_base(background="red"), "transparent or a hex"), (_base(slots="x"), "Slots must be a list"),
-    (_base(slots=[_slot("a"), _slot("a")]), "unique"),
+    (_base(route=""), "can't be empty"), (_base(background=5), "must be a string"),
+    (_base(background="red"), "transparent or a hex"), (_base(slots="x"), "boxes must be a list"),
+    (_base(slots=[_slot("a"), _slot("a")]), "same id"),
     (_base(slots=[_slot("a", link=_link()), _slot("b", link=_link(axis="horizontal"))]), "mixes"),
     (_base(width=10), "Width"), (_base(enabled="yes"), "boolean")])
 def test_normalize_container_errors(raw, msg):
@@ -279,7 +279,7 @@ def test_container_source_record():
     m = c.normalize_container(_base(slots=[_slot("a")]))
     rec = c.container_source_record(m, "http://h:5000/")
     assert rec["url"] == "http://h:5000/scene"
-    assert rec["description"] == "Container combining 1 template: t_a"
+    assert rec["description"] == "Scene combining 1 template: t_a"
     assert (rec["width"], rec["height"]) == (m["width"], m["height"])
     m2 = c.normalize_container(_base())
     rec2 = c.container_source_record(m2, None)
@@ -295,13 +295,13 @@ def test_save_container_conflicts(tdir):
     with pytest.raises(c.ContainerError, match="already a template"):
         c.save_container(_base(route="tpl"))
     c.save_container(_base())
-    with pytest.raises(c.ContainerError, match="already a container"):
+    with pytest.raises(c.ContainerError, match="already a scene"):
         c.save_container(_base())
     c.save_container(_base(name="Renamed"), previous_route="scene")  # same route allowed
     assert c.load_container("scene")["name"] == "Renamed"
-    with pytest.raises(c.ContainerError, match="Previous route"):
+    with pytest.raises(c.ContainerError, match="Previous web address"):
         c.save_container(_base(route="x"), previous_route="_bad")
-    with pytest.raises(c.ContainerError, match="cannot be nested"):
+    with pytest.raises(c.ContainerError, match="can't contain another scene"):
         c.save_container(_base(route="outer", slots=[{"id": "a", "template": "scene"}]))
 
 
@@ -325,7 +325,7 @@ def test_save_container_rename_removes_old(tdir, monkeypatch, caplog):
 def test_create_container(tdir):
     m = c.create_container("My Scene", width=800, height=600)
     assert m["route"] == "my_scene" and m["width"] == 800 and m["slots"] == []
-    with pytest.raises(c.ContainerError, match="already a container"):
+    with pytest.raises(c.ContainerError, match="already a scene"):
         c.create_container("My Scene")
     (tdir / "taken.html").write_text("x")
     with pytest.raises(c.ContainerError, match="already a template"):
@@ -351,7 +351,7 @@ def test_delete_container(tdir, monkeypatch):
         raise OSError("busy")
 
     monkeypatch.setattr(c.os, "remove", boom)
-    with pytest.raises(c.ContainerError, match="Could not delete"):
+    with pytest.raises(c.ContainerError, match="Couldn't delete the scene"):
         c.delete_container("other")
     monkeypatch.undo()
 

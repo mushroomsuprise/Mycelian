@@ -176,7 +176,7 @@ def _validate_name(name: str) -> str:
     from .containers import container_route_exists
 
     if container_route_exists(cleaned):
-        raise SporeStudioError(f"'{cleaned}' is already a container route.")
+        raise SporeStudioError(f"'{cleaned}' is already the web address of a scene. Pick another name.")
     return cleaned
 
 
@@ -363,6 +363,23 @@ def _refresh_web_engine_routes(template_name: Optional[str] = None) -> bool:
         return False
 
 
+# Canvas size limits for a new template (same as the DesignWidth / DesignHeight fields).
+_DESIGN_MIN_PX = 50
+_DESIGN_MAX_W = 7680
+_DESIGN_MAX_H = 4320
+
+
+def _clamp_design_size(value: Any, default: int, maximum: int) -> int:
+    """Whole pixels in ``_DESIGN_MIN_PX..maximum``; ``default`` when ``value`` isn't a number."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if number != number or number in (float("inf"), float("-inf")):
+        return default
+    return max(_DESIGN_MIN_PX, min(maximum, int(number)))
+
+
 def create_template(
     name: str,
     *,
@@ -381,8 +398,9 @@ def create_template(
         copy_from: Optional name of an existing Spore Studio template to
             clone. When set, the new template's editor model is a deep
             copy of ``copy_from``'s sidecar with the name updated.
-        design_width: Initial canvas width in pixels.
-        design_height: Initial canvas height in pixels.
+        design_width: Initial canvas width in pixels (clamped to 50..7680).
+        design_height: Initial canvas height in pixels (clamped to 50..4320).
+            A copy keeps the source's alert system and size instead.
 
     Returns:
         The newly-created editor model.
@@ -429,12 +447,13 @@ def create_template(
             "template_name": template_name,
             "alert_system": alert_system,
             "design": {
-                "width": int(design_width or 800),
-                "height": int(design_height or 200),
+                "width": _clamp_design_size(design_width, 800, _DESIGN_MAX_W),
+                "height": _clamp_design_size(design_height, 200, _DESIGN_MAX_H),
             },
             "duration_seconds": 5,
             "queued": False,
             "elements": [],
+            "rules_version": 2,
             "advanced_js": "",
             "streamdeck_options": {"description": "", "actions": {}},
             "dynamic_controls": {"elements": []},
@@ -613,8 +632,11 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
     JSON config is updated — see :func:`_save_legacy_template`.
 
     The public JSON config is always regenerated from the editor model on
-    save. Prior Source Settings values are not merged back in, so OBS and
-    the in-app settings tab stay aligned with Spore Studio.
+    save. Prior Source Settings values are not merged back in here, so OBS and
+    the in-app settings tab stay aligned with Spore Studio. Instead, values
+    changed in Source Settings are pulled into the model when the template is
+    opened (``template_parser_back._hydrate_source_settings_edits``), so the
+    editor shows them and this save keeps them.
 
     Returns:
         The model as written (with name/alert_system normalized).
@@ -658,6 +680,9 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
     migrate_counter_rules(model)
 
     existing_html = _load_existing_html(template_name)
+    from .template_codegen import migrate_rules
+
+    migrate_rules(model, existing_html)
     html_text, json_config = _compile(model, existing_html)
 
     parser = TemplateConfigParser()

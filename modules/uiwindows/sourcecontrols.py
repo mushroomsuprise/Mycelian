@@ -495,7 +495,7 @@ class _SourceControlsView:
                     _Tag("div", "No source controls yet").classes("scx-empty-title")
                     _Tag(
                         "div",
-                        "Add controls from a template's Source Controls tab in Spore Studio, then refresh this page.",
+                        "Add controls in Spore Studio (Template settings → Source Controls), save the template, then refresh this page.",
                     )
                     _Tag("div", "Hidden templates are included when they have controls.")
             for name in names:
@@ -845,6 +845,17 @@ def create_control_element(template_name, element):
     return None
 
 
+def _button_payload(element) -> dict:
+    """A button's ``data``, plus ``control_id`` so a Spore Studio overlay runs this control's
+    own settings when several controls share one action."""
+    data = element.get("data")
+    payload = dict(data) if isinstance(data, dict) else {}
+    control_id = element.get("id")
+    if control_id not in (None, "") and "control_id" not in payload:
+        payload["control_id"] = str(control_id)
+    return payload
+
+
 def create_button_control(template_name, element, wide: bool = False):
     """A button (or spin) in the card's two-column button grid."""
     spin = _is_spin(element)
@@ -859,7 +870,7 @@ def create_button_control(template_name, element, wide: bool = False):
         action = element.get("action", "")
 
         def handle_click(_e=None):
-            send_websocket_event(template_name, action, element.get("data", {}))
+            send_websocket_event(template_name, action, _button_payload(element))
 
     btn.on("click", handle_click)
     if element.get("description"):

@@ -99,8 +99,38 @@ def test_build_widget_outputs():
     w = out["w1_result"]
     assert w["label"] == "Spin!" and w["match"] == {"elementId": "w1"} and w["generated"] is True
     assert w["element_type"] == "wheel"
-    assert out["c1_changed"]["label"] == "c1 counter changed"
+    assert out["c1_changed"]["label"] == "Counter changed (C1)"
     assert dfr.build_widget_outputs(None, "t") == {}
+
+
+def test_output_labels_read_as_words():
+    # U10: no "<block id> <output>" labels; an older saved one reads in words too.
+    assert dfr.id_words("bit_counter") == "Bit counter"
+    assert dfr.id_words("--my-overlay_") == "My overlay"
+    assert dfr.output_default_label("bit_counter", "counter changed") == "Counter changed (Bit counter)"
+    assert dfr.output_default_label("", "result") == "Result"
+    assert dfr.plain_output_label("bit_counter counter changed", "bit_counter", "counter") == \
+        "Counter changed (Bit counter)"
+    assert dfr.plain_output_label("poll1 result", "poll1", "Poll") == "Result (Poll1)"
+    assert dfr.plain_output_label("My own name", "poll1", "poll") == "My own name"
+    assert dfr.plain_output_label("poll1 result", "poll1", "text") == "poll1 result"
+
+
+def test_catalog_wording_for_streamers():
+    cat = dfr.get_data_catalog()
+    # Check tests read like the rule window's summaries ("Worked is yes"), no typing hints.
+    labels = {o["id"]: o["label"] for o in cat["operators"]}
+    assert labels["eq"] == "is" and labels["ne"] == "is not"
+    assert labels["regex"] == "matches the pattern"
+    assert not any("(" in label or "regex" in label for label in labels.values())
+    # Every option the editor shows in seconds (a number kept in ms) talks about seconds.
+    for block, targets in cat["targets"].items():
+        for target in targets:
+            for opt in target.get("options") or []:
+                if opt.get("type") == "number" and str(opt.get("key", "")).endswith("_ms"):
+                    tip = str(opt.get("tooltip") or "")
+                    assert "thousandth" not in tip and "1000" not in tip, (block, target["id"], tip)
+                    assert "seconds" in tip, (block, target["id"], tip)
 
 
 def test_build_widget_outputs_without_match_key(monkeypatch):
@@ -292,6 +322,66 @@ def test_migrate_legacy_data_display_text():
     assert f["actions"][0]["target"] == "set_text"
     (f,) = dfr.migrate_legacy_feeds({"type": "text", "text_mode": "data_display", "data_display": {"source": "bad"}})
     assert f["source"]["value"] == {"kind": "data_source", "source": ""}
+
+
+def test_legacy_wiring_gets_readable_rule_names():
+    """VList-6: rules built from pre-unification wiring aren't an unnamed "Rule 3"."""
+    def label(el):
+        (f,) = dfr.migrate_legacy_feeds(el)
+        return f["label"]
+
+    # Doing what the block's starting rule does: the starting rule's name.
+    assert label({"type": "list"}) == dfr.STARTING_RULE_LABELS["list"] == "Every alert adds a row"
+    assert label({"type": "list", "props": {"source": "alerts", "alert_type": "any"}}) == "Every alert adds a row"
+    assert label({"type": "stat_card", "stat_source": {"kind": "session_stat"}}) == "Show the statistic"
+    for t in ("poll", "prediction", "now_playing"):
+        assert label({"type": t}) == dfr.STARTING_RULE_LABELS[t]
+    # Anything narrower: when it runs and what it does, like migrated old rules.
+    assert label({"type": "list", "props": {"alert_type": "follow"}}) == "On follow: add a row"
+    assert label({"type": "list", "props": {"source": "giveaway"}}) == "On giveaway entry and more: add a row"
+    assert label({"type": "list", "props": {"source": "payload", "source_event": "chat_message"}}).endswith(": add a row")
+    assert label({"type": "wheel", "props": {"source": "giveaway"}}) == "On giveaway winner: spin the wheel"
+    assert label({"type": "text", "text_mode": "data_display",
+                  "data_display": {"source": {"kind": "data_source", "source": "alert.username"}}}) == \
+        "From a live value: replace this text"
+    # Old counter rules and data displays that only named a source are named too.
+    model = {"elements": [
+        {"id": "c", "type": "counter", "counter": {"rules": [{"event": "next_alert", "filter": {"alert_type": "follow"}}]}},
+        {"id": "d", "type": "data_display", "data_display": {"source": {"kind": "data_source", "source": "alert.username"}}},
+    ]}
+    assert dfr.migrate_counter_rules(model) is True
+    assert [f["label"] for e in model["elements"] for f in e["data_feed"]] == [
+        "On follow: add to this counter", "From a live value: show this value"]
+
+
+def test_legacy_wiring_names_survive_the_load_migrations_and_a_round_trip():
+    """The whole load chain (template_parser_back) on an old List with old rules, then saved
+    (JSON) and loaded again: every rule has a name and nothing changes the second time."""
+    model = {"template_name": "old", "alert_system": "instant", "elements": [
+        {"id": "lst", "type": "list", "props": {"source": "alerts"},
+         "bindings": [{"event": "instant_alert", "action": "list_add", "args": {"literal": "someone"},
+                       "filter": {"alert_type": "follow"}}]},
+        {"id": "dd", "type": "text", "text_mode": "data_display",
+         "data_display": {"source": {"kind": "data_source", "source": "alert.username"}, "refresh_on": ["instant_alert"]}},
+    ]}
+
+    def load(m):
+        dfr.migrate_model_feeds(m)
+        dfr.migrate_legacy_element_types(m)
+        dfr.migrate_counter_rules(m)
+        dfr.migrate_bindings_to_feeds(m)
+        return m
+
+    first = load(model)
+    labels = {e["id"]: [f["label"] for f in e["data_feed"]] for e in first["elements"]}
+    assert labels["lst"] == ["On follow: add a row", "Every alert adds a row"]
+    assert labels["dd"] == ["From a live value: replace this text"]
+    assert all(lbl for lbls in labels.values() for lbl in lbls)
+    again = load(json.loads(json.dumps(first)))
+    assert again == first
+    # Feeds stay named through normalisation (what codegen and the editor read).
+    for el in again["elements"]:
+        assert [f["label"] for f in dfr.effective_feeds(el)] == labels[el["id"]]
 
 
 # ---------------------------------------------------------------- counter rules
@@ -604,7 +694,7 @@ def test_feed_problems():
 
     bad = copy.deepcopy(good)
     bad["source"]["events"] = []
-    assert ("error", "No event is chosen, so this feed never runs.") in _msgs(bad)
+    assert ("error", "No event is chosen, so this rule never runs.") in _msgs(bad)
 
     bad = copy.deepcopy(good)
     bad["source"]["events"] = ["no_such_event"]
@@ -620,7 +710,7 @@ def test_feed_problems():
 
     bad = copy.deepcopy(good)
     bad["actions"] = []
-    assert ("error", "This feed has no action, so nothing happens.") in _msgs(bad)
+    assert ("error", "This rule has no action, so nothing happens.") in _msgs(bad)
 
     bad = copy.deepcopy(good)
     bad["actions"][0]["when"] = "(("
@@ -685,3 +775,14 @@ def test_subathon_default_feed_adds_a_minute_per_sub_by_quantity():
     assert dfr.default_feed("subathon_timer")["filters"]["alert_types"] == ["sub", "resub", "giftsub"]
     assert dfr.default_feed("counter")["label"] == "" and dfr.default_feed("counter")["value"]["number"] == ""
     assert "any_sub_time" in [r["id"] for r in dfr.recipes_for("subathon_timer")]
+
+
+def test_style_action_says_which_property_and_value_and_labels_are_plain():
+    rows = [t for t in dfr.get_data_catalog()["targets"]["text"] if t["id"] == "set_style"]
+    assert rows and "{options.property|lower}" in rows[0]["describe"]
+    assert "{options.fixed}" in rows[0]["describe"]
+    # a blank fixed value uses the rule's text, and the line says so
+    assert "{text}" in rows[0]["describe_when"]["fixed"][""]
+    labels = [o["label"] for rows in dfr.get_data_catalog()["targets"].values() for t in rows for o in t.get("options", [])]
+    for bad in ("Volume override (0-1)", "Fill slices from field", "Land on field"):
+        assert bad not in labels

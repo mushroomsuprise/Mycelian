@@ -55,7 +55,7 @@ test("sporeAnimateIn adds the class for the duration then cleans up", () => {
     assert.equal(el.style.animationDuration, "");
 });
 
-test("sporeAnimateIn/Out call done at once without an element or animation; ms 0 means 300", () => {
+test("sporeAnimateIn/Out call done at once without an element or animation; ms 0 is instant", () => {
     const { win, doc, clock } = setup('<div id="e"></div><div id="z" data-spore-anim-out="fade" data-spore-anim-out-ms="0"></div>');
     let done = 0;
     win.sporeAnimateIn(null, null, () => done++);
@@ -70,7 +70,8 @@ test("sporeAnimateIn/Out call done at once without an element or animation; ms 0
     const z = doc.getElementById("z");
     win.sporeAnimateOut(z, null, () => done++);
     assert.equal(z.style.animationTimingFunction, "ease-out", "config default easing applies to the way out too");
-    clock.tick(300);
+    assert.equal(z.style.animationDuration, "0s", "0 ms is not replaced by the 300 ms default");
+    clock.tick(0);
     assert.equal(done, 5);
     win.sporeAnimateOut(z, { easing: "linear" });
     clock.tick(300);
@@ -92,12 +93,50 @@ test("sporeShow unhides and animates in, after an optional delay", () => {
     const el = doc.getElementById("e");
     win.sporeShow("missing");
     win.sporeShow("e");
-    assert.equal(el.hasAttribute("data-spore-hidden"), false);
+    assert.equal(el.hasAttribute("data-spore-hidden"), false, "laid out during the delay");
+    assert.equal(el.style.visibility, "hidden", "but not visible until the delay ends");
     assert.ok(!el.classList.contains("spore-anim-fade-in"));
-    clock.tick(100);
+    clock.tick(99);
+    assert.equal(el.style.visibility, "hidden");
+    clock.tick(1);
+    assert.equal(el.style.visibility, "");
     assert.ok(el.classList.contains("spore-anim-fade-in"));
     win.sporeShow("e", { delayMs: 0, animIn: "scaleIn" });
     assert.ok(el.classList.contains("spore-anim-scalein"));
+    assert.equal(el.style.visibility, "");
+});
+
+test("an entrance delay without an animation still waits, then shows", () => {
+    const { win, doc, clock } = setup('<div id="e" data-spore-hidden="true" data-spore-anim-delay-ms="500"></div>');
+    const el = doc.getElementById("e");
+    win.sporeShow("e");
+    clock.tick(499);
+    assert.equal(el.style.visibility, "hidden");
+    clock.tick(1);
+    assert.equal(el.style.visibility, "");
+});
+
+test("a hide during the entrance delay wins; the next show starts clean", () => {
+    const { win, doc, clock } = setup('<div id="e" data-spore-hidden="true" data-spore-anim-in="fade" data-spore-anim-out="fade" data-spore-anim-out-ms="100" data-spore-anim-delay-ms="500"></div>');
+    const el = doc.getElementById("e");
+    win.sporeShow("e");
+    clock.tick(200);
+    win.sporeHide("e");
+    clock.tick(100);
+    assert.equal(el.getAttribute("data-spore-hidden"), "true");
+    assert.equal(el.style.visibility, "", "hidden elements carry no inline visibility");
+    clock.tick(500);
+    assert.equal(el.getAttribute("data-spore-hidden"), "true", "the delayed entrance was cancelled");
+    assert.ok(!el.classList.contains("spore-anim-fade-in"));
+    /* A second show during the first one's delay restarts the wait. */
+    win.sporeShow("e");
+    clock.tick(300);
+    win.sporeShow("e");
+    clock.tick(300);
+    assert.equal(el.style.visibility, "hidden", "the first show's timer no longer reveals it");
+    clock.tick(200);
+    assert.equal(el.style.visibility, "");
+    assert.ok(el.classList.contains("spore-anim-fade-in"));
 });
 
 test("sporeHide without animation hides at once; already hidden is a no-op", () => {

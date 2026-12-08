@@ -1,0 +1,346 @@
+// Copyright (c) 2024-2026 Mycelian
+// SPDX-License-Identifier: MIT
+//
+// Rules on the feed model (old Behavior-tab rules merged into feeds): the feed core's new
+// amounts, per-action text and Twitch request ids, and the runtime's action chain, alert hook
+// (queue dequeue / instant replay), Stream Deck and Twitch API sources and the new targets.
+// Whole compiled overlays are compared with the old rules in tests/test_spore_rules_parity.py.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { ROOT } from "./helpers/env.mjs";
+import { setupRuntime } from "./helpers/spore_runtime.mjs";
+
+const require = createRequire(import.meta.url);
+const C = require(path.join(ROOT, "assets/default_assets/spore_studio/spore_feed_core.js"));
+
+function withRandom(value, fn) {
+    const real = Math.random;
+    Math.random = () => value;
+    try { return fn(); } finally { Math.random = real; }
+}
+
+test("actionAmount: fixed, random whole and decimal numbers, live values and units", () => {
+    const item = { value: 7 };
+    assert.equal(C.actionAmount({ amount: "result" }, item), 7);
+    assert.equal(C.actionAmount({ amount: "fixed", fixed: "3", unit: "min" }, item), 180);
+    withRandom(0.99, () => {
+        assert.equal(C.actionAmount({ amount: "random_int", min: 2, max: 4 }, item), 4);
+        assert.equal(C.actionAmount({ amount: "random_int", min: 4, max: 2 }, item), 4);
+        assert.equal(C.actionAmount({ amount: "random_float", min: 1, max: 2, decimals: 1 }, item), 2);
+    });
+    withRandom(0, () => assert.equal(C.actionAmount({ amount: "random_int", min: 2, max: "" }, item), 2));
+    assert.equal(C.actionAmount({ amount: "source", fallback: 4 }, item), 4);
+    assert.equal(C.actionAmount({ amount: "source", fallback: "" }, item), 1);
+    assert.equal(C.actionAmount({ amount: "source", fallback: 4 }, item, { source: () => "12" }), 12);
+    assert.equal(C.actionAmount({ amount: "source", fallback: 4 }, item, { source: () => "n/a" }), 4);
+});
+
+test("actionText: the event's own fields win, {value} is the shown value, blank means the Value step", () => {
+    const item = C.buildItem({ value: { number: "{amount} * 2", round: 2, text: "" } }, { username: "Ann", amount: 1.5, user: { name: "A" } });
+    assert.equal(item.shown, "3.00");
+    assert.ok(!Object.keys(item).includes("shown"));
+    assert.equal(C.actionText({ text: "{username} {value} {user.name}{nothing}" }, item, { username: "Raw", user: { name: "N" } }), "Raw 3.00 N");
+    assert.equal(C.actionText({ text: "" }, item, {}), null);
+    assert.equal(C.actionText({}, item, {}), null);
+    assert.equal(C.twitchRequestId("my-el", "rule2"), "spore_tw_my_el_rule2");
+    assert.equal(C.twitchRequestId(null, ""), "spore_tw_el_el");
+});
+
+function rig(html, feeds, opts = {}) {
+    const s = setupRuntime(Object.assign({ html }, opts));
+    s.win.__sporeAlertSystem = opts.system || "queue";
+    if (opts.hook !== false) { s.win.__sporeFeedAlertHook = true; }
+    s.win.__sporeFeeds = feeds.map((f, i) => Object.assign({ id: "f" + i, v: 2, enabled: true, filters: {}, value: {}, timing: {} }, f));
+    s.I.sporeInitFeeds();
+    s.$ = (id) => s.doc.getElementById(id);
+    return s;
+}
+
+test("actions chain: delay_ms waits after the previous action starts; without it they run together", () => {
+    const s = rig('<div id="t">x</div>', [{ elementId: "t", source: { kind: "event", events: ["go"] }, actions: [
+        { target: "set_text", text: "one" },
+        { target: "set_text", text: "two", delay_ms: 300 },
+        { target: "set_text", text: "three", delay_ms: 0 },
+        { target: "set_text", text: "four", delay_ms: 200 },
+    ] }]);
+    s.socket._recv("go", {});
+    assert.equal(s.$("t").textContent, "one");
+    s.clock.tick(299);
+    assert.equal(s.$("t").textContent, "one");
+    s.clock.tick(1);
+    // "three" (delay_ms 0) runs right after "two", in a later tick, like a rule's chain.
+    assert.deepEqual(s.win.__setText.map((r) => r[1]), ["one", "two", "three"]);
+    s.clock.tick(199);
+    assert.equal(s.$("t").textContent, "three");
+    s.clock.tick(1);
+    assert.equal(s.$("t").textContent, "four");
+});
+
+test("the alert hook runs alert rules where the boilerplate calls it, and replays skip counting", () => {
+    const html = '<div id="t">x</div><div class="spore-list" id="l"><div class="spore-list-rows"></div></div>';
+    const feeds = [
+        { elementId: "t", source: { kind: "event", events: ["next_alert", "instant_alert"] }, actions: [{ target: "set_text", text: "{username}" }] },
+        { elementId: "l", source: { kind: "event", events: ["next_alert"] }, actions: [{ target: "list_add", text: "{username}" }] },
+        { elementId: "t", source: { kind: "event", events: ["chat"] }, actions: [{ target: "show" }] },
+    ];
+    const s = rig(html, feeds);
+    s.socket._recv("next_alert", { username: "Arrived" });
+    assert.equal(s.$("t").textContent, "x", "queued alerts wait for the dequeue");
+    s.I.sporeFeedAlert("instant_alert", { username: "Wrong" });
+    assert.equal(s.$("t").textContent, "x", "only this overlay's alert event");
+    s.I.sporeFeedAlert("next_alert", { username: "Ann" });
+    assert.equal(s.$("t").textContent, "Ann");
+    const rows = () => s.$("l").querySelectorAll(".spore-list-row").length;
+    const before = rows();
+    s.I.sporeFeedAlert("next_alert", { username: "Re", is_replay: true });
+    assert.equal(s.$("t").textContent, "Re");
+    assert.equal(rows(), before, "a replay never adds a row twice");
+    // Without the hook (an overlay compiled before the merge) feeds listen on the socket.
+    const old = rig('<div id="t">x</div>', [feeds[0]], { hook: false });
+    old.socket._recv("next_alert", { username: "Now" });
+    assert.equal(old.$("t").textContent, "Now");
+    old.I.sporeFeedAlert("next_alert", { username: "Never" });
+    assert.equal(old.$("t").textContent, "Now");
+});
+
+test("Stream Deck rules listen to the key's event; Twitch API rules to their own response", () => {
+    const s = rig('<div id="a">a</div><div id="b">b</div>', [
+        { elementId: "a", source: { kind: "streamdeck", streamdeck_action: "go", events: ["tpl_go"] }, actions: [{ target: "set_text", text: "pressed {n}" }] },
+        { elementId: "b", source: { kind: "twitch_api", requestId: "spore_tw_b_f1" },
+          filters: { rules: [{ field: "success", op: "eq", value: "true" }] }, actions: [{ target: "set_text", text: "{data.0.login}" }] },
+    ]);
+    s.socket._recv("tpl_go", { n: 2 });
+    assert.equal(s.$("a").textContent, "pressed 2");
+    s.socket._recv("twitch-api-response", { requestId: "spore_tw_other", success: true, data: [{ login: "x" }] });
+    s.socket._recv("twitch-api-response", { requestId: "spore_tw_b_f1", success: false, data: [{ login: "y" }] });
+    assert.equal(s.$("b").textContent, "b");
+    s.socket._recv("twitch-api-response", { requestId: "spore_tw_b_f1", success: true, data: [{ login: "z" }] });
+    assert.equal(s.$("b").textContent, "z");
+});
+
+test("template outputs match on dotted fields", () => {
+    const s = rig('<div id="a">a</div>', [{ elementId: "a", source: { kind: "template_output",
+        template_output: { template: "wheel", event: "won", match: { "prize.kind": "big" } } }, actions: [{ target: "set_text", text: "{prize.name}" }] }]);
+    s.socket._recv("template_output", { template: "wheel", event: "won", data: { prize: { kind: "small", name: "no" } } });
+    assert.equal(s.$("a").textContent, "a");
+    s.socket._recv("template_output", { template: "wheel", event: "won", data: { prize: { kind: "big", name: "Car" } } });
+    assert.equal(s.$("a").textContent, "Car");
+});
+
+test("set_text: never on containers; an action's own text skips the data display", () => {
+    const s = rig('<div id="box" data-spore-type="container"><div id="in">in</div></div><div id="d">-</div>', [
+        { elementId: "box", elementType: "container", source: { kind: "event", events: ["go"] }, actions: [{ target: "set_text", text: "wipe" }] },
+        { elementId: "d", source: { kind: "event", events: ["go"] }, actions: [{ target: "set_text", text: "own" }] },
+    ]);
+    s.win.__sporeDataDisplays = [{ elementId: "d", feed: true }];
+    s.socket._recv("go", {});
+    assert.equal(s.$("in").textContent, "in");
+    assert.equal(s.$("d").textContent, "own");
+});
+
+test("show_for passes its own entrance/exit (\"none\" too) and restarts its timer", () => {
+    const calls = [];
+    const s = rig('<div id="a" data-spore-hidden="true">a</div>', [{ elementId: "a", source: { kind: "event", events: ["go"] },
+        actions: [{ target: "show_for", options: { seconds: 1, anim_in: "none", anim_out: "motion" } }] }], {
+        before(win) {
+            win.sporeShow = (id, ov) => { calls.push(["show", id, ov]); win.document.getElementById(id).removeAttribute("data-spore-hidden"); };
+            win.sporeHide = (id, ov) => { calls.push(["hide", id, ov]); win.document.getElementById(id).setAttribute("data-spore-hidden", "true"); };
+        },
+    });
+    s.socket._recv("go", {});
+    s.clock.tick(600);
+    s.socket._recv("go", {});
+    s.clock.tick(600);
+    assert.equal(s.$("a").hasAttribute("data-spore-hidden"), false);
+    s.clock.tick(400);
+    assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["show", "a", { animIn: "none" }], ["show", "a", { animIn: "none" }], ["hide", "a", { animIn: "none" }]]);
+});
+
+test("motion targets: random spot, transform and wiggle", () => {
+    const s = rig('<div id="sporeRoot"><div id="a">a</div></div>', [{ elementId: "a", source: { kind: "event", events: ["go"] }, actions: [
+        { target: "randomize_position", options: { x_min: 5, x_max: 5, y_min: 7, y_max: "" } },
+        { target: "set_transform", options: { translate_x: 10, translate_y: "", rotate_deg: "15", scale: "x" } },
+    ] }, { elementId: "a", source: { kind: "event", events: ["wig"] }, actions: [
+        { target: "transform_jitter", options: { rotate_range: 10, translate_range: 0, scale_min: 1, scale_max: 1, duration_ms: 0 } },
+    ] }, { elementId: "a", source: { kind: "event", events: ["wig0"] }, actions: [
+        { target: "transform_jitter", options: { duration_ms: 0 } },
+    ] }, { elementId: "a", source: { kind: "event", events: ["still"] }, actions: [
+        { target: "transform_jitter", options: { rotate_range: 0, translate_range: 0 } },
+    ] }], { random: 1 });
+    s.socket._recv("go", {});
+    assert.equal(s.$("a").style.left, "6px");
+    assert.equal(s.$("a").style.transform, "translateX(10px) rotate(15deg)");
+    // "Wiggles for" 0 s (what migrated old rules get): one random jump that stays, as before.
+    s.socket._recv("wig", {});
+    assert.equal(s.$("a").style.transform, "rotate(10.00deg) scale(1.0000)");
+    // Ranges not set: the catalog defaults move it (up to 10 px and 8 degrees).
+    s.socket._recv("wig0", {});
+    assert.equal(s.$("a").style.transform, "translate(10.00px, 10.00px) rotate(8.00deg)");
+    // Both set to 0 (a migrated old rule): nothing moves.
+    s.socket._recv("still", {});
+    assert.equal(s.$("a").style.transform, "translate(10.00px, 10.00px) rotate(8.00deg)");
+});
+
+test("V-usability-9: Wiggle at random jiggles back and forth for a moment and settles on the block's own transform", () => {
+    const feeds = [{ elementId: "a", source: { kind: "event", events: ["wig"] }, actions: [
+        { target: "transform_jitter", options: { rotate_range: 10, translate_range: 0 } },
+    ] }, { elementId: "a", source: { kind: "event", events: ["wig2"] }, actions: [
+        { target: "transform_jitter", options: { rotate_range: 8, translate_range: 10, scale_min: 1, scale_max: 1.2, duration_ms: 1000 } },
+    ] }];
+    // In OBS (Web Animations): poses over the block's own transform, starting and ending on it.
+    const s = rig('<div id="a" style="transform: rotate(3deg)">a</div>', feeds, { random: 1 });
+    const runs = [];
+    s.$("a").animate = (frames, opts) => {
+        const anim = { cancelled: false, cancel() { this.cancelled = true; }, onfinish: null };
+        runs.push({ frames: frames.map((f) => f.transform), opts, anim });
+        return anim;
+    };
+    s.socket._recv("wig", {});
+    assert.equal(runs.length, 1);
+    const [first] = runs;
+    assert.equal(first.opts.duration, 600, "0.6 s when not set");
+    assert.equal(first.frames[0], "rotate(3deg)");
+    assert.equal(first.frames[first.frames.length - 1], "rotate(3deg)", "settles back on its own transform");
+    const turns = first.frames.slice(1, -1).map((t) => Number(/^rotate\(3deg\) rotate\((-?[\d.]+)deg\)$/.exec(t)[1]));
+    assert.ok(turns.length >= 3, "several poses: " + first.frames.join(" | "));
+    assert.ok(turns.every((d, i) => i === 0 || Math.sign(d) === -Math.sign(turns[i - 1])), "turns back and forth: " + turns);
+    assert.ok(Math.abs(turns[turns.length - 1]) < Math.abs(turns[0]), "and calms down: " + turns);
+    assert.ok(turns.every((d) => Math.abs(d) <= 10));
+    assert.equal(s.$("a").style.transform, "rotate(3deg)", "nothing is left on the block");
+    // Another wiggle while one plays replaces it.
+    s.socket._recv("wig2", {});
+    assert.equal(first.anim.cancelled, true);
+    assert.equal(runs[1].opts.duration, 1000);
+    assert.match(runs[1].frames[1], /^rotate\(3deg\) translate\(-?[\d.]+px, -?[\d.]+px\) rotate\(-?[\d.]+deg\) scale\([\d.]+\)$/);
+
+    // Without Web Animations: inline poses on a timer, then the inline transform comes back.
+    const t = rig('<div id="a" style="transform: rotate(3deg)">a</div>', feeds, { random: 1 });
+    t.$("a").animate = undefined;
+    t.socket._recv("wig", {});
+    assert.match(t.$("a").style.transform, /^rotate\(3deg\) rotate\(10\.00deg\)$|^rotate\(3deg\) rotate\([\d.]+deg\)$/);
+    const seen = new Set([t.$("a").style.transform]);
+    for (let i = 0; i < 6; i++) { t.clock.tick(100); seen.add(t.$("a").style.transform); }
+    assert.ok(seen.size >= 3, "it moves several times: " + [...seen].join(" | "));
+    t.clock.tick(1000);
+    assert.equal(t.$("a").style.transform, "rotate(3deg)", "back where it was");
+});
+
+test("counter_adjust builds the old delta spec and re-reads session stats first", () => {
+    const seen = [];
+    const s = rig('<div id="a">a</div>', [{ elementId: "a", source: { kind: "event", events: ["go"] }, actions: [
+        { target: "counter_adjust", options: { counter_id: "subs", operation: "set" }, amount: "fixed", fixed: 4 },
+        { target: "counter_adjust", options: { counter_id: "subs" }, amount: "random_float", min: 1, max: 2, decimals: 1 },
+        { target: "counter_adjust", options: { counter_id: "subs" }, amount: "source", source: "stats", source_id: "total", fallback: 2 },
+        { target: "counter_adjust", options: { counter_id: "subs" } },
+    ] }]);
+    s.I.__eval("sporeCounterAdjust = function (c, op, spec, p) { window.__adj.push([c, op, spec, p.n]); }; " +
+        "sporeDbGet = function (path, cb) { window.__adj.push(['db', path]); cb({ total: 9 }); };");
+    s.win.__adj = seen;
+    s.socket._recv("go", { n: 5, amount: 3 });
+    assert.deepEqual(JSON.parse(JSON.stringify(seen)), [
+        ["subs", "set", { kind: "fixed", value: 4 }, 5],
+        ["subs", "increment", { kind: "random_float", min: 1, max: 2, decimals: 1 }, 5],
+        ["db", "statistics/session"],
+        ["subs", "increment", { kind: "data_source", source: "stats", source_id: "total", fallback: 2 }, 5],
+        ["subs", "increment", { kind: "fixed", value: 3 }, 5],
+    ]);
+    assert.equal(s.win.__sporeStatsCache.total, 9);
+});
+
+test("list_add with the list's row template; play_media passes the fade-in", () => {
+    const played = [];
+    const s = rig('<div id="l" class="spore-list" data-spore-list-template="{username}!"><div class="spore-list-rows"></div></div><div id="m">m</div>', [
+        { elementId: "l", source: { kind: "event", events: ["go"] }, actions: [{ target: "list_add", options: { row_from: "list", fallback: "anon" } }] },
+        { elementId: "m", source: { kind: "event", events: ["go"] }, actions: [{ target: "play_media", options: { volume: 0.5, fade_in_ms: 250 } }] },
+    ], { before(win) { win.sporePlayMediaAudio = (id, over) => played.push([id, over]); } });
+    s.socket._recv("go", {});
+    assert.deepEqual(s.$("l").querySelectorAll(".spore-list-row").map((r) => r.textContent), ["anon!"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(played)), [["m", { volume: 0.5, fade_in_ms: 250 }]]);
+});
+
+test("alert kind and tier checks only apply to alerts; other events of the rule pass them", () => {
+    const f = { alert_types: ["raid"], tier: "any" };
+    // No event name (the editor's test panel): a payload without an alert kind isn't an alert.
+    assert.equal(C.filterPasses(f, { winners: ["u2"] }, null), true);
+    assert.equal(C.filterPasses(f, { alert_type: "follow" }, null), false);
+    assert.equal(C.filterPasses({ tier: "2" }, { tier: 1000 }, null), false);
+    // With the event name, only next_alert / instant_alert are alerts.
+    assert.equal(C.filterPasses(f, { type: "follower" }, null, "twitch_goal_progress"), true);
+    assert.equal(C.filterPasses(f, { alert_type: "follow" }, null, "next_alert"), false);
+    assert.equal(C.filterPasses(f, { alert_type: "raid" }, null, "instant_alert"), true);
+    assert.equal(C.filterPasses({ alert_types: ["raid"], rules: [{ field: "n", op: "gt", value: 1 }] }, { n: 0 }, null, "giveaway_winner"), false,
+        "the rule's own checks still apply");
+    assert.equal(C.filterReport(f, { winners: ["u2"] }).length, 0, "no alert-type line for a non-alert");
+    assert.equal(C.filterReport(f, { alert_type: "sub" }, "next_alert")[0].ok, false);
+    assert.equal(C.isAlertPayload({}, "instant_alert"), true);
+    assert.equal(C.isAlertPayload({ alert_type: "raid" }, "giveaway_winner"), false);
+
+    const s = rig('<div id="a">a</div>', [{ elementId: "a", source: { kind: "event", events: ["instant_alert", "next_alert", "giveaway_winner"] },
+        filters: { alert_types: ["raid"] }, actions: [{ target: "set_text", text: "{username}" }] }]);
+    s.socket._recv("giveaway_winner", { winners: ["u2"], username: "u2" });
+    assert.equal(s.$("a").textContent, "u2", "a giveaway winner runs the rule");
+    s.win.sporeFeedAlert("next_alert", { alert_type: "follow", username: "f1" });
+    assert.equal(s.$("a").textContent, "u2", "a follow doesn't");
+    s.win.sporeFeedAlert("next_alert", { alert_type: "raid", username: "r1" });
+    assert.equal(s.$("a").textContent, "r1", "a raid does");
+});
+
+test("{alert_type} and {tier} read the same in the Value step and an action's own text", () => {
+    const feed = { value: { number: "if({alert_type} = \"bit\", {tier}, 0)", text: "{alert_type} t{tier}" } };
+    const payload = { alert_type: "cheer", tier: "1000", username: "dan" };
+    const item = C.buildItem(feed, payload);
+    assert.equal(item.text, "cheer t1000");
+    assert.equal(C.actionText({ text: "{alert_type} t{tier}" }, item, payload), "cheer t1000");
+    assert.equal(item.value, 1, "formulas still see the alert kind and tier level");
+    assert.equal(item.alert_type, "bit");
+    // A payload that only says "type" still reads the kind in text.
+    assert.equal(C.buildItem({ value: { text: "{alert_type}" } }, { type: "cheer" }).text, "bit");
+});
+
+test("durations: m:ss under an hour, h:mm:ss from an hour", () => {
+    assert.equal(C.mod(59, "duration"), "0:59");
+    assert.equal(C.mod(600, "duration"), "10:00");
+    assert.equal(C.mod(3599, "duration"), "59:59");
+    assert.equal(C.mod(3600, "duration"), "1:00:00");
+    assert.equal(C.mod(3725, "duration"), "1:02:05");
+    assert.equal(C.mod(10800, "duration"), "3:00:00");
+    assert.equal(C.render("Add {amount|duration} to the timer", { amount: 10800 }), "Add 3:00:00 to the timer");
+});
+
+test("a live value filtered to one alert kind keeps its last value on other alerts", () => {
+    const s = rig('<span id="t">-</span>', [{ elementId: "t", source: { kind: "value", events: [],
+        value: { kind: "data_source", source: "alert.username", alert_type_filter: "follow", fallback: 0 },
+        refresh_on: ["next_alert"], refresh_ms: 0 }, actions: [{ target: "set_text" }] }], { hook: false });
+    assert.equal(s.$("t").textContent, "-", "the block's own text until the first follow");
+    s.socket._recv("next_alert", { alert_type: "raid", username: "zed" });
+    assert.equal(s.$("t").textContent, "-");
+    s.socket._recv("next_alert", { alert_type: "follow", username: "alice" });
+    assert.equal(s.$("t").textContent, "alice");
+    s.socket._recv("next_alert", { alert_type: "bit", username: "bob" });
+    assert.equal(s.$("t").textContent, "alice", "a cheer doesn't reset it to 0");
+    s.socket._recv("next_alert", { alert_type: "follow", username: "carl" });
+    assert.equal(s.$("t").textContent, "carl");
+});
+
+test("a live value read from another counter follows that counter", () => {
+    const s = setupRuntime({ html: '<span id="cnt">0</span><span id="t">x</span>' });
+    s.win.__sporeCounterMeta.c = { elementId: "cnt", initial_value: 0 };
+    s.win.__sporeCounters.c = 0;
+    s.win.__sporeFeeds = [
+        { id: "f0", v: 2, enabled: true, elementId: "t", filters: {}, timing: {}, value: { text: "count is {value}" },
+          source: { kind: "value", events: [], value: { kind: "data_source", source: "counter", source_id: "c" }, refresh_on: [], refresh_ms: 0 },
+          actions: [{ target: "set_text" }] },
+        // Reads the counter and adds to it: must not loop.
+        { id: "f1", v: 2, enabled: true, elementId: "cnt", filters: {}, timing: {}, value: {},
+          source: { kind: "value", events: [], value: { kind: "data_source", source: "counter", source_id: "c" }, refresh_on: [], refresh_ms: 0 },
+          actions: [{ target: "counter_adjust", options: { counter_id: "c" }, amount: "fixed", fixed: 1 }] },
+    ];
+    s.I.sporeInitFeeds();
+    const start = s.win.__sporeCounters.c;
+    s.I.sporeCounterAdjust("c", "increment", { kind: "fixed", value: 10 }, {});
+    assert.equal(s.win.__sporeCounters.c, start + 11, "the counter's own rule ran once, without looping");
+    assert.equal(s.doc.getElementById("t").textContent, "count is " + (start + 11));
+});

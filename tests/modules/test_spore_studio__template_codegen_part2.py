@@ -83,6 +83,23 @@ def test_render_dom_tree():
     assert lines[2].startswith('        <div id="empty"') and lines[2].endswith('data-spore-type="container"></div>')
 
 
+def test_render_dom_tree_keeps_model_order_as_stacking_order():
+    """Spore Studio's Layers panel reorders ``elements`` for z-order: the export must follow."""
+    import re
+
+    def ids(elements):
+        return re.findall(r'<div id="([a-z_]+)"', tc._render_dom_tree(elements))
+
+    box = {"id": "box", "type": "container", "size": {"w": 100, "h": 50}}
+    a = {"id": "a", "type": "text", "parent_id": "box"}
+    b = {"id": "b", "type": "text", "parent_id": "box"}
+    top = {"id": "top", "type": "shape"}
+    assert ids([box, a, b, top]) == ["box", "a", "b", "top"]
+    # "Bring to front" for a, "Send to back" for top: later siblings draw on top.
+    assert ids([top, box, b, a]) == ["top", "box", "b", "a"]
+    assert "z-index" not in tc._render_dom_tree([top, box, b, a])
+
+
 def test_boilerplate_paths():
     assert tc._boilerplate_path("queue").endswith("queue_alert.html")
     assert tc._boilerplate_path("instant").endswith("instant_alert.html")
@@ -230,6 +247,37 @@ def test_derived_config_progress_bar_and_timer():
     assert set(cfg["connector_actions"]) == {"t_start", "t_pause", "t_reset", "t2_start", "t2_pause", "t2_reset"}
 
 
+def test_derived_config_progress_bar_max_kind_uses_the_editor_words():
+    cfg = tc._derived_json_config(_model([
+        {"id": "goal", "type": "progress_bar", "progress_source": {"max": 50, "max_kind": "counter"}},
+    ]))
+    ids = _cfg_by_id(cfg)
+    kind = ids["goal_max_kind"]
+    # The editor's "Where 100% comes from" wording; the stored values stay fixed / counter.
+    assert kind["label"] == "goal: where 100% comes from"
+    assert kind["options"] == ["fixed", "counter"] and kind["value"] == "counter"
+    assert "A number I set" in kind["description"] and "Another counter" in kind["description"]
+    assert "max kind" not in kind["label"] + kind["description"]
+    assert "max kind" not in ids["goal_max"]["description"]
+
+
+def test_source_settings_easing_fields_say_what_each_value_means():
+    # VI5: Source Settings selects list the raw values, so label + description use plain words.
+    cfg = tc._derived_json_config(_model([
+        {"id": "goal", "type": "progress_bar", "progress_source": {"max": 50}},
+        {"id": "w", "type": "wheel", "props": {"easing": "ease-in-out"}},
+    ]))
+    ids = _cfg_by_id(cfg)
+    fill = ids["goal_fill_animation_easing"]
+    spin = ids["w_easing"]
+    for field in (fill, spin):
+        assert field["options"] == ["ease", "ease-in", "ease-out", "ease-in-out", "linear"]
+        assert "ease-in-out = Slow start and finish" in field["description"]
+        assert "linear = Steady" in field["description"] and "CSS" not in field["description"]
+    assert fill["label"] == "goal: how the fill moves" and fill["value"] == "ease-out"
+    assert spin["label"] == "w: how the spin slows down" and spin["value"] == "ease-in-out"
+
+
 def test_derived_config_style_fields(fonts):
     cfg = tc._derived_json_config(_model([
         {"id": "s", "type": "text", "props": {
@@ -247,14 +295,27 @@ def test_derived_config_style_fields(fonts):
     ids = _cfg_by_id(cfg)
     assert ids["s_color"]["type"] == "color" and ids["s_track_color"]["value"] == "#111"
     assert "s_background_color" not in ids
-    assert ids["s_font_family"] == {"type": "text", "id": "s_font_family", "label": "s font family",
-                                    "value": "Renogare.ttf", "description": "Font Family for 's'."}
+    assert ids["s_font_family"] == {"type": "select", "id": "s_font_family", "label": "s font family",
+                                    "value": "Renogare.ttf", "description": "Font Family for 's'.",
+                                    "options_from": "fonts", "options": []}
     assert ids["s_font_weight"]["value"] == "bold" and ids["s_text_align"]["value"] == "center"
+    assert ids["s_font_weight"]["options"] == ["normal", "bold"]
+    assert ids["s_text_align"]["type"] == "select" and ids["s_text_align"]["options"] == ["left", "center", "right"]
     assert ids["s_font_size"]["value"] == 24 and ids["s_border_radius"]["value"] == 4
     assert "s_letter_spacing" not in ids
     assert ids["s_opacity"]["value"] == 0.5 and ids["s_border_color"]["value"] == "#000"
     assert "o_opacity" not in ids and ids["o_font_family"]["value"] == "Arial"
-    assert not any(k.startswith("n_") for k in ids)
+    assert [k for k in ids if k.startswith("n_")] == ["n_shape_kind"]  # the only field left exposed
+
+
+def test_derived_config_numeric_ranges(fonts):
+    cfg = tc._derived_json_config(_model([
+        {"id": "s", "type": "text", "props": {"letter_spacing": -0.5, "font_size": 24}},
+    ]))
+    ids = _cfg_by_id(cfg)
+    # Tight (negative) letter spacing is a valid saved value, so the range allows it.
+    assert ids["s_letter_spacing"]["value"] == -0.5 and ids["s_letter_spacing"]["min"] < 0
+    assert ids["s_font_size"]["min"] == 0 and ids["s_font_size"]["max"] == 4096
 
 
 def test_fractional_style_values_survive_render():
@@ -364,10 +425,42 @@ def test_compile_model_user_js_handling():
     assert html4 == html3
 
 
+@pytest.mark.parametrize("code", [
+    'var t = `{{ x }}`; // {# note #}\nvar s = "{% if a %}";',
+    'var e = "{% endraw %}"; var f = "{%- endraw -%}"; var g = "{%+endraw%}";',
+    'var both = "{% endraw %}{{ \\"{%\\" }}{% raw %}";',
+    "var plain = 1;",
+])
+def test_compile_model_user_js_is_not_rendered_by_jinja(code):
+    """Advanced JS reaches the served page unchanged, even with Jinja-looking text (AJ10)."""
+    out, _ = _render(_model([], advanced_js=code))
+    assert code in out
+    html, _ = tc.compile_model(_model([], advanced_js=code))
+    assert tc.extract_user_js(html) == code
+    # Re-saving without advanced_js keeps the block without wrapping it twice.
+    html2, _ = tc.compile_model(_model([]), existing_html=html)
+    assert html2 == html
+    assert tc.extract_user_js(html2) == code
+
+
+def test_user_js_raw_wrapper_helpers():
+    assert tc._wrap_user_raw("") == ""
+    assert tc._wrap_user_raw("  \n") == "  \n"
+    assert tc._wrap_user_raw("a()") == "// {% raw %}\na()\n// {% endraw %}"
+    # Blocks saved before the wrapper existed come back as they are.
+    assert tc._unwrap_user_raw("a()\nb()") == "a()\nb()"
+    assert tc._unwrap_user_raw("// {% raw %}") == "// {% raw %}"
+    html = "x\n// SPORE_STUDIO:user-begin\nold();\n// SPORE_STUDIO:user-end\n"
+    assert tc.extract_user_js(html) == "old();"
+
+
 def test_compile_model_empty_styles_block(monkeypatch):
     monkeypatch.setattr(tc, "compile_bindings", lambda els: {"js": "// none", "css": "  "})
     html, _ = tc.compile_model(_model([]))
-    assert "<!-- SPORE_STUDIO:styles-begin -->\n\n<!-- SPORE_STUDIO:styles-end -->" in html
+    block = html.split("<!-- SPORE_STUDIO:styles-begin -->")[1].split("<!-- SPORE_STUDIO:styles-end -->")[0]
+    # No <style>; only the Source Settings cache for the canvas fields.
+    assert "<style" not in block
+    assert block.strip().startswith('<script id="spore-config-cache">')
 
 
 def test_compile_model_legacy_skips_migration(monkeypatch):
@@ -398,3 +491,70 @@ def test_widget_style_settings_are_exported_once():
     ids = [row["id"] for row in config["elements"] if row.get("id")]
     assert len(ids) == len(set(ids))
     assert {f"poll1_{k}" for k in keys} <= set(ids)
+
+
+# ---------------------------------------------------------------- alert system switch
+
+def test_html_alert_system_reads_the_boilerplate_not_user_code():
+    queue_html, _ = tc.compile_model(_model([], alert_system="queue"))
+    instant_html, _ = tc.compile_model(_model([], alert_system="instant"))
+    assert tc.html_alert_system(queue_html) == "queue"
+    assert tc.html_alert_system(instant_html) == "instant"
+    assert tc.html_alert_system(None) is None
+    assert tc.html_alert_system("<p>hand written</p>") is None
+    # No header: the boilerplate's own listener decides; one in Advanced JS doesn't count.
+    bare = (
+        "<script>socket.on('instant_alert', f);\n"
+        "// SPORE_STUDIO:user-begin\nsocket.on('next_alert', g);\n// SPORE_STUDIO:user-end\n</script>"
+    )
+    assert tc.html_alert_system(bare) == "instant"
+    assert tc.html_alert_system("<script>socket.on(\"next_alert\", f);</script>") == "queue"
+    assert tc.html_alert_system("<script>socket.on('next_alert', f); socket.on('instant_alert', g);</script>") is None
+
+
+@pytest.mark.parametrize("old, new", [("instant", "queue"), ("queue", "instant")])
+def test_compile_model_rebuilds_the_boilerplate_when_the_alert_system_changes(old, new):
+    """T1: "When an alert is already playing" changes an already saved overlay."""
+    user = "socket.on('chat_message', function () { window.mine = 1; });"
+    rule = {"event": "instant_alert" if old == "instant" else "next_alert", "action": "show"}
+    els = [{"id": "title", "type": "text", "props": {"text": "Hi"}, "bindings": [rule]}]
+    first, _ = tc.compile_model(_model(els, alert_system=old, advanced_js=user))
+    # A hand edit outside the generated blocks stays while the system is unchanged...
+    first = first.replace("</body>", "<!-- my note -->\n</body>", 1)
+    same, _ = tc.compile_model(_model(els, alert_system=old, advanced_js=user), existing_html=first)
+    assert "<!-- my note -->" in same and tc.html_alert_system(same) == old
+    # ...and the switch rebuilds on the other boilerplate, keeping Advanced JS.
+    for model in (_model(els, alert_system=new, advanced_js=user), _model(els, alert_system=new)):
+        html, cfg = tc.compile_model(model, existing_html=first)
+        assert cfg["alert_system"] == new
+        assert tc.html_alert_system(html) == new
+        assert tc.extract_user_js(html) == user
+        assert ("sporeProcessNext" in html) == (new == "queue")
+        assert ("socket.on('next_alert'" in html) == (new == "queue")
+        assert ("socket.on('instant_alert'" in html) == (new == "instant")
+        assert 'id="title"' in html and "__TEMPLATE_NAME__" not in html
+        assert '<script>MycelianLog.init({ templateName: "demo" });</script>' in html
+        # Saving again on the new system is stable.
+        again, _ = tc.compile_model(_model(els, alert_system=new, advanced_js=user), existing_html=html)
+        assert again == html
+
+
+@pytest.mark.parametrize("name", ["giveaway", "predictions"])
+def test_real_instant_template_switched_to_queue_gets_the_queue_boilerplate(name):
+    """T1 with the shipped overlays (read only): switching them to Wait its turn rebuilds them."""
+    import json
+
+    html_path = ROOT / "templates" / f"{name}.html"
+    side_path = ROOT / "templates" / "_spore" / f"{name}.spore.json"
+    if not html_path.is_file() or not side_path.is_file():
+        pytest.skip("shipped template missing")
+    existing = html_path.read_text(encoding="utf-8")
+    model = json.loads(side_path.read_text(encoding="utf-8"))
+    model["template_name"] = name
+    assert tc.html_alert_system(existing) == "instant"
+    model["alert_system"] = "queue"
+    html, cfg = tc.compile_model(model, existing_html=existing)
+    assert cfg["alert_system"] == "queue"
+    assert "socket.on('next_alert'" in html and "sporeProcessNext" in html
+    assert "socket.on('instant_alert'" not in html
+    assert f'data-mycelian-template="{name}"' in html

@@ -25,6 +25,9 @@ A binding looks like::
         "args": {"seconds": 5, "anim_in": "fade", "anim_out": "fade"}
     }
 
+``show_for`` entrance/exit: ``"motion"`` (or unset / blank) uses the element's own
+Motion tab animation, ``"none"`` plays none, anything else overrides it for this rule.
+
 Optional ``chain`` runs further actions after the primary ``action``. Each
 chain row has ``delay_ms`` (wait after the previous step's synchronous JS,
 then run this row's ``action`` / ``args``). Chained ``show_for`` timers are
@@ -320,6 +323,11 @@ MARQUEE_CSS = """
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+""".strip()
+
+
+# Centres the line in its box; needed whether or not the template scrolls anything.
+DIVIDER_CSS = """
 .spore-divider {
   display: flex;
   align-items: center;
@@ -526,15 +534,36 @@ def _compile_twitch_emit_iife(binding: Dict[str, Any], request_id: str) -> str:
     )
 
 
-def _compile_action(element_id: str, action: str, args: Dict[str, Any]) -> List[str]:
+# A show_for entrance/exit that follows the element's Motion tab (also: unset or blank).
+SHOW_FOR_MOTION = "motion"
+# What a "Play an animation" step plays when its settings were never filled in.
+FLASH_CLASS_DEFAULT = "sporeShake"
+FLASH_CLASS_DEFAULT_MS = 420
+# Blocks that hold other blocks: writing text into them would wipe their children.
+_SET_TEXT_SKIP_TYPES = frozenset({"container"})
+
+
+def _show_for_anim_override(value: Any) -> Optional[str]:
+    """The override a show_for passes to sporeShow/sporeHide, or None for the Motion tab."""
+    text = str(value or "").strip()
+    if not text or text == SHOW_FOR_MOTION:
+        return None
+    return text
+
+
+def _compile_action(
+    element_id: str, action: str, args: Dict[str, Any], element_type: str = ""
+) -> List[str]:
     """
     Compile a single action into one or more JS statements.
 
     Returns a list of indented statement strings (without trailing semicolons
-    on the consumer side — the caller joins them with ``\\n``).
+    on the consumer side — the caller joins them with ``\\n``). ``element_type``
+    (the block's type, when known) guards actions that would break the block.
     """
     eid = _js_string(element_id)
     args = args or {}
+    etype = str(element_type or "").strip().lower()
 
     if action == "show":
         return [f"sporeShow({eid}, null);"]
@@ -554,12 +583,14 @@ def _compile_action(element_id: str, action: str, args: Dict[str, Any]) -> List[
         seconds = max(0.0, seconds)
         if not math.isfinite(seconds):
             seconds = 5.0
-        anim_in = str(args.get("anim_in", "fade") or "none")
-        anim_out = str(args.get("anim_out", "fade") or "none")
+        # Unset = the element's Motion tab (its data-spore-anim-* attributes); "none" is
+        # passed on so the rule really plays no animation even when the Motion tab has one.
         ov: Dict[str, Any] = {}
-        if anim_in and anim_in != "none":
+        anim_in = _show_for_anim_override(args.get("anim_in"))
+        anim_out = _show_for_anim_override(args.get("anim_out"))
+        if anim_in:
             ov["animIn"] = anim_in
-        if anim_out and anim_out != "none":
+        if anim_out:
             ov["animOut"] = anim_out
         ov_js = _js_value(ov if ov else None)
         return [
@@ -571,13 +602,28 @@ def _compile_action(element_id: str, action: str, args: Dict[str, Any]) -> List[
         ]
 
     if action == "set_text":
+        if etype in _SET_TEXT_SKIP_TYPES:
+            return [f"// set_text skipped: a {etype} block holds other blocks"]
         from_payload = args.get("from_payload") or ""
         literal = args.get("literal", "")
         if from_payload:
+            value_js = f"payload && payload[{_js_string(from_payload)}]"
+        else:
+            value_js = _js_string(literal)
+        if etype == "marquee":
+            # The scrolling copies hold the text; replacing the block's text would remove them.
             return [
-                f"sporeSetText({eid}, payload && payload[{_js_string(from_payload)}]);"
+                "(function () {",
+                f"    var __el = document.getElementById({eid});",
+                "    if (!__el) { return; }",
+                f"    var __v = {value_js};",
+                "    var __t = __v == null ? '' : String(__v);",
+                "    var __n = __el.querySelectorAll('.spore-marquee-text');",
+                f"    if (!__n.length) {{ sporeSetText({eid}, __t); return; }}",
+                "    for (var __i = 0; __i < __n.length; __i++) { __n[__i].textContent = __t; }",
+                "})();",
             ]
-        return [f"sporeSetText({eid}, {_js_string(literal)});"]
+        return [f"sporeSetText({eid}, {value_js});"]
 
     if action == "timer_start":
         return [
@@ -796,12 +842,15 @@ def _compile_action(element_id: str, action: str, args: Dict[str, Any]) -> List[
         return lines
 
     if action == "flash_class":
-        cls = str(args.get("class_name") or "").strip()
-        dur_ms_raw = args.get("duration_ms", 500)
+        # Unset settings play what the editor shows by default (a 0.42 s shake).
+        cls = str(args.get("class_name") or "").strip() or FLASH_CLASS_DEFAULT
+        dur_ms_raw = args.get("duration_ms")
+        if dur_ms_raw in (None, ""):
+            dur_ms_raw = FLASH_CLASS_DEFAULT_MS
         try:
             dur_ms = int(float(dur_ms_raw))
         except (TypeError, ValueError):
-            dur_ms = 500
+            dur_ms = FLASH_CLASS_DEFAULT_MS
         dur_ms = max(0, min(60000, dur_ms))
         lines = [
             "(function () {",
@@ -844,15 +893,38 @@ def _compile_action(element_id: str, action: str, args: Dict[str, Any]) -> List[
                 except (TypeError, ValueError):
                     delta["decimals"] = 0
         elif dk == "data_source":
-            delta["source"] = str(args.get("delta_source") or "")
+            src = str(args.get("delta_source") or "").strip()
+            delta["source"] = src
+            # "Another counter" and "Session statistic" name which one in a second field.
+            detail = str(args.get("delta_source_id") or "").strip()
+            if detail and src in ("counter", "stats"):
+                delta["source_id"] = detail
             try:
                 delta["fallback"] = float(args.get("delta_value", 1))
             except (TypeError, ValueError):
                 delta["fallback"] = 1
+        call = (
+            f"sporeCounterAdjust({_js_string(cid)}, {_js_string(op)}, "
+            f"{_js_value(delta)}, payload);"
+        )
+        if dk == "data_source" and (delta.get("source") == "stats"
+                                    or str(delta.get("source")).startswith("stats.")):
+            # Session statistics are only loaded when the overlay connects: read them
+            # again so the rule uses today's numbers, then change the counter.
+            return [
+                "window.__sporeLastPayload.event = payload || {};",
+                "if (typeof sporeDbGet === 'function') {",
+                "    sporeDbGet('statistics/session', function (__stats) {",
+                "        if (__stats && typeof __stats === 'object') { window.__sporeStatsCache = __stats; }",
+                f"        {call}",
+                "    });",
+                "} else {",
+                f"    {call}",
+                "}",
+            ]
         return [
             "window.__sporeLastPayload.event = payload || {};",
-            f"sporeCounterAdjust({_js_string(cid)}, {_js_string(op)}, "
-            f"{_js_value(delta)}, payload);",
+            call,
         ]
 
     if action == "list_add":
@@ -870,6 +942,10 @@ def _compile_action(element_id: str, action: str, args: Dict[str, Any]) -> List[
             "window.__sporeLastPayload.event = payload || {};",
             f"if (typeof sporeWheelSpin === 'function') {{ sporeWheelSpin({eid}, payload); }}",
         ]
+    if action == "confetti_burst":
+        return [
+            f"if (typeof sporeConfetti === 'function') {{ sporeConfetti({eid}); }}",
+        ]
 
     return [f"// Unknown action: {action}"]
 
@@ -882,13 +958,24 @@ def _coerce_delay_ms(raw: Any) -> float:
     return max(0.0, v)
 
 
+def binding_enabled(binding: Any) -> bool:
+    """False for a rule the user turned off in the Behavior tab (``enabled: false``).
+
+    A missing key means on, so templates saved before the switch existed run as before.
+    """
+    return isinstance(binding, dict) and binding.get("enabled") is not False
+
+
 def _binding_action_steps(binding: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any], float]]:
     """
     Primary ``action``/``args`` is step 0 (delay unused). Each ``chain`` row
     is a subsequent step; its ``delay_ms`` is the pause after the previous
-    step's synchronous JS before this step runs.
+    step's synchronous JS before this step runs. A rule that is turned off
+    has no steps.
     """
     out: List[Tuple[str, Dict[str, Any], float]] = []
+    if not binding_enabled(binding):
+        return out
     primary = binding.get("action")
     if not primary or not isinstance(primary, str):
         return out
@@ -909,9 +996,11 @@ def _binding_action_steps(binding: Dict[str, Any]) -> List[Tuple[str, Dict[str, 
 
 def _step_uses_animation(action: str, args: Dict[str, Any]) -> bool:
     if action == "show_for":
+        # Following the Motion tab needs the CSS only when the element has animations
+        # (checked separately by _element_uses_animations).
         a = args or {}
-        anim_in_eff = str(a.get("anim_in", "fade") or "none")
-        anim_out_eff = str(a.get("anim_out", "fade") or "none")
+        anim_in_eff = _show_for_anim_override(a.get("anim_in")) or "none"
+        anim_out_eff = _show_for_anim_override(a.get("anim_out")) or "none"
         return anim_in_eff != "none" or anim_out_eff != "none"
     anim_in = (args or {}).get("anim_in")
     anim_out = (args or {}).get("anim_out")
@@ -922,16 +1011,16 @@ def _step_uses_animation(action: str, args: Dict[str, Any]) -> bool:
 
 
 def _compile_action_sequence(
-    element_id: str, steps: List[Tuple[str, Dict[str, Any], float]]
+    element_id: str, steps: List[Tuple[str, Dict[str, Any], float]], element_type: str = ""
 ) -> List[str]:
     if not steps:
         return []
     if len(steps) == 1:
-        return _compile_action(element_id, steps[0][0], steps[0][1])
-    tail: List[str] = list(_compile_action(element_id, steps[-1][0], steps[-1][1]))
+        return _compile_action(element_id, steps[0][0], steps[0][1], element_type)
+    tail: List[str] = list(_compile_action(element_id, steps[-1][0], steps[-1][1], element_type))
     for i in range(len(steps) - 2, -1, -1):
         delay_ms = int(round(max(0.0, steps[i + 1][2])))
-        prev = _compile_action(element_id, steps[i][0], steps[i][1])
+        prev = _compile_action(element_id, steps[i][0], steps[i][1], element_type)
         block: List[str] = []
         block.extend(prev)
         block.append("setTimeout(function () {")
@@ -1016,7 +1105,7 @@ WIDGET_CSS = """
 @keyframes sporeListSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .spore-confetti { pointer-events: none; overflow: hidden; }
 .spore-emote_rain { pointer-events: none; overflow: hidden; }
-.spore-subathon_timer { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.spore-subathon_timer { display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .spore-subathon-label { font-size: .45em; font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .08em; }
 .spore-subathon-label:empty { display: none; }
 .spore-subathon-time { font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
@@ -1145,7 +1234,7 @@ WIDGET_CSS = """
 .spore-lb-value { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .spore-lb-empty { opacity: .7; }
 .spore-credits { overflow: hidden; text-align: center; }
-.spore-credits-reel { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; will-change: transform; }
+.spore-credits-reel { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; gap: 4px; will-change: transform; }
 .spore-credits-title { font-size: 1.6em; font-weight: 800; margin-bottom: 28px; }
 .spore-credits-heading { color: var(--spore-credits-heading, #c4b5fd); font-size: var(--spore-credits-heading-size, 30px); font-weight: 800; margin: 26px 0 8px; }
 .spore-credits-end { font-size: 1.3em; font-weight: 700; margin-top: 40px; }
@@ -1315,6 +1404,7 @@ WIDGET_CSS = """
 .spore-prediction.fx-pulse .spore-pred-outcome.is-winner .spore-pred-bar-fill { animation: sporePollPulse 1.4s ease-in-out infinite; }
 .spore-prediction.is-resolved.is-dim-losers .spore-pred-outcome:not(.is-winner) { opacity: 0.45; }
 .spore-prediction.is-canceled .spore-pred-outcome { opacity: 0.55; }
+.spore-pred-stat.is-users.is-one::after { content: ' user'; }
 """.strip()
 
 
@@ -1354,13 +1444,28 @@ def _elements_need_progress_bar_css(elements: List[Dict[str, Any]]) -> bool:
 
 
 def _elements_need_marquee_css(elements: List[Dict[str, Any]]) -> bool:
-    """True when the template includes at least one marquee element."""
-    for element in elements or []:
-        if not isinstance(element, dict):
-            continue
-        if str(element.get("type") or "").lower() == "marquee":
-            return True
-    return False
+    """True when any element scrolls: a marquee, or a counter / data display with Scroll on."""
+    from .template_codegen import _wants_scroll
+
+    return any(isinstance(element, dict) and _wants_scroll(element) for element in elements or [])
+
+
+def _elements_need_divider_css(elements: List[Dict[str, Any]]) -> bool:
+    return any(
+        isinstance(element, dict) and str(element.get("type") or "").lower() == "divider"
+        for element in elements or []
+    )
+
+
+# Blocks whose text turns [[double brackets]] into highlights (sporeSetTextContent).
+_ACCENT_TYPES = frozenset({"text", "marquee", "counter", "data_display"})
+
+
+def _elements_need_accent_css(elements: List[Dict[str, Any]]) -> bool:
+    return any(
+        isinstance(element, dict) and str(element.get("type") or "").lower() in _ACCENT_TYPES
+        for element in elements or []
+    )
 
 
 def _bindings_need_preset_css(elements: List[Dict[str, Any]]) -> bool:
@@ -1376,6 +1481,25 @@ def _bindings_need_preset_css(elements: List[Dict[str, Any]]) -> bool:
             for act, _args, _d in _binding_action_steps(binding):
                 if act == "flash_class":
                     return True
+        if _feeds_need_preset_css(element):
+            return True
+    return False
+
+
+def _feeds_need_preset_css(element: Dict[str, Any]) -> bool:
+    """A rule (feed) that plays an animation class or a show_for entrance/exit of its own."""
+    for feed in element.get("data_feed") or []:
+        if not isinstance(feed, dict) or feed.get("enabled") is False:
+            continue
+        for action in feed.get("actions") or []:
+            if not isinstance(action, dict):
+                continue
+            target = action.get("target")
+            if target == "flash_class":
+                return True
+            opts = action.get("options") if isinstance(action.get("options"), dict) else {}
+            if target == "show_for" and _step_uses_animation("show_for", opts):
+                return True
     return False
 
 
@@ -1449,7 +1573,7 @@ def compile_bindings(elements: List[Dict[str, Any]]) -> Dict[str, str]:
 
             block: List[str] = []
             block.append(f"if ({_compile_filter(filter_obj)}) {{")
-            for stmt in _compile_action_sequence(eid, steps):
+            for stmt in _compile_action_sequence(eid, steps, str(element.get("type") or "")):
                 block.append("    " + stmt)
             block.append("}")
             by_event.setdefault(event, []).extend(block)
@@ -1471,7 +1595,11 @@ def compile_bindings(elements: List[Dict[str, Any]]) -> Dict[str, str]:
         for stmt in statements:
             lines.append("        " + stmt)
         lines.append("    }")
+    # Rules on the alert this overlay plays run here too: at the queue's dequeue (queued
+    # overlays) or on arrival and Activity Feed replays (instant overlays).
+    lines.append("    if (typeof sporeFeedAlert === 'function') { sporeFeedAlert(eventName, payload); }")
     lines.append("}")
+    lines.append("window.__sporeFeedAlertHook = true;")
 
     extra_events = sorted(
         ev for ev in by_event.keys()
@@ -1533,7 +1661,7 @@ def compile_bindings(elements: List[Dict[str, Any]]) -> Dict[str, str]:
                 continue
             if binding.get("event") != "twitch-api-response":
                 continue
-            if not binding.get("action"):
+            if not binding.get("action") or not binding_enabled(binding):
                 continue
             rid = _twitch_request_id(eid, bidx)
             emit_js = _compile_twitch_emit_iife(binding, rid)
@@ -1557,7 +1685,9 @@ def compile_bindings(elements: List[Dict[str, Any]]) -> Dict[str, str]:
         css_parts.append(WIDGET_CSS)
     if _elements_need_marquee_css(elements):
         css_parts.append(MARQUEE_CSS)
-    if any(str(el.get("type") or "").lower() in ("text", "marquee") for el in elements if isinstance(el, dict)):
+    if _elements_need_divider_css(elements):
+        css_parts.append(DIVIDER_CSS)
+    if _elements_need_accent_css(elements):
         css_parts.append(ACCENT_CSS)
     css = "\n\n".join(css_parts)
     return {"js": js, "css": css}

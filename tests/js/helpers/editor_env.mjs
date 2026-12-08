@@ -33,6 +33,8 @@ export function blankModel(name = "zz_test", extra = {}) {
 export async function bootEditor(opts = {}) {
     const models = Object.assign({}, API.models, opts.models || {});
     const saved = [];
+    // opts.uiPrefs: what the server-side prefs file holds at start.
+    const uiPrefs = Object.assign({ "mycelian-spore-tour-seen": true }, opts.uiPrefs || {});
     const routes = (opts.routes || []).concat([
         ["/api/spore-studio/events", API.events],
         ["/api/spore-studio/data-sources", API.data_sources],
@@ -52,14 +54,21 @@ export async function bootEditor(opts = {}) {
         ["/api/spore-studio/save", (u, init) => { const body = JSON.parse(init.body); saved.push(body); return opts.saveReply || { ok: true, template_name: body.template_name || (body.model && body.model.template_name) }; }],
         ["/api/spore-studio/preview/", { ok: true }],
         ["/api/spore-studio/notify", { ok: true }],
-        ["/api/spore-studio/ui-prefs", { "mycelian-spore-tour-seen": true }],
+        // Stateful like modules/spore_studio/ui_prefs.py: POST merges (null removes), GET returns all.
+        ["/api/spore-studio/ui-prefs", (u, init) => {
+            if (init && init.method === "POST") {
+                const body = JSON.parse(init.body || "{}");
+                for (const [k, v] of Object.entries(body)) { if (v === null) { delete uiPrefs[k]; } else { uiPrefs[k] = v; } }
+            }
+            return JSON.parse(JSON.stringify(uiPrefs));
+        }],
         ["/api/template-preview-settings/resolution", { width: null, height: null }],
         ["/api/spore-studio/poll-state/", { status: "idle", options: [] }],
     ]);
     const fetch = makeFetch(routes);
     const localStorage = Object.assign({ "mycelian-spore-last-template": opts.template || "" }, opts.localStorage || {});
     const { win, internals } = makeStudioWindow({
-        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "spore_feed_core.js", "editor.js"],
+        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "studio_shell.js", "canvas_tools.js", "studio_settings.js", "block_catalog.js", "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"],
         fetch, localStorage, url: opts.url || "http://127.0.0.1:5000/spore-studio" + (opts.template ? "?template=" + encodeURIComponent(opts.template) : ""),
         confirm: opts.confirm, prompt: opts.prompt, extra: opts.extra, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight,
     });
@@ -68,23 +77,17 @@ export async function bootEditor(opts = {}) {
     const stage = doc.getElementById("ss-stage");
     if (stage) { stage._rect = { left: 0, top: 0, width: 800, height: 400 }; }
     const s = {
-        win, E, doc, fetch, saved, clock: win.__clock, models,
+        win, E, doc, fetch, saved, clock: win.__clock, models, uiPrefs,
         $: (sel) => doc.querySelector(sel),
         $$: (sel) => doc.querySelectorAll(sel),
         settle,
         plain,
-        // Add an element through the real flow (category prompt answered with OK) and return it.
+        // Add an element through the real flow (default category unless one is given) and return it.
         async add(type, x = 10, y = 10, props, parent, category) {
-            E.addElement(type, x, y, props, parent);
-            const ok = doc.querySelector("[data-cat-action='ok']");
-            if (!ok) { return null; }
-            if (category !== undefined) {
-                const input = doc.querySelector("[data-cat='new']");
-                input.value = category;
-                input.dispatchEvent(new win.Event("input"));
-            }
-            ok.click();
+            const before = E.state.model ? E.state.model.elements.length : 0;
+            await E.addElement(type, x, y, props, parent, category !== undefined ? { category } : undefined);
             await settle();
+            if (!E.state.model || E.state.model.elements.length === before) { return null; }
             return E.selectedElement();
         },
         select(id) { E.state.selectedId = id; E.renderAll(); return E.selectedElement(); },

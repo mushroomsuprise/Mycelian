@@ -1,253 +1,215 @@
-<p class="hx-lead">A Stream Deck action lets a physical key change your overlay: show or hide a logo, bump a counter, or send your own socket event. You define the action in Spore Studio, bind elements to it, then pick it on a <strong>Template Action</strong> key in the Mycelian Stream Deck plugin.</p>
+<p class="hx-lead">Give a template its own Stream Deck keys. Press a key and the overlay reacts: show or hide a logo, add a point to a counter, flash a shout-out with a name on it. You make the keys in Spore Studio, tell blocks what to do when a key is pressed, then put the key on your Stream Deck with the Mycelian plugin.</p>
 
 <div class="hx-meta">
   <span>{{icon:schedule}} About 5 minutes</span>
   <span>{{icon:extension}} Mycelian Stream Deck plugin</span>
-  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Stream Deck</span></span></span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Settings</span><span>Stream Deck</span></span></span>
 </div>
 
-<div class="hx-callout hx-note"><p>Install the plugin and connect it to Mycelian first. <a href="help:guide_streamdeck">Stream Deck connection guide</a> covers both.</p></div>
+<div class="hx-callout hx-note"><p>Install the plugin and connect it to Mycelian first. The <a href="help:guide_streamdeck">Stream Deck connection guide</a> covers both.</p></div>
 
-<h2>How a key press reaches the overlay</h2>
+<h2>The short version</h2>
 
-<figure class="hx-figure hx-static">
-  <div class="hm hm-ssb">
-    <div class="hm-row hm-gap-lg">
-      <div class="hm-col hm-tight" style="align-items:center">
-        <div class="hm-ssb-key is-set"><span class="hx-mi">visibility</span>Toggle logo</div>
-        <span class="hm-xs hm-muted">Key press</span>
-      </div>
-      <span class="hx-mi hm-muted">arrow_forward</span>
-      <div class="hm-ssb-card" style="max-width:15rem">
-        <span class="hm-xs hm-muted">Plugin sends</span>
-        <span class="hm-mono hm-sm">templateName: my_hud<br>actionName: toggle_logo</span>
-      </div>
-      <span class="hx-mi hm-muted">arrow_forward</span>
-      <div class="hm-ssb-card" style="max-width:15rem">
-        <span class="hm-xs hm-muted">Mycelian looks up the action and emits</span>
-        <span class="hm-mono hm-sm">toggle_logo<br>+ default_data</span>
-      </div>
-      <span class="hx-mi hm-muted">arrow_forward</span>
-      <div class="hm-ssb-card" style="max-width:13rem">
-        <span class="hm-xs hm-muted">Bindings on that event run</span>
-        <span class="hm-sm">Toggle visibility</span>
-      </div>
-    </div>
-  </div>
-  <figcaption>The plugin names the template and the action. The template's own config decides which socket event fires.</figcaption>
-</figure>
+<ol>
+  <li>In <strong>Template settings</strong> → <strong>Stream Deck</strong>, click <strong>Add Stream Deck action</strong> and give the key a name.</li>
+  <li>Select a block, open the <strong>Behavior</strong> tab and add a rule that starts with <strong>A Stream Deck key</strong>.</li>
+  <li>Save the template.</li>
+  <li>In the Stream Deck app, drag Mycelian's <strong>Template Action</strong> onto a key and pick the template and the action.</li>
+</ol>
 
-<h2>Set up an action</h2>
+<h2>Make a key</h2>
 
-<section class="hx-guide" data-guide="spore_studio_streamdeck_setup" data-title="Stream Deck action">
+<section class="hx-guide" data-guide="spore_studio_streamdeck_setup" data-title="Stream Deck key">
 
   <div class="hx-step">
-    <h3>Add the action on the Stream Deck tab</h3>
-    <p>Open your template in Spore Studio, choose the {{icon:grid_on}} <strong>Stream Deck</strong> tab in the inspector, and click {{icon:add}} <strong>Add Stream Deck action</strong>. A template without actions shows <em>No Stream Deck actions yet</em> above that button. A new card appears with the id <code>action_1</code>, the name <code>New action</code>, and a socket event equal to the id. Rename them.</p>
-
-    <div class="hx-split">
-      <div>
-    <figure class="hx-figure">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-insp">
-          <div class="hm-ssb-tabs">
-            <span title="Properties"><span class="hx-mi">tune</span><b>Properties</b></span><span title="Bindings"><span class="hx-mi">bolt</span><b>Bindings</b></span><span class="is-active" title="Stream Deck"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span><span title="Source Controls"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span><span title="Advanced JS"><span class="hx-mi">code</span><b>Advanced JS</b></span><span title="Canvas"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span>
-          </div>
-          <div class="hm-ssb-body">
-            <span class="hm-ss-callout">Defines streamdeck_options in the template JSON (action ids, socket event, default payload). The Stream Deck plugin must send actionName equal to each action id below. Overlays listen for the Socket event string. Bind elements on the Bindings tab using trigger Stream Deck.</span>
-            <div class="hm-ssb-fr"><label>Template description</label><span class="hm-ssb-in hm-ssb-ta is-ph">Logo and scene toggles for my HUD</span></div>
-            <div class="hm-ssb-card">
-              <div class="hm-ssb-card-head"><span class="hm-ssb-title">Toggle logo</span><span class="hm-ssb-x">&times;</span></div>
-              <div class="hm-ssb-fr"><label>Action id <span class="hm-marker" data-n="1"></span></label><span class="hm-ssb-in is-focused">toggle_logo</span></div>
-              <div class="hm-ssb-fr"><label>Display name <span class="hm-marker" data-n="2"></span></label><span class="hm-ssb-in">Toggle logo</span></div>
-              <div class="hm-ssb-fr"><label>Description</label><span class="hm-ssb-in">Shows or hides the channel logo</span></div>
-              <div class="hm-ssb-fr"><label>Socket event <span class="hm-marker" data-n="3"></span></label><span class="hm-ssb-in">toggle_logo</span></div>
-              <div class="hm-ssb-fr"><label>default_data (JSON) <span class="hm-marker" data-n="4"></span></label><span class="hm-ssb-in hm-ssb-ta hm-mono">{}</span></div>
-            </div>
-            <span class="hm-ssb-btn is-primary is-wide"><span class="hx-mi">add</span>Add Stream Deck action</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>Spore Studio inspector, Stream Deck tab. The card title follows the display name.</figcaption>
-    </figure>
-      </div>
-      <div>
-    <ol class="hx-annotations">
-      <li data-n="1"><strong>Action id</strong> is the key stored in the template JSON and the value the plugin sends as <code>actionName</code>. Letters, digits, <code>_</code> and <code>-</code> only; other characters become <code>_</code>. Renaming it updates bindings that use it.</li>
-      <li data-n="2"><strong>Display name</strong> is what the plugin's <strong>Action</strong> list and the preview's <strong>SD:</strong> buttons show.</li>
-      <li data-n="3"><strong>Socket event</strong> is the event the overlay listens for. Every binding with this event runs when the key is pressed.</li>
-      <li data-n="4"><strong>default_data</strong> must be a JSON object. Each key becomes an editable field in the plugin (see below).</li>
-    </ol>
-      </div>
-    </div>
-
-    <div class="hx-callout hx-warning"><p>If two actions share a socket event, a warning box on the tab says <em>"Multiple actions share socket event(s)…"</em>. Bindings on that event then fire for either key.</p></div>
+    <h3>Open the Stream Deck section</h3>
+    <p>Keys belong to the whole template, so they live in the <strong>Template settings</strong> sheet. Click {{icon:settings}} <strong>Settings</strong> in the left rail and choose <strong>Stream Deck</strong> in the sheet's list. The count next to it is how many keys the template has (<em>None</em> at first). You can also click empty canvas and pick the <strong>Stream Deck</strong> row in the template summary, or press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on a Mac) and type <em>stream deck</em>.</p>
   </div>
 
   <div class="hx-step">
-    <h3>Bind elements to the action</h3>
-    <p>Select the element on the canvas, open {{icon:bolt}} <strong>Bindings</strong>, and click {{icon:add}} <strong>Add binding</strong>. Under <strong>1 When</strong>, set <strong>Trigger</strong> to <strong>Stream Deck action</strong> and pick the action. Under <strong>2 Do this</strong>, pick what the element does. New bindings default to the first action not already used in this template.</p>
-
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-insp">
-          <div class="hm-ssb-tabs">
-            <span title="Properties"><span class="hx-mi">tune</span><b>Properties</b></span><span class="is-active" title="Bindings"><span class="hx-mi">bolt</span><b>Bindings</b></span><span title="Stream Deck"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span><span title="Source Controls"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span><span title="Advanced JS"><span class="hx-mi">code</span><b>Advanced JS</b></span><span title="Canvas"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span>
-          </div>
-          <div class="hm-ssb-body">
-            <span class="hm-ss-callout">Stream Deck: assign one binding per hardware key — Trigger → Stream Deck action, then pick the matching action id. New bindings default to the first action not already used in this template.</span>
-            <span class="hm-ssb-btn is-primary is-wide"><span class="hx-mi">add</span>Add binding</span>
-            <div class="hm-ssb-card">
-              <div class="hm-ssb-card-head"><span class="hm-ssb-title">Binding #1</span><span class="hm-ssb-x">&times;</span></div>
-              <div class="hm-ss-flow">
-                <div class="hm-ss-flow-head"><span class="hm-ss-badge">1</span>When</div>
-                <div class="hm-ssb-fr"><label>Trigger</label><span class="hm-ssb-in hm-ssb-sel">Stream Deck action</span></div>
-                <div class="hm-ssb-fr"><label>Stream Deck action</label><span class="hm-ssb-in hm-ssb-sel">Toggle logo</span></div>
-                <span class="hm-ssb-hint">Socket event: toggle_logo</span>
-              </div>
-              <div class="hm-ss-flow">
-                <div class="hm-ss-flow-head"><span class="hm-ss-badge">2</span>Do this</div>
-                <div class="hm-ssb-fr"><label>Action</label><span class="hm-ssb-in hm-ssb-sel">Toggle visibility</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>The socket event is read-only here. Change it on the Stream Deck tab.</figcaption>
-    </figure>
-    <p>If the list says <em>"Add Stream Deck actions in the Stream Deck tab first."</em>, go back to step 1.</p>
+    <h3>Add an action and name it</h3>
+    <p>A template without keys shows <em>No Stream Deck actions yet</em>. Click {{icon:add}} <strong>Add Stream Deck action</strong>. A card appears called <em>New action</em>. Change its <strong>Display name</strong> to something you'll recognise on the Stream Deck, like <em>Shout-out</em> or <em>Add a minute</em>.</p>
   </div>
 
   <div class="hx-step">
-    <h3>Test in Preview, then Save</h3>
-    <p>Click <strong>Preview</strong>. The mock toolbar has an <strong>SD:</strong> group with one button per action, labelled with its display name. Clicking one emits the action's socket event with its <code>default_data</code>, so no hardware is needed.</p>
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-mocks">
-          <b>Alerts:</b><span class="hm-ssb-btn">Follow</span><span class="hm-ssb-btn">Sub</span><span class="hm-ssb-btn">Bits</span>
-          <b>SD:</b><span class="hm-ssb-btn hm-pulse">Toggle logo</span><span class="hm-ssb-btn">Add point</span>
-        </div>
-      </div>
-      <figcaption>Live preview mock toolbar. Hovering a button shows "Emit 'toggle_logo' with default_data".</figcaption>
-    </figure>
-    <p>Click <strong>Save</strong>. The actions are written to <code>streamdeck_options</code> in <code>templates/template_configs/&lt;name&gt;.json</code>, which is where the plugin reads them.</p>
+    <h3>Add sample data (optional)</h3>
+    <p>Under <strong>Data sent with the key press</strong>, add the values the key should carry, such as a user name or an amount. Each row has a <strong>Field</strong> name, a <strong>Type</strong> and a <strong>Value</strong>. Most keys need no data at all.</p>
   </div>
 
   <div class="hx-step">
-    <h3>Assign a key in the Stream Deck app</h3>
-    <p>Drag <strong>Template Action</strong> from the Mycelian category onto a key. In its settings pick the template, then the action.</p>
-
-    <div class="hx-split">
-      <div>
-        <figure class="hx-figure hx-static">
-          <div class="hm hm-ssb">
-            <div class="hm-ssb-pi">
-              <div class="hm-ssb-pi-row"><span>Mycelian server</span><span class="hm-ssb-pi-ctl"><span class="hm-ssb-in">127.0.0.1:5000</span><span class="hm-ssb-pi-btn">Test</span></span></div>
-              <div class="hm-ssb-pi-row"><span>Template</span><span class="hm-ssb-pi-ctl"><span class="hm-ssb-in hm-ssb-sel">my_hud</span><span class="hm-ssb-pi-btn">Refresh</span></span></div>
-              <div class="hm-ssb-pi-row"><span>Action</span><span class="hm-ssb-pi-ctl"><span class="hm-ssb-in hm-ssb-sel">Toggle logo</span><span class="hm-ssb-pi-btn">Refresh</span></span></div>
-              <div class="hm-ssb-pi-row"><span>Parameters</span><span class="hm-ssb-hint">One field per default_data key</span></div>
-              <div class="hm-ssb-pi-row"><span>About</span><span class="hm-ssb-hint">The key label shows your selection. Ensure Mycelian is running before configuring.</span></div>
-            </div>
-          </div>
-          <figcaption>Template Action settings in the Stream Deck app, simplified.</figcaption>
-        </figure>
-      </div>
-      <div>
-        <ul>
-          <li><strong>Template</strong> lists every template that has Stream Deck actions or Source Controls.</li>
-          <li><strong>Action</strong> shows display names. The key stores the action id.</li>
-          <li><strong>Parameters</strong> shows one field for each key in <code>default_data</code>: true/false keys become True/False choices, numbers a number box, text a text box. Values you set here replace the defaults for this key only.</li>
-          <li>Saved a change in Spore Studio? Click <strong>Refresh</strong> next to Action.</li>
-        </ul>
-      </div>
-    </div>
+    <h3>Save</h3>
+    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>⌘</kbd>+<kbd>S</kbd>). The plugin only sees saved keys.</p>
   </div>
 
 </section>
 
-<h2>Payload and name matching</h2>
+{{shot:spore_streamdeck_sheet|The Stream Deck section of Template settings, with one key called Shout-out that sends a thank-you message.}}
 
-<p>When a key fires, Mycelian builds the payload in this order:</p>
 <ol>
-  <li>Start with the action's <code>default_data</code>.</li>
-  <li>Apply the values set under <strong>Parameters</strong> on that key. They win on conflicts.</li>
+  <li><strong>How it works.</strong> The blue box sums it up: <em>Each action becomes a key you can put on your Stream Deck.</em> Its three steps match the ones on this page.</li>
+  <li><strong>Display name.</strong> The key's name in the Stream Deck plugin and in Spore Studio.</li>
+  <li><strong>Data sent with the key press.</strong> One row per value. Click <strong>Add field</strong> for another row.</li>
+  <li><strong>Technical names.</strong> Folded away. You rarely need it (see below).</li>
 </ol>
 
-<p>The template's config is authoritative for the socket event. A stale event name saved in the key's settings is ignored. If the action has no socket event, Mycelian uses <code>&lt;template&gt;_&lt;action id&gt;</code>.</p>
-
-<p>Mycelian finds the action by the name the plugin sends, trying each of these in turn:</p>
-<ol>
-  <li>The action id.</li>
-  <li>The display name.</li>
-  <li>The socket event, or an event ending in <code>_&lt;name&gt;</code>.</li>
-</ol>
-
-<div class="hx-callout hx-important"><p>If none match, the press does nothing for your bindings. Renaming an action id after assigning keys breaks those keys until you pick the action again.</p></div>
-
-<h2>Registry events or your own event</h2>
+<h3>The fields on a key</h3>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Socket event</th><th>When to use</th></tr></thead>
+<thead><tr><th>Field</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td>Your own name, such as <code>toggle_logo</code></td><td>The usual choice. Only bindings for this key react. It does not need to exist in the event registry.</td></tr>
-<tr><td>A registry event, such as <code>instant_alert</code></td><td>Replay an existing event with a fixed payload in <code>default_data</code>, for example <code>{"alert_type": "bit", "amt_cheered": 100}</code>. Anything else listening to that event in this overlay also reacts.</td></tr>
+<tr><td><strong>Display name</strong></td><td>The key's name in the Stream Deck plugin and in Spore Studio. The card title follows it.</td></tr>
+<tr><td><strong>Description</strong></td><td>Optional. A short note on what the key does, shown in the Stream Deck plugin.</td></tr>
+<tr><td><strong>Data sent with the key press</strong></td><td>The key's sample data. Types are <strong>Text</strong>, <strong>Number</strong> and <strong>True / false</strong> (nested values show as JSON). With no rows, <em>The key press sends no extra data.</em></td></tr>
+<tr><td><strong>About this template's keys</strong></td><td>At the top of the section. Optional. Shown in the Stream Deck plugin when you pick this template.</td></tr>
 </tbody>
 </table></div>
+
+<p>To remove a key, click × on its card. Spore Studio asks <em>Remove Stream Deck action “Shout-out”?</em>: rules that used it move to another Stream Deck key, or wait for one if none is left. Undo brings it back.</p>
+
+<h3>Edit the data as JSON</h3>
+
+<p>Prefer typing JSON? Click <strong>Edit as JSON</strong> at the top right of the data box. The rows turn into one <strong>Default data (JSON)</strong> box; <strong>Edit as fields</strong> switches back. The data must be a JSON object. Anything else is not saved, and the box says <em>Not saved: default data must be a JSON object, like {"user": "name"}.</em></p>
+
+{{shot:spore_streamdeck_json|The same key with Edit as JSON on and Technical names unfolded.}}
+
+<h3>Technical names</h3>
+
+<p>Open <strong>Technical names</strong> on a card to see the two names Mycelian uses behind the scenes. Both are filled in for you.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Field</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><strong>Action id</strong></td><td>The id the Stream Deck plugin sends when the key is pressed (<code>actionName</code>). Letters, numbers, <code>_</code> and <code>-</code>. New keys get <code>action_1</code>, <code>action_2</code> and so on. Renaming it updates the rules that use it; an id that is already taken gets a warning.</td></tr>
+<tr><td><strong>Event name</strong></td><td>The name this overlay listens for. A new key gets <code>&lt;template&gt;_&lt;action id&gt;</code>, such as <code>subcounter_action_1</code>, and it follows the action id until you change it. Rules on the key follow it, so you rarely need to change it.</td></tr>
+</tbody>
+</table></div>
+
+<div class="hx-callout hx-warning"><p>If two keys send the same event name, the section warns: <em>Some keys send the same event name: …. Rules on it run when any of those keys is pressed.</em> Give each key its own event name unless that is what you want.</p></div>
+
+<div class="hx-callout hx-important"><p>Keys already placed on your Stream Deck remember the action id. If you change the id later, pick the action again on those keys.</p></div>
+
+<h2>Make the overlay react</h2>
+
+<p>A key does nothing until a rule (called a binding in older versions) listens for it. Rules live on the <strong>Behavior</strong> tab of the block that should react.</p>
+
+<section class="hx-guide" data-guide="spore_studio_streamdeck_rule" data-title="Rule for a Stream Deck key">
+  <div class="hx-step">
+    <h3>Select the block</h3>
+    <p>Click the block on the canvas (a logo, a text, a counter) and open the <strong>Behavior</strong> tab in the inspector.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Start the rule with the key</h3>
+    <p>Click <strong>Add a rule</strong> and set its <strong>Trigger</strong> to <strong>A Stream Deck key</strong>. Pick the key in <strong>Stream Deck key</strong>; the list shows each key as <em>Name (id)</em>. Switching a rule to Stream Deck picks a key no other rule uses yet, so each key gets its own rule. The preset <strong>Show or hide with a Stream Deck key</strong> (under <strong>Presets</strong>, next to <strong>Add a rule</strong>) sets up a show-or-hide rule in one click.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Choose what happens</h3>
+    <p>Under <strong>Do</strong>, pick the <strong>Action</strong>, such as <strong>Show or hide this (switch)</strong>, <strong>Set the text</strong> or a counter change. To use the key's data, name one of its fields, such as <code>message</code>, in <strong>Text from the event</strong>.</p>
+  </div>
+</section>
+
+{{shot:spore_streamdeck_rule|A rule on a text block: when the Shout-out key is pressed, set the text to the message field from the key's data.}}
+
+<p>If the template has no keys yet, the rule says <em>This template has no Stream Deck keys yet. Add them in Template settings.</em> with an <strong>Add Stream Deck keys</strong> button that opens the right section. More about rules: <a href="help:spore_studio_bindings">Behavior rules</a>.</p>
+
+<h2>Test without a Stream Deck</h2>
+
+<p>Click <strong>Preview</strong> in the top bar. The <strong>Live preview</strong> window has a <strong>Stream Deck:</strong> group with one button per key, labelled with its display name. Clicking one presses the key in the preview with its sample data, so you can test before you set up any hardware. Hover a button to see the event it sends.</p>
+
+{{shot:spore_advanced_preview|The Live preview window. The Stream Deck group has an Add a minute button for this template's key.}}
+
+<h2>Put the key on your Stream Deck</h2>
+
+<p>In the Stream Deck app, open the <strong>Mycelian</strong> category and drag <strong>Template Action</strong> onto a key. Its settings have these parts:</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Part</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td><strong>Connection</strong></td><td><strong>Mycelian server</strong> is <code>127.0.0.1:5000</code> on the same PC. <strong>Pairing code</strong> is only needed when Mycelian runs on another PC. <strong>Test</strong> checks the connection.</td></tr>
+<tr><td><strong>Template</strong></td><td>Pick the template. It lists every template with Stream Deck keys or Source Controls. Click <strong>Refresh</strong> after saving a change in Spore Studio.</td></tr>
+<tr><td><strong>Action</strong></td><td>Pick the key by its display name. The key's <strong>Description</strong> shows under the list. The plugin stores the action id.</td></tr>
+<tr><td><strong>Parameters</strong></td><td>One field per value in the key's sample data: True/False choices, a number box or a text box. Values you set here replace the sample data for this key only, so two keys can share one action with different names or amounts.</td></tr>
+<tr><td><strong>About</strong></td><td>A short reminder of how Template Action works.</td></tr>
+</tbody>
+</table></div>
+
+<p>The key's title shows what is wrong when something is: <em>TEMPLATE NOT SET</em> until you pick one, <em>TEMPLATE ERROR</em> when Mycelian can't find it, and <em>PAIR CODE?</em> when another PC needs a pairing code. A short ✓ means the press got through.</p>
+
+<p><a href="help:spore_studio_dynamic_controls">Source Controls</a> show up in the plugin's <strong>Action</strong> list too, so a key can also press a Source Controls button directly.</p>
 
 <h2>Common patterns</h2>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
-    <button data-tab="toggle" class="is-active">Toggle an element</button>
+    <button data-tab="toggle" class="is-active">Show or hide a logo</button>
     <button data-tab="counter">Change a counter</button>
-    <button data-tab="flash">Show, then hide</button>
+    <button data-tab="shout">Shout-out with a name</button>
   </div>
   <div class="hx-tab-panel" data-panel="toggle">
     <ol>
-      <li>Action id <code>toggle_logo</code>, socket event <code>toggle_logo</code>, default_data <code>{}</code>.</li>
-      <li>On the logo <strong>Image</strong>: binding, trigger <strong>Stream Deck action</strong> → <code>Toggle logo</code>, action <strong>Toggle visibility</strong>.</li>
+      <li>Add a key called <em>Toggle logo</em>. No data needed.</li>
+      <li>Select the logo, open <strong>Behavior</strong>, click <strong>Presets</strong> and pick <strong>Show or hide with a Stream Deck key</strong>.</li>
     </ol>
   </div>
   <div class="hx-tab-panel" data-panel="counter">
     <ol>
-      <li>Add an action such as <code>add_point</code>.</li>
-      <li>On any element (the counter itself works): binding, trigger <strong>Stream Deck action</strong> → <code>add_point</code>, action <strong>Adjust counter</strong>.</li>
-      <li>Set <code>counter_id</code>, <code>operation</code> and the delta fields. See <a href="help:spore_studio_counters">Counters</a>.</li>
+      <li>Add a key such as <em>Add point</em>.</li>
+      <li>On any block (the counter itself works), add a rule: <strong>A Stream Deck key</strong> → <em>Add point</em>, then a counter change. See <a href="help:spore_studio_counters">Counters</a>.</li>
     </ol>
-    <p>A counter's <strong>Data feed</strong> only listens to registry events, so use a binding for keys.</p>
+    <p>A counter's <strong>Live data</strong> only listens to stream events, so use a rule for keys.</p>
   </div>
-  <div class="hx-tab-panel" data-panel="flash">
-    <p>Binding with primary action <strong>Show element</strong>, then <strong>Add chained step</strong> (<em>Then, step 1</em>) with <strong>Hide element</strong> and a delay in ms. Or use <strong>Show for N seconds</strong> as a single action.</p>
+  <div class="hx-tab-panel" data-panel="shout">
+    <ol>
+      <li>Add a key called <em>Shout-out</em> with a <strong>Text</strong> field <code>message</code>.</li>
+      <li>On a text block, add a rule on that key: <strong>Set the text</strong> with <strong>Text from the event</strong> set to <code>message</code>. Add a step to show the block for a few seconds.</li>
+      <li>On the Stream Deck, set <strong>Parameters</strong> → <code>message</code> differently on each key to have one key per message.</li>
+    </ol>
   </div>
 </div>
 
-<h2>Other ways to fire an action</h2>
-<ul>
-  <li><a href="help:spore_studio_dynamic_controls">Dynamic controls</a> appear in the plugin's <strong>Action</strong> list under their labels, so a key can press a Source Controls button directly.</li>
-</ul>
+<h2>How a press reaches the overlay</h2>
+
+<p>For the curious, and for troubleshooting:</p>
+
+<ol>
+  <li>The plugin sends the template's name and the key's action id.</li>
+  <li>Mycelian finds the key in the template's saved settings. It tries the action id, then the display name, then the event name (or an event ending in <code>_&lt;name&gt;</code>).</li>
+  <li>It builds the data: the key's sample data first, then the key's <strong>Parameters</strong> from the plugin, which win when both set the same field.</li>
+  <li>It sends the key's event name to the overlay with that data. The template's saved settings decide the event; an old event name remembered by the plugin is ignored. A key with no event name uses <code>&lt;template&gt;_&lt;action id&gt;</code>.</li>
+  <li>Every rule on that event runs.</li>
+</ol>
+
+<details class="hx-details">
+  <summary>Use a stream event as the event name</summary>
+  <p>The event name can also be a stream event, such as <code>instant_alert</code>, with sample data like <code>{"alert_type": "bit", "amt_cheered": 100}</code>. The key then replays that event, and everything in this overlay that listens to it reacts too. For most keys, keep the default name so only the key's own rules react.</p>
+</details>
+
+<details class="hx-details">
+  <summary>Where keys are saved</summary>
+  <p>Keys are saved as <code>streamdeck_options</code> in <code>templates/template_configs/&lt;name&gt;.json</code>, which is where the plugin reads them. Each key's sample data is its <code>default_data</code>.</p>
+</details>
 
 <h2>Troubleshooting</h2>
 
 <details class="hx-details">
-  <summary>The action is missing from the plugin</summary>
-  <p>Save the template in Spore Studio, then click <strong>Refresh</strong> next to Template and Action. If Template shows "Connection failed - click Refresh", Mycelian is not reachable at the server address. Use <strong>Test</strong> and see <a href="help:guide_streamdeck">the connection guide</a>.</p>
+  <summary>The key is missing from the plugin</summary>
+  <p>Save the template in Spore Studio, then click <strong>Refresh</strong> next to Template and Action. If Template shows <em>Connection failed - click Refresh</em>, the plugin can't reach Mycelian. Use <strong>Test</strong> and see <a href="help:guide_streamdeck">the connection guide</a>.</p>
 </details>
 <details class="hx-details">
   <summary>The key works in the plugin but nothing changes on stream</summary>
-  <p>Check that the binding's trigger is <strong>Stream Deck action</strong> with the right action, that the template is saved, and that the OBS browser source was reloaded after saving. The <strong>SD:</strong> button in Preview should do the same thing.</p>
+  <p>Check that the block has a rule starting with <strong>A Stream Deck key</strong> for the right key, that the template is saved, and that the OBS browser source was refreshed after saving. The key's button in the preview's <strong>Stream Deck:</strong> group should do the same thing.</p>
 </details>
 <details class="hx-details">
-  <summary>One key triggers two things</summary>
-  <p>Two actions share a socket event. Give each action its own event on the Stream Deck tab.</p>
+  <summary>One key does two things</summary>
+  <p>Two keys share an event name, or two rules listen to the same key. Open <strong>Technical names</strong> and give each key its own <strong>Event name</strong>.</p>
 </details>
 <details class="hx-details">
-  <summary>The Stream Deck tab says actions are not edited here</summary>
-  <p>That message appears for legacy templates. Stream Deck actions can only be edited on Spore Studio templates.</p>
+  <summary>The section says keys are not edited here</summary>
+  <p><em>Stream Deck actions are not edited here for legacy templates.</em> Keys can only be edited on Spore Studio templates.</p>
 </details>
 
 <div class="hx-cards">
   <a class="hx-card" href="help:guide_streamdeck">{{icon:power}}<span><strong>Stream Deck connection</strong><span class="hx-card-text">Install the plugin and connect it</span></span></a>
-  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Event Bindings &amp; Actions</strong><span class="hx-card-text">Triggers, filters and chained steps</span></span></a>
-  <a class="hx-card" href="help:spore_studio_dynamic_controls">{{icon:tune}}<span><strong>Dynamic Controls</strong><span class="hx-card-text">On-screen buttons in Source Controls</span></span></a>
-  <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Examples</strong><span class="hx-card-text">Stream Deck logo toggle, start to finish</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Behavior rules</strong><span class="hx-card-text">What starts a rule and what it does</span></span></a>
+  <a class="hx-card" href="help:spore_studio_dynamic_controls">{{icon:tune}}<span><strong>Source Controls</strong><span class="hx-card-text">On-screen buttons for your template</span></span></a>
+  <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Examples</strong><span class="hx-card-text">Step-by-step builds</span></span></a>
 </div>

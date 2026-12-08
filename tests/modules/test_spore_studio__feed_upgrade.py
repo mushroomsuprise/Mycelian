@@ -123,7 +123,7 @@ def test_upgrade_reports_failures_and_problems(tdir):
     result = fu.upgrade_user_templates(str(tdir), save=save)
     assert result["failed"] == [{"name": "bad", "error": "disk full"}]
     assert result["upgraded"] == ["odd"]
-    assert {p["message"] for p in result["problems"]["odd"]} >= {"No event is chosen, so this feed never runs."}
+    assert {p["message"] for p in result["problems"]["odd"]} >= {"No event is chosen, so this rule never runs."}
     # save returning nothing falls back to the model it was given
     _write(tdir, "plain", _old_model("plain"))
     assert fu.upgrade_user_templates(str(tdir), save=lambda m: None)["upgraded"][-1] == "plain"
@@ -138,7 +138,7 @@ def test_notify_upgrade_result(monkeypatch):
     assert notes == []
     fu.notify_upgrade_result({"upgraded": ["Card"], "failed": [], "problems": {}, "backup_dir": "/b/1"})
     ((msg, kw),) = notes
-    assert kw["title"] == "“Card” now uses the new data feeds" and kw["type"] == "success"
+    assert kw["title"] == "“Card” now uses the new rules" and kw["type"] == "success"
     assert kw["actions"] == [{"kind": "navigate", "main_tab": "Spore Studio", "spore_template": "Card"}]
     assert kw["details"].splitlines() == ["Card: converted", "Backups: /b/1"]
     notes.clear()
@@ -148,7 +148,7 @@ def test_notify_upgrade_result(monkeypatch):
         "problems": {n: [{"element": "e", "feed": "f", "message": "m"}] for n in many[:6]},
     })
     ((msg, kw),) = notes
-    assert kw["title"] == "7 Spore templates now use the new data feeds" and kw["type"] == "warning"
+    assert kw["title"] == "7 Spore templates now use the new rules" and kw["type"] == "warning"
     assert "and 2 more" in msg and kw["actions"] == [{"kind": "navigate", "main_tab": "Spore Studio"}]
     assert "zz: not converted (boom)" in kw["details"] and "t0: e/f: m" in kw["details"]
 

@@ -31,6 +31,8 @@ from modules.help_system.help_render import (  # noqa: E402
     help_page_css,
     help_page_js,
     render_topic_html,
+    set_shots_base_url,
+    shots_dir,
 )
 from modules.theme_manager import ThemeColors, generate_css_variables  # noqa: E402
 from modules.ui_styles import get_full_theme_css  # noqa: E402
@@ -46,7 +48,11 @@ def build_page(topic_id: str, theme: str, width: int) -> str:
     topic = HELP_TOPICS[topic_id]
     theme_file = ROOT / "themes" / f"{theme}_theme.json"
     colors = ThemeColors(**json.loads(theme_file.read_text(encoding="utf-8")))
+    # The page is opened from disk, so {{shot:}} images load straight from assets/shots.
+    set_shots_base_url(shots_dir().resolve().as_uri())
     body_html, toc = render_topic_html(topic_id)
+    # Off-screen snapshots never scroll, so lazy images below the first screen would stay blank.
+    body_html = body_html.replace(' loading="lazy"', ' loading="eager"')
     fonts = (_nicegui_static() / "fonts.css").as_uri()
     toc_html = "".join(
         f'<div class="pv-toc-{lvl}">{html.escape(text)}</div>' for lvl, text, _ in toc
@@ -69,7 +75,7 @@ body {{ margin: 0 !important; background: var(--color-bg-elevated); color: var(-
 .pv-summary {{ font-style: italic; color: var(--color-text-secondary); margin: 0 0 18px; }}
 </style>
 <style>{help_page_css()}</style>
-</head><body class="{'body--dark' if colors.theme_type == 'dark' else ''}">
+</head><body class="{'body--dark' if colors.theme_type == 'dark' else 'body--light'}">
 <div class="pv"><div class="pv-main">
 <div class="pv-badge">{html.escape(topic.category.value.replace("_", " ").title())} · {html.escape(theme)}</div>
 <h1 class="pv-title">{html.escape(topic.title)}</h1>

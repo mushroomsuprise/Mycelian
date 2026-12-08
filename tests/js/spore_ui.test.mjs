@@ -17,7 +17,44 @@ function setup() {
 
 test("exports the API", () => {
     const { UI } = setup();
-    assert.deepEqual(Object.keys(UI).sort(), ["clampHint", "confirm", "emptyCard", "hydrate", "icon", "iconNode", "modalFrame", "modalOpen", "richHint", "typeIcon", "wireModal"]);
+    assert.deepEqual(Object.keys(UI).sort(), ["clampHint", "confirm", "emptyCard", "hydrate", "icon", "iconNode", "isMac", "modalDepth", "modalFrame", "modalOpen", "richHint", "shortcut", "topModalOverlay", "typeIcon", "wireModal"]);
+});
+
+test("a dialog that stays in the page can be wired again: listeners call the latest cancel once", () => {
+    const { UI, doc, win } = setup();
+    const f = UI.modalFrame({ title: "t" });
+    doc.body.appendChild(f.overlay);
+    const calls = [];
+    let release = UI.wireModal(f.overlay, () => calls.push("first"));
+    assert.equal(UI.modalDepth(), 1);
+    assert.equal(UI.topModalOverlay(), f.overlay);
+    release();
+    assert.equal(UI.modalDepth(), 0);
+    assert.equal(UI.topModalOverlay(), null);
+    release = UI.wireModal(f.overlay, () => calls.push("second"));
+    fire(win, f.overlay, "mousedown");
+    f.card.querySelector(".ss-modal__x").click();
+    assert.deepEqual(calls, ["second", "second"], "no stale or doubled listeners");
+    release();
+});
+
+test("Escape inside the Advanced JS dialog above a modal belongs to that dialog", () => {
+    const { UI, doc, win } = setup();
+    const f = UI.modalFrame({ title: "t" });
+    doc.body.appendChild(f.overlay);
+    let cancels = 0;
+    const release = UI.wireModal(f.overlay, () => cancels++);
+    const js = doc.createElement("div");
+    js.className = "ss-js-dialog";
+    const ta = doc.createElement("textarea");
+    js.appendChild(ta);
+    doc.body.appendChild(js);
+    const esc = fire(win, ta, "keydown", { key: "Escape" });
+    assert.equal(cancels, 0);
+    assert.equal(esc.defaultPrevented, false);
+    fire(win, doc.body, "keydown", { key: "Escape" });
+    assert.equal(cancels, 1);
+    release();
 });
 
 test("icon wraps the named path in an svg span, unknown names fall back to box", () => {
@@ -79,6 +116,25 @@ test("modalFrame builds the dialog skeleton", () => {
     assert.ok((plain.card.querySelector(".ss-modal__sub")) === null);
     assert.equal(plain.card.querySelector(".ss-modal__title").textContent, "");
     assert.ok(!plain.card.querySelector(".ss-modal__icon").classList.contains("is-danger"));
+    // named by its title, described by its subtitle; ids stay unique per dialog
+    const titleId = f.card.querySelector(".ss-modal__title").id;
+    assert.ok(titleId);
+    assert.equal(f.card.getAttribute("aria-labelledby"), titleId);
+    assert.equal(f.card.getAttribute("aria-describedby"), f.card.querySelector(".ss-modal__sub").id);
+    assert.notEqual(plain.card.getAttribute("aria-labelledby"), titleId);
+    assert.equal(plain.card.getAttribute("aria-describedby"), null);
+});
+
+test("release tells the page a dialog closed (so the opener's tooltip doesn't pop up)", () => {
+    const { UI, doc } = setup();
+    const f = UI.modalFrame({ title: "t" });
+    doc.body.appendChild(f.overlay);
+    let released = 0;
+    doc.addEventListener("ss-modal-release", () => released++);
+    const release = UI.wireModal(f.overlay, () => {});
+    assert.equal(released, 0);
+    release();
+    assert.equal(released, 1);
 });
 
 test("wireModal: backdrop, close buttons and Escape cancel; release stops Escape handling", () => {
@@ -141,6 +197,38 @@ test("wireModal focuses the primary button when there are no fields, and survive
     assert.doesNotThrow(() => clock.tick(30));
 });
 
+test("wireModal skips hidden fields and focuses the first one you can see", () => {
+    const { UI, doc, clock } = setup();
+    const f = UI.modalFrame({});
+    f.body.innerHTML = '<div hidden><input id="in-hidden-row"></div><select id="sel-hidden" hidden></select>' +
+        '<input id="seen">';
+    doc.body.appendChild(f.overlay);
+    UI.wireModal(f.overlay, () => {});
+    clock.tick(30);
+    assert.equal(doc.activeElement.id, "seen");
+});
+
+test("wireModal keeps focus the dialog placed itself, and leaves a dialog closed before 30 ms alone (VI6)", () => {
+    const { UI, doc, clock } = setup();
+    const f = UI.modalFrame({});
+    f.body.innerHTML = '<input id="first"><div id="panel" tabindex="-1"></div>';
+    doc.body.appendChild(f.overlay);
+    UI.wireModal(f.overlay, () => {});
+    doc.getElementById("panel").focus();
+    clock.tick(30);
+    assert.equal(doc.activeElement.id, "panel", "not pulled back to the first field");
+    const g = UI.modalFrame({});
+    g.body.innerHTML = '<input id="gone">';
+    doc.body.appendChild(g.overlay);
+    const outside = doc.createElement("button");
+    doc.body.appendChild(outside);
+    UI.wireModal(g.overlay, () => {});
+    g.overlay.remove();
+    outside.focus();
+    clock.tick(30);
+    assert.equal(doc.activeElement, outside, "a closed dialog doesn't take focus");
+});
+
 test("confirm resolves true on OK and removes the dialog", async () => {
     const { UI, doc, clock } = setup();
     const p = UI.confirm({ title: "Delete?", message: "Gone for good", detail: "3 elements", ok: "Delete", cancel: "Keep" });
@@ -185,6 +273,33 @@ test("danger confirm focuses Cancel and resolves false on cancel, Escape or back
     overlay = doc.querySelector(".ss-create-overlay");
     fire(win, overlay, "mousedown");
     assert.equal(await p, false);
+    await settle();
+    assert.equal(doc.querySelectorAll(".ss-create-overlay").length, 0);
+});
+
+test("confirm: focusCancel opens on the safe answer; dismiss tells Escape and the backdrop from Cancel", async () => {
+    const { UI, doc, win, clock } = setup();
+    let p = UI.confirm({ ok: "Replace", cancel: "Keep my rule", focusCancel: true });
+    let [cancel, ok] = doc.querySelectorAll(".ss-create-overlay .ss-modal__foot button");
+    assert.ok(ok.classList.contains("ss-btn--primary"), "still a normal (not danger) dialog");
+    clock.tick(40);
+    assert.equal(doc.activeElement, cancel);
+    fire(win, doc.body, "keydown", { key: "Escape" });
+    assert.equal(await p, false, "without dismiss, Escape is Cancel");
+
+    p = UI.confirm({ ok: "Switch it off", cancel: "Keep both", dismiss: null });
+    fire(win, doc.body, "keydown", { key: "Escape" });
+    assert.equal(await p, null, "Escape backs out");
+    p = UI.confirm({ dismiss: null });
+    fire(win, doc.querySelector(".ss-create-overlay"), "mousedown");
+    assert.equal(await p, null, "so does the backdrop");
+    p = UI.confirm({ dismiss: null });
+    doc.querySelector(".ss-create-overlay .ss-modal__x").click();
+    assert.equal(await p, null, "and the close button");
+    p = UI.confirm({ dismiss: null, cancel: "Keep both" });
+    [cancel] = doc.querySelectorAll(".ss-create-overlay .ss-modal__foot button");
+    cancel.click();
+    assert.equal(await p, false, "Keep both is still an answer");
     await settle();
     assert.equal(doc.querySelectorAll(".ss-create-overlay").length, 0);
 });

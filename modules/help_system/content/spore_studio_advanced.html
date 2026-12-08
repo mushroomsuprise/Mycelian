@@ -1,116 +1,223 @@
-<p class="hx-lead">Testing a template without going live, where custom JavaScript fits, and how Spore Studio handles older hand-written templates.</p>
+<p class="hx-lead"><strong>Template settings</strong> holds everything that belongs to the whole template rather than to one block: its size, how long it stays on screen, what happens when two alerts overlap, its Stream Deck keys, Source Controls, custom code and the address you give OBS. This page walks through the sheet, then covers the live preview and older templates.</p>
+
+<div class="hx-meta">
+  <span>{{icon:schedule}} About 6 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Settings</span></span></span>
+</div>
+
+<h2>Open Template settings</h2>
+
+<p>There are several ways in:</p>
+
+<ul>
+  <li>Click {{icon:settings}} <strong>Settings</strong> in the left rail.</li>
+  <li>Click an empty part of the canvas so nothing is selected. The inspector shows a summary of the template; click any row, or <strong>Open all template settings</strong>.</li>
+  <li>Choose <strong>Template settings</strong> in the {{icon:more_horiz}} menu at the top.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on a Mac) and type what you want, such as <em>canvas size</em>, <em>page title</em> or <em>overlay address</em>. The palette jumps straight to that field.</li>
+</ul>
+
+{{shot:spore_advanced_summary|With nothing selected, the inspector sums up the template: canvas size, when it plays, Stream Deck, Source Controls and custom code.}}
+
+<h2>The sheet</h2>
+
+{{shot:spore_advanced_general|Template settings, General section, for an 850 × 200 counter that plays right away.}}
+
+<ol>
+  <li><strong>Sections.</strong> General, Stream Deck, Source Controls, Custom code and Share &amp; export. The note on the right of each says what is in it, such as <em>None</em>, <em>1</em> or <em>Empty</em>. <strong>Delete template</strong> is at the bottom.</li>
+  <li><strong>Canvas size.</strong> One click picks a common size.</li>
+  <li><strong>How long it stays on screen.</strong> A slider and a number in seconds.</li>
+  <li><strong>Save</strong> and <strong>Done</strong>.</li>
+</ol>
+
+<p>Changes apply to the canvas right away, as the footer says: <em>Changes apply right away. Save the template to keep them.</em> <strong>Save</strong> saves the template and leaves the sheet open; <kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on a Mac) does the same while the sheet is open. <strong>Done</strong> closes the sheet without saving, so remember to save later. Undo and redo work in the sheet too, as long as you are not typing in a text field.</p>
+
+<h2>General</h2>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Name</strong></td><td>Read only. Under it is the overlay address. To rename the template, open <strong>Source Settings</strong> in Mycelian, pick the template and click its rename (pencil) button.</td></tr>
+<tr><td><strong>Page title</strong></td><td>Shown in the browser tab after “Mycelian”. Empty uses the name.</td></tr>
+<tr><td><strong>Canvas size</strong></td><td>The size of the overlay. Match the size of the browser source in OBS.</td></tr>
+<tr><td><strong>How long it stays on screen</strong></td><td>How long each alert shows. See below.</td></tr>
+<tr><td><strong>When an alert is already playing</strong></td><td><strong>Wait its turn</strong> or <strong>Play right away</strong>. See below.</td></tr>
+<tr><td><strong>A channel point reward with this name waits its turn in the alert queue</strong></td><td>A switch. See below.</td></tr>
+<tr><td><strong>Transformations</strong></td><td>Folded away under an <strong>Advanced</strong> tag. Moves, sizes or rotates the whole canvas from a live value. See below.</td></tr>
+</tbody>
+</table></div>
+
+<h3>Canvas size</h3>
+
+<p>Click a card to pick a size. Each click is one undo step.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Card</th><th>Size</th><th>Good for</th></tr></thead>
+<tbody>
+<tr><td><strong>Alert</strong></td><td>800 × 200</td><td>A pop-up alert</td></tr>
+<tr><td><strong>Lower third</strong></td><td>1280 × 200</td><td>A banner across the bottom</td></tr>
+<tr><td><strong>Widget</strong></td><td>440 × 620</td><td>A poll, a list or a chat box</td></tr>
+<tr><td><strong>720p</strong></td><td>1280 × 720</td><td>A full screen at 720p</td></tr>
+<tr><td><strong>1080p</strong></td><td>1920 × 1080</td><td>A full screen at 1080p</td></tr>
+<tr><td><strong>Custom</strong></td><td>Your own</td><td>Type the size in <strong>W</strong> and <strong>H</strong></td></tr>
+</tbody>
+</table></div>
+
+<p><strong>W</strong> goes from 50 to 7680 px and <strong>H</strong> from 50 to 4320 px. A number outside that range is set to the nearest allowed value, with a note such as <em>Canvas width set to 7680 px</em>.</p>
+
+<p>If the template has one outer <strong>Container</strong> block (a block that holds others), a <strong>Fit canvas to the outer Container</strong> button appears. It moves that block to the top-left corner and makes the canvas exactly its size, so there is no empty margin. It is greyed out when there is more than one outer Container.</p>
+
+<h3>How long it stays on screen</h3>
+
+<p>Drag the slider or type a number of seconds (0.1 to 600). The line above it explains what the number does for this template:</p>
+
+<ul>
+  <li>For a <strong>Wait its turn</strong> template: <em>Each alert gets this long before the next one starts, unless the alert brings its own length.</em></li>
+  <li>For a <strong>Play right away</strong> template, the time only matters for the channel point reward switch below.</li>
+</ul>
+
+<p>When the template has animations, the slider shows a minimum: <em>At least 2.4 s, so every animation can finish.</em> You can type less, but the overlay always uses at least the minimum. <strong>Reset to minimum</strong> sets the number to it. Without animations, any length works and <strong>Reset to default</strong> goes back to 5.0 s.</p>
+
+<h3>When an alert is already playing</h3>
+
+<p>This only matters if the template shows alerts. Widgets that are always on screen can ignore it.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Choice</th><th>What happens</th><th>Good for</th></tr></thead>
+<tbody>
+<tr><td><strong>Wait its turn</strong></td><td>Shows each alert when its turn comes in the alert queue, after the one before it finishes. Alerts never overlap.</td><td>Most alerts</td></tr>
+<tr><td><strong>Play right away</strong></td><td>Shows each alert the moment it arrives, even while another alert is on screen.</td><td>Counters, goal bars, anything that should react at once</td></tr>
+</tbody>
+</table></div>
+
+{{shot:spore_advanced_alert|How long it stays on screen, the two alert choices and the channel point reward switch.}}
+
+<p>Each card also shows the event the template listens for: <code>next_alert</code> for Wait its turn, <code>instant_alert</code> for Play right away. In Scenes, the library calls a Wait its turn template an <strong>Alert</strong> and a Play right away template an <strong>Overlay</strong>.</p>
+
+<h4>What switching does</h4>
+
+<ul>
+  <li><strong>Your rules follow.</strong> Rules that react to alerts move to the new alert event in the same undo step, and a note says <em>Alert rules updated</em> with how many moved. Stream Deck rules are not touched. In a rule's event list, the other alert event is marked <em>(this overlay doesn't get it)</em>.</li>
+  <li><strong>The preview follows.</strong> The Live preview's alert buttons and the Behavior tab are rebuilt for the new choice.</li>
+  <li><strong>The saved overlay changes when you save.</strong> Saving rebuilds the overlay page on the other alert system. Your blocks, rules and <a href="help:spore_studio_advanced_js">Advanced JS</a> are kept. Hand edits made to the overlay's HTML file outside the marked Spore Studio regions are not.</li>
+</ul>
+
+<div class="hx-callout hx-tip"><p>Undo right after switching puts both the choice and the rules back.</p></div>
+
+<h3>Channel point rewards</h3>
+
+<p>Turn on <strong>A channel point reward with this name waits its turn in the alert queue</strong> when a channel point reward should behave like an alert. When a viewer redeems a reward whose title matches the template's name, it lines up behind the alert on screen, then holds your other alerts back for the time set above. Capitals, spaces and symbols don't count, so a reward called <em>Sub Counter!</em> matches <code>subcounter</code>. Source Settings calls this <strong>Queued</strong>.</p>
+
+<div class="hx-callout hx-warning"><p>Use this with <strong>Wait its turn</strong>. A Play right away template doesn't listen to the alert queue, so it may not show these rewards, and the sheet says so.</p></div>
+
+<h3>Transformations</h3>
+
+<p>Open the <strong>Transformations</strong> fold (tagged <strong>Advanced</strong>) at the bottom of General to move, size, rotate or skew the whole canvas from a live value, like a bar that grows with your follower count. A block can add its own transform on top, from the <strong>Advanced</strong> part of its Design tab. The fold's title shows how many are on, such as <em>1 active</em>.</p>
+
+{{shot:spore_advanced_transforms|A Size transformation driven by Bits cheered: 0 to 1000 bits makes the canvas 1 to 2 times its size.}}
+
+<p>Click <strong>+ Add transform</strong> for a card. Each card has an on/off switch, a fold arrow and <strong>Remove</strong>, and its title says what it does, such as <em>Size · driven by Bits cheered</em>.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Field</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Property</strong></td><td><strong>Size</strong>, <strong>Move X</strong>, <strong>Move Y</strong>, <strong>Rotate</strong>, <strong>Skew X</strong> or <strong>Skew Y</strong>. Size uses a multiplier (1 is unchanged). Move is pixels. Rotate and skew are degrees.</td></tr>
+<tr><td><strong>Origin</strong></td><td>The point it turns or grows around, from <strong>Center</strong> to <strong>Bottom right</strong>. The last enabled card's origin is used.</td></tr>
+<tr><td><strong>Input min</strong> / <strong>Input max</strong></td><td>The range of the live value.</td></tr>
+<tr><td><strong>Output min</strong> / <strong>Output max</strong></td><td>What that range turns into. Values in between are spread evenly.</td></tr>
+<tr><td><strong>Use a fixed number</strong></td><td>Skip the live value and use <strong>Fixed number</strong> instead.</td></tr>
+<tr><td><strong>Run when</strong></td><td><strong>An event (alert, chat, giveaway...)</strong>, <strong>A live value (a data source)</strong> or <strong>The output of another template</strong>.</td></tr>
+<tr><td><strong>Data source</strong></td><td>The live value to read. See <a href="help:spore_studio_data_sources">Data sources</a>.</td></tr>
+<tr><td><strong>Re-read every (ms)</strong> / <strong>Re-read on events</strong></td><td>Read the value again on a timer, or when the events you choose happen.</td></tr>
+</tbody>
+</table></div>
+
+<h2>The other sections</h2>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Section</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><strong>Stream Deck</strong></td><td>The template's Stream Deck keys and the data each one sends. See <a href="help:spore_studio_streamdeck">Stream Deck keys</a>.</td></tr>
+<tr><td><strong>Source Controls</strong></td><td>Buttons, switches and sliders for Mycelian's Source Controls tab. See <a href="help:spore_studio_dynamic_controls">Source Controls</a>.</td></tr>
+<tr><td><strong>Custom code</strong></td><td>Your own JavaScript (Advanced JS). See <a href="help:spore_studio_advanced_js">Advanced JS</a>.</td></tr>
+<tr><td><strong>Share &amp; export</strong></td><td>The overlay address, a copy of the template, and sharing it as a file. See below.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Share &amp; export</h2>
+
+{{shot:spore_advanced_share|Share and export: the overlay address, Make a copy and Share as a file.}}
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Part</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Overlay address</strong></td><td>The address to paste into an OBS browser source, with the canvas size to set it to. <strong>Copy</strong> copies it; <strong>Open in browser</strong> opens it (only when Spore Studio itself runs in a browser). With unsaved edits, a note reminds you that the overlay shows the last saved version.</td></tr>
+<tr><td><strong>Make a copy</strong></td><td><strong>Duplicate template</strong> starts a new template from this one. The copy keeps its blocks, size and alert system. Unsaved edits are saved first, then the New template dialog opens so you can name the copy. Not available for legacy templates.</td></tr>
+<tr><td><strong>Share as a file</strong></td><td>To give the template to someone else or move it to another computer, open <strong>Source Settings</strong> in Mycelian, pick the template and click its share button (<em>Share this template as a .mycelian file</em>). That saves a <code>.mycelian</code> file with the template, its settings and its media. The same toolbar has <strong>Import</strong> for files you receive.</td></tr>
+</tbody>
+</table></div>
+
+<p>See <a href="help:obs_setup">OBS setup</a> for adding the browser source.</p>
 
 <h2>Live preview</h2>
 
-<p>Click {{icon:play_arrow}} <strong>Preview</strong> in the toolbar (<em>Open live preview window</em>). The <strong>Live preview</strong> window, marked with a green dot, opens over the editor and shows your template with its <strong>unsaved</strong> changes, so you can test without saving. Drag it by its title bar and resize it from the bottom-right corner.</p>
+<p>Click {{icon:play_arrow}} <strong>Preview</strong> in the top bar (<em>Open live preview window</em>). The <strong>Live preview</strong> window, marked with a green dot, shows your template with its <strong>unsaved</strong> changes, so you can test without saving. Drag it by its title bar and resize it from the bottom-right corner.</p>
 
-<figure class="hx-figure hx-static">
-  <div class="hm hm-ss">
-    <div class="hm-ss-preview">
-      <div class="hm-ss-preview-head"><span class="hm-ss-live"></span>Live preview<span class="hm-ss-spacer"></span><span class="hm-ss-btn hm-ss-ghost hm-ss-icon" title="Reload the preview"><span class="hx-mi">refresh</span></span><span class="hm-ss-btn hm-ss-ghost hm-ss-icon" title="Close the preview window"><span class="hx-mi">close</span></span></div>
-      <div class="hm-ss-preview-bar">
-        <b>Alerts:</b><span class="hm-marker" data-n="1"></span>
-        <span class="hm-ss-btn hm-ss-sm">Random queue alert</span>
-        <span class="hm-ss-btn hm-ss-sm">Follow</span>
-        <span class="hm-ss-btn hm-ss-sm">Sub</span>
-        <span class="hm-ss-btn hm-ss-sm">Resub</span>
-        <span class="hm-ss-btn hm-ss-sm">Gift sub</span>
-        <span class="hm-ss-btn hm-ss-sm">Bits</span>
-        <span class="hm-ss-btn hm-ss-sm">Raid</span>
-        <span class="hm-ss-btn hm-ss-sm">Donation</span>
-        <span class="hm-ss-btn hm-ss-sm">Points</span>
-        <span class="hm-ss-btn hm-ss-sm">Streak</span>
-        <span class="hm-ss-btn hm-ss-sm">Hype train</span>
-        <b>Other:</b><span class="hm-marker" data-n="2"></span>
-        <span class="hm-ss-btn hm-ss-sm">Chat message (Twitch)</span>
-        <b>SD:</b><span class="hm-marker" data-n="3"></span>
-        <span class="hm-ss-btn hm-ss-sm">Reset counter</span>
-      </div>
-      <div class="hm-ss-preview-bar">
-        <b>Size</b><span class="hm-ss-num">800</span>×<span class="hm-ss-num">200</span><span class="hm-ss-btn hm-ss-ghost hm-ss-sm">Reset</span><span class="hm-ss-hint">From OBS</span><span class="hm-marker" data-n="4"></span>
-        <b>Zoom</b><span class="hm-slider" style="--hm-val:40%;width:90px"></span><span class="hm-ss-hint">100%</span><span class="hm-ss-btn hm-ss-ghost hm-ss-sm">Reset</span>
-      </div>
-      <div class="hm-ss-preview-body">
-        <div class="hm-ss-overlay-card"><span class="hx-mi">favorite</span>CoolViewer just followed!</div>
-      </div>
-    </div>
-  </div>
-  <figcaption>The Live preview window for a Queue template with one Stream Deck action.</figcaption>
-</figure>
+{{shot:spore_advanced_preview|The Live preview window for a full-screen Starting soon template with one Stream Deck key.}}
 
-<ol class="hx-annotations">
-  <li data-n="1"><strong>Alerts:</strong> a random alert, then one button per alert type with realistic random values. Queue templates send <code>next_alert</code>; Instant templates send <code>instant_alert</code> (<em>Random instant alert</em>).</li>
-  <li data-n="2"><strong>Other:</strong> one button for each non-alert event your bindings or data feeds listen to.</li>
-  <li data-n="3"><strong>SD:</strong> one button per Stream Deck action on this template. It sends the action's event with its default data.</li>
-  <li data-n="4"><strong>Size</strong> sets the preview's width and height (320–7680 by 240–4320). When OBS WebSocket is connected and a browser source uses this template's URL, Mycelian fills the size from OBS and shows <em>From OBS</em>. Otherwise it uses your last preview size or the design canvas. <strong>Reset</strong> clears the saved size and detects it again. <strong>Zoom</strong> scales the view from 25% to 200%.</li>
+<ol>
+  <li><strong>Test buttons.</strong> Each sends one pretend event into the preview only, shaped like the real one (demo names, realistic amounts).
+    <ul>
+      <li><strong>Alerts:</strong> a random alert, then one button per alert type: Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak and Hype train. Wait its turn templates get <em>Random queue alert</em>; Play right away templates get <em>Random instant alert</em>.</li>
+      <li><strong>Other:</strong> one button for each other event your rules or live data listen to.</li>
+      <li><strong>Stream Deck:</strong> one button per Stream Deck key. It presses the key in the preview with its sample data.</li>
+    </ul>
+  </li>
+  <li><strong>Size and zoom.</strong> <strong>Size</strong> sets the preview's width and height (50–7680 by 25–4320). When OBS is connected and a browser source uses this template's address, Mycelian takes the size from OBS and shows <em>From OBS</em>; otherwise it uses your last preview size or the canvas size. <strong>Reset size</strong> forgets the saved size and detects it again. <strong>Zoom</strong> goes from 10% to 200%; <strong>Fit</strong> fits the window and <strong>100%</strong> shows real size.</li>
 </ol>
 
-<p>Each mock button sends one socket event into the preview only, shaped like the real event (demo usernames, alert presets). {{icon:refresh}} (<em>Reload the preview</em>) reloads the preview; {{icon:close}} (<em>Close the preview window</em>) closes the window.</p>
+<p>{{icon:refresh}} (<em>Reload the preview</em>) reloads it; {{icon:close}} (<em>Close the preview window</em>) closes it. When you save, the same test buttons are saved with the template as <code>preview_mocks</code>, so the preview in Custom Sources offers them too.</p>
 
-<p>On <strong>Save</strong>, the same mock list is written to <code>template_configs/{name}.json</code> as <code>preview_mocks</code>, so the preview toolbar in Custom Sources offers the same buttons.</p>
-
-<div class="hx-callout hx-tip"><p>Build bindings in <a href="help:spore_studio_bindings">Event bindings</a>, check them here with mocks, then add the browser source to OBS.</p></div>
-
-<h2>Advanced JS tab</h2>
-
-<p>Your own JavaScript is saved between the <code>SPORE_STUDIO:user-begin</code> and <code>SPORE_STUDIO:user-end</code> markers and kept across saves. The tab shows an info box, then {{icon:open_in_new}} <strong>Expand editor</strong>, then a box that fits a few lines. <strong>Expand editor</strong> opens a larger editor with line numbers, syntax coloring, find and replace, and a helper reference.</p>
-
-<p>Do not edit the generated block between <code>auto-begin</code> and <code>auto-end</code>; it is rebuilt on every save. The helper list, the queue handshake and examples are in <a href="help:spore_studio_advanced_js">Advanced JS reference</a>.</p>
-
-<h2>Stream Deck tab</h2>
-
-<p>Defines this template's Stream Deck actions. Each action has an id, a name, a socket event and optional <code>default_data</code> JSON. The full workflow is in <a href="help:spore_studio_streamdeck">Stream Deck actions</a>. Legacy templates show <em>Stream Deck actions are not edited here for legacy templates.</em></p>
+<div class="hx-callout hx-tip"><p>Build rules on the <a href="help:spore_studio_bindings">Behavior tab</a>, try them here with the test buttons, then add the browser source to OBS.</p></div>
 
 <h2>Legacy templates</h2>
 
-<p>Templates listed under <strong>Legacy (advanced mode)</strong> in the template dropdown have HTML but no <code>templates/_spore/{name}.spore.json</code>. Spore Studio opens them in a limited mode.</p>
+<p>Templates listed under <strong>Legacy (advanced mode)</strong> in the template switcher are older hand-made templates. They have an HTML file but no Spore Studio file (<code>templates/_spore/{name}.spore.json</code>), so Spore Studio opens them in a limited mode. Panels say <em>Older template: changes here are saved to its settings; its layout can't be redesigned.</em></p>
 
-<div class="hx-tabs">
-  <div class="hx-tab-list"><button data-tab="json" class="is-active">JSON-only</button><button data-tab="parsed">HTML-parsed</button></div>
-  <div class="hx-tab-panel" data-panel="json">
-    <ul>
-      <li>Properties show the template's Source Settings values with the note <em>Read-only legacy template. Edits to this value persist to the JSON config; HTML is not regenerated.</em></li>
-      <li><strong>Save</strong> updates <code>template_configs/{name}.json</code> only.</li>
-    </ul>
-  </div>
-  <div class="hx-tab-panel" data-panel="parsed">
-    <ul>
-      <li>Spore Studio reads elements out of the HTML. Position, size and some styles can be edited.</li>
-      <li>Bindings cannot be edited; they live in the hand-written HTML.</li>
-      <li><strong>Save</strong> updates JSON values mapped from the HTML. It does not rewrite the template's websocket code.</li>
-    </ul>
-  </div>
-</div>
+<ul>
+  <li>You can change the values from the template's Source Settings. Where Spore Studio can read the template's layout, you can also move and resize its parts.</li>
+  <li>Saving updates only the template's settings file. The HTML is not rebuilt, and its own script is left alone.</li>
+  <li>You can't add blocks. Trying says <em>Legacy templates can't take new blocks. Choose New template in the ⋯ menu to make a Spore template you can edit visually.</em></li>
+  <li>Rules, Stream Deck keys (<em>Stream Deck actions are not edited here for legacy templates.</em>), the General fields and Custom code are not edited here. Change them in the template's own HTML and settings.</li>
+</ul>
 
-<p>You cannot drop new blocks into a legacy template. Trying shows <em>Legacy templates can't accept new blocks — create a new template via '+ New' to edit visually.</em> To get the full editor, create a template with {{icon:add}} <strong>New</strong> and rebuild it, or pick a similar Spore template under <strong>Start from</strong>.</p>
+<p>To get the full editor, make a new template and rebuild the design, or start from a similar built-in starter on the home screen.</p>
 
-<h2>What Save does</h2>
+<h2>What Save writes</h2>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Template kind</th><th>HTML</th><th>JSON config</th><th>Editor file</th></tr></thead>
+<thead><tr><th>Template kind</th><th>Overlay HTML</th><th>Settings file (<code>template_configs/{name}.json</code>)</th><th>Spore Studio file</th></tr></thead>
 <tbody>
-<tr><td>Spore (<code>.spore.json</code>)</td><td>Rebuilt</td><td>Merged: values you tuned in Source Settings are kept by id</td><td>Updated</td></tr>
+<tr><td>Spore Studio</td><td>Rebuilt</td><td>Merged: values you tuned in Source Settings are kept</td><td>Updated</td></tr>
 <tr><td>Legacy</td><td>Unchanged</td><td>Updated</td><td>Not written</td></tr>
 </tbody>
 </table></div>
 
-<p>Rebuilt Spore overlays load Mycelian's template logger, so JavaScript errors and <code>console.warn</code> / <code>console.error</code> output from the overlay appear in <code>mycelian.log</code> under the template's name.</p>
+<p>Rebuilt overlays load Mycelian's template logger, so JavaScript errors and <code>console.warn</code> / <code>console.error</code> output from the overlay appear in <code>mycelian.log</code> under the template's name.</p>
 
 <h2>What Spore Studio does not do</h2>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Feature</th><th>Status</th></tr></thead>
+<thead><tr><th>Feature</th><th>Instead</th></tr></thead>
 <tbody>
-<tr><td>Export to zip or standalone HTML</td><td>Not available</td></tr>
-<tr><td>Import an external HTML project</td><td>Not available</td></tr>
-<tr><td>Full HTML/CSS source editing</td><td>Not available. Use bindings, data feeds and Advanced JS.</td></tr>
-<tr><td>OBS scene or source control</td><td>Not available. Add the saved URL as a browser source yourself.</td></tr>
-<tr><td>Device preview presets</td><td>Not available. Set the preview Size by hand.</td></tr>
+<tr><td>Import an outside HTML project</td><td>Not available. Old templates open as legacy templates.</td></tr>
+<tr><td>Edit the full HTML and CSS source</td><td>Not available. Use rules, live data and Advanced JS.</td></tr>
+<tr><td>Control OBS scenes or sources</td><td>Not available. Add the saved address as a browser source yourself. To put several templates on one source, use <a href="help:spore_studio_containers">Scenes</a>.</td></tr>
+<tr><td>Export to a zip or a standalone HTML file</td><td>Not available. Share a <code>.mycelian</code> file from Source Settings instead.</td></tr>
 </tbody>
 </table></div>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_advanced_js">{{icon:code}}<span><strong>Advanced JS reference</strong><span class="hx-card-text">Helpers, hooks and pitfalls</span></span></a>
-  <a class="hx-card" href="help:spore_studio_overview">{{icon:palette}}<span><strong>Spore Studio overview</strong><span class="hx-card-text">The editor and its files</span></span></a>
-  <a class="hx-card" href="help:spore_studio_examples">{{icon:menu_book}}<span><strong>Examples and recipes</strong><span class="hx-card-text">Step-by-step builds</span></span></a>
+  <a class="hx-card" href="help:spore_studio_advanced_js">{{icon:code}}<span><strong>Advanced JS</strong><span class="hx-card-text">The code editor, helpers and pitfalls</span></span></a>
+  <a class="hx-card" href="help:spore_studio_overview">{{icon:palette}}<span><strong>Spore Studio overview</strong><span class="hx-card-text">The editor and its parts</span></span></a>
+  <a class="hx-card" href="help:spore_studio_containers">{{icon:dashboard}}<span><strong>Scenes</strong><span class="hx-card-text">Several templates on one browser source</span></span></a>
 </div>

@@ -793,12 +793,20 @@ def test_emit_preview_mock_results(env, result, title, ntype):
     env.engine.mock_result = result
     cs._emit_preview_mock("next_alert", "sub", "alerts")
     assert env.engine.mocks == [("next_alert", "sub")]
+    assert env.engine.mock_payloads == [None]
     if title is None:
         assert env.notes == []
     else:
         assert env.titles() == [title] and env.notes[0][1]["type"] == ntype
     if result == (False, None, None):
         assert env.notes[0][1]["details"] is None
+
+
+def test_emit_preview_mock_sends_its_own_data(env):
+    cs._emit_preview_mock("zz_party", None, "tpl", {"seconds": 4})
+    cs._emit_preview_mock("zz_party", None, "tpl", ["not", "an", "object"])
+    assert env.engine.mocks == [("zz_party", None), ("zz_party", None)]
+    assert env.engine.mock_payloads == [{"seconds": 4}, None]
 
 
 def test_notify_preview_push_failed(env):
@@ -811,7 +819,8 @@ def test_notify_preview_push_failed(env):
 def test_rebuild_mock_toolbars(env):
     holder = {}
     (env.templates / "template_configs" / "tpl.json").write_text(
-        '{"preview_mocks": [{"event": "go", "label": "Go!", "alert_type": "sub", "tooltip": "Tip"}, {"event": "two"}]}',
+        '{"preview_mocks": [{"event": "go", "label": "Go!", "alert_type": "sub", "tooltip": "Tip"},'
+        ' {"event": "two", "data": {"requestId": "spore_tw_t_rule1", "success": true}}]}',
         encoding="utf-8")
 
     def build():
@@ -831,10 +840,13 @@ def test_rebuild_mock_toolbars(env):
         fire(user, btns[0])
         fire(user, btns[1])
         assert env.engine.mocks == [("go", "sub"), ("two", None)]
+        # a rule's own sample (Twitch API answer, Stream Deck press) is sent as it is
+        assert env.engine.mock_payloads == [None, {"requestId": "spore_tw_t_rule1", "success": True}]
         pbtns = [e for e in prow.descendants() if isinstance(e, ui.button)]
         assert [b.text for b in pbtns] == ["Go!", "two"]
         fire(user, pbtns[1])
         assert env.engine.mocks[-1] == ("two", None)
+        assert env.engine.mock_payloads[-1] == {"requestId": "spore_tw_t_rule1", "success": True}
         # empty states + hidden toolbar setting
         env.settings["show_mock_toolbar"] = False
         with user.client:

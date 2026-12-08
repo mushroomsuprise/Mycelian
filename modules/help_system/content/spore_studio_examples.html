@@ -1,326 +1,230 @@
-<p class="hx-lead">Ten small overlays, each with what it looks like on stream and how it is built. Pick one from the tabs. Field details are in <a href="help:spore_studio_design">Designing Templates</a> and action arguments in <a href="help:spore_studio_bindings">Event Bindings &amp; Actions</a>.</p>
+<p class="hx-lead">Five overlays built step by step in Spore Studio: a follow alert with confetti, a sub goal bar, a giveaway screen, a chat poll and a starting-soon countdown. Each recipe uses the editor as it looks today, with a picture of the key screen.</p>
 
-<div class="hx-callout hx-note"><p>Every example starts with {{icon:add}} <strong>New</strong> in the Spore Studio toolbar. The <strong>New template</strong> dialog asks for <strong>Name</strong>, <strong>Alert system</strong> (the <strong>Queued</strong> or <strong>Instant</strong> card), <strong>Start from</strong> and <strong>Canvas size (px)</strong>. Add the finished overlay to OBS as a browser source at <span class="hx-copy" data-copy="http://127.0.0.1:5000/">http://127.0.0.1:5000/</span> followed by the template name.</p></div>
-
-<h2>Examples</h2>
-
-<div class="hx-tabs">
-  <div class="hx-tab-list">
-    <button data-tab="follow" class="is-active">Follow alert</button>
-    <button data-tab="subs">Sub counter</button>
-    <button data-tab="chat">Chat pop</button>
-    <button data-tab="gif">Cheer GIF</button>
-    <button data-tab="random">Random corner</button>
-    <button data-tab="sd">Stream Deck logo</button>
-    <button data-tab="api">Twitch API check</button>
-    <button data-tab="chain">Chained actions</button>
-    <button data-tab="bits">Bit counter</button>
-    <button data-tab="controls">Live controls</button>
-  </div>
-
-  <!-- 1. Follow alert -->
-  <div class="hx-tab-panel" data-panel="follow">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">follow_alert · 800 × 200 · Queue</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:4/1">
-          <div class="hm-ssb-ov">
-            <span class="hm-ssb-ov-img"><span class="hx-mi">favorite</span></span>
-            <div class="hm-col hm-tight">
-              <span class="hm-ssb-ov-kicker">New follower!</span>
-              <span class="hm-ssb-ov-big">CaseyPlays</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: shows for 5 seconds on each follow, then fades out.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li><strong>New</strong> → Name <code>follow_alert</code>, Alert system <strong>Queued</strong>, 800 × 200 (the <strong>Alert</strong> preset).</li>
-      <li>Drag in a <strong>Container</strong>. Put the rest inside it.</li>
-      <li><strong>Text</strong> (category <code>label</code>) with Text <code>New follower!</code>.</li>
-      <li><strong>Text</strong> (category <code>username</code>), left empty. A binding fills it.</li>
-      <li><strong>Image</strong> (category <code>avatar</code>) pointing at a picture in <code>assets/follow_alert/</code>.</li>
-      <li>Select the username text → <strong>Bindings</strong> → <strong>Add binding</strong>:
-        <ul>
-          <li>Trigger <strong>Registry event</strong>, Event <strong>Alert (queue)</strong></li>
-          <li><strong>Only when…</strong> → <strong>Add a filter</strong> → <strong>Alert type</strong> = <code>follow</code></li>
-          <li>Action <strong>Set text content</strong>, Payload field <code>username</code></li>
-        </ul></li>
-      <li>Select the container → binding on the same event and filter → Action <strong>Show for N seconds</strong>: Seconds <code>5</code>, Entrance and Exit <code>fade</code>.</li>
-      <li>The container starts hidden on its own because it has a Show binding (<strong>Visibility</strong> → <strong>Start hidden until shown</strong>).</li>
-      <li>Light the {{icon:tune}} <strong>Show in Source Settings</strong> chip on any color or font you want to change later without the editor.</li>
-      <li><strong>Save</strong> → <strong>Preview</strong> → click the follow mock.</li>
-    </ol>
-    <p>Queue templates play in step with Mycelian's alert queue. Whether this overlay should also report completion is explained under <code>alert_complete</code> in <a href="help:spore_studio_advanced_js">Advanced JS</a>.</p>
-  </div>
-
-  <!-- 2. Sub counter -->
-  <div class="hx-tab-panel" data-panel="subs">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">sub_counter · 600 × 80 · Instant</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:15/2;max-width:34rem">
-          <div class="hm-ssb-ov">
-            <span class="hm-ssb-ov-img is-sm"><span class="hx-mi">star</span></span>
-            <span class="hm-ssb-ov-num">Subs: 27</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: always visible, goes up by one on every new sub.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li><strong>New</strong> → <code>sub_counter</code>, Alert system <strong>Instant</strong>, 600 × 80. Instant does not hold the alert queue.</li>
-      <li>Drag in a <strong>Counter</strong> (Widgets group).</li>
-      <li>In <strong>Counter</strong>: Counter id <code>sub_count</code>, Initial value <code>0</code>, Format <code>Subs: {value}</code>.</li>
-      <li><strong>Data feed</strong> → <strong>+ New feed</strong>:
-        <ul>
-          <li>1 Source: <strong>Alerts</strong> → <strong>Sub</strong> (add <strong>Resub</strong> to count those too)</li>
-          <li>2 Filter: leave as is</li>
-          <li>3 Value: leave the formula empty</li>
-          <li>4 Action: <strong>Add to this counter</strong>, Amount <strong>A fixed amount</strong> <code>1</code></li>
-        </ul>
-        Then click <strong>Save feed</strong>. To count gifted subs one by one, use the <strong>Count subs (gifts count each)</strong> recipe instead.</li>
-      <li>Optional: turn on <strong>Persist (database)</strong> to keep the total between streams.</li>
-      <li><strong>Save</strong> → <strong>Preview</strong> → <strong>Sub</strong>.</li>
-    </ol>
-    <p>More in <a href="help:spore_studio_counters">Counters</a>.</p>
-  </div>
-
-  <!-- 3. Chat pop -->
-  <div class="hx-tab-panel" data-panel="chat">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">chat_pop · 800 × 120</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:20/3">
-          <div class="hm-ssb-ov">
-            <span class="hm-ssb-ov-chat"><b>moss_mage</b>that boss fight was wild</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: each chat message shows for 4 seconds.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li>New template. Either alert system works; chat does not use the alert queue.</li>
-      <li>Add a <strong>Text</strong> block.</li>
-      <li>Binding: Event <strong>Chat message (Twitch)</strong>, Action <strong>Set text content</strong>, Payload field <code>message</code>.</li>
-      <li><strong>Add chained step</strong>: delay <code>0</code>, Action <strong>Show for N seconds</strong>, Seconds <code>4</code>.</li>
-      <li>Optional: <strong>Only when…</strong> → <strong>Add a filter</strong> → <strong>Message type</strong> = <code>text</code> to skip <code>/me</code> actions.</li>
-    </ol>
-    <p>The same thing with one feed: Source <strong>Chat</strong> → <strong>Chat message (Twitch)</strong>, Value <strong>Text</strong> <code>{message}</code>, then two actions in order: <strong>Replace this text</strong> and <strong>Show for a few seconds</strong> (Seconds <code>4</code>).</p>
-  </div>
-
-  <!-- 4. Cheer GIF -->
-  <div class="hx-tab-panel" data-panel="gif">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">cheer_gif · 400 × 400 · Queue</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:1/1;max-width:14rem">
-          <div class="hm-ssb-ov is-bare hm-col hm-tight" style="align-items:center">
-            <span class="hm-ssb-ov-img" style="width:96px;height:96px"><span class="hx-mi" style="font-size:56px">diamond</span></span>
-            <span class="hm-ssb-ov-kicker"><span class="hx-mi" style="font-size:14px;vertical-align:-2px">volume_up</span> cheer.mp3</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: a cheer swaps in a GIF and plays a sound.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li>Add a <strong>Video</strong> block. Set <strong>Visual kind</strong> to <code>image</code> for a GIF, or <code>video</code> for a clip.</li>
-      <li>Drop the GIF and sound into the template's asset folder (<strong>Assets</strong> → <strong>Upload</strong>). Put the sound in <strong>Optional audio URL</strong>.</li>
-      <li>Binding: Event <strong>Alert (queue)</strong>, <strong>Only when…</strong> → <strong>Add a filter</strong> → <strong>Alert type</strong> = <code>bit</code> (or <code>donation</code>), Action <strong>Set visual source (GIF/video)</strong> with <strong>Literal URL</strong> <code>/assets/cheer_gif/cheer.gif</code>.</li>
-      <li><strong>Add chained step</strong>: delay <code>0</code>, Action <strong>Play audio element</strong>. It plays this block's audio.</li>
-    </ol>
-  </div>
-
-  <!-- 5. Random corner -->
-  <div class="hx-tab-panel" data-panel="random">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">random_follow · 1920 × 1080 · Queue</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:16/9;max-width:30rem">
-          <span class="hm-ssb-ghost" style="top:8%;left:4%">earlier</span>
-          <span class="hm-ssb-ghost" style="bottom:10%;left:8%">earlier</span>
-          <span class="hm-ssb-ghost" style="top:14%;right:6%">earlier</span>
-          <div class="hm-ssb-ov" style="position:absolute;bottom:14%;right:10%">
-            <span class="hm-ssb-ov-img is-sm"><span class="hx-mi">favorite</span></span>
-            <span class="hm-bold">CaseyPlays followed</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: each follow appears somewhere new inside the canvas.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li>Group the alert art in a <strong>Container</strong>.</li>
-      <li>Binding on the container: Event <strong>Alert (queue)</strong>, <strong>Only when…</strong> → <strong>Add a filter</strong> → <strong>Alert type</strong> = <code>follow</code>, Action <strong>Randomize position within bounds</strong>: X min <code>0</code>, X max <code>-1</code>, Y min <code>0</code>, Y max <code>-1</code>. <code>-1</code> means the canvas edge.</li>
-      <li><strong>Add chained step</strong> → <strong>Show for N seconds</strong>.</li>
-    </ol>
-  </div>
-
-  <!-- 6. Stream Deck logo -->
-  <div class="hx-tab-panel" data-panel="sd">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-row hm-gap-lg">
-          <div class="hm-ssb-deck">
-            <div class="hm-ssb-key is-set"><span class="hx-mi">visibility</span>Toggle logo</div>
-            <div class="hm-ssb-key"><span class="hx-mi">add</span></div>
-            <div class="hm-ssb-key"><span class="hx-mi">add</span></div>
-          </div>
-          <span class="hx-mi hm-muted">arrow_forward</span>
-          <div class="hm-ssb-stage hm-grow" style="aspect-ratio:16/9;max-width:18rem">
-            <div class="hm-ssb-ov is-bare" style="position:absolute;top:8%;right:6%">
-              <span class="hm-ssb-ov-img is-sm"><span class="hx-mi">spa</span></span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: one key shows or hides the logo.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li>{{icon:grid_on}} <strong>Stream Deck</strong> tab → <strong>Add Stream Deck action</strong>: Action id <code>toggle_logo</code>, Display name <code>Toggle logo</code>, Socket event <code>toggle_logo</code>, default_data <code>{}</code>.</li>
-      <li>Select the logo <strong>Image</strong> → binding: Trigger <strong>Stream Deck action</strong> → <code>Toggle logo</code>, Action <strong>Toggle visibility</strong>.</li>
-      <li><strong>Preview</strong> → <strong>SD:</strong> <strong>Toggle logo</strong> to test.</li>
-      <li><strong>Save</strong>, then in the Stream Deck app add a <strong>Template Action</strong> key and pick this template and <strong>Toggle logo</strong>.</li>
-    </ol>
-    <p>Full walkthrough: <a href="help:spore_studio_streamdeck">Stream Deck Actions</a>.</p>
-  </div>
-
-  <!-- 7. Twitch API check -->
-  <div class="hx-tab-panel" data-panel="api">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">api_status · 300 × 60</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:5/1;max-width:22rem">
-          <div class="hm-ssb-ov">
-            <span class="hm-ssb-ov-dot"></span><span class="hm-bold">Twitch API OK</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: the indicator appears only when the Helix call succeeds.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li>Add the indicator (a <strong>Shape</strong> and a <strong>Text</strong> in a <strong>Container</strong>).</li>
-      <li>Binding on the container: Event <strong>Twitch API call (response)</strong>.</li>
-      <li>Enter the Helix URL and method in the binding card. The overlay sends the request after it connects.</li>
-      <li>Response filter: <code>success</code> = <code>true</code>.</li>
-      <li>Action <strong>Show element</strong>.</li>
-    </ol>
-  </div>
-
-  <!-- 8. Chained actions -->
-  <div class="hx-tab-panel" data-panel="chain">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-timeline">
-          <span><b>Show element</b><small>primary action, 0 ms</small></span>
-          <span><b>Play CSS class animation</b><small>+100 ms · sporePop · hold 400</small></span>
-          <span><b>Play CSS class animation</b><small>+450 ms · sporeShake · hold 420</small></span>
-          <span><b>Hide element</b><small>+3000 ms</small></span>
-        </div>
-      </div>
-      <figcaption>One binding: pop in, shake, then hide.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <p>Binding on <strong>Alert (queue)</strong> (any type), primary Action <strong>Show element</strong>, then <strong>Add chained step</strong> three times (<em>Then, step 1</em> to <em>Then, step 3</em>):</p>
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Chain step</th><th>Delay before this step (ms)</th><th>Action</th><th>Args</th></tr></thead>
-    <tbody>
-    <tr><td>1</td><td>100</td><td>Play CSS class animation</td><td>Class name <code>sporePop</code>, Hold (ms) 400</td></tr>
-    <tr><td>2</td><td>450</td><td>Play CSS class animation</td><td>Class name <code>sporeShake</code>, Hold (ms) 420</td></tr>
-    <tr><td>3</td><td>3000</td><td>Hide element</td><td>—</td></tr>
-    </tbody>
-    </table></div>
-    <p>Each step waits its delay after the previous step, then runs. A binding can have at most 15 chained steps.</p>
-  </div>
-
-  <!-- 9. Bit counter -->
-  <div class="hx-tab-panel" data-panel="bits">
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-dims">my_bits · 300 × 55 · Instant</div>
-        <div class="hm-ssb-stage" style="aspect-ratio:60/11;max-width:24rem">
-          <div class="hm-ssb-ov is-bare">
-            <span class="hm-ssb-ov-img is-sm"><span class="hx-mi">diamond</span></span>
-            <span class="hm-ssb-ov-num">1,250</span>
-          </div>
-        </div>
-      </div>
-      <figcaption>On stream: a running bit total with a gem that grows at 100, 1000, 5000 and more.</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li><strong>New</strong> → <code>my_bits</code>, Alert system <strong>Instant</strong>, 300 × 55. Or set <strong>Start from</strong> to <code>bitcounter</code>.</li>
-      <li><strong>Counter</strong> block: Counter id <code>bit_count</code>, Format <code>{value}</code>, Initial value <code>0</code>.</li>
-      <li><strong>Data feed</strong> → <strong>Start from a recipe…</strong> → <strong>Add up bits</strong>, then <strong>Save feed</strong>. It listens to Bits alerts, uses the formula <code>max({amt_cheered}, {amount})</code> and runs <strong>Add to this counter</strong>.</li>
-      <li><strong>Image</strong> block → <strong>Image source mode</strong> <strong>From counter (ranges)</strong> → Counter <code>bit_count</code>. Ranges 0–99 <code>cheer1.gif</code>, 100–999 <code>cheer100.gif</code>, 1000–4999 <code>cheer1000.gif</code>, and so on, from <code>/assets/my_bits/</code>.</li>
-      <li><strong>Range change transition</strong>: <strong>Animate when image changes</strong>, <strong>Roll out, then roll in</strong>, 600 ms.</li>
-      <li><strong>Save</strong> → <strong>Preview</strong> → <strong>Bits</strong>.</li>
-    </ol>
-    <p>The built-in <code>bitcounter</code> also counts up with a 1000 ms tick-up. Copying it keeps that. Details in <a href="help:spore_studio_counters">Counters</a>.</p>
-  </div>
-
-  <!-- 10. Live controls -->
-  <div class="hx-tab-panel" data-panel="controls">
-    <figure class="hx-figure hx-static">
-      <div class="hm">
-        <div class="hm-sc-card hm-sc-solo">
-          <div class="hm-sc-card-head"><span class="hm-sc-name">game_hud</span><span class="hm-sc-count">2</span><span class="hm-sc-open"><span class="hx-mi">tune</span></span></div>
-          <div class="hm-sc-card-body">
-            <div class="hm-sc-btns"><span class="hm-sc-btn is-wide">Pause alerts</span></div>
-            <div class="hm-sc-row"><span class="hm-sc-label">Score</span><span class="hm-sc-tools"><span class="hm-sc-stepper"><span class="is-minus">−</span><span class="is-amount">1</span><span class="is-plus">+</span></span><span class="hm-sc-iconbtn"><span class="hx-mi">restart_alt</span></span></span></div>
-          </div>
-        </div>
-      </div>
-      <figcaption>In Mycelian: the template's card on the Source Controls tab (and in the OBS dock).</figcaption>
-    </figure>
-    <p><strong>How it's built</strong></p>
-    <ol>
-      <li>Open a game HUD template with a <strong>Counter</strong> whose id is <code>game_score</code>.</li>
-      <li>{{icon:toggle_on}} <strong>Source Controls</strong> inspector tab → <strong>Add control</strong>: Type <strong>Button</strong>, Label <code>Pause alerts</code>, Action <strong>Toggle alerts pause</strong>, Button text <code>Pause alerts</code>.</li>
-      <li><strong>Add control</strong> again: Type <strong>Counter control</strong>, Label <code>Score</code>, Counter <code>game_score</code>, Default step <code>1</code>.</li>
-      <li><strong>Save</strong>.</li>
-      <li>During the stream: Mycelian → <strong>Source Controls</strong> tab → use the template's card.</li>
-    </ol>
-    <p>More in <a href="help:spore_studio_dynamic_controls">Dynamic Controls</a>.</p>
-  </div>
+<div class="hx-meta">
+  <span>{{icon:schedule}} 5 to 15 minutes per recipe</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span></span></span>
 </div>
 
-<h2>Scene kit: Starting soon, Be right back, Ending</h2>
+<div class="hx-callout hx-note"><p>Every finished overlay goes into OBS as a <strong>Browser</strong> source at <span class="hx-copy" data-copy="http://127.0.0.1:5000/">http://127.0.0.1:5000/</span> followed by the template name, with the template's width and height. The editor's words are explained in <a href="help:spore_studio_overview">the Spore Studio overview</a>; every block is described in <a href="help:spore_studio_widgets">Blocks</a>.</p></div>
 
-<p>Mycelian comes with three full-screen (1920 × 1080) scenes you can add to OBS as they are, or copy in Spore Studio (<strong>New</strong> → <strong>Start from</strong>) and restyle:</p>
+<h2>Starting a new template</h2>
+
+<p>Click <strong>All templates</strong> at the top left to reach the home screen. Under <strong>Start something new</strong>, pick a starting shape:</p>
+
+{{shot:spore_examples_home|The home screen's starters: Alert, Lower third, Widget, Full scene and Blank, each with its canvas size.}}
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Starter</th><th>Size</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td><strong>Alert</strong></td><td>800 × 200</td><td>A picture, two texts and a sound in a layer group called Alert. Waits its turn in the alert queue.</td></tr>
+<tr><td><strong>Lower third</strong></td><td>1280 × 200</td><td>A name or banner along the bottom</td></tr>
+<tr><td><strong>Widget</strong></td><td>440 × 620</td><td>A small panel, like a chat poll or queue</td></tr>
+<tr><td><strong>Full scene</strong></td><td>1920 × 1080</td><td>A whole screen, like Starting soon</td></tr>
+<tr><td><strong>Blank</strong></td><td>800 × 200</td><td>An empty canvas</td></tr>
+</tbody>
+</table></div>
+
+<p>The dialog that opens asks for a <strong>Name</strong> (letters, numbers, <code>_</code> and <code>-</code>; it becomes the overlay's address), <strong>When an alert is already playing</strong> and <strong>Canvas size (px)</strong>:</p>
+
+<ul>
+  <li><strong>Wait its turn</strong> shows each alert when its turn comes, after the one before it finishes. Best for most alerts.</li>
+  <li><strong>Play right away</strong> shows each alert the moment it arrives, even while another is on screen. Good for counters and bars.</li>
+</ul>
+
+<p>To start from a copy of a template you already have, open the template card's ⋯ menu on the home screen and choose <strong>Duplicate…</strong>.</p>
+
+<h2>Follow alert with confetti</h2>
+
+<p>A dark box with your logo, the follower's name and "just followed!", shown for 5 seconds on each follow, with a burst of confetti on top.</p>
+
+<section class="hx-guide" data-guide="spore_ex_follow" data-title="Follow alert with confetti">
+  <div class="hx-step">
+    <h3>Create the template</h3>
+    <p>On the home screen click <strong>Blank</strong>. Name it <code>follow_alert</code>, keep <strong>Wait its turn</strong> and the 800 × 200 size, and click <strong>Create template</strong>.</p>
+
+    {{shot:spore_examples_create|The New template dialog for follow_alert: Wait its turn, 800 × 200.}}
+  </div>
+  <div class="hx-step">
+    <h3>Add the box</h3>
+    <p>Open {{icon:add}} <strong>Add</strong> in the left rail and click <strong>Container</strong> under <strong>Layout</strong>. In the <strong>Design</strong> tab, open <strong>Position</strong> and set X 0, Y 0, width 800, height 200. In <strong>Style</strong>, pick a background colour and a border radius.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Put a picture and two texts inside</h3>
+    <p>Drag <strong>Image</strong> and then <strong>Text</strong> twice from the Add panel onto the box. Dropped on a container, a block goes inside it and moves with it. For the picture, select the image, open <strong>Media</strong> in the rail, click <strong>Upload</strong> and double-click your logo: it goes into the selected image. Type <em>just followed!</em> into the second text.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Make the first text show the follower's name</h3>
+    <p>Select the first text and open the <strong>Behavior</strong> tab. Under <strong>Quick start</strong>, click <strong>Show who triggered the alert</strong>. That rule sets the text to the name from each alert.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Show the box on each follow</h3>
+    <p>Select the box (in the canvas or in <strong>Layers</strong>), open <strong>Behavior</strong> and click <strong>Show on follow</strong>. The rule reads <em>Someone follows → Show this for 5 s</em>. Because a rule shows the box, it starts hidden on the overlay. For a smoother look, open the <strong>Motion</strong> tab and pick an entrance and an exit.</p>
+
+    {{shot:spore_examples_follow_alert|The box selected, with its Show on follow rule in the Behavior tab.}}
+  </div>
+  <div class="hx-step">
+    <h3>Add the confetti</h3>
+    <p>Click <strong>Confetti</strong> under <strong>Alerts &amp; effects</strong>. Set its Position to 0, 0, 800, 200 so it covers the whole alert. In <strong>Behavior</strong>, click <strong>Confetti on follow</strong>. Colours, piece count and length are in the confetti's <strong>Design</strong> tab.</p>
+    <p>The confetti now lies on top of the box on the canvas, so clicks land on it. Select the box from <strong>Layers</strong> when you want to change it.</p>
+
+    {{shot:spore_examples_confetti_rule|The confetti's rule opened: when an alert plays with Alert type Follow, burst confetti.}}
+  </div>
+  <div class="hx-step">
+    <h3>Test, save and add to OBS</h3>
+    <p>Click <strong>Preview</strong> at the top right and use the follow test button in the <strong>Alerts:</strong> row to send a sample follow. Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>⌘</kbd>+<kbd>S</kbd>), then add <span class="hx-copy" data-copy="http://127.0.0.1:5000/follow_alert">http://127.0.0.1:5000/follow_alert</span> to OBS at 800 × 200.</p>
+  </div>
+</section>
+
+<div class="hx-callout hx-tip"><p>Want it for subs and raids too? Add more rules to the box with <strong>Add a rule</strong>, or use <strong>Presets</strong> → <strong>Show on sub</strong>. More about rules in <a href="help:spore_studio_bindings">Rules</a>.</p></div>
+
+<h2>Sub goal progress bar</h2>
+
+<p>A "Sub goal 12/75" number with a bar that fills as subs come in. The built-in <strong>subcounter</strong> template is a finished version of this recipe.</p>
+
+<section class="hx-guide" data-guide="spore_ex_subgoal" data-title="Sub goal progress bar">
+  <div class="hx-step">
+    <h3>Create the template</h3>
+    <p>Click <strong>Lower third</strong> (or <strong>Blank</strong>), name it <code>sub_goal</code> and choose <strong>Play right away</strong>, so every sub counts even while an alert is playing.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Add a counter</h3>
+    <p>Add a <strong>Counter</strong> from <strong>Text &amp; numbers</strong>. In <strong>Design</strong> → <strong>Content</strong>, set <strong>Counter name (used in code)</strong> to <code>sub_count</code>, <strong>Max</strong> to 75 and the format to <code>{value}/{max}</code>. Turn on <strong>Remember the value</strong> so the count survives a refresh or a restart.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Count the subs</h3>
+    <p>Open <strong>Live data</strong> (under <strong>Advanced</strong> in the Design tab), choose <strong>Start from a recipe…</strong> and pick <strong>Count subs (gifts count each)</strong>. New subs and resubs add 1; a gift of 5 subs adds 5.</p>
+
+    {{shot:spore_examples_count_subs|The built-in subcounter's Live data: three feeds that add gifted subs, new subs and resubs to the counter.}}
+  </div>
+  <div class="hx-step">
+    <h3>Add the bar</h3>
+    <p>Add a <strong>Progress bar</strong> from <strong>Goals &amp; meters</strong>. In <strong>Content</strong> → <strong>Progress source</strong>, set <strong>Counter that fills the bar</strong> to your counter. Under <strong>Where 100% comes from</strong>, keep <strong>A number I set</strong> and type 75, or pick <strong>Another counter</strong> to use one counter as the goal.</p>
+
+    {{shot:spore_examples_progress_source|The progress bar's Content: filled by counter1, full at 75.}}
+  </div>
+  <div class="hx-step">
+    <h3>Label it and add a fix-it control</h3>
+    <p>Add a <strong>Text</strong> with <em>Sub goal</em>. Then open {{icon:settings}} <strong>Settings</strong> → <strong>Source Controls</strong> and click <strong>Add control</strong>: because the template has a counter, you get a counter control with −, + and reset in Mycelian's Source Controls tab, for fixing the count during a stream. See <a href="help:spore_studio_dynamic_controls">Source Controls for a template</a>.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Save and add to OBS</h3>
+    <p>Click <strong>Save</strong> and add <span class="hx-copy" data-copy="http://127.0.0.1:5000/sub_goal">http://127.0.0.1:5000/sub_goal</span> to OBS.</p>
+  </div>
+</section>
+
+<p>More counter options (progressive goals, a goal-reached signal, minimums) are in <a href="help:spore_studio_counters">Counters</a>.</p>
+
+<h2>Giveaway screen</h2>
+
+<p>Mycelian's giveaways (Chatbot → Giveaways) show on the built-in <strong>giveaway</strong> template: the entry keyword, the number of entrants, a list of names and, after the draw, the winners with confetti. You don't build it from scratch; you restyle it.</p>
+
+<section class="hx-guide" data-guide="spore_ex_giveaway" data-title="Giveaway screen">
+  <div class="hx-step">
+    <h3>Open the giveaway template</h3>
+    <p>On the home screen, click the <strong>giveaway</strong> card. Open <strong>Layers</strong> to see its parts: the <em>panel</em> box with <em>keyword</em>, <em>count</em>, <em>closed</em> and the <em>entrants</em> list, the <em>winner_panel</em> box with <em>winner_heading</em> and <em>winner_names</em>, and the <em>confetti</em> on top.</p>
+
+    {{shot:spore_examples_giveaway|The giveaway template with the Layers panel open and the winner panel selected.}}
+  </div>
+  <div class="hx-step">
+    <h3>Restyle it</h3>
+    <p>Select a text and use the floating toolbar above it for font, size, colour, bold and alignment. Boxes take a background, border and corner radius in <strong>Style</strong>. Move things around freely.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Leave the Live data alone</h3>
+    <p>Every part is driven by <strong>Live data</strong> feeds that listen to the giveaway: the keyword, entries, closing, the draw. The confetti's feed is called <em>Burst on a winner</em>. Deleting a block deletes its feeds too, so restyle rather than replace.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Save and run a giveaway</h3>
+    <p>Click <strong>Save</strong>, add <span class="hx-copy" data-copy="http://127.0.0.1:5000/giveaway">http://127.0.0.1:5000/giveaway</span> to OBS at 440 × 620, and run the giveaway from <a href="help:chatbot_giveaways">Chatbot → Giveaways</a>.</p>
+  </div>
+</section>
+
+<h2>Chat poll</h2>
+
+<p>A poll your viewers vote in by typing a keyword. The built-in <strong>poll</strong> template holds one Poll block; you can also add a Poll to any template from <strong>Chat games</strong> in the Add panel.</p>
+
+<section class="hx-guide" data-guide="spore_ex_poll" data-title="Chat poll">
+  <div class="hx-step">
+    <h3>Open or add a Poll</h3>
+    <p>Open the <strong>poll</strong> template, or add a <strong>Poll</strong> block to your own. The canvas shows sample options and votes so you can style it.</p>
+
+    {{shot:spore_examples_poll|The poll template with the Poll block selected and its Content settings.}}
+  </div>
+  <div class="hx-step">
+    <h3>Set the words and what happens after the vote</h3>
+    <p>In <strong>Content</strong>: <strong>Title</strong> and <strong>Footer note</strong>; <strong>Rotating pages</strong> to page through many options; and <strong>After a winner</strong>: highlight the winners or show only them, a winner effect, dimming the others, and <strong>Autohide after winner (seconds)</strong> (0 leaves the result up).</p>
+  </div>
+  <div class="hx-step">
+    <h3>Pick a look</h3>
+    <p>In <strong>Style</strong>, <strong>Poll look</strong> switches between Bars, Labels inside and Cards. Colours, text and spacing are below it.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Save and run the poll</h3>
+    <p>Save and add the overlay to OBS. Start the poll from <a href="help:chatbot_polls">Chatbot → Polls</a>, where you pick this overlay. The Poll block stays hidden while no poll is running and appears when one starts.</p>
+  </div>
+</section>
+
+<h2>Starting soon countdown</h2>
+
+<p>A full-screen scene with a title, a 5-minute countdown and the song playing on Spotify. When the countdown reaches zero, Mycelian can switch OBS to your live scene.</p>
+
+<section class="hx-guide" data-guide="spore_ex_countdown" data-title="Starting soon countdown">
+  <div class="hx-step">
+    <h3>Open starting_soon</h3>
+    <p>Open the built-in <strong>starting_soon</strong> template, or duplicate it from its card's ⋯ menu to keep the original. To build your own, start from <strong>Full scene</strong> and add a <strong>Timer</strong> from <strong>Text &amp; numbers</strong>.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Set the countdown</h3>
+    <p>Select the <em>countdown</em> timer. In <strong>Content</strong>: <strong>Mode</strong> Count down, <strong>Start (seconds)</strong> 300 for 5 minutes, a <strong>Format</strong> such as MM:SS, and <strong>Auto start</strong> on so it runs as soon as the scene loads. The Preview buttons (Start, Pause, Reset) let you try it on the canvas.</p>
+
+    {{shot:spore_examples_countdown|The countdown timer's Content: Count down from 300 seconds, MM:SS, Auto start.}}
+  </div>
+  <div class="hx-step">
+    <h3>Switch to your live scene at zero</h3>
+    <p>Type the exact name of your OBS live scene into <strong>Switch OBS scene at zero</strong>. Leave it empty to stay on this scene. Switching needs Mycelian connected to OBS; see <a href="help:obs_websocket">OBS WebSocket</a>.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Control it during the stream</h3>
+    <p>Every timer gets a <strong>Timer control</strong> automatically. In {{icon:settings}} <strong>Settings</strong> → <strong>Source Controls</strong> you'll find <em>Countdown</em>; in Mycelian's Source Controls tab it has Start, Stop and reset.</p>
+
+    {{shot:spore_examples_countdown_control|The Countdown timer control in the Template settings sheet.}}
+  </div>
+  <div class="hx-step">
+    <h3>Add it to OBS</h3>
+    <p>Save, then add <span class="hx-copy" data-copy="http://127.0.0.1:5000/starting_soon">http://127.0.0.1:5000/starting_soon</span> at 1920 × 1080. In the browser source, turn on <strong>Refresh browser when scene becomes active</strong> so the countdown restarts every time you switch to the scene.</p>
+  </div>
+</section>
+
+<h3>The scene kit</h3>
+
+<p>Mycelian comes with three full-screen (1920 × 1080) scenes you can add to OBS as they are, or duplicate and restyle:</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Template</th><th>What's on it</th></tr></thead>
 <tbody>
-<tr><td><code>starting_soon</code></td><td>Title, a 5-minute countdown, a line of text and the song playing on Spotify</td></tr>
-<tr><td><code>be_right_back</code></td><td>Title with a wobble every few seconds, a 5-minute countdown and a line of text</td></tr>
-<tr><td><code>stream_ending</code></td><td>"Thanks for watching!" over a looping <a href="help:spore_studio_widgets">credits roll</a> of this stream's followers, subs, cheers and raids</td></tr>
+<tr><td><strong>starting_soon</strong></td><td>Title, a 5-minute countdown, a line of text and the song playing on Spotify</td></tr>
+<tr><td><strong>be_right_back</strong></td><td>Title with a wobble every few seconds, a 5-minute countdown and a line of text</td></tr>
+<tr><td><strong>stream_ending</strong></td><td>"Thanks for watching!" over a looping credits roll of this stream's followers, subs, cheers and raids</td></tr>
 </tbody>
 </table></div>
 
-<p>The countdowns start when the scene loads in OBS (turn on <em>Refresh browser when scene becomes active</em> in the browser source so they restart every time you switch to the scene). In <a href="help:template_configuration">Source Settings</a>, set <strong>countdown start (seconds)</strong>, and <strong>countdown OBS scene at zero</strong> to the exact name of your live scene: when the countdown ends, Mycelian switches OBS to it. Start, pause and reset the countdown from <a href="help:source_controls">Source Controls</a>.</p>
-
 <h2>Before you go live</h2>
 
-<ul class="hx-checklist" data-checklist="spore_studio_examples_testing">
-  <li><strong>Preview</strong> each event you bound, using the mocks under <strong>Alerts:</strong>, <strong>Other:</strong> and <strong>SD:</strong>.</li>
-  <li><strong>Save</strong>, then refresh the browser source in OBS.</li>
-  <li>Queue templates behave with the alert queue. See <a href="help:spore_studio_advanced_js">Advanced JS</a>.</li>
-  <li>Counters keep or reset their value as you intended. See <a href="help:spore_studio_counters">Counters</a>.</li>
-  <li>Data displays update on the events you chose. See <a href="help:spore_studio_data_sources">Data Sources</a>.</li>
-  <li>Stream Deck keys do the same thing as the <strong>SD:</strong> buttons. See <a href="help:spore_studio_streamdeck">Stream Deck</a>.</li>
-  <li><a href="help:spore_studio_dynamic_controls">Dynamic controls</a> work from the <a href="help:source_controls">Source Controls</a> tab.</li>
+<ul class="hx-checklist" data-checklist="spore_ex_golive">
+  <li>Open <strong>Preview</strong> and send each kind of test event your rules and Live data use.</li>
+  <li>Click <strong>Save</strong>, then refresh the browser source in OBS.</li>
+  <li>Alert templates are set to <strong>Wait its turn</strong>, so they take turns with your other alerts.</li>
+  <li>Counters keep or reset their value the way you want (<strong>Remember the value</strong>). See <a href="help:spore_studio_counters">Counters</a>.</li>
+  <li>Live data shows on the events you chose. See <a href="help:spore_studio_data_feed">Live data</a>.</li>
+  <li>Stream Deck keys do what you expect. See <a href="help:spore_studio_streamdeck">Stream Deck</a>.</li>
+  <li>Source Controls work from Mycelian's Source Controls tab while the overlay is open in OBS.</li>
 </ul>
 
+<h2>See also</h2>
+
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_overview">{{icon:auto_awesome}}<span><strong>Spore Studio Overview</strong><span class="hx-card-text">The editor at a glance</span></span></a>
-  <a class="hx-card" href="help:first_alert_setup">{{icon:notifications}}<span><strong>Your First Alert</strong><span class="hx-card-text">Set up and test a follow alert</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Data feeds</strong><span class="hx-card-text">Drive any block from live data</span></span></a>
+  <a class="hx-card" href="help:spore_studio_overview">{{icon:auto_awesome}}<span><strong>Spore Studio overview</strong><span class="hx-card-text">The editor at a glance</span></span></a>
+  <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Blocks</strong><span class="hx-card-text">Every block in the Add panel</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">Make blocks react to your stream</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Drive any block from live data</span></span></a>
 </div>

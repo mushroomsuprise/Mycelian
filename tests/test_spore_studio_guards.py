@@ -121,7 +121,7 @@ def test_editor_keeps_unsaved_work():
     # A save only clears "Unsaved changes" when nothing changed while it ran.
     assert "(state.revision || 0) === sentRevision" in js
     # Ctrl+S commits the field being typed in; Ctrl+Z in a field undoes typing.
-    assert "commitFocusedField();" in js and "if (undoKey && typingTarget(ev.target)) { return; }" in js
+    assert "commitFocusedField();" in js and '(key === "z" || key === "y")) {\n                if (typingTarget(ev.target)) { return; }' in js
     # + New and leaving the page ask first.
     assert "confirmDiscard(state.model ? state.model.template_name" in js
     assert "window.MycelianContainerEditor" in js

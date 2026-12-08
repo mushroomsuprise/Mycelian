@@ -74,7 +74,8 @@ def test_save_template_checks_ids_before_writing():
 def test_editor_cleans_ids_as_you_type():
     js = (ROOT / "assets" / "default_assets" / "spore_studio" / "editor.js").read_text(encoding="utf-8")
     assert "function safeElementId(text)" in js
-    assert "var newId = safeElementId(typed);" in js
+    assert "return safeElementId(text).slice(0, ELEMENT_NAME_MAX)" in js
+    assert "= cleanElementName(" in js
 
 
 # --------------------------------------------------------------------------- rendering

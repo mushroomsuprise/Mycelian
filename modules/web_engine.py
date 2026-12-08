@@ -331,6 +331,27 @@ def _cmdline_looks_like_mycelian(cmdline: str) -> bool:
     )
 
 
+def _finish_dynamic_control_action(
+    action_info: Dict[str, Any], element: Dict[str, Any], actions_list: List[Dict[str, Any]]
+) -> None:
+    """Name the control in a Stream Deck dynamic-control action.
+
+    The overlay keeps one listener per ``<template>_<action>`` and picks the control named by
+    ``control_id``, so two controls on one action each act with their own settings. The first
+    control keeps the plain ``action_key`` (saved keys stay valid); later ones get the id.
+    """
+    control_id = str(element.get("id") or "").strip()
+    if not control_id:
+        return
+    data = action_info.get("default_data")
+    if not isinstance(data, dict):
+        data = {}
+    action_info["default_data"] = dict(data, control_id=control_id)
+    taken = {a.get("action_key") for a in actions_list}
+    if action_info.get("action_key") in taken:
+        action_info["action_key"] = f"{action_info['action_key']}__{control_id}"
+
+
 def _dynamic_counter_control_default_data(element: Dict[str, Any]) -> Dict[str, Any]:
     """Default socket payload for counter_control dynamic controls (connectors / Stream Deck)."""
     target_id = element.get("target_counter_id")
@@ -797,15 +818,21 @@ body {
       sock.on("mycelian_preview_settings", function (data) {
         window.__mycelianPreviewSettings = data || {};
       });
-      try {
-        var qs = window.location.search || "";
-        var tokMatch = /(?:\\?|&)__preview_token=([^&]+)/.exec(qs);
-        if (tokMatch) {
-          sock.emit("mycelian_preview_register", {
-            token: decodeURIComponent(tokMatch[1]),
-          });
-        }
-      } catch (regErr) {}
+      // The server links this socket to the preview token only when the socket
+      // says so (never from the shared cookie); again after each reconnect.
+      function registerPreviewSocket() {
+        try {
+          var qs = window.location.search || "";
+          var tokMatch = /(?:\\?|&)__preview_token=([^&]+)/.exec(qs);
+          if (tokMatch) {
+            sock.emit("mycelian_preview_register", {
+              token: decodeURIComponent(tokMatch[1]),
+            });
+          }
+        } catch (regErr) {}
+      }
+      registerPreviewSocket();
+      sock.on("connect", registerPreviewSocket);
       try {
         sock.emit("mycelian_preview_client_ready");
       } catch (err) {}
@@ -1671,6 +1698,8 @@ class WebEngine:
         # Spore Studio assets watcher: poll only these template asset folders
         self._assets_watch_templates_lock = threading.Lock()
         self._assets_watch_templates: set = set()
+        # Open Spore Studio editors (socket sid -> template) keep their template watched.
+        self._assets_watch_editor_sids: Dict[str, str] = {}
 
         self.socketio = SocketIO(
             self.app,
@@ -2437,7 +2466,7 @@ class WebEngine:
                 model = load_container(route)
                 if model is None:
                     return (
-                        {"error": "Container not found."},
+                        {"error": "This scene wasn't found."},
                         404,
                         {"Content-Type": "application/json"},
                     )
@@ -2513,8 +2542,38 @@ class WebEngine:
         def serve_spore_container_preview(token):
             html = self._container_drafts.get(str(token))
             if not html:
-                return ("Preview expired. Open it again from the container editor.", 404)
+                return ("Preview expired. Click Preview again in Spore Studio \u2192 Scenes.", 404)
             return html, 200, {"Content-Type": "text/html; charset=utf-8"}
+
+        @self.app.route("/api/spore-studio/containers/preview/open", methods=["POST"])
+        def open_spore_container_preview():
+            """Open a container draft preview in the default browser.
+
+            Spore Studio inside the app window is an iframe whose window.open is ignored.
+            Only an existing draft token is accepted, so nothing but this server's own
+            /_spore_container_preview/<token> page can be opened.
+            """
+            if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
+                return ({"error": "Only this computer can open the preview."}, 403,
+                        {"Content-Type": "application/json"})
+            payload = request.get_json(silent=True) or {}
+            token = payload.get("token")
+            if (not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", token)
+                    or token not in self._container_drafts):
+                return ({"error": "Preview expired. Click Preview again."}, 400,
+                        {"Content-Type": "application/json"})
+            url = f"http://127.0.0.1:{self.port}/_spore_container_preview/{token}"
+            try:
+                import webbrowser
+
+                opened = webbrowser.open(url, new=1)
+            except Exception as e:
+                logger.warning("Couldn't open the container preview: %s", e)
+                opened = False
+            if not opened:
+                return ({"error": "No browser could be opened.", "url": url}, 500,
+                        {"Content-Type": "application/json"})
+            return {"ok": True, "url": url}, 200, {"Content-Type": "application/json"}
 
         @self.app.route("/api/spore-studio/containers/save", methods=["POST"])
         def save_spore_studio_container():
@@ -2894,26 +2953,35 @@ class WebEngine:
 
         @self.app.route("/api/spore-studio/preview/release", methods=["POST"])
         def release_spore_studio_preview():
-            """Drop the preview session created by ``/preview/register``."""
+            """Drop the preview session created by ``/preview/register``.
+
+            Also sent with ``navigator.sendBeacon`` (text/plain body) when the
+            editor page goes away, hence ``force=True``.
+            """
             try:
-                payload = request.get_json(silent=True) or {}
-                token = payload.get("token")
+                payload = request.get_json(silent=True, force=True) or {}
+                token = payload.get("token") if isinstance(payload, dict) else None
                 if not token:
                     return (
                         {"ok": True},
                         200,
                         {"Content-Type": "application/json"},
                     )
+                tok = str(token)
                 with self._preview_sessions_lock:
-                    self._preview_sessions.pop(str(token), None)
-                    self._preview_iframe_sids.pop(str(token), None)
+                    self._preview_sessions.pop(tok, None)
+                    for sid in self._preview_iframe_sids.pop(tok, None) or ():
+                        if self._preview_iframe_tokens.get(sid) == tok:
+                            self._preview_iframe_tokens.pop(sid, None)
                     self._bump_preview_sessions_rev()
                 self._sweep_preview_sessions()
-                return (
-                    {"ok": True},
-                    200,
-                    {"Content-Type": "application/json"},
+                resp = make_response(
+                    json.dumps({"ok": True}), 200, {"Content-Type": "application/json"}
                 )
+                if request.cookies.get("mycelian_preview_token") == tok:
+                    # Drafts are merged into config requests that carry this cookie.
+                    resp.delete_cookie("mycelian_preview_token", path="/")
+                return resp
             except Exception as e:
                 logger.error(
                     "Spore Studio preview release error: %s",
@@ -3571,6 +3639,7 @@ class WebEngine:
                                                 elif element_type == "button":
                                                     action_info["default_data"] = {}
 
+                                                _finish_dynamic_control_action(action_info, element, actions_list)
                                                 actions_list.append(action_info)
 
                             except Exception as e:
@@ -3895,6 +3964,7 @@ class WebEngine:
                                         elif element_type == "button":
                                             action_info["default_data"] = {}
 
+                                        _finish_dynamic_control_action(action_info, element, actions_list)
                                         actions_list.append(action_info)
 
                     except Exception as e:
@@ -4617,6 +4687,29 @@ class WebEngine:
         with self._assets_watch_templates_lock:
             self._assets_watch_templates.discard(name)
 
+    def set_editor_assets_watch(self, sid: str, template_name: Any) -> None:
+        """Watch the assets of the template an open Spore Studio editor shows.
+
+        One template per editor socket; an empty name (or a disconnect) ends the watch.
+        The sweep keeps these templates watched alongside live previews.
+        """
+        if not sid:
+            return
+        name = str(template_name).strip()[:200] if template_name else ""
+        lock = getattr(self, "_assets_watch_templates_lock", None)
+        if lock is None:
+            return
+        with lock:
+            editors = getattr(self, "_assets_watch_editor_sids", None)
+            if editors is None:
+                editors = self._assets_watch_editor_sids = {}
+            previous = editors.pop(sid, None)
+            if name:
+                editors[sid] = name
+                self._assets_watch_templates.add(name)
+        if previous and previous != name:
+            self._sweep_preview_sessions()
+
     # A preview session nobody has used (no iframe socket, no draft) for this long is
     # dropped; each one can hold a whole draft template and its config.
     _PREVIEW_SESSION_IDLE_SEC = 600.0
@@ -4660,6 +4753,8 @@ class WebEngine:
         if watch_lock is None:
             return
         with watch_lock:
+            # Templates open in a Spore Studio editor stay watched too.
+            live |= set((getattr(self, "_assets_watch_editor_sids", None) or {}).values())
             gone = self._assets_watch_templates - live
             self._assets_watch_templates.intersection_update(live)
         if stale or gone:
@@ -7036,7 +7131,7 @@ class WebEngine:
             html = render_shell(model)
         except Exception as exc:
             logger.error("Container shell render failed for %s: %s", route, exc)
-            return (f"Error loading container {route}: {exc}", 500)
+            return (f"Error loading scene /{route}: {exc}", 500)
         response = make_response(html)
         response.headers["Content-Type"] = "text/html; charset=utf-8"
         response.headers["Cache-Control"] = "no-store"
@@ -7720,9 +7815,12 @@ class WebEngine:
         (``/api/spore-studio/preview/emit``).
         """
         try:
-            token = request.cookies.get("mycelian_preview_token") or request.args.get(
-                "__preview_token"
-            )
+            # Only a socket that carries the token itself (overlay_recovery.js adds
+            # it to the handshake query; the preview helper also sends
+            # ``mycelian_preview_register``). Not the ``mycelian_preview_token``
+            # cookie: every page of this origin sends that (the editor, docks,
+            # other overlays in the same webview), so mock events leaked to them.
+            token = request.args.get("__preview_token")
             if not token:
                 return
             self._register_preview_iframe_sid(token, sid)
@@ -8051,6 +8149,15 @@ class WebEngine:
             except Exception as e:
                 logger.debug("mycelian_preview_register failed: %s", e)
 
+        @self.socketio.on("spore_studio_assets_watch")
+        def handle_spore_studio_assets_watch(data=None):
+            """The Spore Studio editor opened a template: watch its assets folder."""
+            try:
+                template = data.get("template") if isinstance(data, dict) else None
+                self.set_editor_assets_watch(request.sid, template)
+            except Exception as e:
+                logger.debug("spore_studio_assets_watch failed: %s", e)
+
         @self.socketio.on("mycelian_preview_client_ready")
         def handle_mycelian_preview_client_ready():
             """Preview iframe registered hooks; push persisted preview-only settings."""
@@ -8179,6 +8286,10 @@ class WebEngine:
             # sources reconnect constantly, so drop the entry instead.
             self._preview_demo_stop.pop(request.sid, None)
             self._unregister_preview_iframe_sid(request.sid)
+            try:
+                self.set_editor_assets_watch(request.sid, None)
+            except Exception as e:
+                logger.debug("Spore Studio assets unwatch failed: %s", e)
             try:
                 from .alert_playback_session import get_session
 
@@ -12576,6 +12687,7 @@ class WebEngine:
                                         elif element_type == "button":
                                             action_info["default_data"] = {}
 
+                                        _finish_dynamic_control_action(action_info, element, actions_list)
                                         actions_list.append(action_info)
 
                     except Exception as e:

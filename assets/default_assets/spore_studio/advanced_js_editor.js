@@ -50,10 +50,6 @@
         {
             name: "socket.on(event)",
             snippet: "socket.on(\"instant_alert\", function (data) {\n    \n});\n"
-        },
-        {
-            name: "alert_complete",
-            snippet: "socket.emit(\"alert_complete\", { queue_seq: data.queue_seq });\n"
         }
     ];
     var LINE_PX = 20;
@@ -76,11 +72,20 @@
         contextKey: function () { return ""; },
         getSocket: function () { return null; },
         templateName: function () { return ""; },
-        notify: function () {}
+        notify: function () {},
+        // Optional: save the template (Ctrl/Cmd+S in the pop-out window).
+        save: null
     };
     var open = false;
     var commitTimer = null;
     var findFrom = 0;
+    var findCase = false;
+    // True while execCommand edits the textarea: its input event is handled by the caller.
+    var applying = false;
+    // Closers this editor auto-inserted, as distance from the end of the text (typing before
+    // them doesn't move that); only these are stepped over when typed.
+    var autoClosers = [];
+    var INDENT = "  ";
     var lintTimer = null;
     var lintResult = null;
     var lintedText = null;
@@ -131,13 +136,52 @@
         return window.SporeJsLint && typeof window.SporeJsLint.lint === "function" ? window.SporeJsLint : null;
     }
 
+    // After these a "/" starts a regex literal rather than dividing.
+    var REGEX_AFTER_KEYWORD = {
+        return: 1, typeof: 1, case: 1, do: 1, else: 1, in: 1, instanceof: 1, new: 1,
+        delete: 1, void: 1, throw: 1, yield: 1, await: 1, of: 1
+    };
+    var REGEX_AFTER_PUNCT = "(,=:[!&|?{};+-*/%<>~^";
+
+    // End index (after the flags) of a regex literal starting at src[i] === "/", or -1.
+    function regexEnd(src, i) {
+        var n = src.length;
+        var inClass = false;
+        var j = i + 1;
+        while (j < n) {
+            var ch = src.charAt(j);
+            if (ch === "\n") { return -1; }
+            if (ch === "\\") { j += 2; continue; }
+            if (ch === "[") { inClass = true; }
+            else if (ch === "]") { inClass = false; }
+            else if (ch === "/" && !inClass) {
+                j += 1;
+                while (j < n && /[A-Za-z]/.test(src.charAt(j))) { j += 1; }
+                return j;
+            }
+            j += 1;
+        }
+        return -1;
+    }
+
     function highlightJs(src) {
         var out = "";
         var i = 0;
         var n = src.length;
+        // Can a regex literal start here? True at the start and after operators/keywords.
+        var regexOk = true;
         while (i < n) {
             var c = src.charAt(i);
             var next = src.charAt(i + 1);
+            if (c === "/" && next !== "/" && next !== "*" && regexOk) {
+                var reEnd = regexEnd(src, i);
+                if (reEnd > 0) {
+                    out += '<span class="ss-js-tok-re">' + esc(src.slice(i, reEnd)) + "</span>";
+                    i = reEnd;
+                    regexOk = false;
+                    continue;
+                }
+            }
             if (c === "/" && next === "/") {
                 var end = src.indexOf("\n", i);
                 if (end < 0) { end = n; }
@@ -163,6 +207,7 @@
                 }
                 out += '<span class="ss-js-tok-str">' + esc(src.slice(i, j)) + "</span>";
                 i = j;
+                regexOk = false;
                 continue;
             }
             if (c >= "0" && c <= "9" && !/[A-Za-z0-9_$]/.test(src.charAt(i - 1) || "")) {
@@ -170,6 +215,7 @@
                 while (k < n && /[0-9.xXa-fA-F_]/.test(src.charAt(k))) { k += 1; }
                 out += '<span class="ss-js-tok-num">' + esc(src.slice(i, k)) + "</span>";
                 i = k;
+                regexOk = false;
                 continue;
             }
             if (/[A-Za-z_$]/.test(c)) {
@@ -180,8 +226,10 @@
                 var cls = KEYWORDS[word] ? "ss-js-tok-kw" : (after ? "ss-js-tok-fn" : "");
                 out += cls ? ('<span class="' + cls + '">' + esc(word) + "</span>") : esc(word);
                 i = w;
+                regexOk = hasOwnKey(REGEX_AFTER_KEYWORD, word);
                 continue;
             }
+            if (!/\s/.test(c)) { regexOk = REGEX_AFTER_PUNCT.indexOf(c) !== -1; }
             out += esc(c);
             i += 1;
         }
@@ -572,10 +620,24 @@
         var problems = currentProblems();
         if (gutter) { renderGutter(lineCount, problems); }
         renderMarks(text, problems);
+        renderFindMarks();
+        syncGutter();
         var caret = lineCol(text, ta.selectionStart || 0);
         linehl.style.top = (PAD_TOP + (caret.line - 1) * LINE_PX) + "px";
         if (pos) { pos.textContent = "Ln " + caret.line + ", Col " + caret.col; }
         if (count) { count.textContent = text.length + " chars"; }
+    }
+
+    // Keep the line numbers level with the code: the code scroller may have a horizontal
+    // scrollbar (classic scrollbars on Windows/Linux) that the gutter doesn't.
+    function syncGutter() {
+        var scroller = $("ss-js-scroller");
+        var gutter = $("ss-js-gutter");
+        if (!scroller || !gutter) { return; }
+        var bar = Math.max(0, (scroller.offsetHeight || 0) - (scroller.clientHeight || 0));
+        var pad = (PAD_TOP + bar) + "px";
+        if (gutter.style.paddingBottom !== pad) { gutter.style.paddingBottom = pad; }
+        gutter.scrollTop = scroller.scrollTop;
     }
 
     function emitChange() {
@@ -597,12 +659,28 @@
         refresh();
     }
 
-    function scrollToIndex(index) {
+    // Scroll the code so the text from index to endIndex is in view (both directions).
+    function scrollToIndex(index, endIndex) {
         var ta = $("ss-js-input");
         var scroller = $("ss-js-scroller");
         if (!ta || !scroller) { return; }
-        var loc = lineCol(ta.value, index);
-        scroller.scrollTop = Math.max(0, (loc.line - 3) * LINE_PX);
+        var text = ta.value;
+        var loc = lineCol(text, index);
+        var top = PAD_TOP + (loc.line - 1) * LINE_PX;
+        var height = scroller.clientHeight || 0;
+        if (top < scroller.scrollTop + LINE_PX || top + 2 * LINE_PX > scroller.scrollTop + height) {
+            scroller.scrollTop = Math.max(0, (loc.line - 3) * LINE_PX);
+        }
+        var lineText = text.split("\n")[loc.line - 1] || "";
+        var endCol = loc.col + (endIndex == null ? 0
+            : Math.max(0, Math.min(endIndex - index, lineText.length - (loc.col - 1))));
+        var cw = measureCharWidth();
+        var left = PAD_LEFT + visualCol(lineText, loc.col) * cw;
+        var right = PAD_LEFT + visualCol(lineText, endCol) * cw;
+        var width = scroller.clientWidth || 0;
+        if (left < scroller.scrollLeft + PAD_LEFT || right + PAD_LEFT > scroller.scrollLeft + width) {
+            scroller.scrollLeft = Math.max(0, left - Math.max(PAD_LEFT, Math.round(width / 3)));
+        }
     }
 
     function jumpTo(start, end) {
@@ -611,22 +689,84 @@
         var max = ta.value.length;
         ta.focus();
         setCaret(Math.min(start, max), Math.min(end == null ? start : end, max));
-        scrollToIndex(start);
+        scrollToIndex(Math.min(start, max), Math.min(end == null ? start : end, max));
+    }
+
+    // Let the browser make the edit so it lands on the native undo stack (Ctrl/Cmd+Z).
+    // Returns false (caller assigns ta.value) when execCommand is missing or doesn't apply.
+    function execEdit(ta, from, to, text, expected) {
+        var doc = ta.ownerDocument || document;
+        if (!doc || typeof doc.execCommand !== "function") { return false; }
+        var active = doc.activeElement;
+        if (active !== ta) {
+            if (!open) { return false; }
+            try { ta.focus({ preventScroll: true }); } catch (err) { return false; }
+            if (doc.activeElement !== ta) { return false; }
+        }
+        var ok = false;
+        applying = true;
+        try {
+            if (typeof ta.setSelectionRange === "function") { ta.setSelectionRange(from, to); }
+            else { ta.selectionStart = from; ta.selectionEnd = to; }
+            ok = !!doc.execCommand(text ? "insertText" : "delete", false, text) && ta.value === expected;
+        } catch (err) {
+            ok = false;
+        }
+        applying = false;
+        if (active !== ta && active && typeof active.focus === "function") {
+            try { active.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+        }
+        return ok;
+    }
+
+    // Replace value[from..to) with text, select selStart..selEnd, then sync the model once.
+    function replaceRange(from, to, text, selStart, selEnd) {
+        var ta = $("ss-js-input");
+        if (!ta) { return; }
+        var before = ta.value;
+        var expected = before.slice(0, from) + text + before.slice(to);
+        if (expected !== before) {
+            if (!execEdit(ta, from, to, text, expected) && ta.value !== expected) { ta.value = expected; }
+        }
+        setCaret(selStart, selEnd);
+        trackClosers();
+        if (expected !== before) { emitChange(); }
     }
 
     function insertText(text) {
         var ta = $("ss-js-input");
         var start = ta.selectionStart || 0;
         var end = ta.selectionEnd || 0;
-        var next = ta.value.slice(0, start) + text + ta.value.slice(end);
-        ta.value = next;
-        setCaret(start + text.length);
-        emitChange();
+        replaceRange(start, end, text, start + text.length);
     }
 
     function indentOf(line) {
         var m = /^\s*/.exec(line);
         return m ? m[0] : "";
+    }
+
+    // Forget auto-inserted closers the caret has left (another line, or past them) or that
+    // were edited away.
+    function trackClosers() {
+        var ta = $("ss-js-input");
+        if (!ta || !autoClosers.length) { return; }
+        var value = ta.value;
+        var caret = ta.selectionStart || 0;
+        autoClosers = autoClosers.filter(function (c) {
+            var at = value.length - c.fromEnd;
+            return at >= caret && value.charAt(at) === c.ch && value.slice(caret, at).indexOf("\n") === -1;
+        });
+    }
+
+    function autoCloserAt(value, index, ch) {
+        for (var i = 0; i < autoClosers.length; i++) {
+            if (autoClosers[i].ch === ch && value.length - autoClosers[i].fromEnd === index) { return i; }
+        }
+        return -1;
+    }
+
+    function isWordChar(ch) {
+        return !!ch && /[A-Za-z0-9_$]/.test(ch);
     }
 
     function onKeyDown(ev) {
@@ -646,64 +786,83 @@
             ev.stopPropagation();
             var findbar = $("ss-js-findbar");
             if (findbar && !findbar.hidden) {
-                findbar.hidden = true;
-                ta.focus();
+                hideFind();
                 return;
             }
             if (!popoutMode) { closeDialog(); }
             return;
         }
         if (key === "Tab") {
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) { return; }
             ev.preventDefault();
             if (start !== end && value.slice(start, end).indexOf("\n") !== -1) {
+                // A selection ending at the start of a line doesn't include that line.
+                var endsAtLineStart = value.charAt(end - 1) === "\n";
+                var lastEnd = endsAtLineStart ? end - 1 : end;
                 var blockStart = value.lastIndexOf("\n", start - 1) + 1;
-                var blockEnd = value.indexOf("\n", end);
+                var blockEnd = value.indexOf("\n", lastEnd);
                 if (blockEnd < 0) { blockEnd = value.length; }
                 var block = value.slice(blockStart, blockEnd);
-                var lines = block.split("\n");
-                var replaced = lines.map(function (line) {
-                    if (ev.shiftKey) { return line.replace(/^( {1,2}|\t)/, ""); }
-                    return "  " + line;
+                var replaced = block.split("\n").map(function (line) {
+                    if (ev.shiftKey) { return line.replace(/^(\t| {1,2})/, ""); }
+                    return INDENT + line;
                 }).join("\n");
-                ta.value = value.slice(0, blockStart) + replaced + value.slice(blockEnd);
-                setCaret(blockStart, blockStart + replaced.length);
-                emitChange();
+                if (replaced !== block) {
+                    replaceRange(blockStart, blockEnd, replaced, blockStart,
+                        blockStart + replaced.length + (endsAtLineStart ? 1 : 0));
+                }
                 return;
             }
             if (ev.shiftKey) {
                 var ls = value.lastIndexOf("\n", start - 1) + 1;
-                if (value.slice(ls, ls + 2) === "  ") {
-                    ta.value = value.slice(0, ls) + value.slice(ls + 2);
-                    setCaret(Math.max(ls, start - 2));
-                    emitChange();
+                var lead = /^(\t| {1,2})/.exec(value.slice(ls, ls + 2));
+                if (lead) {
+                    var cut = lead[0].length;
+                    replaceRange(ls, ls + cut, "", Math.max(ls, start - cut), Math.max(ls, end - cut));
                 }
                 return;
             }
-            insertText("  ");
+            insertText(INDENT);
             return;
         }
         if (key === "Enter") {
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) { return; }
             ev.preventDefault();
             var lineStart = value.lastIndexOf("\n", start - 1) + 1;
             var current = value.slice(lineStart, start);
             var indent = indentOf(current);
-            if (/\{\s*$/.test(current)) { indent += "  "; }
+            if (/\{\s*$/.test(current) && value.charAt(end) === "}") {
+                // Between braces: the closing brace goes on its own line.
+                var inner = "\n" + indent + INDENT;
+                replaceRange(start, end, inner + "\n" + indent, start + inner.length);
+                return;
+            }
+            if (/\{\s*$/.test(current)) { indent += INDENT; }
             insertText("\n" + indent);
             return;
         }
         if ((CLOSERS[key] || PAIRS[key] === key) && start === end && value.charAt(start) === key) {
-            ev.preventDefault();
-            setCaret(start + 1);
-            return;
+            var idx = autoCloserAt(value, start, key);
+            if (idx !== -1) {
+                ev.preventDefault();
+                autoClosers.splice(idx, 1);
+                setCaret(start + 1);
+                return;
+            }
         }
         if (PAIRS[key] && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
-            ev.preventDefault();
             var closer = PAIRS[key];
             var selected = value.slice(start, end);
-            var next = value.slice(0, start) + key + selected + closer + value.slice(end);
-            ta.value = next;
-            setCaret(start + 1, start + 1 + selected.length);
-            emitChange();
+            if (!selected) {
+                // Don't pair right before a word, or a quote right after one (don't, it's).
+                if (isWordChar(value.charAt(end))) { return; }
+                if (closer === key && isWordChar(value.charAt(start - 1))) { return; }
+                // A quote before the same quote it didn't insert: just type it.
+                if (closer === key && value.charAt(end) === key) { return; }
+            }
+            ev.preventDefault();
+            replaceRange(start, end, key + selected + closer, start + 1, start + 1 + selected.length);
+            if (!selected) { autoClosers.push({ fromEnd: ta.value.length - (start + 1), ch: closer }); }
             return;
         }
         if (key === "Backspace" && start === end && start > 0) {
@@ -711,9 +870,7 @@
             var nxt = value.charAt(start);
             if (PAIRS[prev] && PAIRS[prev] === nxt) {
                 ev.preventDefault();
-                ta.value = value.slice(0, start - 1) + value.slice(start + 1);
-                setCaret(start - 1);
-                emitChange();
+                replaceRange(start - 1, start + 1, "", start - 1);
             }
         }
     }
@@ -739,6 +896,8 @@
         if (hit) { ta.title = hit.message; } else { ta.removeAttribute("title"); }
     }
 
+    /* ------------------------------------------------------------- find / replace */
+
     function showFind(focus) {
         var bar = $("ss-js-findbar");
         if (!bar) { return; }
@@ -747,57 +906,150 @@
             var input = $("ss-js-find");
             if (input) { input.focus(); input.select(); }
         }
+        renderFindMarks();
     }
 
-    function findMatch(dir) {
+    function hideFind() {
+        var bar = $("ss-js-findbar");
+        if (bar) { bar.hidden = true; }
+        renderFindMarks();
         var ta = $("ss-js-input");
-        var q = ($("ss-js-find") && $("ss-js-find").value) || "";
-        if (!q) { return false; }
-        var text = ta.value;
-        var from = dir < 0
-            ? (ta.selectionStart || 0) - 1
-            : (ta.selectionEnd || 0);
-        var idx = dir < 0
-            ? (from < 0 ? -1 : text.lastIndexOf(q, from))
-            : text.indexOf(q, from);
-        if (idx < 0) {
-            idx = dir < 0 ? text.lastIndexOf(q) : text.indexOf(q);
+        if (ta) { ta.focus(); }
+    }
+
+    function findQuery() {
+        return ($("ss-js-find") && $("ss-js-find").value) || "";
+    }
+
+    // Global regex for the find text (plain text, case-insensitive unless "Match case").
+    function findRegex(q) {
+        return new RegExp(q.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"), findCase ? "g" : "gi");
+    }
+
+    function sameAsQuery(text, q) {
+        return findCase ? text === q : text.toLowerCase() === q.toLowerCase();
+    }
+
+    var FIND_MARK_LIMIT = 2000;
+
+    // Every match (no overlaps), at most FIND_MARK_LIMIT + 1 of them.
+    function findAll(text, q) {
+        var out = [];
+        if (!q) { return out; }
+        var re = findRegex(q);
+        var m;
+        while ((m = re.exec(text)) && out.length <= FIND_MARK_LIMIT) {
+            out.push({ start: m.index, end: m.index + m[0].length });
         }
-        if (idx < 0) { return false; }
-        findFrom = idx + q.length;
-        ta.focus();
-        setCaret(idx, idx + q.length);
-        scrollToIndex(idx);
+        return out;
+    }
+
+    // Highlight the matches (the current one stronger, since an unfocused textarea doesn't
+    // paint its selection) and show "n of m" in the find bar.
+    function renderFindMarks() {
+        var layer = $("ss-js-findmarks");
+        var status = $("ss-js-find-status");
+        var bar = $("ss-js-findbar");
+        var ta = $("ss-js-input");
+        var q = findQuery();
+        var active = !!(ta && bar && !bar.hidden && q);
+        if (!active) {
+            if (layer && layer.innerHTML) { layer.innerHTML = ""; }
+            if (status) { status.textContent = ""; status.removeAttribute("data-state"); }
+            return;
+        }
+        var text = ta.value;
+        var all = findAll(text, q);
+        var selStart = ta.selectionStart || 0;
+        var selEnd = ta.selectionEnd || 0;
+        var current = -1;
+        all.forEach(function (m, i) { if (m.start === selStart && m.end === selEnd) { current = i; } });
+        if (status) {
+            var many = all.length > FIND_MARK_LIMIT ? FIND_MARK_LIMIT + "+" : String(all.length);
+            status.textContent = !all.length ? "No matches"
+                : (current >= 0 ? (current + 1) + " of " + many : many + (all.length === 1 ? " match" : " matches"));
+            status.setAttribute("data-state", all.length ? "found" : "none");
+        }
+        if (!layer) { return; }
+        var cw = measureCharWidth();
+        var html = [];
+        var lineNo = 1;
+        var lineStart = 0;
+        all.slice(0, FIND_MARK_LIMIT).forEach(function (m, i) {
+            var nl;
+            while ((nl = text.indexOf("\n", lineStart)) !== -1 && nl < m.start) {
+                lineStart = nl + 1;
+                lineNo += 1;
+            }
+            var lineEnd = text.indexOf("\n", lineStart);
+            var lineText = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
+            var a = visualCol(lineText, m.start - lineStart + 1);
+            var b = Math.max(a + 1, visualCol(lineText, m.end - lineStart + 1));
+            html.push('<div class="ss-js-findmark' + (i === current ? " ss-js-findmark--current" : "") +
+                '" style="top:' + (PAD_TOP + (lineNo - 1) * LINE_PX) + "px;left:" + (PAD_LEFT + a * cw) +
+                "px;width:" + ((b - a) * cw) + 'px"></div>');
+        });
+        layer.innerHTML = html.join("");
+    }
+
+    // Select the next (dir 1) or previous (dir -1) match. keepFocus leaves the keyboard in
+    // the find box (Enter there steps through matches instead of typing over them).
+    function findMatch(dir, keepFocus) {
+        var ta = $("ss-js-input");
+        var q = findQuery();
+        if (!q || !ta) { renderFindMarks(); return false; }
+        var text = ta.value;
+        var hit = null;
+        if (dir < 0) {
+            var all = findAll(text, q);
+            var from = (ta.selectionStart || 0) - 1;
+            for (var i = all.length - 1; i >= 0; i--) {
+                if (all[i].start <= from) { hit = all[i]; break; }
+            }
+            if (!hit && all.length) { hit = all[all.length - 1]; }
+        } else {
+            var re = findRegex(q);
+            re.lastIndex = ta.selectionEnd || 0;
+            var m = re.exec(text);
+            if (!m) { re.lastIndex = 0; m = re.exec(text); }
+            if (m) { hit = { start: m.index, end: m.index + m[0].length }; }
+        }
+        if (!hit) { renderFindMarks(); return false; }
+        findFrom = hit.end;
+        if (!keepFocus) { ta.focus(); }
+        setCaret(hit.start, hit.end);
+        scrollToIndex(hit.start, hit.end);
         return true;
     }
 
-    function replaceOne() {
+    function replaceOne(keepFocus) {
         var ta = $("ss-js-input");
-        var q = ($("ss-js-find") && $("ss-js-find").value) || "";
+        var q = findQuery();
         var rep = ($("ss-js-replace") && $("ss-js-replace").value) || "";
-        if (!q) { return; }
+        if (!q || !ta) { return; }
         var sel = ta.value.slice(ta.selectionStart || 0, ta.selectionEnd || 0);
-        if (sel !== q) {
-            if (!findMatch(1)) { return; }
+        if (!sameAsQuery(sel, q)) {
+            if (!findMatch(1, keepFocus === true)) { return; }
             sel = ta.value.slice(ta.selectionStart || 0, ta.selectionEnd || 0);
-            if (sel !== q) { return; }
+            if (!sameAsQuery(sel, q)) { return; }
         }
         var start = ta.selectionStart || 0;
-        ta.value = ta.value.slice(0, start) + rep + ta.value.slice(start + q.length);
-        setCaret(start, start + rep.length);
-        emitChange();
+        replaceRange(start, start + sel.length, rep, start, start + rep.length);
     }
 
     function replaceAll() {
         var ta = $("ss-js-input");
-        var q = ($("ss-js-find") && $("ss-js-find").value) || "";
+        var q = findQuery();
         var rep = ($("ss-js-replace") && $("ss-js-replace").value) || "";
-        if (!q) { return; }
-        var parts = ta.value.split(q);
-        if (parts.length < 2) { return; }
-        ta.value = parts.join(rep);
-        refresh();
-        emitChange();
+        if (!q || !ta) { return; }
+        var text = ta.value;
+        var next = text.replace(findRegex(q), function () { return rep; });
+        if (next === text) {
+            renderFindMarks();
+            return;
+        }
+        var caret = Math.min(ta.selectionStart || 0, next.length);
+        replaceRange(0, text.length, next, caret);
     }
 
     function openDialog() {
@@ -814,11 +1066,14 @@
             return;
         }
         ta.value = handlers.getText() || "";
+        autoClosers = [];
         dialog.hidden = false;
         open = true;
         refresh();
         lintNow();
         loadContext(false);
+        var ref = $("ss-js-ref");
+        if (ref && !ref.hidden) { renderRefs(); }
         ta.focus();
     }
 
@@ -844,6 +1099,63 @@
         if (!panel) { return null; }
         panel.hidden = !panel.hidden;
         return panel;
+    }
+
+    // Controls Tab can reach inside the dialog, in page order (hidden panels skipped).
+    function focusableIn(root) {
+        var sel = "button, input, textarea, select, summary, a[href], [tabindex]";
+        return Array.prototype.filter.call(root.querySelectorAll(sel), function (el) {
+            if (el.disabled || (el.getAttribute("tabindex") != null && el.tabIndex < 0)) { return false; }
+            if (el.closest && el.closest("[hidden]")) { return false; }
+            var det = el.closest ? el.closest("details") : null;
+            if (det && !det.open && !(el.parentNode === det && /^summary$/i.test(el.tagName))) { return false; }
+            return !el.getClientRects || el.getClientRects().length > 0;
+        });
+    }
+
+    // Keys anywhere in the dialog: Escape closes it (or the find bar), Tab stays inside.
+    function onDialogKeyDown(ev) {
+        if (ev.defaultPrevented) { return; }
+        var dialog = $("ss-js-dialog");
+        if (!dialog) { return; }
+        if (ev.key === "Escape") {
+            ev.preventDefault();
+            ev.stopPropagation();
+            var bar = $("ss-js-findbar");
+            if (bar && !bar.hidden && bar.contains(ev.target)) { hideFind(); return; }
+            if (!popoutMode) { closeDialog(); }
+            return;
+        }
+        if (ev.key === "Tab" && !popoutMode && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+            var items = focusableIn(dialog);
+            if (!items.length) { return; }
+            var first = items[0];
+            var last = items[items.length - 1];
+            var at = items.indexOf(ev.target);
+            if (ev.shiftKey && (at <= 0)) {
+                ev.preventDefault();
+                last.focus();
+            } else if (!ev.shiftKey && (at === -1 || at === items.length - 1)) {
+                ev.preventDefault();
+                first.focus();
+            }
+        }
+    }
+
+    // Pop-out window: Ctrl/Cmd+S sends the pending edit, then asks Spore Studio to save.
+    function onPopoutSaveKey(ev) {
+        if (!(ev.metaKey || ev.ctrlKey) || ev.altKey || String(ev.key || "").toLowerCase() !== "s") { return; }
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (popout.closed || !popout.channel) { return; }
+        flushCommit();
+        if (popout.sendTimer) {
+            clearTimeout(popout.sendTimer);
+            popout.sendTimer = null;
+            var ta = $("ss-js-input");
+            if (ta) { relay({ type: "edit", text: ta.value }); }
+        }
+        relay({ type: "save" });
     }
 
     /* ------------------------------------------------------------- pop-out sync */
@@ -910,6 +1222,11 @@
                 break;
             case "commit":
                 handlers.commit();
+                break;
+            case "save":
+                popout.lastPing = Date.now();
+                flushCommit();
+                if (typeof handlers.save === "function") { handlers.save(); }
                 break;
             case "ping":
                 popout.lastPing = Date.now();
@@ -1225,26 +1542,49 @@
         }
         if ($("ss-js-find-next")) { $("ss-js-find-next").addEventListener("click", function () { findMatch(1); }); }
         if ($("ss-js-find-prev")) { $("ss-js-find-prev").addEventListener("click", function () { findMatch(-1); }); }
-        if ($("ss-js-replace-one")) { $("ss-js-replace-one").addEventListener("click", replaceOne); }
-        if ($("ss-js-replace-all")) { $("ss-js-replace-all").addEventListener("click", replaceAll); }
+        if ($("ss-js-replace-one")) { $("ss-js-replace-one").addEventListener("click", function () { replaceOne(); }); }
+        if ($("ss-js-replace-all")) { $("ss-js-replace-all").addEventListener("click", function () { replaceAll(); }); }
+        var findCaseBtn = $("ss-js-find-case");
+        if (findCaseBtn) {
+            findCaseBtn.addEventListener("click", function () {
+                findCase = !findCase;
+                findCaseBtn.setAttribute("aria-pressed", findCase ? "true" : "false");
+                renderFindMarks();
+            });
+        }
+        // Enter / Shift+Enter step through matches and keep typing in the find box.
         var findInput = $("ss-js-find");
         if (findInput) {
             findInput.addEventListener("keydown", function (ev) {
-                if (ev.key === "Enter") { ev.preventDefault(); findMatch(ev.shiftKey ? -1 : 1); }
-                if (ev.key === "Escape") { ev.preventDefault(); $("ss-js-findbar").hidden = true; ta.focus(); }
+                if (ev.key === "Enter") { ev.preventDefault(); findMatch(ev.shiftKey ? -1 : 1, true); }
+                if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); hideFind(); }
+            });
+            findInput.addEventListener("input", renderFindMarks);
+        }
+        // Enter in the replace box replaces the current match.
+        var replaceInput = $("ss-js-replace");
+        if (replaceInput) {
+            replaceInput.addEventListener("keydown", function (ev) {
+                if (ev.key === "Enter") { ev.preventDefault(); replaceOne(true); }
             });
         }
         if (ta) {
             ta.addEventListener("keydown", onKeyDown);
-            ta.addEventListener("input", function () { refresh(); emitChange(); });
-            ta.addEventListener("click", refresh);
-            ta.addEventListener("keyup", refresh);
+            ta.addEventListener("input", function () {
+                if (applying) { return; }
+                trackClosers();
+                refresh();
+                emitChange();
+            });
+            ta.addEventListener("click", function () { trackClosers(); refresh(); });
+            ta.addEventListener("keyup", function () { trackClosers(); refresh(); });
             ta.addEventListener("mousemove", onHover);
         }
         if (scroller && gutter) {
-            scroller.addEventListener("scroll", function () {
-                gutter.scrollTop = scroller.scrollTop;
-            });
+            scroller.addEventListener("scroll", syncGutter);
+        }
+        if (typeof window.addEventListener === "function") {
+            window.addEventListener("resize", function () { if (open) { syncGutter(); } });
         }
         var dialog = $("ss-js-dialog");
         if (dialog && !popoutMode) {
@@ -1252,6 +1592,8 @@
                 if (ev.target === dialog) { closeDialog(); }
             });
         }
+        if (dialog) { dialog.addEventListener("keydown", onDialogKeyDown); }
+        if (popoutMode) { document.addEventListener("keydown", onPopoutSaveKey, true); }
         if (!popoutMode) {
             window.addEventListener("beforeunload", function () {
                 if (popout.channel) { relay({ type: "closed" }); }

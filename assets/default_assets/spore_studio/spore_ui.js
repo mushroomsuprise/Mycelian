@@ -39,6 +39,13 @@
         tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/>',
         move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
         eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+        eye_off: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+        lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+        unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.3"/>',
+        layer_up: '<path d="M12 19V7M6 13l6-6 6 6"/>',
+        layer_down: '<path d="M12 5v12M6 11l6 6 6-6"/>',
+        layer_top: '<path d="M5 4h14M12 20V9M7 14l5-5 5 5"/>',
+        layer_bottom: '<path d="M5 20h14M12 4v11M7 10l5 5 5-5"/>',
         rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
         feed: '<path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5"/>',
         output: '<path d="M14 4h6v6M20 4l-8 8"/><circle cx="7" cy="17" r="3"/>',
@@ -84,7 +91,14 @@
         chart: '<path d="M3 20h18"/><path d="M4 16l4-5 4 3 4-7 4 4"/>',
         camframe: '<rect x="3" y="5" width="18" height="14" rx="3"/><rect x="6.5" y="8.5" width="11" height="7" rx="1.5"/>',
         plinko: '<circle cx="12" cy="5" r="1.2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><circle cx="6" cy="15" r="1.2"/><circle cx="12" cy="15" r="1.2"/><circle cx="18" cy="15" r="1.2"/><path d="M3 20h18M7 20v-2M12 20v-2M17 20v-2"/>',
-        film_play: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>'
+        film_play: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
+        gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+        dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        chevron_left: '<path d="m15 6-6 6 6 6"/>',
+        chevron_down: '<path d="m6 9 6 6 6-6"/>',
+        scenes: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="6" y="7" width="6" height="4" rx="1"/><path d="M14.5 8h3M14.5 11h3M8 21h8M12 17v4"/>',
+        share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+        copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>'
     };
 
     var TYPE_ICONS = {
@@ -128,6 +142,9 @@
     document.addEventListener("keydown", function (ev) {
         var top = topModal();
         if (!top) { return; }
+        /* The Advanced JS editor opens above a dialog (Template settings): its own Escape wins. */
+        var t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
+        if (t && t.closest && top.overlay && !top.overlay.contains(t) && t.closest(".ss-js-dialog")) { return; }
         if (ev.key === "Escape") {
             ev.preventDefault();
             ev.stopPropagation();
@@ -138,6 +155,10 @@
     /* True while a dialog is open, so editor shortcuts (Delete, undo, arrows) stay out of the way. */
     function modalOpen() { return openModals.length > 0; }
 
+    /* How many dialogs are open, and the top one's overlay (Template settings lets Ctrl+S through). */
+    function modalDepth() { return openModals.length; }
+    function topModalOverlay() { var top = topModal(); return top ? top.overlay : null; }
+
     /*
      * Make an overlay node (.ss-create-overlay holding an .ss-modal) behave like a dialog:
      * Escape and a click on the backdrop call onCancel, the close button too, and the
@@ -147,8 +168,45 @@
         var entry = { overlay: overlay, cancel: onCancel };
         var opener = document.activeElement;
         openModals.push(entry);
+        /* A dialog that stays in the page (Template settings) is wired once and opened many
+           times: its listeners call whatever cancel the latest wireModal passed. */
+        overlay.__ssModalCancel = onCancel;
+        if (!overlay.__ssModalWired) {
+            overlay.__ssModalWired = true;
+            wireModalListeners(overlay);
+        }
+        setTimeout(function () {
+            /* Closed already (opened and shut within 30 ms), or the dialog already put focus where it
+               wants it (e.g. Test this feed): leave focus alone. */
+            if (document.body && document.body.contains && !document.body.contains(overlay)) { return; }
+            if (overlay.contains && overlay.contains(document.activeElement) && document.activeElement !== overlay) { return; }
+            /* The first field you can see: a hidden one can't take focus, and Enter would go nowhere. */
+            var first = Array.prototype.filter.call(overlay.querySelectorAll(
+                "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), .ss-btn--primary"
+            ), function (n) {
+                return !(n.closest && n.closest("[hidden]")) && n.offsetParent !== null;
+            })[0];
+            if (first) { try { first.focus(); } catch (err) {} }
+        }, 30);
+        return function release() {
+            var i = openModals.indexOf(entry);
+            if (i >= 0) { openModals.splice(i, 1); }
+            /* Give focus back to whatever opened the dialog. */
+            if (opener && opener.focus && document.body && document.body.contains(opener)) {
+                try { opener.focus(); } catch (err) {}
+            }
+            /* That focus would pop the opener's tooltip back up over the page; ask for it to close. */
+            try { document.dispatchEvent(new Event("ss-modal-release")); } catch (err) {}
+        };
+    }
+
+    function wireModalListeners(overlay) {
+        function cancel() { if (overlay.__ssModalCancel) { overlay.__ssModalCancel(); } }
         overlay.addEventListener("mousedown", function (ev) {
-            if (ev.target === overlay) { onCancel(); }
+            if (ev.target !== overlay) { return; }
+            // The press would then move focus to the page; the dialog hands it back to its opener.
+            ev.preventDefault();
+            cancel();
         });
         /* Keep Tab inside the dialog. */
         overlay.addEventListener("keydown", function (ev) {
@@ -168,20 +226,8 @@
             }
         });
         Array.prototype.forEach.call(overlay.querySelectorAll("[data-modal-close]"), function (btn) {
-            btn.addEventListener("click", onCancel);
+            btn.addEventListener("click", cancel);
         });
-        setTimeout(function () {
-            var first = overlay.querySelector("input:not([type=hidden]):not([disabled]), select, textarea, .ss-btn--primary");
-            if (first) { try { first.focus(); } catch (err) {} }
-        }, 30);
-        return function release() {
-            var i = openModals.indexOf(entry);
-            if (i >= 0) { openModals.splice(i, 1); }
-            /* Give focus back to whatever opened the dialog. */
-            if (opener && opener.focus && document.body && document.body.contains(opener)) {
-                try { opener.focus(); } catch (err) {}
-            }
-        };
     }
 
     function el(tag, cls, text) {
@@ -190,6 +236,8 @@
         if (text != null) { node.textContent = text; }
         return node;
     }
+
+    var modalSeq = 0;
 
     /* The shared dialog frame: icon, title, subtitle, close button, body and footer. */
     function modalFrame(opts) {
@@ -202,8 +250,17 @@
         badge.innerHTML = icon(opts.icon || "info");
         var titles = el("div", "ss-modal__titles");
         var title = el("h2", "ss-modal__title", opts.title || "");
+        /* Screen readers announce the dialog by its title (and its subtitle as the description). */
+        modalSeq += 1;
+        title.id = "ss-modal-title-" + modalSeq;
+        card.setAttribute("aria-labelledby", title.id);
         titles.appendChild(title);
-        if (opts.sub) { titles.appendChild(el("div", "ss-modal__sub", opts.sub)); }
+        if (opts.sub) {
+            var sub = el("div", "ss-modal__sub", opts.sub);
+            sub.id = "ss-modal-sub-" + modalSeq;
+            card.setAttribute("aria-describedby", sub.id);
+            titles.appendChild(sub);
+        }
         var close = el("button", "ss-modal__x");
         close.type = "button";
         close.title = "Close";
@@ -225,6 +282,9 @@
     /*
      * Styled replacement for window.confirm. Resolves true when the user confirms.
      * opts: title, message, detail (text shown in a callout), ok, cancel, danger, icon.
+     * focusCancel: open with focus on Cancel (the safe answer), like danger does.
+     * dismiss: what Escape, the backdrop and the close button resolve to (default false, same as
+     * Cancel), so a question with two real answers can tell "back out" from its Cancel answer.
      */
     function confirmDialog(opts) {
         opts = opts || {};
@@ -256,10 +316,10 @@
                 frame.overlay.remove();
                 resolve(value);
             }
-            release = wireModal(frame.overlay, function () { done(false); });
+            release = wireModal(frame.overlay, function () { done("dismiss" in opts ? opts.dismiss : false); });
             cancel.addEventListener("click", function () { done(false); });
             ok.addEventListener("click", function () { done(true); });
-            setTimeout(function () { try { (opts.danger ? cancel : ok).focus(); } catch (err) {} }, 40);
+            setTimeout(function () { try { (opts.danger || opts.focusCancel ? cancel : ok).focus(); } catch (err) {} }, 40);
         });
     }
 
@@ -292,7 +352,32 @@
         return card;
     }
 
+    var IS_MAC = /Mac|iPhone|iPad/.test((window.navigator && window.navigator.platform) || "");
+
+    /*
+     * A shortcut written the Windows / Linux way ("Ctrl+Shift+Z", "Ctrl+Alt+]", "Del",
+     * "Ctrl+scroll") as this computer names it. On a Mac: Shift-Command-Z, Option-Command-],
+     * the Delete key (backspace symbol), and Command+scroll for mouse gestures. The one
+     * helper every keyboard hint uses (menus, the palette, the floating bar, tooltips).
+     * mac: true / false forces a platform (tests, tooltips).
+     */
+    function shortcut(text, mac) {
+        text = String(text == null ? "" : text);
+        if (!(mac === undefined ? IS_MAC : mac)) { return text; }
+        var MODS = { ctrl: "\u2318", cmd: "\u2318", shift: "\u21e7", alt: "\u2325", option: "\u2325" };
+        var ORDER = ["\u2303", "\u2325", "\u21e7", "\u2318"];   /* Apple's order: Control, Option, Shift, Command */
+        return text.replace(/\b((?:(?:Ctrl|Cmd|Shift|Alt|Option)\+)+)([a-z]{2,}|\S?)/g, function (all, mods, next) {
+            var marks = mods.split("+").filter(Boolean).map(function (m) { return MODS[m.toLowerCase()]; });
+            marks.sort(function (a, b) { return ORDER.indexOf(a) - ORDER.indexOf(b); });
+            /* "Ctrl+scroll", "Ctrl+click": a gesture word keeps its plus. */
+            var gesture = /^[a-z]{2,}$/.test(next);
+            return marks.join("") + (gesture ? "+" : "") + next;
+        }).replace(/(^|[\s(])Del(?=$|[\s)])/g, "$1\u232b");
+    }
+
     window.SporeUI = {
+        isMac: IS_MAC,
+        shortcut: shortcut,
         icon: icon,
         iconNode: iconNode,
         typeIcon: typeIcon,
@@ -300,6 +385,8 @@
         wireModal: wireModal,
         modalFrame: modalFrame,
         modalOpen: modalOpen,
+        modalDepth: modalDepth,
+        topModalOverlay: topModalOverlay,
         confirm: confirmDialog,
         clampHint: clampHint,
         richHint: richHint,

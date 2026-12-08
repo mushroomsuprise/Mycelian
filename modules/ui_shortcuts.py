@@ -15,6 +15,7 @@ listener after the page is drawn.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Callable, Optional
 
 from . import layout_events
@@ -39,6 +40,12 @@ SHORTCUTS_HEAD_HTML = """
     e.preventDefault();
     if (typeof emitEvent === 'function') emitEvent('mycelian-save', {});
   });
+  // F1 opens help for the page in front, like its Help button.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'F1' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (typeof emitEvent === 'function') emitEvent('mycelian-help', { topic: '', context: true });
+  });
   // Clickable divs/labels (ui_tooltip.clickable): Enter or Space clicks them.
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -57,7 +64,34 @@ SHORTCUTS_HEAD_HTML = """
     var ours = false;
     for (var i = 0; i < frames.length; i++) { if (frames[i].contentWindow === e.source) { ours = true; break; } }
     if (!ours || typeof emitEvent !== 'function') return;
-    emitEvent('mycelian-spore-dirty', { dirty: !!d.dirty });
+    emitEvent('mycelian-spore-dirty', { dirty: !!d.dirty, template: String(d.template || '').slice(0, 200) });
+  });
+  // The Spore Studio top bar asks the app to reload it or open it in the browser, and
+  // reports that it loaded ("ready"), the same way.
+  window.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (!d || d.type !== 'mycelian-spore-host') return;
+    var action = String(d.action || '');
+    if (action !== 'ready' && action !== 'reload' && action !== 'open-external') return;
+    var frames = document.querySelectorAll('iframe');
+    var ours = false;
+    for (var i = 0; i < frames.length; i++) { if (frames[i].contentWindow === e.source) { ours = true; break; } }
+    if (!ours || typeof emitEvent !== 'function') return;
+    emitEvent('mycelian-spore-host', {
+      action: action,
+      template: String(d.template || '').slice(0, 200),
+      scene: String(d.scene || '').slice(0, 200)
+    });
+  });
+  // The Spore Studio rail's Help button asks for a help topic the same way.
+  window.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (!d || d.type !== 'mycelian-open-help') return;
+    var frames = document.querySelectorAll('iframe');
+    var ours = false;
+    for (var i = 0; i < frames.length; i++) { if (frames[i].contentWindow === e.source) { ours = true; break; } }
+    if (!ours || typeof emitEvent !== 'function') return;
+    emitEvent('mycelian-help', { topic: String(d.topic || '').slice(0, 80) });
   });
 })();
 </script>
@@ -155,8 +189,41 @@ def _on_spore_dirty(event: Any) -> None:
     on_editor_dirty(event)
 
 
+_HELP_TOPIC_RE = re.compile(r"^[a-z0-9_]{1,80}$")
+
+
+def _on_spore_host(event: Any) -> None:
+    from .uiwindows.spore_studio.editor_view import on_editor_host
+
+    on_editor_host(event)
+
+
+def _on_help(event: Any) -> None:
+    """Open the help window (``EVENT_HELP``): at the topic an embedded editor asked for, or
+    for F1 (``context``) at the help of the tab in front, as its Help button does."""
+    args = getattr(event, "args", None)
+    topic = str(args.get("topic") or "") if isinstance(args, dict) else ""
+    if not _HELP_TOPIC_RE.match(topic):
+        topic = ""
+    try:
+        if not topic and isinstance(args, dict) and args.get("context"):
+            from .help_system import contextual_help
+
+            target = contextual_help.get_help_target_for_tab(*contextual_help.get_current_tab_context())
+            if target:
+                contextual_help._open_help_target(target)
+                return
+        from .help_system.help_browser import show_help_browser
+
+        show_help_browser(topic_id=topic or None)
+    except Exception:
+        logger.error("Could not open help for %r", topic, exc_info=True)
+
+
 def install() -> None:
-    """Route the page's save shortcut and editor dirty reports here (every page)."""
+    """Route the page's save shortcut, editor dirty reports and help requests here (every page)."""
     layout_events.set_default(layout_events.EVENT_SAVE_SHORTCUT, handle_save_shortcut)
     layout_events.set_default(layout_events.EVENT_SPORE_DIRTY, _on_spore_dirty)
+    layout_events.set_default(layout_events.EVENT_SPORE_HOST, _on_spore_host)
     layout_events.set_default(layout_events.EVENT_PALETTE, _on_palette)
+    layout_events.set_default(layout_events.EVENT_HELP, _on_help)

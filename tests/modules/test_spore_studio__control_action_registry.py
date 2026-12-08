@@ -57,6 +57,20 @@ def test_get_control_action_found_is_copy():
     assert car.get_control_action("counter_adjust")["handler"] == "counter_adjust"
 
 
+def test_select_type_is_not_offered():
+    """Select controls can't be rendered in Source Controls, so the editor no longer offers them."""
+    types = [t["type"] for t in car.get_control_action_registry()["control_types"]]
+    assert "select" not in types
+
+
+def test_param_keys_never_shadow_control_fields():
+    """Params are stored on the control itself; a param named "action" would overwrite it."""
+    for row in car.get_control_action_registry()["actions"]:
+        for param in row["params"]:
+            assert param["key"] not in {"id", "type", "label", "action", "button_text"}, row["action"]
+            assert param["type"] in {"string", "select", "text", "json"}, row["action"]
+
+
 def test_get_control_action_unknown():
     assert car.get_control_action("nope") == {}
     assert car.get_control_action("") == {}

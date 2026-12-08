@@ -4,11 +4,14 @@
 Help page loading and rendering helpers.
 
 Each help topic's body lives in ``content/<topic_id>.html`` as an HTML fragment.
-Fragments may use two tokens that are expanded at render time:
+Fragments may use these tokens, expanded at render time:
 
 * ``{{icon:name}}``  - a Material icon, e.g. ``{{icon:settings}}``
 * ``{{brand:key}}``  - a service brand mark from ``service_brand_icons``
   (twitch, youtube, spotify, psn, obs, discord, streamlabs, streamelements)
+* ``{{shot:name}}`` or ``{{shot:name|Caption}}`` - a screenshot from
+  ``assets/shots/<name>.dark.webp|png`` and ``<name>.light.webp|png``; only the
+  variant matching the help theme shows (see ``expand_shot``)
 
 Styling lives in ``assets/css/*.css`` (concatenated in filename order) and
 interactive behaviour in ``assets/help.js``. Both use only the theme manager's
@@ -22,13 +25,23 @@ import logging
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
 
 TOKEN_RE = re.compile(r"\{\{\s*(icon|brand):([a-z0-9_]+)\s*\}\}")
+# {{shot:name}} / {{shot:name|Caption text}}. Captions are plain text (entities are
+# fine, braces and other tokens are not).
+SHOT_RE = re.compile(r"\{\{\s*shot:([a-z0-9][a-z0-9_-]*)\s*(?:\|([^{}]*))?\}\}")
+SHOT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+# Files in assets/shots: <name>.<theme>.<ext>
+SHOT_FILE_RE = re.compile(r"^([a-z0-9][a-z0-9_-]*)\.(dark|light)\.(webp|png)$")
+SHOT_THEMES = ("dark", "light")
+SHOT_EXTS = ("webp", "png")  # preferred first
+# URL the app serves assets/shots under (help_window.register_help_page adds the route).
+SHOTS_URL = "/_mycelian_help/shots"
 HEADING_RE = re.compile(r"<h([23])(\s[^>]*)?>(.*?)</h\1>", re.S | re.I)
 TAG_RE = re.compile(r"<[^>]+>")
 
@@ -45,6 +58,22 @@ def _package_path(*parts: str) -> Path:
 
 def content_dir() -> Path:
     return _package_path("content")
+
+
+def shots_dir() -> Path:
+    return _package_path("assets", "shots")
+
+
+_shots_base_url = SHOTS_URL
+
+
+def set_shots_base_url(url: str) -> None:
+    """Change where ``{{shot:}}`` images are loaded from (the preview uses a file:// URL)."""
+    global _shots_base_url
+    url = (url or SHOTS_URL).rstrip("/")
+    if url != _shots_base_url:
+        _shots_base_url = url
+        render_topic_html.cache_clear()
 
 
 @lru_cache(maxsize=None)
@@ -70,7 +99,83 @@ def _brand_svg(key: str) -> str:
     return f'<span class="hx-brand">{svg}</span>'
 
 
+def image_size(path: Path) -> Optional[Tuple[int, int]]:
+    """(width, height) of a PNG or WebP file from its header, or None if unreadable."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(32)
+    except OSError:
+        return None
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP" and len(head) >= 30:
+        chunk = head[12:16]
+        if chunk == b"VP8X":
+            return int.from_bytes(head[24:27], "little") + 1, int.from_bytes(head[27:30], "little") + 1
+        if chunk == b"VP8 " and head[23:26] == b"\x9d\x01\x2a":
+            return (int.from_bytes(head[26:28], "little") & 0x3FFF,
+                    int.from_bytes(head[28:30], "little") & 0x3FFF)
+        if chunk == b"VP8L" and head[20] == 0x2F:
+            bits = int.from_bytes(head[21:25], "little")
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    return None
+
+
+@lru_cache(maxsize=None)
+def shot_variants(name: str) -> Tuple[Tuple[str, str, Optional[Tuple[int, int]]], ...]:
+    """``(theme, filename, size)`` for each theme that has an image (webp preferred over png)."""
+    folder = shots_dir()
+    found = []
+    for theme in SHOT_THEMES:
+        for ext in SHOT_EXTS:
+            path = folder / f"{name}.{theme}.{ext}"
+            if path.is_file():
+                found.append((theme, path.name, image_size(path)))
+                break
+    return tuple(found)
+
+
+def humanize_shot_name(name: str) -> str:
+    text = re.sub(r"[_-]+", " ", name).strip()
+    return text[:1].upper() + text[1:] if text else "Screenshot"
+
+
+def expand_shot(name: str, caption: str = "") -> str:
+    """Markup for ``{{shot:name|caption}}``.
+
+    Both theme variants are emitted; CSS (``assets/css/30_shots.css``) shows the one
+    that matches ``body--dark`` / ``body--light`` (dark when neither is set). With one
+    variant it shows for both themes. Missing images render a visible placeholder.
+    """
+    caption = (caption or "").strip()
+    alt_text = html_lib.unescape(TAG_RE.sub("", caption)) or humanize_shot_name(name)
+    alt = html_lib.escape(re.sub(r"\s+", " ", alt_text).strip(), quote=True)
+    figcaption = f"<figcaption>{caption}</figcaption>" if caption else ""
+    variants = shot_variants(name) if SHOT_NAME_RE.match(name) else ()
+    if not variants:
+        logger.warning("Help screenshot missing: %s (expected in %s)", name, shots_dir())
+        return (
+            f'<figure class="hx-shot hx-shot-missing" data-shot="{html_lib.escape(name)}">'
+            f'<div class="hx-shot-placeholder"><span class="hx-mi" aria-hidden="true">image_not_supported</span>'
+            f"Screenshot missing: {html_lib.escape(name)}</div>{figcaption}</figure>"
+        )
+    single = len(variants) == 1
+    imgs = []
+    for theme, filename, size in variants:
+        cls = "hx-shot-img" if single else f"hx-shot-img hx-shot-{theme}"
+        dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
+        src = html_lib.escape(f"{_shots_base_url}/{filename}", quote=True)
+        imgs.append(f'<img class="{cls}" src="{src}" alt="{alt}"{dims} loading="lazy" decoding="async">')
+    return (
+        f'<figure class="hx-shot" data-shot="{html_lib.escape(name)}">'
+        f'<button type="button" class="hx-shot-zoom" title="Click to enlarge">{"".join(imgs)}</button>'
+        f"{figcaption}</figure>"
+    )
+
+
 def expand_tokens(fragment: str) -> str:
+    fragment = SHOT_RE.sub(lambda m: expand_shot(m.group(1), m.group(2) or ""), fragment)
+
     def repl(m: re.Match) -> str:
         kind, name = m.group(1), m.group(2)
         if kind == "icon":
@@ -88,6 +193,7 @@ def slugify(text: str) -> str:
 
 def html_to_text(fragment: str) -> str:
     """Plain text for search indexing and reading-time estimates."""
+    fragment = SHOT_RE.sub(lambda m: f" {m.group(2) or ''} ", fragment)
     fragment = TOKEN_RE.sub(" ", fragment)
     fragment = re.sub(r"<(script|style)\b.*?</\1>", " ", fragment, flags=re.S | re.I)
     text = html_lib.unescape(TAG_RE.sub(" ", fragment))
@@ -271,5 +377,6 @@ def clear_caches() -> None:
     load_raw_html.cache_clear()
     render_topic_html.cache_clear()
     topic_plain_text.cache_clear()
+    shot_variants.cache_clear()
     help_page_css.cache_clear()
     help_page_js.cache_clear()

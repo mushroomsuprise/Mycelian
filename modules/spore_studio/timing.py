@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 
 _DEFAULT_DURATION_SECONDS = 5.0
 _MIN_FLOOR_SECONDS = 0.1
+_MAX_DURATION_SECONDS = 600.0
 # Entrance / exit animations (sporeShow / sporeHide) and the emphasis effects an
 # element can play after its entrance ("Then play").
 ANIM_TYPES = (
@@ -25,6 +26,10 @@ EMPHASIS_TYPES = ("bounce", "pulse", "shake", "wobble", "tada", "flip", "spring"
 _ANIM_TYPES = frozenset(ANIM_TYPES)
 _DEFAULT_ANIM_MS = 300
 _DEFAULT_EMPHASIS_MS = 600
+# "Play an animation" with no length set (behavior_blocks.FLASH_CLASS_DEFAULT_MS).
+_DEFAULT_FLASH_MS = 420
+# A Confetti block's Duration (s) when unset (template_codegen / spore_data_runtime default).
+_DEFAULT_CONFETTI_S = 5.0
 _MAX_CHAIN_STEPS = 8
 
 
@@ -92,12 +97,12 @@ def _binding_step_ms(action: str, args: Dict[str, Any], element: Optional[Dict[s
         seconds = max(0.0, _coerce_float(args.get("seconds", 5), 5.0))
         if not math.isfinite(seconds):
             seconds = 5.0
-        anim_in = str(args.get("anim_in", "fade") or "none")
-        anim_out = str(args.get("anim_out", "fade") or "none")
         anims = (element or {}).get("animations")
         anims = anims if isinstance(anims, dict) else {}
-        # sporeShow / sporeHide take the types from the binding and the lengths
-        # (and entrance delay) from the element's own animation settings.
+        # sporeShow / sporeHide take the types from the binding ("motion" or unset = the
+        # element's Motion tab) and the lengths (and entrance delay) from the element.
+        anim_in = _show_for_anim(args.get("anim_in"), anims.get("anim_in"))
+        anim_out = _show_for_anim(args.get("anim_out"), anims.get("anim_out"))
         delay = max(0, _coerce_int(anims.get("anim_delay_ms"), 0))
         in_ms = _anim_ms_for_type(anim_in, anims.get("anim_in_ms", _DEFAULT_ANIM_MS))
         out_ms = _anim_ms_for_type(anim_out, anims.get("anim_out_ms", _DEFAULT_ANIM_MS))
@@ -105,8 +110,24 @@ def _binding_step_ms(action: str, args: Dict[str, Any], element: Optional[Dict[s
         # then the exit animation plays.
         return max(int(seconds * 1000), delay + in_ms) + out_ms
     if action == "flash_class":
-        return _coerce_int(args.get("duration_ms"), 500)
+        return max(0, _coerce_int(args.get("duration_ms"), _DEFAULT_FLASH_MS))
+    if action == "confetti_burst":
+        # One burst lasts the block's own Duration (spore_data_runtime clamps it to 0.2-60 s).
+        props = (element or {}).get("props")
+        props = props if isinstance(props, dict) else {}
+        seconds = _coerce_float(props.get("duration_s"), _DEFAULT_CONFETTI_S)
+        if not math.isfinite(seconds):
+            seconds = _DEFAULT_CONFETTI_S
+        return int(min(60.0, max(0.2, seconds)) * 1000)
     return 0
+
+
+def _show_for_anim(rule_value: Any, motion_value: Any) -> str:
+    """The animation a show_for plays: its own, else the element's Motion tab one."""
+    text = str(rule_value or "").strip()
+    if not text or text == "motion":
+        text = str(motion_value or "none").strip() or "none"
+    return text
 
 
 def _binding_chain_timeline_ms(binding: Dict[str, Any], element: Optional[Dict[str, Any]] = None) -> int:
@@ -115,7 +136,8 @@ def _binding_chain_timeline_ms(binding: Dict[str, Any], element: Optional[Dict[s
     Each chain row starts ``delay_ms`` after the previous step starts (the runtime
     does not wait for a ``show_for`` to finish), so steps can overlap.
     """
-    if not isinstance(binding, dict):
+    # A rule turned off on the Behavior tab never runs (``enabled: false``).
+    if not isinstance(binding, dict) or binding.get("enabled") is False:
         return 0
     end = 0
     start = 0
@@ -140,12 +162,41 @@ def _binding_chain_timeline_ms(binding: Dict[str, Any], element: Optional[Dict[s
     return end
 
 
+def _feed_timeline_ms(feed: Dict[str, Any], element: Optional[Dict[str, Any]] = None) -> int:
+    """When the last action of a rule (feed) finishes.
+
+    The rule waits ``timing.delay_ms``; each action then starts its own ``delay_ms`` after
+    the previous action started (like a rule's chain), so actions can overlap.
+    """
+    if not isinstance(feed, dict) or feed.get("enabled") is False:
+        return 0
+    timing = feed.get("timing") if isinstance(feed.get("timing"), dict) else {}
+    start = max(0, _coerce_int(timing.get("delay_ms"), 0))
+    end = 0
+    for action in feed.get("actions") or []:
+        if not isinstance(action, dict):
+            continue
+        delay = _coerce_float(action.get("delay_ms"), 0.0)
+        if not math.isfinite(delay):
+            delay = 0.0
+        start += max(0, int(delay))
+        target = action.get("target")
+        if not target or not isinstance(target, str):
+            continue
+        opts = action.get("options") if isinstance(action.get("options"), dict) else {}
+        end = max(end, start + _binding_step_ms(target, opts, element))
+    return end
+
+
 def _element_bindings_timeline_ms(element: Dict[str, Any]) -> int:
     best = 0
     for binding in element.get("bindings") or []:
         if not isinstance(binding, dict):
             continue
         best = max(best, _binding_chain_timeline_ms(binding, element))
+    for feed in element.get("data_feed") or []:
+        if isinstance(feed, dict):
+            best = max(best, _feed_timeline_ms(feed, element))
     return best
 
 
@@ -178,27 +229,29 @@ def element_timeline_ms(element: Dict[str, Any]) -> int:
 
 def compute_min_duration_seconds(model: Dict[str, Any]) -> float:
     """
-    Minimum template duration in seconds (ceil to 0.1s).
+    Minimum template duration in seconds (ceil to 0.1s, at most 600s).
 
-    Uses the longest element timeline; returns 5.0 when the model has no
-    timing signal (empty elements or all zero timelines).
+    Uses the longest element timeline. When nothing in the layout is timed
+    there is no minimum, so this returns the 0.1s floor: the 5s default is
+    only what an unset duration means (see ``effective_duration_seconds``),
+    not a floor. Mirrors ``computeMinDurationSeconds`` in editor.js.
     """
     if not isinstance(model, dict):
-        return _DEFAULT_DURATION_SECONDS
+        return _MIN_FLOOR_SECONDS
     elements = model.get("elements") or []
     max_ms = 0
     for element in elements:
         if isinstance(element, dict):
             max_ms = max(max_ms, element_timeline_ms(element))
     if max_ms <= 0:
-        return _DEFAULT_DURATION_SECONDS
+        return _MIN_FLOOR_SECONDS
     seconds = max_ms / 1000.0
     rounded = math.ceil(seconds * 10.0) / 10.0
-    return max(_MIN_FLOOR_SECONDS, rounded)
+    return min(_MAX_DURATION_SECONDS, max(_MIN_FLOOR_SECONDS, rounded))
 
 
 def effective_duration_seconds(model: Dict[str, Any]) -> float:
-    """User duration clamped to the computed minimum."""
+    """User duration (5s when unset) raised to the computed minimum, within 0.1..600s."""
     if not isinstance(model, dict):
         return _DEFAULT_DURATION_SECONDS
     raw = model.get("duration_seconds")
@@ -206,5 +259,7 @@ def effective_duration_seconds(model: Dict[str, Any]) -> float:
         user = float(raw) if raw is not None and raw != "" else _DEFAULT_DURATION_SECONDS
     except (TypeError, ValueError):
         user = _DEFAULT_DURATION_SECONDS
+    if not math.isfinite(user):
+        user = _DEFAULT_DURATION_SECONDS
     minimum = compute_min_duration_seconds(model)
-    return max(minimum, user)
+    return min(_MAX_DURATION_SECONDS, max(minimum, user))

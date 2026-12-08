@@ -42,6 +42,8 @@ def isolate(monkeypatch):
     monkeypatch.setattr(ev, "web_engine_module", SimpleNamespace(web_engine_instance=None))
     notes = []
     monkeypatch.setattr(notification_engine, "notify", lambda *a, **k: notes.append((a, k)))
+    # Load watchdogs (_watch_load) are recorded, never run, unless a test drives them.
+    monkeypatch.setattr(ev, "layout_schedule", lambda *a, **k: None)
     return notes
 
 
@@ -106,6 +108,76 @@ def test_refresh_server_up_sets_cache_busted_src(monkeypatch):
     assert "pending_template" not in state
     ev._refresh_iframe(state)
     assert iframe.prop_calls[-1].endswith('?_cb=12345"')
+    # the open scene rides along too
+    state["pending_scene"] = "main scene"
+    ev._refresh_iframe(state)
+    assert iframe.prop_calls[-1].endswith('?_cb=12345&scene=main%20scene"')
+    assert "pending_scene" not in state
+
+
+class FakeLabel:
+    def __init__(self, text=""):
+        self.text = text
+        self.name = ""
+
+
+def test_editor_that_never_reports_ready_shows_didnt_load(monkeypatch):
+    _server(monkeypatch, port=7000)
+    scheduled = []
+    monkeypatch.setattr(ev, "layout_schedule",
+                        lambda interval, cb, once=False: scheduled.append((interval, cb, once)))
+    iframe, ph = FakeEl(), FakeEl()
+    title, body, icon = FakeLabel(), FakeLabel(), FakeLabel()
+    state = {"iframe": iframe, "placeholder": ph, "placeholder_title": title,
+             "placeholder_body": body, "placeholder_icon": icon}
+    ev._live_state["current"] = state
+    ev._refresh_iframe(state)
+    (interval, check, once), = scheduled
+    assert interval == ev.LOAD_TIMEOUT_S and once is True
+    check()  # nothing came back
+    assert ph.style_calls[-1] == "display:flex"
+    assert title.text == "Spore Studio didn't load" and icon.name == "error_outline"
+    # a late "ready" hides it again
+    ev.on_editor_host(SimpleNamespace(args={"action": "ready"}))
+    assert ph.style_calls[-1] == "display:none" and state["placeholder_mode"] == ""
+    # a load that reports ready in time never shows it
+    ev._refresh_iframe(state)
+    ev.on_editor_host(SimpleNamespace(args={"action": "ready"}))
+    n = len(ph.style_calls)
+    scheduled[-1][1]()
+    assert len(ph.style_calls) == n
+    # an older load's watchdog is ignored once a newer load started
+    ev._refresh_iframe(state)
+    stale = scheduled[-2][1]
+    ev._refresh_iframe(state)
+    stale()
+    assert ph.style_calls[-1] == "display:none"
+
+
+def test_editor_host_reload_and_open_external(monkeypatch, isolate):
+    _server(monkeypatch, port=5002)
+    monkeypatch.setattr(ev.time, "time", lambda: 1.0)
+    opened = []
+    monkeypatch.setattr(ev.webbrowser, "open", lambda url, new=0: opened.append(url))
+    iframe, ph = FakeEl(), FakeEl()
+    state = {"iframe": iframe, "placeholder": ph}
+    ev._live_state.update({"current": state, "dirty": True})
+    # Reload: the editor already asked about unsaved edits, so no second question here
+    ev.on_editor_host(SimpleNamespace(args={"action": "reload", "template": "my alert", "scene": "s1"}))
+    assert iframe.prop_calls[-1] == 'src="http://127.0.0.1:5002/_spore_studio_editor?_cb=1000&template=my%20alert&scene=s1"'
+    assert ev.spore_studio_has_unsaved_changes() is False
+    ev.on_editor_host(SimpleNamespace(args={"action": "open-external", "template": "a&b", "scene": "x y"}))
+    assert opened == ["http://127.0.0.1:5002/_spore_studio_editor?external=1&template=a%26b&scene=x%20y"]
+    ev.on_editor_host(SimpleNamespace(args={"action": "open-external", "template": ""}))
+    assert opened[-1].endswith("?external=1"), "no template open: none added"
+    # unknown actions and malformed events do nothing
+    n = len(iframe.prop_calls)
+    ev.on_editor_host(SimpleNamespace(args={"action": "explode"}))
+    ev.on_editor_host(SimpleNamespace(args=None))
+    assert len(iframe.prop_calls) == n and len(opened) == 2
+    ev._live_state["current"] = None
+    ev.on_editor_host(SimpleNamespace(args={"action": "reload"}))
+    ev.on_editor_host(SimpleNamespace(args={"action": "ready"}))
 
 
 # ---------------------------------------------------------------- open_template
@@ -153,6 +225,22 @@ def test_open_externally_opens_browser(monkeypatch, isolate):
     assert isolate == []
 
 
+def test_open_externally_reopens_the_template_open_in_the_app(monkeypatch, isolate):
+    from types import SimpleNamespace as NS
+
+    _server(monkeypatch, port=5555)
+    opened = []
+    monkeypatch.setattr(ev.webbrowser, "open", lambda url, new=0: opened.append(url))
+    ev.on_editor_dirty(NS(args={"dirty": False, "template": "my alerts&co"}))
+    ev._open_externally()
+    assert opened == ["http://127.0.0.1:5555/_spore_studio_editor?external=1&template=my%20alerts%26co"]
+    ev.on_editor_dirty(NS(args={"dirty": False, "template": ""}))  # no template open
+    ev._open_externally()
+    assert opened[-1].endswith("?external=1")
+    ev.on_editor_dirty(NS(args={"dirty": True}))  # an older editor without the name: keep the last one
+    assert ev._live_state["template"] == ""
+
+
 def test_open_externally_browser_error_notifies(monkeypatch, isolate):
     _server(monkeypatch, port=5555)
 
@@ -182,8 +270,9 @@ def test_tab_builds_placeholder_and_polls(monkeypatch):
     monkeypatch.setattr(ev.ui, "add_head_html", lambda html, shared=False: head.append(html))
 
     async def check(user):
-        await user.should_see("Reload editor")
-        await user.should_see("Open externally")
+        # Reload and Open in browser live in the editor's own top bar now.
+        await user.should_not_see("Reload editor")
+        await user.should_not_see("Open externally")
         state = ev._live_state["current"]
         assert state["iframe"] is not None and state["body"] is not None
         # first poll (0.5s), server down -> placeholder visible, reschedule
@@ -197,10 +286,10 @@ def test_tab_builds_placeholder_and_polls(monkeypatch):
         user.find("Retry").click()
         assert "127.0.0.1:5999" in state["iframe"]._props["src"]
         assert state["placeholder"]._style.get("display") == "none"
-        # next poll finds the URL and stops rescheduling
+        # next poll finds the URL and stops rescheduling (only the load watchdog is added)
         n = len(scheduled)
         scheduled[1][1]()
-        assert len(scheduled) == n
+        assert len(scheduled) == n + 1 and scheduled[-1][0] == ev.LOAD_TIMEOUT_S
 
     run_ui(ev.create_spore_studio_tab, check)
     assert ev._INJECTED_CSS["injected"] is True
@@ -239,9 +328,9 @@ def test_tab_picks_up_pending_template_and_buttons(monkeypatch):
         assert state["pending_template"] == "queued"
         assert "pending_template" not in ev._live_state
         _server(monkeypatch, port=5001)
-        user.find("Reload editor").click()
+        user.find("Retry").click()
         assert state["iframe"]._props["src"].endswith("&template=queued")
-        user.find("Open externally").click()
+        ev.on_editor_host(SimpleNamespace(args={"action": "open-external"}))
         assert opened == ["http://127.0.0.1:5001/_spore_studio_editor?external=1"]
         # open_template now goes straight to the live iframe
         ev.open_template("next one")
@@ -263,6 +352,8 @@ def test_inject_css_only_once(monkeypatch):
     run_ui(build)
     assert len(head) == 1 and len(js) == 1
     assert "spore-nudge" in js[0]
+    # Forwarding is gated on a click in the editor (behaviour: tests/js/spore_host_nudge.test.mjs).
+    assert "spore-pointer" in js[0]
 
 
 def test_dirty_reports_and_guarded_reload(monkeypatch):

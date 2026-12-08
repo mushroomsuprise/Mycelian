@@ -231,7 +231,7 @@ def test_container_shell_response_variants(engine, monkeypatch):
 
         monkeypatch.setattr(containers_mod, "load_container", lambda r: {"route": r})
         monkeypatch.setattr(containers_mod, "render_shell", bad_render)
-        assert engine._container_shell_response("x") == ("Error loading container x: broken", 500)
+        assert engine._container_shell_response("x") == ("Error loading scene /x: broken", 500)
         monkeypatch.setitem(sys.modules, "modules.spore_studio.containers", None)
         assert engine._container_shell_response("x") is None
 
@@ -658,11 +658,40 @@ def test_maybe_start_preview_demo(engine, monkeypatch):
     with engine.app.test_request_context("/"):
         engine._maybe_start_preview_demo("s3")
     assert engine._preview_token_for_sid("s1") == "q"
-    assert engine._preview_token_for_sid("s2") == "c"
+    # PV12: the cookie is sent by every page of this origin (editor, docks, other
+    # overlays), so it must not link those sockets to the preview's mock events.
+    assert engine._preview_token_for_sid("s2") is None
     assert engine._preview_token_for_sid("s3") is None
     monkeypatch.setattr(engine, "_register_preview_iframe_sid", lambda *a: (_ for _ in ()).throw(RuntimeError("x")))
     with engine.app.test_request_context("/?__preview_token=q"):
         engine._maybe_start_preview_demo("s4")  # logged
+
+
+def test_preview_mocks_reach_only_sockets_that_carry_the_token(engine, monkeypatch):
+    """PV12: a same-origin page with the preview cookie must not receive mock events."""
+    flask_client = engine.app.test_client()
+    flask_client.set_cookie("mycelian_preview_token", "tok")
+    bystander = engine.socketio.test_client(engine.app, flask_test_client=flask_client)
+    preview = engine.socketio.test_client(
+        engine.app, flask_test_client=engine.app.test_client(), query_string="__preview_token=tok"
+    )
+    try:
+        assert engine._preview_token_for_sid(_sid(engine, bystander)) is None
+        assert engine._preview_iframe_sid_list("tok") == [_sid(engine, preview)]
+        emitted = []
+        monkeypatch.setattr(engine, "safe_emit", lambda ev, data, to=None: emitted.append(to))
+        ok, err, _name = engine.emit_preview_mock("tok", "custom_event", {"x": 1})
+        assert ok and err is None
+        assert emitted == [_sid(engine, preview)]
+    finally:
+        bystander.disconnect()
+        preview.disconnect()
+
+
+def test_preview_helper_registers_its_socket_and_again_after_reconnect():
+    helper = web_engine.MYCELIAN_PREVIEW_HELPER_HTML
+    assert 'sock.emit("mycelian_preview_register"' in helper
+    assert 'sock.on("connect", registerPreviewSocket)' in helper
 
 
 def test_rebuild_url_map_keeps_the_old_map_when_rebuild_fails(served, monkeypatch):
@@ -893,6 +922,22 @@ def test_preview_register(engine, sio, monkeypatch):
 def test_preview_client_ready_without_token(engine, sio):
     sio.emit("mycelian_preview_client_ready")
     assert sio.get_received() == []
+
+
+def test_editor_assets_watch_follows_the_open_template(engine, sio):
+    """The editor watches its template's assets without a preview; disconnect ends it."""
+    sio.emit("spore_studio_assets_watch", {"template": "alpha"})
+    assert engine.get_assets_watch_templates() == ["alpha"]
+    engine._sweep_preview_sessions()  # no preview session: the editor keeps it watched
+    assert engine.get_assets_watch_templates() == ["alpha"]
+    sio.emit("spore_studio_assets_watch", {"template": "beta"})
+    assert engine.get_assets_watch_templates() == ["beta"]
+    sio.emit("spore_studio_assets_watch", "junk")  # no template: stop watching
+    assert engine.get_assets_watch_templates() == []
+    sio.emit("spore_studio_assets_watch", {"template": "gamma"})
+    sio.disconnect()
+    assert engine.get_assets_watch_templates() == []
+    assert engine._assets_watch_editor_sids == {}
 
 
 # ------------------------------------------------------------------ socket: dock notices / settings / theme

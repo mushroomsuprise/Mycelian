@@ -1,402 +1,397 @@
-<p class="hx-lead">This page covers what you draw and set up on the canvas before you wire <a href="help:spore_studio_bindings">bindings</a>: placing blocks, categories, nesting, assets, the shared property sections, and the <strong>Canvas</strong> tab. For the editor layout and the files Save writes, see <a href="help:spore_studio_overview">Spore Studio Overview</a>.</p>
+<p class="hx-lead">This page covers building the look of a template: adding blocks, placing them on the canvas, putting blocks inside containers, ordering them in <strong>Layers</strong>, and setting them up on the inspector's <strong>Design</strong> tab. Making blocks react to stream events is covered in <a href="help:spore_studio_bindings">Rules</a>; the editor as a whole and what Save writes are in <a href="help:spore_studio_overview">Spore Studio Overview</a>.</p>
 
-<h2>Place a block</h2>
+<div class="hx-meta">
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Add</span></span></span>
+  <span>{{icon:layers}} <span class="hx-path"><span>Spore Studio</span><span>Layers</span></span></span>
+  <span>{{icon:palette}} <span class="hx-path"><span>Inspector</span><span>Design</span></span></span>
+</div>
 
-<p>Drag a block from the <strong>Blocks</strong> panel onto the canvas. The palette is grouped as Data, Layout, Media, Text and Widgets; type in <em>Search blocks</em> to find one by name. Every block and its settings is listed in the <a href="help:spore_studio_widgets">Widget reference</a>.</p>
+{{shot:spore_design_overview|A Starting soon template with the countdown selected}}
 
-<p>When you drop a block, the <strong>Which category is it in?</strong> dialog opens:</p>
+<ol>
+  <li>The side panel. <strong>Add</strong> in the left rail shows the blocks you can add; <strong>Layers</strong> and <strong>Media</strong> switch the same panel. Click the active rail item again to fold the panel away.</li>
+  <li>The selected block, with its resize handles.</li>
+  <li>The floating toolbar for the selected block.</li>
+  <li>The zoom bar: pointer position, Hand tool, <strong>Outlines</strong>, <strong>Snap</strong> and zoom.</li>
+  <li>The inspector. <strong>Design</strong> is how the block looks, <strong>Behavior</strong> what it does on stream, <strong>Motion</strong> how it comes in and goes out. With nothing selected it shows a summary of the template instead.</li>
+</ol>
+
+<h2>Add blocks</h2>
+
+<p>Click <strong>Add</strong> in the left rail. The <strong>Add to template</strong> panel shows every block as a card with a small picture, its name and one line about what it does. Point at a card for a longer description. Every block and its settings is listed in the <a href="help:spore_studio_widgets">Widget reference</a>.</p>
 
 <div class="hx-split">
   <div>
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ss">
-        <div class="hm-ss-scrim">
-          <div class="hm-ss-dialog">
-            <div class="hm-ss-dlg-head">
-              <span class="hm-ss-dlg-icon"><span class="hx-mi">sell</span></span>
-              <div class="hm-ss-dlg-titles"><div class="hm-ss-dialog-title">Which category is it in?</div><div class="hm-ss-dlg-sub">Categories group related elements in the Outline and in the saved JSON config.</div></div>
-              <span class="hm-ss-dlg-x"><span class="hx-mi">close</span></span>
-            </div>
-            <div class="hm-ss-dlg-body">
-              <div class="hm-ss-row"><span class="hm-ss-label">Existing categories</span><div class="hm-ss-chips"><span>alert_box</span><span class="is-on">username_label</span><span>sound</span></div></div>
-              <div class="hm-ss-or">or</div>
-              <div class="hm-ss-row"><span class="hm-ss-label">New category</span><span class="hm-ss-input is-placeholder">New category name, e.g. Headline</span></div>
-            </div>
-            <div class="hm-ss-dialog-actions"><span class="hm-ss-btn">Cancel</span><span class="hm-ss-btn hm-ss-primary"><span class="hx-mi">check</span>Add element</span></div>
-          </div>
-        </div>
-      </div>
-      <figcaption>The Which category is it in? dialog.</figcaption>
-    </figure>
+{{shot:spore_design_add_panel|The Add panel with a Recently used row}}
   </div>
   <div>
-    <ul>
-      <li><strong>Existing categories</strong> shows the categories already used in this template as chips. The last one used is picked for you; click another to use it.</li>
-      <li><strong>New category</strong> creates a new group. Typing a name here replaces the chip choice. In a template with no categories yet, only this box shows, filled with <code>Elements</code>.</li>
-      <li><strong>Add element</strong> places the element. <strong>Cancel</strong>, {{icon:close}}, <kbd>Esc</kbd> or a click outside places nothing.</li>
-    </ul>
-    <p>Categories group elements in the <strong>Outline</strong> and in the saved <a href="help:template_configuration">JSON config</a>, which is what Source Settings shows.</p>
+    <ol>
+      <li>Search box. See <a href="#find-a-block">Find a block</a>.</li>
+      <li><strong>Recently used</strong>: the last six block types you added, however you added them. Click one to add another.</li>
+      <li>A group heading with the number of blocks in it. Click it to fold the group; the editor remembers which groups you folded.</li>
+      <li>A block card. Click it to add the block, or drag it onto the canvas.</li>
+    </ol>
+    <p>The blocks are grouped by what they are for: <strong>Text &amp; numbers</strong>, <strong>Alerts &amp; effects</strong>, <strong>Goals &amp; meters</strong>, <strong>Media</strong>, <strong>Chat games</strong>, <strong>Chat &amp; community</strong> and <strong>Layout</strong> (Container, Shape, Divider, Gradient and Cam frame).</p>
   </div>
 </div>
 
-<div class="hx-callout hx-tip"><p>Use one category per part of the overlay, such as <code>alert_box</code> and <code>username_label</code>, so <a href="help:template_configuration">Source Settings</a> stays organized.</p></div>
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Do this</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Click a card, or press <kbd>Enter</kbd> on it</td><td>Adds the block in the middle of the part of the canvas you can see, and selects it</td></tr>
+    <tr><td>Drag a card onto the canvas</td><td>Adds the block where you drop it. Drop it on a container to put it inside (the container lights up first).</td></tr>
+    <tr><td>Arrow keys in the panel</td><td>Move between cards and the Recently used chips</td></tr>
+    <tr><td>Right-click an empty part of the canvas, <strong>Add a block…</strong></td><td>Opens the Add panel with the search box ready</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>⌘</kbd><kbd>K</kbd>, then type a block name</td><td>Adds it from the command palette (see <a href="help:spore_studio_overview">Overview</a>)</td></tr>
+  </tbody>
+</table></div>
+
+<p>Nothing asks you where a new block goes: it gets a <a href="#layer-groups">layer group</a> on its own, and you can change it later. Older versions asked <em>Which category is it in?</em> on every add; that question is gone.</p>
+
+<div class="hx-callout hx-note"><p>A template that wasn't made in Spore Studio (a legacy template) can't take new blocks. The panel says so, and the cards are greyed out. Choose <strong>New template</strong> in the <strong>⋯</strong> menu at the top right to make one you can edit here.</p></div>
+
+<h3>Find a block</h3>
+
+<div class="hx-split">
+  <div>
+{{shot:spore_design_add_search|Searching for “goal”}}
+  </div>
+  <div>
+    <p>Type in the search box (<em>Search: “goal”, “timer”, “vote”…</em>). It looks at block names, their descriptions and the everyday words people use for them, so <em>goal</em> finds Progress bar, <em>vote</em> finds Poll and <em>timer</em> finds Timer, Subathon timer and Ad countdown.</p>
+    <p>Matches show as one list, best first, with a line such as <em>5 matches · Enter adds the first</em>. Press <kbd>Enter</kbd> to add the top match. When nothing matches, the panel suggests a simpler word.</p>
+  </div>
+</div>
 
 <h2>Work on the canvas</h2>
 
-<figure class="hx-figure hx-static">
-  <div class="hm hm-ss">
-    <div class="hm-ss-body hm-ss-no-right">
-      <div class="hm-ss-left">
-        <div class="hm-ss-section">
-          <div class="hm-ss-h"><span class="hx-mi">account_tree</span>Outline<span class="hm-ss-count">4</span></div>
-          <div class="hm-ss-outline-head">alert_box</div>
-          <div class="hm-ss-outline-row"><span class="hm-ss-oicon"><span class="hx-mi">check_box_outline_blank</span></span><span class="hm-ss-oid">box</span><span class="hm-ss-otype">container</span></div>
-          <div class="hm-ss-outline-row hm-ss-nest"><span class="hm-ss-oicon"><span class="hx-mi">image</span></span><span class="hm-ss-oid">art</span><span class="hm-ss-otype">image</span></div>
-          <div class="hm-ss-outline-row hm-ss-nest is-selected"><span class="hm-ss-oicon"><span class="hx-mi">title</span></span><span class="hm-ss-oid">who</span><span class="hm-ss-otype">text</span></div>
-          <div class="hm-ss-outline-head">sound</div>
-          <div class="hm-ss-outline-row"><span class="hm-ss-oicon"><span class="hx-mi">volume_up</span></span><span class="hm-ss-oid">sfx</span><span class="hm-ss-otype">audio</span></div>
-        </div>
-      </div>
-      <div class="hm-ss-canvas">
-        <span class="hm-ss-dims">800 × 200</span>
-        <div class="hm-ss-stage">
-          <div class="hm-ss-el hm-ss-container is-drop-target" style="left:4%;top:10%;width:62%;height:80%">box</div>
-          <div class="hm-ss-el hm-ss-media" style="left:7%;top:20%;width:14%;height:60%">art</div>
-          <div class="hm-ss-el hm-ss-text is-selected" style="left:25%;top:34%;width:38%;height:30%">CoolViewer</div>
-          <div class="hm-ss-el hm-ss-audio" style="left:74%;top:40%;width:15%;height:18%">sfx</div>
-          <span class="hm-marker hm-pin" data-n="1" style="top:2%;left:30%"></span>
-          <span class="hm-marker hm-pin" data-n="2" style="top:62%;left:62%"></span>
-          <span class="hm-marker hm-pin" data-n="3" style="top:22%;left:80%"></span>
-        </div>
-      </div>
-    </div>
-  </div>
-  <figcaption>A container (<code>box</code>) highlighted as a drop target, with <code>who</code> selected inside it.</figcaption>
-</figure>
+<p>The canvas draws every block the way the overlay does, so what you see while editing is what OBS shows. Positions and sizes are always stored in real pixels, whatever the zoom.</p>
 
-<ol class="hx-annotations">
-  <li data-n="1">Drag a block over a container and it highlights. Drop to nest the block inside it. Hold <kbd>Alt</kbd> while dropping to keep the block on the canvas root.</li>
-  <li data-n="2">The selected element has a resize handle at its bottom-right corner.</li>
-  <li data-n="3">Audio has no picture in the overlay. On the canvas it is a small labeled box, shown while <strong>Outlines</strong> is on.</li>
+<h3>Select a block</h3>
+
+<p>Click a block to select it. It gets eight resize handles and the <a href="#the-floating-toolbar">floating toolbar</a>, and the inspector shows its settings. Click an empty part of the canvas, or press <kbd>Esc</kbd>, to deselect. You can also select any block by clicking its row in <a href="#layers">Layers</a>.</p>
+
+<p><strong>Blocks that start hidden are drawn faint</strong> (ghosts). In an alert nearly every block starts hidden until a rule shows it, so ghosts stay clickable. When blocks overlap, the most visible one under the pointer wins, so a ghost lying on top never gets in the way of the blocks you can see. Confetti and emote rain usually cover the whole canvas, so clicks go straight through them; select them in Layers, then resize with the handles or move them with the arrow keys or X and Y.</p>
+
+<div class="hx-split">
+  <div>
+{{shot:spore_design_ghosts|A giveaway panel where every block starts hidden, so all are drawn faint}}
+  </div>
+  <div>
+{{shot:spore_design_underneath|Right-click on stacked blocks: Select block underneath}}
+  </div>
+</div>
+
+<p>To reach a block that another one covers:</p>
+<ul>
+  <li><kbd>Ctrl</kbd>-click (<kbd>⌘</kbd>-click on a Mac) on the spot. Each click selects the next block down at that point, then wraps back round to the top one. It only selects; it never drags.</li>
+  <li>Or right-click and choose <strong>Select block underneath</strong> at the top of the menu. The item shows only when there is a block below.</li>
+  <li>Or pick the block in <a href="#layers">Layers</a>.</li>
+</ul>
+
+<h3>Move and resize</h3>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Do this</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Drag a block</td><td>Moves it, snapping to guides (see <a href="#snap-and-guides">Snap</a>). The position is stored as X and Y in pixels.</td></tr>
+    <tr><td>Drag one of the eight handles</td><td>Resizes from that corner or edge; the opposite side stays put. A block can't get smaller than its minimum size.</td></tr>
+    <tr><td>Hold <kbd>Shift</kbd> while dragging a handle</td><td>Keeps the width-to-height ratio</td></tr>
+    <tr><td>Arrow keys</td><td>Nudge the selected block 1 px, or 10 px with <kbd>Shift</kbd></td></tr>
+    <tr><td>Drag past the edge of the visible canvas</td><td>The canvas scrolls along, so you can move a block further than the view in one go</td></tr>
+    <tr><td><kbd>Esc</kbd> during a drag or resize</td><td>Calls it off; the block goes back</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd></td><td>Duplicates the selected block</td></tr>
+    <tr><td><kbd>Delete</kbd> or <kbd>Backspace</kbd></td><td>Removes the selected block and everything inside it</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key</td><td>Opens the selected block's menu</td></tr>
+  </tbody>
+</table></div>
+
+<p>A <a href="#hide-and-lock">locked</a> block can't be moved on the canvas; trying says <em>Locked blocks can't be moved on the canvas.</em></p>
+
+<h3>Snap and guides</h3>
+
+{{shot:spore_design_snap|Dragging the text lines its middle up with the counter's, 40 px to its right}}
+
+<p>While you drag or resize, a block snaps to the canvas edges and center and to the edges and centers of the other blocks. Pink guide lines show what it lined up with, and a pink label shows the gap to the nearest lined-up block. A block inside a container snaps to the inside of that container and the blocks next to it.</p>
+
+<ul>
+  <li>Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) while dragging to place freely, without snapping, for as long as you hold it. Alt only turns snapping off; it doesn't change which container a block lands in.</li>
+  <li>Turn <strong>Snap</strong> off in the zoom bar to stop snapping altogether. The editor remembers the choice.</li>
+</ul>
+
+<h3>The floating toolbar</h3>
+
+{{shot:spore_design_select|The floating toolbar over a selected text block}}
+
+<ol>
+  <li>Text blocks (anything with a font or a text size) get font, size, color, <strong>Bold</strong>, <strong>Italic</strong> and align left, center or right. These change the same settings as the Design tab.</li>
+  <li><strong>Animate</strong>: opens the <strong>Motion</strong> tab.</li>
+  <li><strong>React to…</strong>: opens the <strong>Behavior</strong> tab to add a <a href="help:spore_studio_bindings">rule</a>.</li>
+  <li><strong>Duplicate</strong> (<kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd>).</li>
+  <li><strong>More actions</strong>: the same menu as a right-click (see <a href="#the-block-menu">The block menu</a>).</li>
+</ol>
+
+<p>The toolbar sits above the block, or below it when there is no room at the top of the view, and never covers the block itself. It hides while you drag, resize or pan. In a narrow window (under 1366 pixels wide) <strong>Animate</strong> and <strong>React to…</strong> show their icons only; point at one for its name.</p>
+
+<h3>Zoom and pan</h3>
+
+{{shot:spore_design_zoom_bar|The zoom bar at the bottom of the canvas}}
+
+<ol>
+  <li>The pointer's position on the canvas, in pixels from the top-left corner.</li>
+  <li>The <strong>Hand tool</strong> (<kbd>H</kbd>). While it is on, any drag on the canvas moves the view, even over blocks, and blocks can't be picked. Handy when you are zoomed in and blocks fill the view. <kbd>H</kbd> or <kbd>Esc</kbd> turns it off.</li>
+  <li><strong>Outlines</strong>: shows the block outlines, the <em>anim</em> badges on animated blocks, and the stand-ins for blocks that draw nothing until they play (sound, confetti, emote rain). Turn it off for a cleaner view. Blocks that start hidden still show faintly so you can edit them; <strong>Preview</strong> shows the overlay as it really plays.</li>
+  <li><strong>Snap</strong> on or off.</li>
+  <li>Zoom out, the zoom level, zoom in. Click the percentage to go back to 100%.</li>
+  <li><strong>Fit</strong>: fits the whole canvas in the window.</li>
 </ol>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Do this</th><th>Result</th></tr></thead>
-<tbody>
-<tr><td>Drag an element</td><td>Moves it. Position is stored as X and Y in pixels.</td></tr>
-<tr><td>Drag the bottom-right handle</td><td>Changes W and H</td></tr>
-<tr><td>Arrow keys</td><td>Nudge 1 px, or 10 px with <kbd>Shift</kbd></td></tr>
-<tr><td>Drop onto a container</td><td>The element becomes its child. Children move with their container.</td></tr>
-<tr><td>Drag a child out of its container</td><td>Un-nests it to the canvas root or the container it lands on</td></tr>
-<tr><td><kbd>Alt</kbd> + drop</td><td>Places on the canvas root and skips nesting</td></tr>
-<tr><td>Click empty canvas</td><td>Deselects</td></tr>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd></td><td>Duplicates the selected element</td></tr>
-<tr><td><strong>Delete element</strong> (bottom of Properties) or <kbd>Delete</kbd></td><td>Removes the element and everything nested in it</td></tr>
-</tbody>
+  <thead><tr><th>Do this</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + mouse wheel, or pinch on a trackpad</td><td>Zooms in or out around the pointer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> (<kbd>⌘</kbd> on a Mac), or <strong>+</strong> and <strong>−</strong> in the zoom bar</td><td>Steps the zoom, from 10% to 800%</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>0</kbd> / <kbd>⌘</kbd><kbd>0</kbd>, or click the percentage</td><td>Back to 100%</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>1</kbd> or <strong>Fit</strong></td><td>Fits the canvas in the window</td></tr>
+    <tr><td>Right-click an empty part of the canvas</td><td><strong>Zoom to fit</strong> and <strong>Zoom to 100%</strong>, next to <strong>Add a block…</strong></td></tr>
+    <tr><td>Hold <kbd>Space</kbd> and drag, or drag with the middle mouse button</td><td>Pans the canvas, even over blocks</td></tr>
+    <tr><td>Drag on an empty part of the canvas</td><td>Pans the canvas</td></tr>
+  </tbody>
 </table></div>
 
-<h3>Zoom and pan</h3>
-<p>The canvas draws every block the way the overlay does, so what you see while editing is what OBS shows. Zoom in for detail work; positions and sizes are always stored in real pixels, whatever the zoom. Each template remembers its zoom. The first time a large template opens, it is zoomed out to fit.</p>
+<p>Each template remembers its zoom. The first time a template opens it is fitted to the window (at most 100%).</p>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Do this</th><th>Result</th></tr></thead>
-<tbody>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + mouse wheel, or pinch on a trackpad</td><td>Zooms in or out around the pointer</td></tr>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>-</kbd>, or <strong>+</strong> and <strong>−</strong> in the zoom bar</td><td>Steps the zoom (10% to 800%)</td></tr>
-<tr><td><kbd>Shift</kbd>+<kbd>1</kbd> or <strong>Fit</strong></td><td>Fits the whole canvas in the window</td></tr>
-<tr><td><kbd>Shift</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>0</kbd>, or click the percentage</td><td>Back to 100%</td></tr>
-<tr><td>Hold <kbd>Space</kbd> and drag, or drag with the middle mouse button</td><td>Pans the canvas</td></tr>
-<tr><td><strong>Outlines</strong> in the zoom bar</td><td>Shows or hides the dashed block outlines, the <em>anim</em> badges and audio boxes. Turn it off to see the canvas exactly as the overlay looks.</td></tr>
-</tbody>
-</table></div>
-<p>The zoom bar also shows the pointer's position on the canvas in pixels. Confetti and emote rain usually cover the whole canvas, so clicks go through them to the blocks underneath; select them in the Outline to move or resize them.</p>
+<h2>Containers on the canvas</h2>
 
-<h3>Outline</h3>
+<p>Only <strong>Container</strong> blocks (in the Layout group) can hold other blocks. A container clips what is inside it, and the positions of the blocks inside are measured from its top-left corner. Moving a container moves everything in it; deleting it deletes everything in it too.</p>
 
-<p>The <strong>Outline</strong> lists every element under its category heading. Elements inside a container are indented under it, with a dotted guide line. Each row shows a type icon, the element id and the type. The count next to <strong>Outline</strong> is the number of elements. Click a row to select the element on the canvas and in the inspector. With nothing on the canvas it says <em>No elements yet — drag a block onto the canvas, or open an existing template to populate this list.</em></p>
-
-<h3>Nesting</h3>
+{{shot:spore_design_container_drop|Dragging the song block over a container: the container lights up and will take it}}
 
 <ul>
-<li>Only <strong>Container</strong> blocks accept children. A container clips its children, and child positions are relative to its top-left corner.</li>
-<li>The header card at the top of Properties shows <em>in &lt;container&gt;</em> for a nested element, or <em>on the canvas</em>. <strong>Move to canvas</strong> in the Element section un-nests it.</li>
-<li>A nested element gets a <strong>Placement in container</strong> section: a 3 × 3 grid of anchors (↖ ↑ ↗ ← ◎ → ↙ ↓ ↘) and <strong>Offset X/Y</strong> for fine tuning. Picking an anchor resets the offset. Dragging changes the offset and keeps the anchor.</li>
+  <li><strong>Put a block in a container</strong>: drag it (from the canvas or the Add panel) over the container until the container lights up, then let go.</li>
+  <li><strong>A block stays in its container</strong> while the pointer is still over the container, so small moves never take it out. To take it out, drag it past the container's edge. Or click <strong>Move to canvas</strong> in the block's <strong>Element info</strong> section.</li>
+  <li><strong>No accidental drops</strong>: a container that was already under the pointer when you started dragging only takes the block once the pointer has left that container and come back. So to move a block into a container that overlaps the one it is in (or overlaps the spot where you grabbed it), drag it out and back in.</li>
+  <li>In <a href="#layers">Layers</a> you can also drag a row onto the middle of a container's row to put it inside.</li>
 </ul>
 
-<h2>Assets</h2>
+<p>A block inside a container gets <strong>Placement in container</strong> in its Position section: a 3 × 3 grid of anchors (↖ ↑ ↗ ← ◎ → ↙ ↓ ↘) and <strong>Offset X</strong> / <strong>Offset Y</strong> for fine tuning. Picking an anchor resets the offset. Dragging changes the offset and keeps the anchor.</p>
 
-<p>Each template has its own media folder at <code>assets/{template_name}/</code> for images, video, audio and fonts.</p>
+<h2>Layers</h2>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Do this</th><th>Result</th></tr></thead>
-<tbody>
-<tr><td>{{icon:upload}} <strong>Upload</strong></td><td>Copies files you pick into the template's folder</td></tr>
-<tr><td>{{icon:folder}} <strong>Reveal folder</strong></td><td>Opens the folder on your computer</td></tr>
-<tr><td>Drag a file onto the canvas</td><td>Creates an image, video or audio element where you drop it</td></tr>
-<tr><td>Double-click a file</td><td>Sets <strong>Source URL</strong> on the selected image, video or audio element. With nothing suitable selected you see <em>Select an image / video / audio element first.</em></td></tr>
-<tr><td>{{icon:delete}} on a file (shows when you hover it)</td><td>Asks <em>Delete {file}?</em>; <strong>Delete file</strong> removes it from the folder</td></tr>
-<tr><td>Copy files into the folder yourself</td><td>The list updates on its own while the editor is open</td></tr>
-</tbody>
-</table></div>
-
-<p>Each file shows as a card with a thumbnail (or an icon for sound, video and fonts), its name and its kind. The count next to <strong>Assets</strong> is the number of files. An empty folder shows a drop zone: <em>Drop images, sounds or videos here, or click Upload. They're saved to assets/{name}</em>. Saved overlays load assets from the overlay server:</p>
-
-<pre><code>/assets/my_alert/alert.gif
-/assets/my_alert/sfx.mp3
-</code></pre>
-
-<h2>Properties sections</h2>
-
-<p>Select an element to fill the <strong>Properties</strong> tab. A header card at the top shows the element's ID, where it sits (<em>in box</em> for a nested element, <em>on the canvas</em> otherwise) and its block type. Below it, each section is a card with an icon. A closed card shows a one-line summary on the right, such as <em>20, 200 · 400×60</em> for Layout or <em>Starts hidden</em> for Visibility. Click the section headers in this picture to open and close them.</p>
+<p>Click <strong>Layers</strong> in the left rail. Layers lists every block in its true front-to-back order: <strong>higher in the list is in front</strong>, exactly as the overlay draws it. The blocks inside a container are listed under it, indented. The number next to the title is how many blocks the template has.</p>
 
 <div class="hx-split">
   <div>
-    <figure class="hx-figure">
-      <div class="hm hm-ss">
-        <div class="hm-ss-body hm-ss-inspector-only">
-          <div class="hm-ss-right">
-            <div class="hm-ss-tabs"><span class="hm-ss-tab is-active"><span class="hx-mi">tune</span><b>Properties</b></span><span class="hm-ss-tab"><span class="hx-mi">bolt</span><b>Bindings</b></span><span class="hm-ss-tab"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span><span class="hm-ss-tab"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span><span class="hm-ss-tab"><span class="hx-mi">code</span><b>Advanced JS</b></span><span class="hm-ss-tab"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span></div>
-            <div class="hm-ss-elhead"><span class="hm-ss-elhead-icon"><span class="hx-mi">title</span></span><span class="hm-ss-elhead-text"><b>who</b><span>in <b>box</b></span></span><span class="hm-ss-chip">Text</span></div>
-            <div class="hm-expansion hm-ss-collapse">
-              <div class="hm-expansion-head"><span class="hx-mi">sell</span>Element<span class="hm-ss-sum">alert_box</span></div>
-              <div class="hm-expansion-body">
-                <div class="hm-ss-row"><span class="hm-ss-label">ID</span><span class="hm-ss-input">who</span></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Category</span><span class="hm-ss-input">alert_box</span></div>
-                <span class="hm-ss-btn hm-ss-sm" style="align-self:flex-start"><span class="hx-mi">open_with</span>Move to canvas</span>
-              </div>
-            </div>
-            <div class="hm-expansion hm-ss-collapse">
-              <div class="hm-expansion-head"><span class="hx-mi">open_with</span>Layout<span class="hm-ss-sum">160, 68 · 300×60</span></div>
-              <div class="hm-expansion-body">
-                <div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">X</span><span class="hm-ss-input">160</span></div><div class="hm-ss-row"><span class="hm-ss-label">Y</span><span class="hm-ss-input">68</span></div></div>
-                <div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">W</span><span class="hm-ss-input">300</span></div><div class="hm-ss-row"><span class="hm-ss-label">H</span><span class="hm-ss-input">60</span></div></div>
-                <div class="hm-ss-label">Placement in container</div>
-                <div class="hm-ss-anchor"><i>↖</i><i>↑</i><i>↗</i><i class="is-on">←</i><i>◎</i><i>→</i><i>↙</i><i>↓</i><i>↘</i></div>
-                <div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">Offset X</span><span class="hm-ss-input">10</span></div><div class="hm-ss-row"><span class="hm-ss-label">Offset Y</span><span class="hm-ss-input">0</span></div></div>
-              </div>
-            </div>
-            <div class="hm-expansion hm-ss-collapse">
-              <div class="hm-expansion-head"><span class="hx-mi">visibility</span>Visibility<span class="hm-ss-sum">Starts hidden</span></div>
-              <div class="hm-expansion-body"><span class="hm-check is-on"><i></i>Start hidden until shown</span></div>
-            </div>
-            <div class="hm-expansion hm-ss-collapse">
-              <div class="hm-expansion-head"><span class="hx-mi">rotate_right</span>Transformations<span class="hm-ss-sum">None</span></div>
-              <div class="hm-expansion-body"><span class="hm-ss-empty">No transform yet. Map a live value onto this block's size, position, rotation, or skew.</span><span class="hm-ss-btn hm-ss-primary hm-ss-sm" style="align-self:flex-start">+ Add transform</span></div>
-            </div>
-            <div class="hm-expansion hm-ss-collapse">
-              <div class="hm-expansion-head"><span class="hx-mi">rss_feed</span>Data feed<span class="hm-ss-sum">No feed</span></div>
-              <div class="hm-expansion-body"><span class="hm-ss-btn hm-ss-sm" style="align-self:flex-start">+ New feed</span></div>
-            </div>
-            <div class="hm-expansion hm-ss-collapse is-open">
-              <div class="hm-expansion-head"><span class="hx-mi">palette</span>Appearance<span class="hm-ss-sum">Arial · 32px</span></div>
-              <div class="hm-expansion-body">
-                <div class="hm-ss-legend"><span class="hm-ss-expose is-on"></span><span>Lit up means the setting also shows in Source Settings, so it can be changed without opening Spore Studio.</span></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Text<span class="hm-ss-expose is-on"></span></span><span class="hm-ss-input hm-ss-area">Hello</span></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Size<span class="hm-ss-expose is-on"></span></span><span class="hm-ss-input">32</span></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Color<span class="hm-ss-expose"></span></span><span class="hm-ss-input"><span class="hm-ss-swatch hm-ss-sw-light"></span>#ffffff</span></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Style</span><div class="hm-ss-style"><span class="hm-ss-stylechip is-on"><b>B</b><span class="hm-ss-expose is-on"></span></span><span class="hm-ss-stylechip"><i>I</i><span class="hm-ss-expose is-on"></span></span><span class="hm-ss-stylechip"><u>U</u><span class="hm-ss-expose is-on"></span></span><span class="hm-ss-stylechip"><s>S</s><span class="hm-ss-expose is-on"></span></span></div></div>
-              </div>
-            </div>
-            <div class="hm-expansion hm-ss-collapse">
-              <div class="hm-expansion-head"><span class="hx-mi">auto_awesome</span>Animations<span class="hm-ss-sum">fade / fade</span></div>
-              <div class="hm-expansion-body">
-                <div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">Entrance</span><span class="hm-ss-input hm-ss-sel">fade</span></div><div class="hm-ss-row"><span class="hm-ss-label">Exit</span><span class="hm-ss-input hm-ss-sel">fade</span></div></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Easing</span><span class="hm-ss-input hm-ss-sel">ease-out</span></div>
-              </div>
-            </div>
-            <div class="hm-ss-section"><span class="hm-ss-btn hm-ss-danger hm-ss-sm">Delete element</span></div>
-          </div>
-        </div>
-      </div>
-      <figcaption>Properties for a nested Text block. Click a section header to open or close it.</figcaption>
-    </figure>
+{{shot:spore_design_layers|Layers for a giveaway template}}
   </div>
   <div>
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Section</th><th>Holds</th></tr></thead>
-    <tbody>
-    <tr><td>Header card</td><td>ID, <em>in &lt;container&gt;</em> or <em>on the canvas</em>, and the block type (read-only; create a new element to use a different type)</td></tr>
-    <tr><td><strong>Element</strong></td><td><strong>ID</strong>: letters, numbers and <code>_</code>, not starting with a number (anything else is changed as you type, and saving refuses IDs that repeat). Renaming updates timer controls and actions that point at it. <strong>Category</strong>, <strong>Move to canvas</strong> when nested. Summary: the category.</td></tr>
-    <tr><td><strong>Layout</strong></td><td><strong>X</strong>, <strong>Y</strong>, <strong>W</strong>, <strong>H</strong>, and Placement in container when nested. Summary: position and size.</td></tr>
-    <tr><td><strong>Visibility</strong></td><td><strong>Start hidden until shown</strong>. Summary: <em>Visible</em> or <em>Starts hidden</em>.</td></tr>
-    <tr><td>Block section</td><td>Only some blocks: Counter, Data display, Timer, Image source, Progress bar, Wheel segments, Result, List, Color stops</td></tr>
-    <tr><td><strong>Transformations</strong></td><td>Map a live value to size, position, rotation or skew. Summary: <em>None</em> or <em>N active</em>.</td></tr>
-    <tr><td><strong>Data feed</strong></td><td>Drive the block from events or live values. See <a href="help:spore_studio_data_feed">Data feeds</a>. Summary: <em>No feed</em>, <em>1 feed</em>, <em>2 feeds</em>…</td></tr>
-    <tr><td><strong>Outputs</strong></td><td>Results the block announces to other templates (wheel, poll, timer, counter, progress bar, list)</td></tr>
-    <tr><td><strong>Appearance</strong></td><td>The block's style properties. <strong>Bold</strong>, <strong>Italic</strong>, <strong>Underline</strong> and <strong>Strikethrough</strong> are one <strong>Style</strong> row of <strong>B</strong> <em>I</em> <u>U</u> <s>S</s> buttons. Summary: font and size.</td></tr>
-    <tr><td><strong>Animations</strong></td><td>Entrance and exit. Summary: their names, or <em>None</em>.</td></tr>
-    </tbody>
-    </table></div>
+    <ol>
+      <li><strong>Group by layer group</strong>. Off (shown): the full front-to-back order. On: blocks listed under their <a href="#layer-groups">layer group</a>.</li>
+      <li>Each top-level block's layer group, as a small chip. Rows inside a container show the block type instead.</li>
+      <li>The eye and lock buttons. They show on the selected row and the row under the pointer, and stay visible while they are on.</li>
+      <li>Blocks inside a container, indented under it.</li>
+    </ol>
   </div>
 </div>
 
-<h3>Start hidden until shown</h3>
-
-<p>When checked, the element starts hidden and appears when a <strong>Show</strong> action runs. If you leave it untouched and the element has a Show binding, it is hidden automatically (the tooltip says <em>Auto: hidden while a Show binding exists</em>). Uncheck it to keep the element visible on load. It works for every block, including centred and bottom-aligned text. If a block is shown again while its exit animation is still playing, it stays visible. On a Poll it means hidden until a poll runs.</p>
-
-<h3>Animations</h3>
-
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Field</th><th>Values</th></tr></thead>
-<tbody>
-<tr><td><strong>Entrance</strong> / <strong>Exit</strong></td><td><code>none</code>, <code>fade</code>, <code>slideIn</code>, <code>slideOut</code>, <code>scaleIn</code>, <code>scaleOut</code>, <code>bounce</code>, <code>typewriter</code>, <code>flip</code>, <code>zoom</code>, <code>spring</code>, <code>blur</code>. They play on every show and hide, from bindings or from <code>sporeShow</code> / <code>sporeHide</code> in Advanced JS.</td></tr>
-<tr><td><strong>Entrance duration (ms)</strong> / <strong>Exit duration (ms)</strong></td><td>0–120000. Default 300.</td></tr>
-<tr><td><strong>Delay before entrance (ms)</strong></td><td>0–120000. Wait after show before the entrance starts.</td></tr>
-<tr><td><strong>Easing</strong></td><td><code>ease</code>, <code>ease-in</code>, <code>ease-out</code> (default), <code>ease-in-out</code>, <code>linear</code></td></tr>
-<tr><td><strong>Then play</strong></td><td>Up to 8 effects played one after another once the entrance finishes (or when the overlay loads, for an element that starts visible): <code>bounce</code>, <code>pulse</code>, <code>shake</code>, <code>wobble</code>, <code>tada</code>, <code>flip</code>, <code>spring</code>, <code>glow</code>, each with its own length (default 600 ms). Hiding the element stops them.</td></tr>
-<tr><td><strong>Repeat while shown</strong> / <strong>Pause between repeats (ms)</strong></td><td>Off by default. On: the effects keep playing, with this pause (default 2000) between rounds, until the element hides.</td></tr>
-</tbody>
+  <thead><tr><th>Do this</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Click a row</td><td>Selects the block on the canvas and in the inspector</td></tr>
+    <tr><td>Drag a row</td><td>Changes the order (a line shows where it will go). Drop on the middle of a container's row to put the block inside; drop between rows outside it to take it out. In the grouped view, dropping in another group moves the block to that group.</td></tr>
+    <tr><td>Double-click a row, or <kbd>F2</kbd></td><td>Renames the block in place. <kbd>Enter</kbd> keeps the name, <kbd>Esc</kbd> cancels. This is the block's name in code, so rules and controls that use it are updated.</td></tr>
+    <tr><td>Right-click a row</td><td>Opens <a href="#the-block-menu">the block menu</a></td></tr>
+  </tbody>
 </table></div>
 
-<p><code>typewriter</code> reveals the element left to right one character's width at a time, so it suits single-line text. <strong>Preview</strong> plays the entrance, the effects and the exit on the canvas. A one-time effect sequence counts toward the template's minimum duration; a repeating one does not. From Advanced JS: <code>sporeRunAnimChain('id')</code>, <code>sporeStopAnimChain('id')</code>.</p>
+<h3>Hide and lock</h3>
 
-<p>Elements with an entrance or exit other than <code>none</code> show an <strong>anim</strong> badge on the canvas.</p>
+<ul>
+  <li>The <strong>eye</strong> hides a block <em>in the editor only</em>, to get it out of the way while you work. It still shows in the overlay.</li>
+  <li>The <strong>lock</strong> stops a block from being clicked or dragged on the canvas. Layers and the inspector can still change it.</li>
+  <li>Hiding or locking a container does the same to everything inside it. Both are remembered per template on this computer and are not saved into the overlay.</li>
+</ul>
+
+<h3>The block menu</h3>
+
+<div class="hx-split">
+  <div>
+{{shot:spore_design_layer_menu|Right-click on a layer row}}
+  </div>
+  <div>
+    <p>The same menu opens from a right-click on a layer row or on a block on the canvas, from <strong>⋯</strong> on the inspector's header card and from <strong>⋯</strong> on the floating toolbar. Greyed-out items say why, for example <em>Already behind the blocks next to it</em>.</p>
+  </div>
+</div>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Item</th><th>Windows / Linux</th><th>macOS</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Select block underneath</strong></td><td><kbd>Ctrl</kbd>-click</td><td><kbd>⌘</kbd>-click</td><td>Canvas only, when another block lies under this one at that spot</td></tr>
+    <tr><td><strong>Duplicate</strong></td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><kbd>⌘</kbd><kbd>D</kbd></td><td>Copies the block (and what is inside it)</td></tr>
+    <tr><td><strong>Bring forward</strong> / <strong>Send backward</strong></td><td><kbd>Ctrl</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌘</kbd><kbd>[</kbd></td><td>One step in front of or behind the block next to it. In the grouped view the step stays inside the block's layer group.</td></tr>
+    <tr><td><strong>Bring to front</strong> / <strong>Send to back</strong></td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>[</kbd></td><td>In front of or behind everything next to it (inside a container: everything else in that container)</td></tr>
+    <tr><td><strong>Hide in editor</strong> / <strong>Show in editor</strong></td><td colspan="2"><kbd>Shift</kbd>+<kbd>H</kbd> on a layer row</td><td>The eye</td></tr>
+    <tr><td><strong>Lock</strong> / <strong>Unlock</strong></td><td colspan="2"><kbd>Shift</kbd>+<kbd>L</kbd> on a layer row</td><td>The lock</td></tr>
+    <tr><td><strong>Rename…</strong></td><td colspan="2"><kbd>F2</kbd></td><td>Renames it in Layers</td></tr>
+    <tr><td><strong>Delete</strong></td><td><kbd>Delete</kbd></td><td><kbd>⌫</kbd></td><td>Removes the block and everything inside it</td></tr>
+  </tbody>
+</table></div>
+
+<p>On a legacy template only Hide and Lock are offered: its own HTML decides the order and names.</p>
+
+<h3>Use Layers from the keyboard</h3>
+
+<p>Layers is one stop in the <kbd>Tab</kbd> order. On a focused row: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> move between rows, <kbd>Enter</kbd> or <kbd>Space</kbd> selects the block, <kbd>→</kbd> moves to the eye and lock buttons (<kbd>←</kbd> or <kbd>Esc</kbd> back), and the shortcuts in the table above work on the focused row, including <kbd>Delete</kbd> and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd>.</p>
+
+<h2>Layer groups</h2>
+
+<p>A layer group is a name a block is filed under, such as <em>Background</em>, <em>Winner</em> or <em>Counter</em>. Turn on <strong>Group by layer group</strong> in Layers to list blocks under their groups. The saved settings are grouped the same way, so each group becomes a heading in <a href="help:template_configuration">Source Settings</a>. Older versions called layer groups categories.</p>
+
+<div class="hx-split">
+  <div>
+{{shot:spore_design_layers_grouped|Layers grouped by layer group}}
+  </div>
+  <div>
+    <p>In the grouped view the group holding the front-most block comes first. Inside a group, higher is still in front.</p>
+    <p>Each group heading has a <strong>+</strong> (marker 1): click it, then click or drag a block in the Add panel, and that one block goes into this group. The Add panel's hint says so: <em>Click a block to add it to “Confetti”…</em></p>
+  </div>
+</div>
+
+<p><strong>Which group a new block gets</strong>, first match wins:</p>
+<ol>
+  <li>Dropped inside a container: the container's group.</li>
+  <li>Added after clicking a group's <strong>+</strong> in Layers: that group.</li>
+  <li>Otherwise a group named after the block type: an existing one if there is one (<em>counter</em> for a Counter), else a new one (<em>Shape</em>).</li>
+</ol>
+<p>What is selected never decides: a Shape added while a counter is selected still goes to <em>Shape</em>.</p>
+
+<p>To change a block's group, type a new name in <span class="hx-path"><span>Design</span><span>Element info</span><span>Layer group</span></span>, or drag its row into another group in the grouped view. A block inside a container always goes with its container's group; its Layer group box shows that group greyed out, with <em>Goes with its container</em>.</p>
+
+<h2>The Design tab</h2>
+
+<p>Select a block and the inspector's <strong>Design</strong> tab shows its settings in folding sections. A closed section shows a one-line summary on the right, such as <em>260, 300 · 1400×140</em> for Position or <em>Starts hidden</em> for Visibility. Click a section header to open or close it; the editor remembers which sections you keep open. <strong>Content</strong> and <strong>Style</strong> start open.</p>
+
+<div class="hx-split">
+  <div>
+{{shot:spore_design_sections|The Design tab for a text block, every section closed}}
+  </div>
+  <div>
+    <ol>
+      <li>The header card: the block's icon and name, its type and where it sits (<em>on the canvas</em>, or <em>in</em> a container). <strong>⋯</strong> opens <a href="#the-block-menu">the block menu</a>. The type can't be changed; add a new block for a different type.</li>
+      <li>The <strong>Advanced</strong> divider. The sections above it are what most blocks need; the ones below are for live data and fine control.</li>
+    </ol>
+  </div>
+</div>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Section</th><th>Holds</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Content</strong></td><td>What the block shows or says: its text, file, poll words, timer start, wheel slices, color stops and so on. Blocks with special settings (Counter, Data display, Timer, Image source, Progress bar, Slices and Result on a wheel, List, Color stops) have them here. Summary: the words it shows, the file it plays, or a count.</td></tr>
+    <tr><td><strong>Style</strong></td><td>Colors, fonts, sizes, borders and the other looks, in small groups such as Text, Alignment &amp; spacing, Background &amp; highlight. Bold, Italic, Underline and Strikethrough are one <strong>Text style</strong> row of B I U S buttons. Summary: font and size.</td></tr>
+    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels, and <a href="#containers-on-the-canvas">Placement in container</a> for a block inside a container. Summary: position and size.</td></tr>
+    <tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: <em>Auto</em>, <em>Start hidden until shown</em> or <em>Start visible</em>. Auto hides the block while it has a Show rule that is on. See <a href="help:spore_studio_bindings">Rules</a>. Summary: Visible or Starts hidden.</td></tr>
+    <tr><td><strong>Live data</strong></td><td>Drives the block from events, live values or another template's output. See <a href="help:spore_studio_data_feed">Live data</a>. Summary: No feed, 1 feed…</td></tr>
+    <tr><td><strong>Transformations</strong></td><td>Grows, moves, rotates or skews the block from a live value (below). Summary: None or how many are on.</td></tr>
+    <tr><td><strong>Outputs</strong></td><td>Only some blocks (wheel, poll, timer, counter, progress bar, list): results the block announces for other templates to use. Summary: how many are on.</td></tr>
+    <tr><td><strong>Element info</strong></td><td><strong>Name (used in code)</strong>, <strong>Layer group</strong>, <strong>Move to canvas</strong> for a block inside a container, and <strong>Delete element</strong>. Summary: the layer group.</td></tr>
+  </tbody>
+</table></div>
+
+<p><strong>Name (used in code)</strong> is the block's ID: letters, numbers and _ only, not starting with a number. Anything else is changed as you type, and two blocks can't share a name. Renaming updates the rules and timer controls that use it. Renaming in Layers does the same thing. <strong>Delete element</strong> removes the block and everything inside it.</p>
+
+<h3>Style and Source Settings</h3>
+
+<div class="hx-split">
+  <div>
+{{shot:spore_design_style|Style for a text block}}
+  </div>
+  <div>
+    <ol>
+      <li>The <strong>Text style</strong> row: B I U S, each with its own chip.</li>
+      <li>A <strong>Show in Source Settings</strong> chip, here lit.</li>
+    </ol>
+    <p>Most settings in Content and Style have a small sliders chip at the right end of the label. Lit up in the accent color means the setting also shows in Source Settings, so it can be changed without opening Spore Studio. Click the chip to turn it on or off. A one-line legend at the top of the first section that has chips explains this. New blocks start with it on.</p>
+  </div>
+</div>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Chip lit (on)</th><th>Chip not lit (off)</th></tr></thead>
+  <tbody>
+    <tr><td>Value stored in <code>template_configs/{name}.json</code></td><td>Value written into the overlay's HTML only</td></tr>
+    <tr><td>Can be changed later in <a href="help:template_configuration">Source Settings</a> and <a href="help:source_controls">Source Controls</a></td><td>Fixed until you change it in Spore Studio and save</td></tr>
+  </tbody>
+</table></div>
+
+<p>Light the chip on the colors, text and web addresses you change often on stream. Leave it off for sizes you don't need to change live.</p>
+
+<h3>Fonts</h3>
+
+<p>The <strong>Font</strong> list shows each font by its real name (<em>Alfa Slab One</em>, <em>Roboto</em>), not its file name. The list holds the fonts that come with Mycelian. A font that isn't one of them, such as the default <em>Arial</em> or another font installed on your computer, shows as itself. Pick <strong>(custom name…)</strong> to type a font family name or a .ttf file name.</p>
+
+<h3>Colors and gradients</h3>
+
+<p>A color row has a swatch and a text box. Click the swatch to open the <a href="help:color_picker">color picker</a>, titled with the setting's name. The canvas follows while you pick; <strong>Done</strong> or a click outside keeps the color, <strong>Cancel</strong> or <kbd>Esc</kbd> puts the old one back. The opacity bar and chips make a color see-through, down to <strong>Fully transparent</strong>. Fills (Background, Fill, Highlight background and some block colors such as a progress bar's fill) also get a <strong>Gradient</strong> tab for linear and radial gradients. You can type any CSS color into the text box too, and a CSS gradient on a fill.</p>
 
 <h3>Transformations</h3>
 
-<p><strong>Transformations</strong> map a live value onto a block. The same section on the <strong>Canvas</strong> tab maps a value onto the whole template. Both can be on at once: the canvas transform applies first, and the block adds its own on top.</p>
-
-<figure class="hx-figure">
-  <div class="hm hm-ss hm-ss-narrow">
-    <div class="hm-ss-body hm-ss-inspector-only">
-      <div class="hm-ss-right">
-        <div class="hm-ss-section">
-          <div class="hm-ss-card">
-            <div class="hm-ss-card-head"><span class="hm-switch is-on"><i></i></span>Size<span class="hm-ss-x"><span class="hm-ss-btn hm-ss-sm">Remove</span></span></div>
-            <div class="hm-ss-pair">
-              <div class="hm-ss-row"><span class="hm-ss-label">Property</span><span class="hm-ss-input hm-ss-sel">Size</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Origin</span><span class="hm-ss-input hm-ss-sel">Center</span></div>
-            </div>
-            <div class="hm-ss-pair">
-              <div class="hm-ss-row"><span class="hm-ss-label">Input min</span><span class="hm-ss-input">0</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Input max</span><span class="hm-ss-input">1000</span></div>
-            </div>
-            <div class="hm-ss-pair">
-              <div class="hm-ss-row"><span class="hm-ss-label">Output min</span><span class="hm-ss-input">1</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Output max</span><span class="hm-ss-input">2</span></div>
-            </div>
-            <span class="hm-check"><i></i>Use a fixed number</span>
-            <div class="hm-ss-row"><span class="hm-ss-label">Run when</span><span class="hm-ss-input hm-ss-sel">A live value (a data source)</span></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Data source</span><span class="hm-ss-input hm-ss-sel">bit_count</span></div>
-          </div>
-          <span class="hm-ss-btn hm-ss-primary hm-ss-sm">+ Add transform</span>
-        </div>
-      </div>
-    </div>
-  </div>
-  <figcaption>A transform that grows a counter from normal size at 0 to double size at 1000. The switch turns the rule on or off.</figcaption>
-</figure>
+<p>Transformations change a block's size, position, rotation or skew from a live value, for example a counter that grows as the bit total rises. A transform set on the whole template (in Template settings) works the same way; when both are on, the template's applies first and the block's adds on top. Click <strong>+ Add transform</strong>; each transform is a card with a switch to turn it on or off and <strong>Remove</strong>.</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Field</th><th>What it does</th></tr></thead>
-<tbody>
-<tr><td><strong>Property</strong></td><td><strong>Size</strong>, <strong>Move X</strong>, <strong>Move Y</strong>, <strong>Rotate</strong>, <strong>Skew X</strong> or <strong>Skew Y</strong></td></tr>
-<tr><td><strong>Origin</strong></td><td>The pivot for size, rotate and skew: Center, Top left, Top center, Top right, Center left, Center right, Bottom left, Bottom center, Bottom right. When several rules are on, the last enabled rule's origin is used.</td></tr>
-<tr><td><strong>Input min</strong> / <strong>Input max</strong></td><td>The source range</td></tr>
-<tr><td><strong>Output min</strong> / <strong>Output max</strong></td><td>The result. Size is a multiplier where 1 is unchanged. Move is pixels. Rotate and skew are degrees. Values between are interpolated.</td></tr>
-<tr><td><strong>Run when</strong> and the rows under it</td><td>The input, picked the same way as a <a href="help:spore_studio_data_feed">Data feed</a> source: a live value (a counter, a session stat), an event's field, or another template's output. On a Counter block the rule starts with that counter's own value.</td></tr>
-<tr><td><strong>Use a fixed number</strong></td><td>Ignore the live source and map a <strong>Fixed number</strong> instead</td></tr>
-</tbody>
+  <thead><tr><th>Field</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Property</strong></td><td>Size, Move X, Move Y, Rotate, Skew X or Skew Y</td></tr>
+    <tr><td><strong>Origin</strong></td><td>The pivot for size, rotate and skew: Center, Top left, Top center, Top right, Center left, Center right, Bottom left, Bottom center or Bottom right. With several transforms on, the last one's origin is used.</td></tr>
+    <tr><td><strong>Input min</strong> / <strong>Input max</strong></td><td>The range of the live value</td></tr>
+    <tr><td><strong>Output min</strong> / <strong>Output max</strong></td><td>The result. Size is a multiplier where 1 is unchanged; Move is pixels; Rotate and skew are degrees. Values in between are worked out along the way.</td></tr>
+    <tr><td>The value that drives it</td><td>Picked the same way as a <a href="help:spore_studio_data_feed">Live data</a> source: a live value (a counter, a stream stat), an event's field, or another template's output. On a Counter block it starts with that counter's own value.</td></tr>
+    <tr><td><strong>Use a fixed number</strong></td><td>Ignores the live value and uses a <strong>Fixed number</strong> instead</td></tr>
+  </tbody>
 </table></div>
 
-<h3>Colors</h3>
+<h3>Text, Counter and Data display</h3>
 
-<p>A color row has a swatch and a text box. Click the swatch to open the <a href="help:color_picker">color picker</a>, titled with the property's name; the canvas follows while you pick, <strong>Done</strong> or a click outside keeps the color, and <strong>Cancel</strong> or <kbd>Esc</kbd> puts the old one back. The opacity bar and chips make a color see-through, down to {{icon:block}} <strong>Fully transparent</strong>. Fills (<strong>Background</strong>, <strong>Fill</strong>, <strong>Highlight background</strong> and a few block colors such as a progress bar's <strong>Fill color</strong>) also get a <strong>Gradient</strong> tab for linear and radial gradients. You can type any value into the text box too, including a CSS gradient on a fill.</p>
+<p>A Text block is words you type. A <a href="help:spore_studio_counters">Counter</a> holds a number that rules change, and a Data display shows one live value (see <a href="help:spore_studio_data_sources">Data sources</a>). Older templates that used a Text block in counter or data mode are converted to the new block types when you open them, and stay that way after you save. An Image can switch pictures by a counter's value (<em>From counter</em>); see <a href="help:spore_studio_counters">Counters</a>.</p>
 
-<h2>Show in Source Settings</h2>
+<h2>Motion</h2>
 
-<p>Most rows in <strong>Appearance</strong> and the block sections have a small {{icon:tune}} sliders chip at the right end of the label. Click it to turn it on or off: lit up in the accent color means on. Its tooltip reads <em>Show in Source Settings. When off, the value is written into the HTML only.</em> A one-line legend at the top of Appearance explains the chip. New elements start with it on. On the <strong>Style</strong> row each of B, I, U and S has its own chip.</p>
+<p>The <strong>Motion</strong> tab (or <strong>Animate</strong> on the floating toolbar) sets how a block comes in and goes out, and effects that play after the entrance. Show and Hide rules play these animations. Blocks with an entrance or exit show an <em>anim</em> badge on the canvas while Outlines is on. Every setting is explained in <a href="help:spore_studio_bindings">Rules</a>, under <em>Show rules and the Motion tab</em>.</p>
+
+<h2>Media</h2>
+
+<p>Click <strong>Media</strong> in the left rail. Each template has its own folder, <code>assets/{template_name}/</code>, for images, video, sound and fonts. Each file shows as a card with a thumbnail (or an icon for sound, video and fonts), its name and its kind; the number next to the title is how many files there are.</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Lit (on)</th><th>Not lit (off)</th></tr></thead>
-<tbody>
-<tr><td>Value stored in <code>template_configs/{name}.json</code></td><td>Value written into the generated HTML only</td></tr>
-<tr><td>Editable later in <a href="help:template_configuration">Source Settings</a> and <a href="help:source_controls">Source Controls</a></td><td>Fixed until you change it in Spore Studio and save</td></tr>
-</tbody>
+  <thead><tr><th>Do this</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>{{icon:upload}} <strong>Upload</strong></td><td>Copies the files you pick into the template's folder</td></tr>
+    <tr><td>{{icon:folder}} <strong>Reveal folder</strong></td><td>Opens the folder on your computer</td></tr>
+    <tr><td>Drag a file onto the canvas</td><td>Adds an Image, Video or Audio block for it where you drop it</td></tr>
+    <tr><td>Double-click a file, or press <kbd>Enter</kbd> on it</td><td>With a block of the same kind selected (an image for a picture), puts the file in that block. Otherwise adds a new block for it in the middle of the canvas.</td></tr>
+    <tr><td>{{icon:delete}} on a file</td><td>Asks <em>Delete {file}?</em>; <strong>Delete file</strong> removes it from the folder</td></tr>
+    <tr><td>Copy files into the folder yourself</td><td>The list updates on its own while the editor is open</td></tr>
+  </tbody>
 </table></div>
 
-<div class="hx-callout hx-tip"><p>Light the chip on the colors, text and URLs you change often on stream. Leave it off for sizes you do not need to change live.</p></div>
+<p>Fonts can't go on the canvas. An empty folder shows <em>Drop images, sounds or videos here, or click Upload.</em> Saved overlays load their files from the overlay server, for example:</p>
 
-<h2>Text, Counter and Data display</h2>
+<pre>/assets/my_alert/alert.gif
+/assets/my_alert/sfx.mp3</pre>
 
-<p><strong>Text</strong> is static copy. A <strong>Counter</strong> block holds a number with rules, and a <strong>Data display</strong> block shows a live value. Older templates that used a Text block in counter or data mode are converted to the new block types when you open them, and stay that way after you save.</p>
+<h2>Canvas size and other template settings</h2>
 
-<ul>
-<li>Counter and Data display have a <strong>Value change animation</strong> section (<code>tick_up</code>, fade-in and others), separate from Entrance and Exit. See <a href="help:spore_studio_counters">Counters</a> and <a href="help:spore_studio_data_sources">Data sources</a>.</li>
-<li><strong>Image</strong> can use <strong>From counter (ranges)</strong> to swap art by a counter's value. See <a href="help:spore_studio_counters">Counters</a>.</li>
-</ul>
-
-<h2>Canvas tab</h2>
-
-<p>The <strong>Canvas</strong> inspector tab holds settings for the whole template.</p>
-
-<div class="hx-split">
-  <div>
-    <figure class="hx-figure">
-      <div class="hm hm-ss">
-        <div class="hm-ss-body hm-ss-inspector-only">
-          <div class="hm-ss-right">
-            <div class="hm-ss-tabs"><span class="hm-ss-tab"><span class="hx-mi">tune</span><b>Properties</b></span><span class="hm-ss-tab"><span class="hx-mi">bolt</span><b>Bindings</b></span><span class="hm-ss-tab"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span><span class="hm-ss-tab"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span><span class="hm-ss-tab"><span class="hx-mi">code</span><b>Advanced JS</b></span><span class="hm-ss-tab is-active"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span></div>
-            <div class="hm-ss-panecard">
-              <div class="hm-ss-ph"><span class="hx-mi">grid_3x3</span>Canvas</div>
-              <div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">Width (px)</span><span class="hm-ss-input">800</span></div><div class="hm-ss-row"><span class="hm-ss-label">Height (px)</span><span class="hm-ss-input">200</span></div></div>
-              <span class="hm-ss-btn hm-ss-wide"><span class="hx-mi">check_box_outline_blank</span>Match canvas to root container</span>
-              <div class="hm-ss-row"><span class="hm-ss-label">Alert system</span><span class="hm-ss-input hm-ss-sel">Queue (next_alert; emit alert_complete in Advanced JS if you use the alert queue)</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Title</span><span class="hm-ss-input">Follow alert</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Duration (seconds)</span><span class="hm-ss-input">6</span></div>
-              <div class="hm-row hm-between hm-nowrap"><span class="hm-ss-hint">Minimum from layout: 5.6s</span><span class="hm-ss-btn hm-ss-sm">Reset to minimum</span></div>
-              <span class="hm-switch"><i></i>Queued</span>
-            </div>
-            <div class="hm-ss-panecard">
-              <div class="hm-ss-ph"><span class="hx-mi">rotate_right</span>Transformations</div>
-              <span class="hm-ss-hint">These apply to the whole canvas. A block can add its own transform on top.</span>
-              <div class="hm-ss-empty">No canvas transform yet. One here moves, sizes, rotates, or skews the whole template.</div>
-              <span class="hm-ss-btn hm-ss-primary hm-ss-sm" style="align-self:flex-start">+ Add transform</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>The Canvas tab. The Queued switch is clickable here but saves nothing.</figcaption>
-    </figure>
-  </div>
-  <div>
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Field</th><th>Purpose</th></tr></thead>
-    <tbody>
-    <tr><td><strong>Width / Height (px)</strong></td><td>Design size, at least 50 px, at most 7680 × 4320. Match your OBS browser source.</td></tr>
-    <tr><td><strong>Match canvas to root container</strong></td><td>Sets the canvas to the size of the only top-level container</td></tr>
-    <tr><td><strong>Alert system</strong></td><td>Queue or Instant (below)</td></tr>
-    <tr><td><strong>Title</strong></td><td>The name shown in Source Settings</td></tr>
-    <tr><td><strong>Duration (seconds)</strong></td><td>0.1–600. Saved to the config as <code>Duration</code>. Used when this template holds the alert queue for a point reward.</td></tr>
-    <tr><td><strong>Minimum from layout</strong></td><td>The shortest time your animations, bindings and fades need, counting each element's own exit animation. The overlay always runs at least this long. Duration keeps the number you typed, so if you remove a long binding it drops back to your number.</td></tr>
-    <tr><td><strong>Reset to minimum</strong></td><td>Sets Duration to that minimum</td></tr>
-    <tr><td><strong>Queued</strong></td><td>When on, a channel point reward whose title matches this template's name holds the main alert queue for <strong>Duration</strong></td></tr>
-    </tbody>
-    </table></div>
-  </div>
-</div>
-
-<h3>Queue vs Instant</h3>
+<p>Settings for the whole template live in <strong>Settings</strong> in the left rail (the <strong>Template settings</strong> sheet), or in the summary the inspector shows when nothing is selected. The <a href="help:spore_studio_overview">Overview</a> walks through every section. The ones that shape the layout:</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Value</th><th>Card in the New template dialog</th><th>Label in the Canvas tab dropdown</th><th>Use it for</th></tr></thead>
-<tbody>
-<tr><td><code>queue</code></td><td><strong>Queued</strong></td><td>Queue (next_alert; emit alert_complete in Advanced JS if you use the alert queue)</td><td>Full-screen alerts that take turns in the alert queue</td></tr>
-<tr><td><code>instant</code></td><td><strong>Instant</strong></td><td>Instant (instant_alert)</td><td>Sub bars, counters and HUD pieces that must not hold up the queue</td></tr>
-</tbody>
+  <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Canvas size</strong></td><td>Preset cards or W and H in pixels, from 50 up to 7680 × 4320. Match the size of the browser source in OBS. <strong>Fit canvas to the outer Container</strong> sets the canvas to the size of the one container everything sits in.</td></tr>
+    <tr><td><strong>How long it stays on screen</strong></td><td>0.1 to 600 seconds. The editor works out the shortest time your animations and rules need and won't let the overlay finish sooner; <strong>Reset to minimum</strong> sets that time.</td></tr>
+    <tr><td><strong>When an alert is already playing</strong></td><td><strong>Wait its turn</strong> (shows each alert when its turn comes in the alert queue) or <strong>Play right away</strong> (shows each alert the moment it arrives). Only matters for templates that show alerts. A Wait its turn template tells the queue when it is done by itself; you don't need any code for that.</td></tr>
+  </tbody>
 </table></div>
-
-<div class="hx-callout hx-note"><p>A Queue template handles the alert queue for you. For each <code>next_alert</code> it runs your bindings, holds for <strong>Duration</strong> (or the alert's own <code>duration</code>) and while its media is still playing, then tells the queue it is done. It only does this when it is one of the alert's <code>queue_holders</code>, normally <code>alerts</code> plus a matching Queued point-reward template. You do not need to send <code>alert_complete</code> yourself, despite what the dropdown label and the <strong>Queued</strong> card in the New template dialog say. See <a href="help:spore_studio_advanced_js">Advanced JS</a>.</p></div>
-
-<h2>Other inspector tabs</h2>
-
-<ul>
-<li><strong>Source Controls</strong> builds the live controls for the <a href="help:source_controls">Source Controls</a> tab: pause buttons, counter controls, toggles and custom socket actions. See <a href="help:spore_studio_dynamic_controls">Dynamic controls</a>.</li>
-<li><strong>Stream Deck</strong> defines this template's Stream Deck actions. See <a href="help:spore_studio_streamdeck">Stream Deck actions</a>.</li>
-</ul>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Event bindings</strong><span class="hx-card-text">Make the layout react to events</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">Make blocks react to stream events</span></span></a>
   <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Widget reference</strong><span class="hx-card-text">Every block's settings</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Drive blocks from live values</span></span></a>
   <a class="hx-card" href="help:spore_studio_examples">{{icon:menu_book}}<span><strong>Examples and recipes</strong><span class="hx-card-text">Full walkthroughs</span></span></a>
 </div>

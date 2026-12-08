@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import os
+import struct
 import sys
 from pathlib import Path
 
@@ -125,4 +127,60 @@ def test_get_font_registry(fonts):
         "url": "/assets/default_assets/fonts/Renogare.ttf",
         "css_family": "spore-font-Renogare_ttf",
         "label": "Renogare",
+        "name": "Renogare",
     }]}
+
+
+def _sfnt(names, tag=b"\x00\x01\x00\x00", base=0):
+    """A tiny sfnt with only a ``name`` table: names is [(platform, encoding, language, name_id, text)].
+
+    base: where the sfnt starts in the file (table offsets count from the file start, as in a .ttc).
+    """
+    records, blob = [], b""
+    for platform, encoding, language, name_id, text in names:
+        raw = text.encode("mac_roman" if platform == 1 else "utf-16-be")
+        records.append(struct.pack(">6H", platform, encoding, language, name_id, len(raw), len(blob)))
+        blob += raw
+    table = struct.pack(">3H", 0, len(records), 6 + 12 * len(records)) + b"".join(records) + blob
+    header = tag + struct.pack(">4H", 1, 16, 0, 0)
+    return header + b"name" + struct.pack(">3I", 0, base + 12 + 16, len(table)) + table
+
+
+def _win(name_id, text, language=0x409):
+    return (3, 1, language, name_id, text)
+
+
+def test_display_names_come_from_the_font_name_table(fonts):
+    (fonts / "calibrib.ttf").write_bytes(_sfnt([_win(1, "Calibri"), _win(2, "Bold"), _win(1, "Kalibri", 0x407)]))
+    (fonts / "Roboto-Regular.ttf").write_bytes(_sfnt([_win(1, "Roboto"), _win(2, "Regular")]))
+    # Typographic family / style (16 / 17) win over the legacy pair.
+    (fonts / "TW-XLI.ttf").write_bytes(_sfnt([_win(1, "Titillium Web ExtraLight"), _win(2, "Italic"),
+                                             _win(16, "Titillium Web"), _win(17, "ExtraLight Italic")]))
+    (fonts / "Mac.otf").write_bytes(_sfnt([(1, 0, 0, 1, "Old Mac"), (1, 0, 0, 2, "Oblique")], tag=b"OTTO"))
+    (fonts / "Coll.ttf").write_bytes(b"ttcf" + struct.pack(">HHI", 1, 0, 1) + struct.pack(">I", 16)
+                                     + _sfnt([_win(1, "Sitka"), _win(2, "Bold")], base=16))
+    (fonts / "Squashed.woff2").write_bytes(b"wOF2" + b"\0" * 40)
+    (fonts / "junk.ttf").write_bytes(b"\x00\x01\x00\x00\xff\xff")
+    (fonts / "TrajanA.ttf").write_bytes(_sfnt([_win(1, "Trajan Pro")]))
+    (fonts / "TrajanB.otf").write_bytes(_sfnt([_win(1, "Trajan Pro")]))
+    shown = {f["filename"]: f["name"] for f in fr.get_font_registry()["fonts"]}
+    assert shown == {
+        "calibrib.ttf": "Calibri Bold", "Roboto-Regular.ttf": "Roboto", "TW-XLI.ttf": "Titillium Web ExtraLight Italic",
+        "Mac.otf": "Old Mac Oblique", "Coll.ttf": "Sitka Bold", "Squashed.woff2": "Squashed", "junk.ttf": "junk",
+        "TrajanA.ttf": "Trajan Pro (TrajanA.ttf)", "TrajanB.otf": "Trajan Pro (TrajanB.otf)",
+    }
+    # Listed by the name people see; the file stays the value (and label stays the stem saved templates may use).
+    listed = fr.get_font_registry()["fonts"]
+    assert [f["name"] for f in listed] == sorted((f["name"] for f in listed), key=str.lower)
+    assert next(f for f in listed if f["filename"] == "calibrib.ttf")["label"] == "calibrib"
+
+
+def test_display_name_is_read_again_when_the_file_changes(fonts):
+    path = fonts / "a.ttf"
+    path.write_bytes(_sfnt([_win(1, "First")]))
+    assert fr.font_display_name("a.ttf") == "First"
+    path.write_bytes(_sfnt([_win(1, "Second One"), _win(2, "Bold")]))
+    os.utime(path, (1, 1))
+    assert fr.font_display_name("a.ttf") == "Second One Bold"
+    assert fr.font_display_name("missing.ttf") == "missing"
+    assert fr.read_font_names(str(fonts / "missing.ttf")) == ("", "")

@@ -38,6 +38,16 @@ test("mergeSocketOptions starts from the defaults and lets callers override", ()
     assert.equal(I.DEFAULT_SOCKET_OPTS.timeout, 20000);
 });
 
+test("a preview page passes its preview token in the socket handshake (not via the shared cookie)", () => {
+    const { I } = setup("http://127.0.0.1:5000/giveaway?__preview_token=ss-ab%2Bc&_cb=1");
+    assert.equal(I.previewTokenFromUrl(), "ss-ab+c");
+    assert.deepEqual(plain(I.mergeSocketOptions()).query, { __preview_token: "ss-ab+c" });
+    // A caller's own query wins; a normal overlay (no token) sends none.
+    assert.deepEqual(plain(I.mergeSocketOptions({ socketOptions: { query: { a: 1 } } })).query, { a: 1 });
+    const plainPage = setup("http://127.0.0.1:5000/giveaway");
+    assert.equal(plain(plainPage.I.mergeSocketOptions()).query, undefined);
+});
+
 test("runSporeRecovery calls the spore runtime hooks when present", () => {
     const { O, win } = setup();
     const calls = [];

@@ -79,11 +79,65 @@ def test_install_routes_the_page_event(monkeypatch):
     ui_shortcuts.install()
     assert seen == {layout_events.EVENT_SAVE_SHORTCUT: ui_shortcuts.handle_save_shortcut,
                     layout_events.EVENT_SPORE_DIRTY: ui_shortcuts._on_spore_dirty,
-                    layout_events.EVENT_PALETTE: ui_shortcuts._on_palette}
+                    layout_events.EVENT_SPORE_HOST: ui_shortcuts._on_spore_host,
+                    layout_events.EVENT_PALETTE: ui_shortcuts._on_palette,
+                    layout_events.EVENT_HELP: ui_shortcuts._on_help}
     assert layout_events.EVENT_SPORE_DIRTY in layout_events.EVENTS
     assert "'mycelian-spore-dirty'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
     assert "contentWindow === e.source" in ui_shortcuts.SHORTCUTS_HEAD_HTML  # only our own frames
+    # Reload / Open in browser / ready from the editor's top bar: known actions only.
+    assert layout_events.EVENT_SPORE_HOST in layout_events.EVENTS
+    assert "'mycelian-spore-host'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
+    assert "action !== 'open-external'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
     assert layout_events.EVENT_SAVE_SHORTCUT in layout_events.EVENTS
     js = ui_shortcuts.SHORTCUTS_HEAD_HTML
     # Ctrl on Windows/Linux, Cmd on macOS; leaves keys someone else handled alone.
     assert "e.metaKey || e.ctrlKey" in js and "defaultPrevented" in js and "'mycelian-save'" in js
+
+
+def test_editor_host_requests_reach_the_editor_view(monkeypatch):
+    from types import SimpleNamespace
+    from modules.uiwindows.spore_studio import editor_view
+
+    seen = []
+    monkeypatch.setattr(editor_view, "on_editor_host", lambda event: seen.append(event.args))
+    ui_shortcuts._on_spore_host(SimpleNamespace(args={"action": "ready"}))
+    assert seen == [{"action": "ready"}]
+
+
+def test_help_requests_from_our_frames_open_the_help_window(monkeypatch):
+    from types import SimpleNamespace
+    from modules.help_system import help_browser
+
+    opened = []
+    monkeypatch.setattr(help_browser, "show_help_browser", lambda topic_id=None, category=None: opened.append(topic_id))
+    ui_shortcuts._on_help(SimpleNamespace(args={"topic": "spore_studio_overview"}))
+    ui_shortcuts._on_help(SimpleNamespace(args={"topic": "../../etc"}))  # not a topic id: help home
+    ui_shortcuts._on_help(SimpleNamespace(args=None))
+    assert opened == ["spore_studio_overview", None, None]
+    monkeypatch.setattr(help_browser, "show_help_browser", lambda **_k: (_ for _ in ()).throw(RuntimeError()))
+    ui_shortcuts._on_help(SimpleNamespace(args={"topic": "x"}))  # logged, not raised
+    js = ui_shortcuts.SHORTCUTS_HEAD_HTML
+    assert "'mycelian-open-help'" in js and "'mycelian-help'" in js
+    assert layout_events.EVENT_HELP in layout_events.EVENTS
+
+
+def test_f1_opens_help_for_the_tab_in_front(monkeypatch):
+    from types import SimpleNamespace
+    from modules.help_system import contextual_help, help_browser
+
+    js = ui_shortcuts.SHORTCUTS_HEAD_HTML
+    assert "e.key !== 'F1'" in js and "context: true" in js  # the page reports F1 as a help request
+    opened = []
+    monkeypatch.setattr(help_browser, "show_help_browser", lambda topic_id=None, category=None: opened.append(("browser", topic_id)))
+    monkeypatch.setattr(contextual_help, "_open_help_target", lambda target: opened.append(("target", target)))
+    monkeypatch.setattr(contextual_help, "get_current_tab_context", lambda: ("Alerts", None))
+    ui_shortcuts._on_help(SimpleNamespace(args={"topic": "", "context": True}))
+    assert opened == [("target", contextual_help.get_help_target_for_tab("Alerts", None))]
+    # A tab with no help of its own: the help home.
+    monkeypatch.setattr(contextual_help, "get_current_tab_context", lambda: ("unknown", None))
+    ui_shortcuts._on_help(SimpleNamespace(args={"topic": "", "context": True}))
+    assert opened[-1] == ("browser", None)
+    # A topic from an embedded editor still wins over the tab in front.
+    ui_shortcuts._on_help(SimpleNamespace(args={"topic": "spore_studio_overview", "context": True}))
+    assert opened[-1] == ("browser", "spore_studio_overview")

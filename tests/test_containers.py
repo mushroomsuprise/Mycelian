@@ -81,7 +81,7 @@ def _rect(layout, slot_id):
 class RouteValidationTests(unittest.TestCase):
     def test_suggest_route_slugifies(self) -> None:
         self.assertEqual(suggest_route("My Layout"), "my_layout")
-        self.assertEqual(suggest_route("api"), "container")
+        self.assertEqual(suggest_route("api"), "scene")
 
     def test_rejects_reserved_and_punctuation(self) -> None:
         with self.assertRaises(ContainerError):

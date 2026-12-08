@@ -36,6 +36,7 @@
             width: 100%;
             height: 100%;
             object-fit: cover;
+            border-radius: inherit;
         }
 
         .spore-element[data-spore-hidden="true"] {
@@ -79,6 +80,7 @@
                 }
                 el.style.animationDuration = '';
                 el.style.animationTimingFunction = '';
+                el.style.visibility = '';
                 el.setAttribute('data-spore-hidden', 'true');
             }
             sporeShownIds = {};
@@ -119,7 +121,7 @@
             var cfg = sporeReadAnimConfig(el, override);
             var cls = sporeAnimClassFor(cfg.animIn, 'in');
             if (!cls || cfg.animIn === 'none') { if (done) { done(); } return; }
-            var ms = Math.max(0, cfg.animInMs || 300);
+            var ms = cfg.animInMs == null ? 300 : Math.max(0, cfg.animInMs);
             el.classList.remove(cls);
             void el.offsetWidth;
             el.style.animationDuration = (ms / 1000) + 's';
@@ -137,7 +139,7 @@
             var cfg = sporeReadAnimConfig(el, override);
             var cls = sporeAnimClassFor(cfg.animOut, 'out');
             if (!cls || cfg.animOut === 'none') { if (done) { done(); } return; }
-            var ms = Math.max(0, cfg.animOutMs || 300);
+            var ms = cfg.animOutMs == null ? 300 : Math.max(0, cfg.animOutMs);
             el.classList.remove(cls);
             void el.offsetWidth;
             el.style.animationDuration = (ms / 1000) + 's';
@@ -156,9 +158,20 @@
             if (el.getAttribute('data-spore-hidden') === 'true') { sporeShownIds[id] = true; }
             /* A show cancels a hide whose fade-out is still running. */
             el._sporeVisToken = (el._sporeVisToken || 0) + 1;
-            el.removeAttribute('data-spore-hidden');
             var cfg = sporeReadAnimConfig(el, override);
-            var run = function () { sporeAnimateIn(el, override, null); };
+            var showToken = el._sporeVisToken;
+            /* Laid out at once but invisible until the entrance delay ends. */
+            el.style.visibility = cfg.delayMs > 0 ? 'hidden' : '';
+            el.removeAttribute('data-spore-hidden');
+            var run = function () {
+                if (el._sporeVisToken !== showToken) {
+                    /* A hide or a newer show took over. */
+                    if (el.getAttribute('data-spore-hidden') === 'true') { el.style.visibility = ''; }
+                    return;
+                }
+                el.style.visibility = '';
+                sporeAnimateIn(el, override, null);
+            };
             if (cfg.delayMs > 0) {
                 setTimeout(run, cfg.delayMs);
             } else {
@@ -184,10 +197,14 @@
                 var cls = sporeAnimClassFor(cfg.animOut, 'out');
                 if (!cls || cfg.animOut === 'none') {
                     el.setAttribute('data-spore-hidden', 'true');
+                    el.style.visibility = '';
                     return;
                 }
                 sporeAnimateOut(el, override, function () {
-                    if (el._sporeVisToken === token) { el.setAttribute('data-spore-hidden', 'true'); }
+                    if (el._sporeVisToken === token) {
+                        el.setAttribute('data-spore-hidden', 'true');
+                        el.style.visibility = '';
+                    }
                 });
             }
             if (!au) {
@@ -302,7 +319,11 @@
             for (var k in filter) {
                 if (!Object.prototype.hasOwnProperty.call(filter, k)) { continue; }
                 if (payload == null) { return false; }
-                if (payload[k] !== filter[k]) { return false; }
+                var want = filter[k], got = payload[k];
+                if (got === want) { continue; }
+                // A number or true/false saved as text (or the reverse) still matches.
+                if (got == null || want == null || typeof got === 'object' || typeof want === 'object') { return false; }
+                if (String(got) !== String(want)) { return false; }
             }
             return true;
         }

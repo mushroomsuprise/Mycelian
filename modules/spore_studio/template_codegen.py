@@ -33,7 +33,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..path_utils import get_template_path
-from .behavior_blocks import compile_bindings
+from .behavior_blocks import binding_enabled, compile_bindings
 from .fonts_registry import (
     exposed_element_font_family,
     font_css_family_name,
@@ -122,7 +122,9 @@ def _slugify_id(value: str) -> str:
 def _html_jinja_default(var_name: str, default: Any) -> str:
     """Jinja ``default`` expression safe to embed in a double-quoted HTML attribute."""
     if isinstance(default, bool):
+        # A checkbox config value prints as True/False; the runtime and CSS read lowercase.
         literal = "true" if default else "false"
+        return "{{ " + var_name + "|default(" + literal + ")|string|lower }}"
     elif isinstance(default, (int, float)) and not isinstance(default, bool):
         literal = str(default)
     else:
@@ -387,6 +389,41 @@ _NON_STYLE_PROP_KEYS = frozenset(
 )
 
 
+def _font_family_bound(element: Any) -> bool:
+    """True when the element's font follows its ``{eid}_font_family`` Source Settings field."""
+    if not isinstance(element, dict) or element.get("legacy"):
+        return False
+    props = element.get("props") if isinstance(element.get("props"), dict) else {}
+    if not str(props.get("font_family") or "").strip():
+        return False
+    if not _JINJA_IDENT_RE.match(_slugify_id(element.get("id"))):
+        return False
+    return _expose_field(element, "font_family")
+
+
+def _result_font_bound(element: Dict[str, Any], props: Dict[str, Any]) -> bool:
+    """Same as :func:`_font_family_bound` for the wheel's result label font."""
+    if element.get("legacy") or not str(props.get("result_font_family") or "").strip():
+        return False
+    if not _JINJA_IDENT_RE.match(_slugify_id(element.get("id"))):
+        return False
+    return _expose_field(element, "result_font_family")
+
+
+def _font_value_jinja(var_name: str, default: str) -> str:
+    """Jinja expression for a font Source Settings value, safe inside CSS and attributes."""
+    return (
+        "(" + var_name + "|default(" + json.dumps(str(default), ensure_ascii=False) + "))"
+        + '|string|replace(";", "")|replace("{", "")|replace("}", "")'
+        + '|replace("\\"", "")|replace("\'", "")|replace("<", "")|replace(">", "")|trim'
+    )
+
+
+def _font_file_test(var_name: str) -> str:
+    """Jinja test: the font value names a font file (served from default_assets/fonts)."""
+    return var_name + '.lower().endswith((".ttf", ".otf", ".woff", ".woff2"))'
+
+
 def _register_font_lookup(lookup: Dict[str, str], raw: str, family: str) -> None:
     """Alias raw prop values and resolved filenames to a CSS ``font-family`` name."""
     lookup[raw] = family
@@ -408,18 +445,22 @@ def _emit_result_font_face(
     raw = str(props.get("result_font_family") or "").strip()
     if not raw:
         return
+    eid = _slugify_id(el.get("id"))
+    if _result_font_bound(el, props):
+        # The Source Settings value may be a font file or a system font name.
+        fam = f"spore-el-{eid}-result"
+        fvar = f"_spore_rff_{eid}"
+        lines.append(
+            "{% set " + fvar + " = "
+            + _font_value_jinja(f"{eid}_result_font_family", resolve_font_filename(raw) or raw)
+            + " %}{% if " + _font_file_test(fvar) + " %}"
+            + f'@font-face {{ font-family: "{fam}"; '
+            + 'src: url("/assets/default_assets/fonts/{{ ' + fvar + ' }}"); }'
+            + "{% endif %}"
+        )
+        return
     filename = resolve_font_filename(raw)
     if not filename:
-        return
-    eid = _slugify_id(el.get("id"))
-    if _expose_field(el, "result_font_family"):
-        fam = f"spore-el-{eid}-result"
-        jvar = f"{eid}_result_font_family"
-        jinja_src = "{{ " + jvar + "|default(" + json.dumps(filename, ensure_ascii=False) + ") }}"
-        lines.append(
-            f'@font-face {{ font-family: "{fam}"; '
-            f'src: url("/assets/default_assets/fonts/{jinja_src}"); }}'
-        )
         return
     if filename in seen_static:
         return
@@ -454,18 +495,24 @@ def _compile_spore_font_css(
             continue
         eid = _slugify_id(el.get("id"))
 
-        if _expose_field(el, "font_family"):
-            default_fn = resolve_font_filename(raw)
-            if not default_fn:
-                continue
+        if _font_family_bound(el):
+            # Per element, never keyed by file: two elements sharing a font file must
+            # each follow their own Source Settings value. The value may be a font file
+            # (loaded with @font-face) or a system font name (used as is). Written as a
+            # ``#eid`` rule; _css_kv leaves font-family out of the inline style.
             fam = exposed_element_font_family(eid)
-            jvar = f"{eid}_font_family"
-            jinja_src = "{{ " + jvar + "|default(" + json.dumps(default_fn, ensure_ascii=False) + ") }}"
+            fvar = f"_spore_ff_{eid}"
             lines.append(
-                f'@font-face {{ font-family: "{fam}"; '
-                f'src: url("/assets/default_assets/fonts/{jinja_src}"); }}'
+                "{% set " + fvar + " = "
+                + _font_value_jinja(f"{eid}_font_family", resolve_font_filename(raw) or raw)
+                + " %}{% if " + _font_file_test(fvar) + " %}"
+                + f'@font-face {{ font-family: "{fam}"; '
+                + 'src: url("/assets/default_assets/fonts/{{ ' + fvar + ' }}"); }\n'
+                + f'#{eid} {{ font-family: "{fam}"; }}'
+                + "{% elif " + fvar + " %}"
+                + f"#{eid} {{ font-family: {{{{ {fvar} }}}}; }}"
+                + "{% endif %}"
             )
-            _register_font_lookup(lookup, raw, fam)
             continue
 
         filename = resolve_font_filename(raw)
@@ -526,7 +573,14 @@ _EXPOSED_STYLE_PROPS: Dict[str, Tuple[str, str]] = {
     "line_height_px": ("line-height", "px"),
     "border_radius": ("border-radius", "px"),
     "border_width": ("border-width", "px"),
+    "padding": ("padding", "px"),
 }
+# Colour props written as CSS custom properties the element's own styles read.
+_EXPOSED_VAR_PROPS: Dict[str, str] = {
+    "accent_color": "--spore-accent",
+    "accent_background": "--spore-accent-bg",
+}
+_DECO_KEYS = ("text_underline", "text_strikethrough")
 _JINJA_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -551,6 +605,22 @@ def _exposed_style_keys(element: Optional[Dict[str, Any]]) -> List[str]:
     return keys
 
 
+def _deco_bound(element: Optional[Dict[str, Any]]) -> bool:
+    """True when underline / strikethrough follow their Source Settings checkboxes."""
+    if not isinstance(element, dict):
+        return False
+    props = element.get("props") if isinstance(element.get("props"), dict) else {}
+    return any(props.get(k) is not None and _field_bound(element, k) for k in _DECO_KEYS)
+
+
+def _exposed_var_keys(element: Optional[Dict[str, Any]]) -> List[str]:
+    """Accent colour props of ``element`` bound to their Source Settings value."""
+    if not isinstance(element, dict):
+        return []
+    props = element.get("props") if isinstance(element.get("props"), dict) else {}
+    return [k for k in _EXPOSED_VAR_PROPS if props.get(k) not in (None, "") and _field_bound(element, k)]
+
+
 def _style_jinja_value(var_name: str, default: Any) -> str:
     """Jinja expression for a config-driven CSS value (``;`` and braces stripped)."""
     if isinstance(default, (int, float)) and not isinstance(default, bool):
@@ -568,11 +638,25 @@ def _exposed_style_css(elements: Any) -> str:
     rules: List[str] = []
     for element in elements or []:
         keys = _exposed_style_keys(element)
-        if not keys:
+        var_keys = _exposed_var_keys(element)
+        deco = _deco_bound(element)
+        if not keys and not var_keys and not deco:
             continue
         eid = _slugify_id(element.get("id"))
         props = element.get("props") or {}
         decls: List[str] = []
+        for key in var_keys:
+            decls.append(
+                f"{_EXPOSED_VAR_PROPS[key]}: {{{{ {_style_jinja_value(f'{eid}_{key}', props[key])} }}}}"
+            )
+        if deco:
+            under = _bound_flag(element, "text_underline", bool(props.get("text_underline")))
+            strike = _bound_flag(element, "text_strikethrough", bool(props.get("text_strikethrough")))
+            decls.append(
+                "{% if " + under + " or " + strike + " %}text-decoration-line:"
+                + "{% if " + under + " %} underline{% endif %}"
+                + "{% if " + strike + " %} line-through{% endif %}{% endif %}"
+            )
         for key in keys:
             css_prop, unit = _EXPOSED_STYLE_PROPS[key]
             value = _style_jinja_value(f"{eid}_{key}", props[key])
@@ -604,7 +688,8 @@ _PIXEL_PROP_KEYS = frozenset(
 )
 
 # Element types whose ``border_width`` draws a plain border on the element itself.
-# A progress bar draws its border on the track, and widgets style their own.
+# A progress bar draws its border on the track, and most widgets style their own;
+# poll, prediction and stat card show a plain border width / colour like the editor.
 _SOLID_BORDER_TYPES = frozenset(
     {
         "text",
@@ -618,16 +703,85 @@ _SOLID_BORDER_TYPES = frozenset(
         "image",
         "video",
         "container",
+        "poll",
+        "prediction",
+        "stat_card",
     }
 )
 
 
+# Props written to Source Settings (as ``{eid}_{key}``) for any element type that has
+# them set; see ``_derived_json_config``.
+_EXPORTED_ANY_TYPE_KEYS = frozenset(
+    {
+        "color",
+        "background_color",
+        "font_family",
+        "track_color",
+        "fill_color",
+        "font_weight",
+        "text_align",
+        "font_style",
+        "text_decoration",
+        "font_size",
+        "letter_spacing",
+        "line_height_px",
+        "border_radius",
+        "border_width",
+        "padding",
+        "fill_animation_duration_ms",
+        "near_goal_threshold",
+        "opacity",
+        "border_color",
+        "accent_color",
+        "accent_background",
+        "text_underline",
+        "text_strikethrough",
+    }
+)
+# Type-specific Source Settings fields (besides _WIDGET_CONFIG_FIELDS).
+_EXPORTED_TYPE_KEYS: Dict[str, Tuple[str, ...]] = {
+    "text": ("text",),
+    "marquee": ("text", "speed", "direction", "gap"),
+    "counter": ("text", "speed", "direction", "gap"),
+    "data_display": ("text", "speed", "direction", "gap"),
+    "image": ("src",),
+    "video": ("src", "audio_src", "autoplay", "loop", "muted", "visual_kind",
+              "audio_volume", "audio_fade_in_ms", "audio_fade_out_ms"),
+    "audio": ("src", "volume", "fade_in_ms", "fade_out_ms"),
+    "progress_bar": ("max", "max_kind", "fill_animation_easing", "near_goal_effect"),
+    "timer": ("mode", "start_seconds", "limit_seconds", "format", "end_scene", "auto_start"),
+    "clock": ("format",),
+    "shape": ("shape_kind",),
+    "divider": ("orientation", "thickness"),
+    "gradient": ("gradient_kind", "angle"),
+}
+
+
+def exportable_prop_keys() -> Dict[str, List[str]]:
+    """Per element type, the prop keys a "Show in Source Settings" chip can export.
+
+    ``"*"`` lists the keys exported for every type. The editor hides the chip on any
+    other key, because nothing would be written for it.
+    """
+    out: Dict[str, List[str]] = {"*": sorted(_EXPORTED_ANY_TYPE_KEYS)}
+    for etype in sorted(set(_EXPORTED_TYPE_KEYS) | set(_WIDGET_CONFIG_FIELDS)):
+        keys = set(_EXPORTED_TYPE_KEYS.get(etype, ()))
+        keys.update(row[0] for row in _WIDGET_CONFIG_FIELDS.get(etype, []))
+        out[etype] = sorted(keys)
+    return out
+
+
 def editor_style_rules() -> Dict[str, Any]:
-    """How element props become CSS, so the editor canvas can draw what the overlay draws."""
+    """How element props become CSS, so the editor canvas can draw what the overlay draws.
+
+    ``exportable_keys`` tells the editor which props have a Source Settings field.
+    """
     return {
         "non_style_keys": sorted(_NON_STYLE_PROP_KEYS),
         "pixel_keys": sorted(_PIXEL_PROP_KEYS),
         "solid_border_types": sorted(_SOLID_BORDER_TYPES),
+        "exportable_keys": exportable_prop_keys(),
     }
 
 
@@ -665,9 +819,10 @@ def _css_kv(
     }
 
     deco_parts: List[str] = []
-    if props.get("text_underline"):
+    # Bound underline / strikethrough are written by _exposed_style_css instead.
+    if props.get("text_underline") and not _deco_bound(element):
         deco_parts.append("underline")
-    if props.get("text_strikethrough"):
+    if props.get("text_strikethrough") and not _deco_bound(element):
         deco_parts.append("line-through")
     if deco_parts:
         out.append(("text-decoration", " ".join(deco_parts)))
@@ -679,6 +834,8 @@ def _css_kv(
     )
     deferred: List[Tuple[str, str]] = []
     bound = set(_exposed_style_keys(element)) if element is not None else set()
+    if _font_family_bound(element):
+        bound.add("font_family")  # a per-element #eid rule from _compile_spore_font_css
 
     for key, value in props.items():
         if key in _NON_STYLE_PROP_KEYS:
@@ -738,8 +895,8 @@ _SHOW_BIND_ACTIONS = frozenset({"show", "show_for"})
 
 
 def _binding_has_show_action(binding: Dict[str, Any]) -> bool:
-    """True if the primary or any chained step uses ``show`` or ``show_for``."""
-    if not isinstance(binding, dict):
+    """True if the primary or any chained step uses ``show`` or ``show_for`` (rules turned off never show)."""
+    if not isinstance(binding, dict) or not binding_enabled(binding):
         return False
     if binding.get("action") in _SHOW_BIND_ACTIONS:
         return True
@@ -754,17 +911,19 @@ def _element_start_hidden(element: Dict[str, Any]) -> bool:
     Whether the element should be emitted with ``data-spore-hidden="true"``.
 
     If ``start_hidden`` is set on the element model, that explicit bool wins.
-    Otherwise (auto): hidden when the element has any binding whose primary
-    or chained action is ``show`` or ``show_for``.
+    Otherwise (missing or null = auto): hidden when an enabled rule shows it (a feed with a
+    ``show`` / ``show_for`` action, or an old binding whose primary or chained action is one).
     """
-    if "start_hidden" in element:
+    if element.get("start_hidden") is not None:
         return bool(element.get("start_hidden"))
     for binding in element.get("bindings") or []:
         if not isinstance(binding, dict):
             continue
         if _binding_has_show_action(binding):
             return True
-    return False
+    from .data_feed_registry import feed_shows_element
+
+    return any(feed_shows_element(feed) for feed in element.get("data_feed") or [])
 
 
 def _placement_base(
@@ -856,11 +1015,46 @@ def _element_style(
     ):
         # Without a style a border width draws nothing; the editor shows it as solid.
         declarations.append(("border-style", "solid"))
-    if props.get("accent_color") not in (None, ""):
+    var_bound = _exposed_var_keys(element)  # those go in a config-driven #eid rule
+    if props.get("accent_color") not in (None, "") and "accent_color" not in var_bound:
         declarations.append(("--spore-accent", str(props["accent_color"])))
-    if props.get("accent_background") not in (None, ""):
+    if props.get("accent_background") not in (None, "") and "accent_background" not in var_bound:
         declarations.append(("--spore-accent-bg", str(props["accent_background"])))
     return "; ".join(f"{k}: {v}" for k, v in declarations)
+
+
+def _field_bound(element: Dict[str, Any], key: str) -> bool:
+    """True when ``key`` is written to Source Settings and the markup should read it back."""
+    if not isinstance(element, dict) or element.get("legacy"):
+        return False
+    if not _JINJA_IDENT_RE.match(_slugify_id(element.get("id"))):
+        return False
+    return _expose_field(element, key)
+
+
+def _bound_value(element: Dict[str, Any], key: str, default: Any) -> str:
+    """Attribute-safe markup for a value: the ``{eid}_{key}`` field when bound, else the literal."""
+    if _field_bound(element, key):
+        return _widget_jinja(_slugify_id(element.get("id")), key, default)
+    if isinstance(default, bool):
+        return "true" if default else "false"
+    return html.escape(str(default), quote=True)
+
+
+def _bound_flag(element: Dict[str, Any], key: str, default: bool) -> str:
+    """Jinja condition for a checkbox: the ``{eid}_{key}`` field when bound, else a literal."""
+    literal = "true" if default else "false"
+    if _field_bound(element, key):
+        return f"({_slugify_id(element.get('id'))}_{key}|default({literal}))"
+    return literal
+
+
+def _bound_attr_flag(element: Dict[str, Any], key: str, default: bool, attr: str) -> str:
+    """A bare HTML attribute (``autoplay``, ``loop``...) present when the checkbox is on."""
+    cond = _bound_flag(element, key, default)
+    if cond in ("true", "false"):
+        return f"{attr} " if default else ""
+    return "{% if " + cond + " %}" + attr + " {% endif %}"
 
 
 def _fmt_audio_data_attrs(vol: Any, fade_in_ms: Any, fade_out_ms: Any) -> str:
@@ -889,6 +1083,33 @@ def _fmt_audio_data_attrs(vol: Any, fade_in_ms: Any, fade_out_ms: Any) -> str:
         f'data-spore-audio-fade-in="{html.escape(fin_s, quote=True)}" '
         f'data-spore-audio-fade-out="{html.escape(fout_s, quote=True)}"'
     )
+
+
+def _bound_audio_data_attrs(
+    element: Dict[str, Any], vol_key: str, fade_in_key: str, fade_out_key: str
+) -> str:
+    """:func:`_fmt_audio_data_attrs`, reading each exposed value from Source Settings.
+
+    The boilerplate audio helpers clamp volume to 0-1 and ignore bad fade values.
+    """
+    props = element.get("props") or {}
+    attrs = _fmt_audio_data_attrs(
+        props.get(vol_key, 1), props.get(fade_in_key, 0), props.get(fade_out_key, 0)
+    )
+    eid = _slugify_id(element.get("id"))
+    for attr, key in (
+        ("data-spore-audio-volume", vol_key),
+        ("data-spore-audio-fade-in", fade_in_key),
+        ("data-spore-audio-fade-out", fade_out_key),
+    ):
+        if not _field_bound(element, key):
+            continue
+        literal = re.search(attr + r'="([^"]*)"', attrs).group(1)
+        number = float(literal) if attr.endswith("volume") else int(literal)
+        attrs = attrs.replace(
+            f'{attr}="{literal}"', f'{attr}="{_widget_jinja(eid, key, number)}"', 1
+        )
+    return attrs
 
 
 def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
@@ -965,6 +1186,19 @@ def _wants_scroll(element: Dict[str, Any]) -> bool:
 
 
 def _gradient_css(props: Dict[str, Any]) -> str:
+    joined = _gradient_stops_css(props)
+    kind = str(props.get("gradient_kind") or "linear").strip().lower()
+    if kind == "radial":
+        return f"radial-gradient(circle, {joined})"
+    try:
+        angle = int(float(props.get("angle", 90)))
+    except (TypeError, ValueError):
+        angle = 90
+    return f"linear-gradient({angle}deg, {joined})"
+
+
+def _gradient_stops_css(props: Dict[str, Any]) -> str:
+    """The ``color pct%`` stop list of a gradient element."""
     stops_raw = props.get("color_stops")
     stops: List[Dict[str, Any]] = (
         [s for s in stops_raw if isinstance(s, dict)]
@@ -981,15 +1215,59 @@ def _gradient_css(props: Dict[str, Any]) -> str:
         except (TypeError, ValueError):
             pct = 0
         parts.append(f"{color} {pct}%")
-    joined = ", ".join(parts)
-    kind = str(props.get("gradient_kind") or "linear").strip().lower()
-    if kind == "radial":
-        return f"radial-gradient(circle, {joined})"
-    try:
-        angle = int(float(props.get("angle", 90)))
-    except (TypeError, ValueError):
-        angle = 90
-    return f"linear-gradient({angle}deg, {joined})"
+    return ", ".join(parts)
+
+
+def _counter_first_paint(element: Dict[str, Any]) -> Tuple[str, List[Tuple[str, str]]]:
+    """A counter's format and what its ``{value}``, ``{min}`` and ``{max}`` show at the start."""
+    cfg = (
+        element.get("counter")
+        if isinstance(element.get("counter"), dict)
+        else {}
+    )
+    fmt = str(cfg.get("format") or "{value}")
+    init = cfg.get("initial_value", 0)
+    max_bound = cfg.get("max")
+    if cfg.get("progressive"):
+        shown = progressive_goal_state(init, cfg.get("goals"), cfg.get("min"))
+        if shown:
+            init = shown["value"]
+            max_bound = shown["active_goal"]
+
+    def _shown(v: Any) -> str:
+        if v is None:
+            return ""
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)  # 75.0 reads as 75, like the overlay's own text
+        return str(v)
+
+    return fmt, [("{value}", _shown(init)), ("{min}", _shown(cfg.get("min"))), ("{max}", _shown(max_bound))]
+
+
+def _text_element_markup(
+    element: Dict[str, Any],
+    eid: str,
+    text_mode: str,
+    props: Dict[str, Any],
+) -> str:
+    """Jinja for a text-like block's text when the page loads.
+
+    A counter's or data display's Source Settings field holds its *format*, so printing that
+    field would show the raw ``{value}/{max}`` until the overlay's script repaints it (for a
+    saved counter, only once the database answers). Counters print the format with the start
+    value filled in instead; data displays print their "no value yet" text.
+    """
+    jinja_var, text_default = _text_element_display(element, eid, text_mode, props)
+    fallback = json.dumps(text_default, ensure_ascii=False)
+    if text_mode == "data_display":
+        return f"{{{{ {fallback}|safe }}}}"
+    if text_mode == "counter":
+        fmt, tokens = _counter_first_paint(element)
+        expr = f"({jinja_var}|default({json.dumps(fmt, ensure_ascii=False)}))|string"
+        for token, shown_text in tokens:
+            expr += f"|replace({json.dumps(token)}, {json.dumps(shown_text, ensure_ascii=False)})"
+        return f"{{{{ {expr}|safe }}}}"
+    return f"{{{{ {jinja_var}|default({fallback})|safe }}}}"
 
 
 def _text_element_display(
@@ -1003,25 +1281,10 @@ def _text_element_display(
     text_default = str(props.get("text", ""))
     jinja_var = text_var
     if text_mode == "counter":
-        cfg = (
-            element.get("counter")
-            if isinstance(element.get("counter"), dict)
-            else {}
-        )
-        fmt = str(cfg.get("format") or "{value}")
-        try:
-            init = cfg.get("initial_value", 0)
-        except (TypeError, ValueError):
-            init = 0
-        max_bound = cfg.get("max")
-        if cfg.get("progressive"):
-            shown = progressive_goal_state(init, cfg.get("goals"), cfg.get("min"))
-            if shown:
-                init = shown["value"]
-                max_bound = shown["active_goal"]
-        text_default = _apply_counter_format_tokens(
-            fmt, init, cfg.get("min"), max_bound
-        )
+        fmt, tokens = _counter_first_paint(element)
+        text_default = fmt
+        for token, shown_text in tokens:
+            text_default = text_default.replace(token, shown_text)
         jinja_var = counter_format_config_id(eid)
     elif text_mode == "data_display":
         cfg = (
@@ -1037,8 +1300,17 @@ def _text_element_display(
 
 
 def _widget_jinja(eid: str, key: str, default: Any) -> str:
-    """Jinja expression for a Source Settings field, safe to place in an attribute."""
-    return "{{ " + f"{eid}_{key}|default({json.dumps(default, ensure_ascii=False)})" + " }}"
+    """Jinja expression for a Source Settings field, safe to place in an attribute.
+
+    Checkbox fields (a bool default, or the ``"true"`` / ``"false"`` strings from
+    :func:`_on_attr`) are stored in the config as JSON booleans, which Jinja prints as
+    ``True`` / ``False``; widget CSS matches ``[data-spore-...="false"]``, so they are
+    lowercased.
+    """
+    expr = f"{eid}_{key}|default({json.dumps(default, ensure_ascii=False)})"
+    if isinstance(default, bool) or default in ("true", "false"):
+        expr += "|string|lower"
+    return "{{ " + expr + " }}"
 
 
 def _on_attr(props: Dict[str, Any], key: str, default: bool = True) -> str:
@@ -1055,7 +1327,7 @@ def _result_font_css_family(element: Dict[str, Any], props: Dict[str, Any]) -> s
     filename = resolve_font_filename(raw)
     if not filename:
         return raw
-    if _expose_field(element, "result_font_family"):
+    if _result_font_bound(element, props):
         return f"spore-el-{_slugify_id(element.get('id'))}-result"
     return font_css_family_name(filename)
 
@@ -1090,6 +1362,9 @@ def _render_widget_element(
     )
 
     if etype == "list":
+        # Rows come from the list's Data feed (generated overlays always set
+        # __sporeFeedsCompiled), so the old source / event / alert-type attributes are gone.
+        # Text / value field names are still read when a feed adds a row.
         return (
             open_tag
             + 'data-spore-type="list" '
@@ -1097,13 +1372,10 @@ def _render_widget_element(
             + f'data-spore-list-newest="{_widget_jinja(eid, "newest", str(props.get("newest") or "top"))}" '
             + f'data-spore-list-template="{_widget_jinja(eid, "row_template", str(props.get("row_template") or "{username}"))}" '
             + f'data-spore-list-gap="{_widget_jinja(eid, "row_gap", int(props.get("row_gap") or 4))}" '
-            + f'data-spore-list-source="{_widget_jinja(eid, "source", str(props.get("source") or "alerts"))}" '
-            + f'data-spore-list-event="{_widget_jinja(eid, "source_event", str(props.get("source_event") or "instant_alert"))}" '
             + f'data-spore-list-text="{_widget_jinja(eid, "text_field", str(props.get("text_field") or "username"))}" '
             + f'data-spore-list-value="{_widget_jinja(eid, "value_field", str(props.get("value_field") or "value"))}" '
             + f'data-spore-list-add="{_widget_jinja(eid, "add_animation", str(props.get("add_animation") or "fade"))}" '
             + f'data-spore-list-remove="{_widget_jinja(eid, "remove_animation", str(props.get("remove_animation") or "fade"))}" '
-            + f'data-spore-list-alert-type="{_widget_jinja(eid, "alert_type", str(props.get("alert_type") or "any"))}" '
             + f'data-spore-list-lifetime="{_widget_jinja(eid, "row_lifetime_s", _num_or(props.get("row_lifetime_s"), 0))}" '
             + f'data-spore-list-row-bg="{_widget_jinja(eid, "row_background", str(props.get("row_background") or ""))}" '
             + f'data-spore-list-row-pad="{_widget_jinja(eid, "row_padding", _num_or(props.get("row_padding"), 0))}" '
@@ -1380,7 +1652,18 @@ def _render_widget_element(
             spin_ms = int(float(props.get("spin_ms", 4000)))
         except (TypeError, ValueError):
             spin_ms = 4000
-        result_font = html.escape(_result_font_css_family(element, props), quote=True)
+        if _result_font_bound(element, props):
+            # Follows Source Settings: the font file's @font-face family, or a system font.
+            raw_rf = str(props.get("result_font_family") or "").strip()
+            rf_var = f"_spore_rfa_{eid}"
+            result_font = (
+                "{% set " + rf_var + " = "
+                + _font_value_jinja(f"{eid}_result_font_family", resolve_font_filename(raw_rf) or raw_rf)
+                + " %}{% if " + _font_file_test(rf_var) + " %}spore-el-" + eid + "-result"
+                + "{% else %}{{ " + rf_var + " }}{% endif %}"
+            )
+        else:
+            result_font = html.escape(_result_font_css_family(element, props), quote=True)
         return (
             open_tag
             + 'data-spore-type="wheel" '
@@ -1608,6 +1891,16 @@ def _render_widget_element(
     return None
 
 
+# An Image block with no file yet (``src=""``, which the counter-image runtime also sets)
+# draws nothing, like the editor canvas, instead of the browser's broken-image frame. The
+# animation runtime only ever clears inline visibility, so this rule keeps working after a
+# show, and the image appears as soon as a file is set.
+EMPTY_IMAGE_CSS = (
+    'img.spore-element[data-spore-type="image"][src=""],\n'
+    'img.spore-element[data-spore-type="image"]:not([src]) { visibility: hidden; }'
+)
+
+
 def _render_element(
     element: Dict[str, Any],
     *,
@@ -1639,13 +1932,13 @@ def _render_element(
     scrolling = _wants_scroll(element)
 
     if etype in ("text", "counter", "data_display") and not scrolling:
-        jinja_var, text_default = _text_element_display(element, eid, text_mode, props)
+        text_markup = _text_element_markup(element, eid, text_mode, props)
         return (
             f'<div id="{html.escape(eid)}" class="{classes}" '
             f'style="{html.escape(style, quote=True)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="{html.escape(etype, quote=True)}"{mode_attr}>'
-            f"{{{{ {jinja_var}|default({json.dumps(text_default, ensure_ascii=False)})|safe }}}}"
+            f"{text_markup}"
             f"</div>"
         )
 
@@ -1684,31 +1977,38 @@ def _render_element(
         visual_kind = str(props.get("visual_kind") or "video").strip().lower()
         if visual_kind != "image":
             visual_kind = "video"
-        autoplay = "autoplay " if props.get("autoplay") else ""
-        loop = "loop " if props.get("loop") else ""
-        muted = "muted " if props.get("muted", True) else ""
+        # Same defaults as the Source Settings fields (_derived_json_config).
+        autoplay = _bound_attr_flag(element, "autoplay", bool(props.get("autoplay", True)), "autoplay")
+        loop = _bound_attr_flag(element, "loop", bool(props.get("loop", False)), "loop")
+        muted = _bound_attr_flag(element, "muted", bool(props.get("muted", True)), "muted")
 
         audio_src_default = props.get("audio_src") or ""
         audio_src_var = element.get("audio_src_var") or eid + "AudioSrc"
-        audio_attrs = _fmt_audio_data_attrs(
-            props.get("audio_volume", 1),
-            props.get("audio_fade_in_ms", 0),
-            props.get("audio_fade_out_ms", 0),
+        audio_attrs = _bound_audio_data_attrs(
+            element, "audio_volume", "audio_fade_in_ms", "audio_fade_out_ms"
         )
-        if visual_kind == "image":
+        img_inner = (
+            f'<img class="spore-video-visual" '
+            f'src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}" '
+            f'alt="" />'
+        )
+        video_inner = (
+            f'<video class="spore-video-visual" '
+            f'data-spore-type="video" '
+            f"{autoplay}{loop}{muted}playsinline>"
+            f'<source src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}">'
+            f"</video>"
+        )
+        if _field_bound(element, "visual_kind"):
+            kind_expr = f'({eid}_visual_kind|default("{visual_kind}"))|string|lower|trim'
             inner = (
-                f'<img class="spore-video-visual" '
-                f'src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}" '
-                f'alt="" />'
+                "{% if " + kind_expr + ' == "image" %}' + img_inner
+                + "{% else %}" + video_inner + "{% endif %}"
             )
+            kind_attr = "{% if " + kind_expr + ' == "image" %}image{% else %}video{% endif %}'
         else:
-            inner = (
-                f'<video class="spore-video-visual" '
-                f'data-spore-type="video" '
-                f"{autoplay}{loop}{muted}playsinline>"
-                f'<source src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}">'
-                f"</video>"
-            )
+            inner = img_inner if visual_kind == "image" else video_inner
+            kind_attr = html.escape(visual_kind, quote=True)
         nested_audio = (
             f'<audio id="{html.escape(eid)}_sporeAudio" '
             f'class="spore-element-nested-audio" preload="auto" {audio_attrs}>'
@@ -1720,7 +2020,7 @@ def _render_element(
             f'style="{html.escape(style, quote=True)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="video" '
-            f'data-spore-visual-kind="{html.escape(visual_kind, quote=True)}">'
+            f'data-spore-visual-kind="{kind_attr}">'
             f"{inner}{nested_audio}"
             f"</div>"
         )
@@ -1728,11 +2028,7 @@ def _render_element(
     if etype == "audio":
         src_var = element.get("src_var") or eid + "Src"
         src_default = props.get("src", "")
-        audio_attrs = _fmt_audio_data_attrs(
-            props.get("volume", 1),
-            props.get("fade_in_ms", 0),
-            props.get("fade_out_ms", 0),
-        )
+        audio_attrs = _bound_audio_data_attrs(element, "volume", "fade_in_ms", "fade_out_ms")
         return (
             f'<audio id="{html.escape(eid)}" class="{classes}"{hidden_attr} '
             f"{anim_attrs} "
@@ -1782,6 +2078,28 @@ def _render_element(
             if bw > 0
             else ""
         )
+        if _field_bound(element, "border_width"):
+            # A Source Settings width can turn the border on, so always write it.
+            track_border = (
+                "border:{{ " + _style_jinja_value(f"{eid}_border_width", bw) + " }}px solid {{ "
+                + eid + "_border_color|default(" + json.dumps(bc_default, ensure_ascii=False) + ") }};"
+            )
+        radius_css = (
+            "{{ " + _style_jinja_value(f"{eid}_border_radius", br) + " }}"
+            if _field_bound(element, "border_radius")
+            else str(br)
+        )
+        max_kind_attr = (
+            _widget_jinja(eid, "max_kind", max_kind)
+            if _field_bound(element, "max_kind")
+            else html.escape(max_kind, quote=True)
+        )
+        near_goal_attrs = ""
+        for ng_key, ng_attr, ng_default in (
+            ("near_goal_threshold", "data-spore-near-goal-threshold", _num_or(props.get("near_goal_threshold"), 90)),
+            ("near_goal_effect", "data-spore-near-goal-effect", str(props.get("near_goal_effect") or "none")),
+        ):
+            near_goal_attrs += f' {ng_attr}="{_bound_value(element, ng_key, ng_default)}"'
         track_bg = (
             "{{ " + eid + "_track_color|default(" + json.dumps(track_default, ensure_ascii=False) + ") }}"
         )
@@ -1804,12 +2122,12 @@ def _render_element(
             f"{anim_attrs} "
             f'data-spore-type="progress_bar" '
             f'data-spore-counter-id="{html.escape(cid, quote=True)}" '
-            f'data-spore-max-kind="{html.escape(max_kind, quote=True)}"'
-            f"{max_counter_attr}>"
+            f'data-spore-max-kind="{max_kind_attr}"'
+            f"{max_counter_attr}{near_goal_attrs}>"
             f'<div class="spore-progress-track" style="background:{track_bg};'
-            f'border-radius:{br}px;overflow:hidden;{track_border}">'
+            f'border-radius:{radius_css}px;overflow:hidden;{track_border}">'
             f'<div class="spore-progress-fill" style="width:0%;background:{fill_bg};'
-            f'border-radius:{br}px;transition:width {fill_dur}ms {fill_ease};">'
+            f'border-radius:{radius_css}px;transition:width {fill_dur}ms {fill_ease};">'
             f"</div></div>"
             f"</div>"
         )
@@ -1819,21 +2137,43 @@ def _render_element(
         if shape_kind not in ("rectangle", "ellipse"):
             shape_kind = "rectangle"
         shape_extra = ""
-        if shape_kind == "ellipse":
-            shape_extra = "border-radius:50%;"
-        elif props.get("border_radius") not in (None, ""):
+        br_s: Optional[int] = None
+        if props.get("border_radius") not in (None, ""):
             try:
                 br_s = int(float(props.get("border_radius")))
-                shape_extra = f"border-radius:{br_s}px;"
             except (TypeError, ValueError):
-                pass
-        style_shape = style + (";" + shape_extra if shape_extra else "")
+                br_s = None
+        if shape_kind == "ellipse":
+            shape_extra = "border-radius:50%;"
+        elif br_s is not None:
+            shape_extra = f"border-radius:{br_s}px;"
+        kind_attr = html.escape(shape_kind, quote=True)
+        radius_bound = br_s is not None and "border_radius" in _exposed_style_keys(element)
+        if _field_bound(element, "shape_kind"):
+            # Kind and radius follow Source Settings (an ellipse ignores the radius).
+            kind_expr = f'({eid}_shape_kind|default("{shape_kind}"))|string|lower|trim'
+            if radius_bound:
+                rect_radius = "{{ " + _style_jinja_value(f"{eid}_border_radius", br_s) + " }}px"
+            else:
+                rect_radius = f"{br_s}px" if br_s is not None else ""
+            shape_extra = (
+                "{% if " + kind_expr + ' == "ellipse" %}border-radius:50%;'
+                + ("{% else %}border-radius:" + rect_radius + ";" if rect_radius else "")
+                + "{% endif %}"
+            )
+            kind_attr = "{% if " + kind_expr + ' == "ellipse" %}ellipse{% else %}rectangle{% endif %}'
+        elif radius_bound and shape_kind != "ellipse":
+            # The #eid rule from _exposed_style_css carries the radius; inline would beat it.
+            shape_extra = ""
+        style_attr = html.escape(style, quote=True)
+        if shape_extra:
+            style_attr += ";" + (shape_extra if "{%" in shape_extra else html.escape(shape_extra, quote=True))
         return (
             f'<div id="{html.escape(eid)}" class="{classes} spore-shape" '
-            f'style="{html.escape(style_shape, quote=True)}"{hidden_attr} '
+            f'style="{style_attr}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="shape" '
-            f'data-spore-shape-kind="{html.escape(shape_kind, quote=True)}"></div>'
+            f'data-spore-shape-kind="{kind_attr}"></div>'
         )
 
     if etype == "divider":
@@ -1845,39 +2185,92 @@ def _render_element(
         except (TypeError, ValueError):
             thick = 2
         col = str(props.get("color") or "#64748b")
-        line_style = (
+        line_style = html.escape(
             f"background:{col};"
             + (
                 f"height:{thick}px;width:100%;"
                 if orient == "horizontal"
                 else f"width:{thick}px;height:100%;"
-            )
+            ),
+            quote=True,
         )
+        orient_attr = html.escape(orient, quote=True)
+        if any(_field_bound(element, k) for k in ("color", "thickness", "orientation")):
+            # The line reads its colour, thickness and orientation from Source Settings.
+            col_css = (
+                "{{ " + _style_jinja_value(f"{eid}_color", col) + " }}"
+                if _field_bound(element, "color") and props.get("color") not in (None, "")
+                else html.escape(col, quote=True)
+            )
+            thick_css = (
+                "{{ " + _style_jinja_value(f"{eid}_thickness", thick) + " }}"
+                if _field_bound(element, "thickness")
+                else str(thick)
+            )
+            if _field_bound(element, "orientation"):
+                vertical = f'({eid}_orientation|default("{orient}"))|string|lower|trim == "vertical"'
+                line_style = (
+                    f"background:{col_css};"
+                    + "{% if " + vertical + " %}"
+                    + f"width:{thick_css}px;height:100%;"
+                    + "{% else %}"
+                    + f"height:{thick_css}px;width:100%;"
+                    + "{% endif %}"
+                )
+                orient_attr = "{% if " + vertical + " %}vertical{% else %}horizontal{% endif %}"
+            else:
+                line_style = f"background:{col_css};" + (
+                    f"height:{thick_css}px;width:100%;"
+                    if orient == "horizontal"
+                    else f"width:{thick_css}px;height:100%;"
+                )
         return (
             f'<div id="{html.escape(eid)}" class="{classes} spore-divider" '
             f'style="{html.escape(style, quote=True)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="divider" '
-            f'data-spore-orientation="{html.escape(orient, quote=True)}">'
-            f'<div class="spore-divider-line" style="{html.escape(line_style, quote=True)}"></div>'
+            f'data-spore-orientation="{orient_attr}">'
+            f'<div class="spore-divider-line" style="{line_style}"></div>'
             f"</div>"
         )
 
     if etype == "gradient":
         grad = _gradient_css(props)
         grad_extra = f"background:{grad};"
-        style_grad = style + ";" + grad_extra
+        style_grad_attr = html.escape(style + ";" + grad_extra, quote=True)
+        if _field_bound(element, "gradient_kind") or _field_bound(element, "angle"):
+            # Kind and angle follow Source Settings; the colour stops stay as designed.
+            stops = html.escape(_gradient_stops_css(props), quote=True)
+            kind = str(props.get("gradient_kind") or "linear").strip().lower()
+            kind = "radial" if kind == "radial" else "linear"
+            try:
+                angle = int(float(props.get("angle", 90)))
+            except (TypeError, ValueError):
+                angle = 90
+            angle_css = (
+                "{{ " + _style_jinja_value(f"{eid}_angle", angle) + " }}"
+                if _field_bound(element, "angle")
+                else str(angle)
+            )
+            kind_expr = (
+                f'({eid}_gradient_kind|default("{kind}"))|string|lower|trim'
+                if _field_bound(element, "gradient_kind")
+                else f'"{kind}"'
+            )
+            style_grad_attr = (
+                html.escape(style, quote=True) + ";background:"
+                + "{% if " + kind_expr + ' == "radial" %}radial-gradient(circle, ' + stops + ")"
+                + "{% else %}linear-gradient(" + angle_css + "deg, " + stops + "){% endif %};"
+            )
         return (
             f'<div id="{html.escape(eid)}" class="{classes} spore-gradient" '
-            f'style="{html.escape(style_grad, quote=True)}"{hidden_attr} '
+            f'style="{style_grad_attr}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="gradient"></div>'
         )
 
     if etype == "marquee" or scrolling:
-        jinja_var, text_default = _text_element_display(
-            element, eid, text_mode, props
-        )
+        text_markup = _text_element_markup(element, eid, text_mode, props)
         spore_type = etype if etype in ("counter", "data_display", "marquee") else "marquee"
         try:
             spd = max(1, int(float(props.get("speed", 8))))
@@ -1890,20 +2283,23 @@ def _render_element(
             gap = max(0, int(float(props.get("gap", 48))))
         except (TypeError, ValueError):
             gap = 48
+        speed_css = _bound_value(element, "speed", spd)
+        gap_css = _bound_value(element, "gap", gap)
+        direction_attr = _bound_value(element, "direction", direction)
         inner = (
-            f'<div class="spore-marquee-inner" style="--spore-marquee-gap:{gap}px;">'
-            f'<span class="spore-marquee-text">{{{{ {jinja_var}|default({json.dumps(text_default, ensure_ascii=False)})|safe }}}}</span>'
-            f'<span class="spore-marquee-text">{{{{ {jinja_var}|default({json.dumps(text_default, ensure_ascii=False)})|safe }}}}</span>'
+            f'<div class="spore-marquee-inner" style="--spore-marquee-gap:{gap_css}px;">'
+            f'<span class="spore-marquee-text">{text_markup}</span>'
+            f'<span class="spore-marquee-text">{text_markup}</span>'
             f"</div>"
         )
         return (
             f'<div id="{html.escape(eid)}" class="{classes} spore-marquee" '
-            f'style="{html.escape(style + ";--spore-marquee-duration:" + str(spd) + "s", quote=True)}"{hidden_attr} '
+            f'style="{html.escape(style, quote=True)};--spore-marquee-duration:{speed_css}s"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="{html.escape(spore_type, quote=True)}"{mode_attr} '
-            f'data-spore-marquee-speed="{spd}" '
-            f'data-spore-marquee-direction="{html.escape(direction, quote=True)}" '
-            f'data-spore-marquee-gap="{gap}">'
+            f'data-spore-marquee-speed="{speed_css}" '
+            f'data-spore-marquee-direction="{direction_attr}" '
+            f'data-spore-marquee-gap="{gap_css}">'
             f"{inner}</div>"
         )
 
@@ -2093,6 +2489,33 @@ def _load_boilerplate(alert_system: str) -> str:
         return fh.read()
 
 
+_ALERT_SYSTEM_HEADER_RE = re.compile(r"Alert system:\s*(queue|instant)\b")
+_ALERT_LISTENER_RE = re.compile(r"""socket\.on\(\s*['"](next_alert|instant_alert)['"]""")
+
+
+def html_alert_system(html: Optional[str]) -> Optional[str]:
+    """Which alert boilerplate a saved overlay was built on: ``"queue"``, ``"instant"`` or None.
+
+    Reads the boilerplate's ``Alert system:`` header, else its own alert listener.
+    The user code, generated rules and layout blocks are ignored, so a ``next_alert``
+    listener in Advanced JS doesn't count.
+    """
+    if not html:
+        return None
+    rest = html
+    for begin, end in ((_USER_BEGIN, _USER_END), (_AUTO_BEGIN, _AUTO_END), (_DOM_BEGIN, _DOM_END)):
+        rest = _replace_block(rest, begin, end, "")
+    head = _ALERT_SYSTEM_HEADER_RE.search(rest)
+    if head:
+        return head.group(1)
+    found = set(_ALERT_LISTENER_RE.findall(rest))
+    if found == {"next_alert"}:
+        return "queue"
+    if found == {"instant_alert"}:
+        return "instant"
+    return None
+
+
 def _expose_field(element: Dict[str, Any], field_key: str) -> bool:
     """When False, the field is inlined in HTML only (omitted from template JSON)."""
     mm = element.get("source_settings_expose")
@@ -2168,7 +2591,7 @@ def _merge_streamdeck_binding_args_into_actions(
         for binding in element.get("bindings") or []:
             if not isinstance(binding, dict):
                 continue
-            if binding.get("trigger") != "streamdeck":
+            if binding.get("trigger") != "streamdeck" or not binding_enabled(binding):
                 continue
             aid_raw = binding.get("streamdeck_action")
             if not aid_raw:
@@ -2195,6 +2618,121 @@ def _merge_streamdeck_binding_args_into_actions(
             merged = dict(dd)
             merged.update(merged_chunks)
             spec["default_data"] = merged
+
+
+def _merge_streamdeck_feed_checks_into_actions(
+    elements: Any, streamdeck_options: Dict[str, Any]
+) -> None:
+    """
+    Give each Stream Deck key the data its rules check for, so a press passes their checks.
+
+    For every enabled rule whose source is a Stream Deck key, each "is" check (``eq``) the
+    key's ``default_data`` doesn't have yet is added (field: value). Nothing else from the
+    rule is copied (old rules leaked their step settings, like ``seconds``, into the press).
+    Mutates ``streamdeck_options`` in place (post-:func:`_sanitize_streamdeck_options`).
+    """
+    actions = streamdeck_options.get("actions")
+    if not isinstance(actions, dict) or not actions or not isinstance(elements, list):
+        return
+    for element in elements:
+        if not isinstance(element, dict):
+            continue
+        for feed in element.get("data_feed") or []:
+            if not isinstance(feed, dict) or feed.get("enabled") is False:
+                continue
+            src = feed.get("source") if isinstance(feed.get("source"), dict) else {}
+            if src.get("kind") != "streamdeck" or not src.get("streamdeck_action"):
+                continue
+            aid = _slugify_id(str(src.get("streamdeck_action")))
+            spec = actions.get(aid)
+            if not isinstance(spec, dict):
+                continue
+            filters = feed.get("filters") if isinstance(feed.get("filters"), dict) else {}
+            dd = spec.get("default_data") if isinstance(spec.get("default_data"), dict) else {}
+            merged = dict(dd)
+            for rule in filters.get("rules") or []:
+                if not isinstance(rule, dict) or str(rule.get("op") or "eq") != "eq":
+                    continue
+                field = str(rule.get("field") or "").strip()
+                if field and "." not in field and field not in merged:
+                    merged[field] = rule.get("value", "")
+            if merged != dd:
+                spec["default_data"] = merged
+
+
+_CSS_EASINGS = ("ease", "ease-in", "ease-out", "ease-in-out", "linear")
+# Source Settings selects can only list raw values, so the field's description says what each
+# one means, in the editor's words (editor.js EASING_OPTIONS).
+_EASING_WORDS = (
+    "ease = Smooth, ease-in = Slow start, ease-out = Slow finish, "
+    "ease-in-out = Slow start and finish, linear = Steady"
+)
+
+
+def _easing_description(what: str) -> str:
+    return f"How {what} speeds up and slows down. {_EASING_WORDS}."
+# Source Settings dropdowns for shared style props (a value outside the list stays selectable).
+_STYLE_SELECT_OPTIONS: Dict[str, Tuple[str, ...]] = {
+    "font_weight": ("normal", "bold"),
+    "font_style": ("normal", "italic"),
+    "text_align": ("left", "center", "right"),
+}
+_VAR_PROP_LABELS = {"accent_color": "accent color", "accent_background": "highlight background"}
+
+
+def _append_layout_config_fields(
+    elements_out: List[Dict[str, Any]],
+    element: Dict[str, Any],
+    eid: str,
+    etype: str,
+) -> None:
+    """Source Settings fields for clock format, shape / divider / gradient and scrolling.
+
+    Each one is read back by :func:`_render_element` (``_field_bound``).
+    """
+    props = element.get("props") if isinstance(element.get("props"), dict) else {}
+    label = str(element.get("id") or eid)
+
+    def add(key: str, kind: str, value: Any, desc: str, **extra: Any) -> None:
+        if not _expose_field(element, key):
+            return
+        row: Dict[str, Any] = {
+            "type": kind,
+            "id": f"{eid}_{key}",
+            "label": f"{label} {key.replace('_', ' ')}",
+            "value": value,
+            "description": desc,
+        }
+        row.update(extra)
+        elements_out.append(row)
+
+    if etype == "clock":
+        add("format", "text", str(props.get("format") or "HH:mm:ss"),
+            f"Time format for '{label}'. HH, mm and ss are replaced.")
+    elif etype == "shape":
+        kind = str(props.get("shape_kind") or "rectangle").strip().lower()
+        add("shape_kind", "select", kind if kind == "ellipse" else "rectangle",
+            f"Shape of '{label}'.", options=["rectangle", "ellipse"])
+    elif etype == "divider":
+        orient = str(props.get("orientation") or "horizontal").strip().lower()
+        add("orientation", "select", orient if orient == "vertical" else "horizontal",
+            f"Direction of the line '{label}'.", options=["horizontal", "vertical"])
+        add("thickness", "number", max(1, int(_num_or(props.get("thickness"), 2))),
+            f"Line thickness of '{label}' (pixels).", min=1, max=4096)
+    elif etype == "gradient":
+        kind = str(props.get("gradient_kind") or "linear").strip().lower()
+        add("gradient_kind", "select", "radial" if kind == "radial" else "linear",
+            f"Gradient kind of '{label}'.", options=["linear", "radial"])
+        add("angle", "number", int(_num_or(props.get("angle"), 90)),
+            f"Angle of the linear gradient '{label}' (degrees).", min=0, max=360)
+    if _wants_scroll(element):
+        direction = str(props.get("direction") or "left").strip().lower()
+        add("speed", "number", max(1, int(_num_or(props.get("speed"), 8))),
+            f"Seconds for one scroll loop of '{label}'.", min=1, max=600)
+        add("direction", "select", direction if direction == "right" else "left",
+            f"Scroll direction of '{label}'.", options=["left", "right"])
+        add("gap", "number", max(0, int(_num_or(props.get("gap"), 48))),
+            f"Space between repeats of '{label}' (pixels).", min=0, max=4096)
 
 
 def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
@@ -2501,10 +3039,11 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 if _expose_field(element, "visual_kind"):
                     elements_out.append(
                         {
-                            "type": "text",
+                            "type": "select",
                             "id": f"{eid}_visual_kind",
                             "label": f"{element.get('id', eid)} visual kind",
                             "value": vk,
+                            "options": ["video", "image"],
                             "description": (
                                 f"visual_kind for '{element.get('id', eid)}': "
                                 f"'video' or 'image' (GIF/still)."
@@ -2592,7 +3131,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "max": 9999999999,
                             "description": (
                                 f"Goal value (100% fill) for progress bar "
-                                f"'{element.get('id', eid)}' when max kind is fixed."
+                                f"'{element.get('id', eid)}' when 100% comes from "
+                                f"a number you set ('fixed')."
                             ),
                         }
                     )
@@ -2602,28 +3142,31 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                         mk = "fixed"
                     elements_out.append(
                         {
-                            "type": "text",
+                            "type": "select",
                             "id": progress_bar_max_kind_config_id(eid),
-                            "label": f"{element.get('id', eid)} max kind",
+                            # Same words as the editor's "Where 100% comes from"; the values stay.
+                            "label": f"{element.get('id', eid)}: where 100% comes from",
                             "value": mk,
+                            "options": ["fixed", "counter"],
                             "description": (
-                                f"Max kind for '{element.get('id', eid)}': "
-                                f"'fixed' or 'counter'."
+                                f"Where 100% of '{element.get('id', eid)}' comes from: "
+                                f"'fixed' = A number I set ('{element.get('id', eid)} max'), "
+                                f"'counter' = Another counter (full at that counter's value)."
                             ),
                         }
                     )
                 if _expose_field(element, "fill_animation_easing"):
                     elements_out.append(
                         {
-                            "type": "text",
+                            "type": "select",
+                            "options": list(_CSS_EASINGS),
                             "id": f"{eid}_fill_animation_easing",
-                            "label": f"{element.get('id', eid)} fill animation easing",
+                            "label": f"{element.get('id', eid)}: how the fill moves",
                             "value": str(
                                 props.get("fill_animation_easing") or "ease-out"
                             ),
-                            "description": (
-                                f"CSS easing for fill width transitions on "
-                                f"'{element.get('id', eid)}'."
+                            "description": _easing_description(
+                                f"the fill of '{element.get('id', eid)}'"
                             ),
                         }
                     )
@@ -2636,7 +3179,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             effect = "none"
                     elements_out.append(
                         {
-                            "type": "text",
+                            "type": "select",
+                            "options": ["none", "pulse", "shimmer", "scroll"],
                             "id": f"{eid}_near_goal_effect",
                             "label": f"{element.get('id', eid)} near-goal effect",
                             "value": effect,
@@ -2646,6 +3190,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             ),
                         }
                     )
+
+            _append_layout_config_fields(elements_out, element, eid, etype)
 
             if etype == "timer":
                 t_ids = timer_config_ids(eid)
@@ -2742,15 +3288,46 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 if not _expose_field(element, key):
                     continue
                 export_val = str(props[key])
+                field: Dict[str, Any] = {
+                    "type": "color" if "color" in key else "text",
+                    "id": f"{eid}_{key}",
+                    "label": f"{element.get('id', eid)} {key.replace('_', ' ')}",
+                    "value": export_val,
+                    "description": f"{key.replace('_', ' ').title()} for "
+                    f"'{element.get('id', eid)}'.",
+                }
                 if key == "font_family":
-                    export_val = resolve_font_filename(export_val) or export_val
+                    field["value"] = resolve_font_filename(export_val) or export_val
+                    # Source Settings lists the bundled fonts (and keeps a system font name).
+                    field["type"] = "select"
+                    field["options_from"] = "fonts"
+                    field["options"] = []
+                elements_out.append(field)
+
+            for key in _EXPOSED_VAR_PROPS:  # accent / highlight colours
+                if props.get(key) in (None, "") or not _expose_field(element, key):
+                    continue
                 elements_out.append(
                     {
-                        "type": "color" if "color" in key else "text",
+                        "type": "color",
                         "id": f"{eid}_{key}",
-                        "label": f"{element.get('id', eid)} {key.replace('_', ' ')}",
-                        "value": export_val,
-                        "description": f"{key.replace('_', ' ').title()} for "
+                        "label": f"{element.get('id', eid)} {_VAR_PROP_LABELS[key]}",
+                        "value": str(props[key]),
+                        "description": f"{_VAR_PROP_LABELS[key].capitalize()} for "
+                        f"'{element.get('id', eid)}'.",
+                    }
+                )
+
+            for key in _DECO_KEYS:
+                if props.get(key) is None or not _expose_field(element, key):
+                    continue
+                elements_out.append(
+                    {
+                        "type": "checkbox",
+                        "id": f"{eid}_{key}",
+                        "label": f"{element.get('id', eid)} {key.replace('text_', '')}",
+                        "value": bool(props[key]),
+                        "description": f"{key.replace('text_', '').title()} the text of "
                         f"'{element.get('id', eid)}'.",
                     }
                 )
@@ -2760,16 +3337,18 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                     continue
                 if not _expose_field(element, key):
                     continue
-                elements_out.append(
-                    {
-                        "type": "text",
-                        "id": f"{eid}_{key}",
-                        "label": f"{element.get('id', eid)} {key.replace('_', ' ')}",
-                        "value": str(props[key]),
-                        "description": f"{key.replace('_', ' ').title()} for "
-                        f"'{element.get('id', eid)}'.",
-                    }
-                )
+                field = {
+                    "type": "text",
+                    "id": f"{eid}_{key}",
+                    "label": f"{element.get('id', eid)} {key.replace('_', ' ')}",
+                    "value": str(props[key]),
+                    "description": f"{key.replace('_', ' ').title()} for "
+                    f"'{element.get('id', eid)}'.",
+                }
+                if key in _STYLE_SELECT_OPTIONS:
+                    field["type"] = "select"
+                    field["options"] = list(_STYLE_SELECT_OPTIONS[key])
+                elements_out.append(field)
 
             for key in (
                 "font_size",
@@ -2777,6 +3356,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 "line_height_px",
                 "border_radius",
                 "border_width",
+                "padding",
                 "fill_animation_duration_ms",
                 "near_goal_threshold",
             ):
@@ -2793,16 +3373,23 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 # Keep fractions (1.5px letter spacing); whole numbers stay ints.
                 if value.is_integer():
                     value = int(value)
+                # Units and ranges: most of these are pixels; a few are not.
+                # Letter spacing may be negative (tighter text).
+                unit, min_value, max_value = {
+                    "fill_animation_duration_ms": ("milliseconds", 0, 60000),
+                    "near_goal_threshold": ("percent of the goal", 0, 100),
+                    "letter_spacing": ("pixels", -100, 4096),
+                }.get(key, ("pixels", 0, 4096))
                 elements_out.append(
                     {
                         "type": "number",
                         "id": f"{eid}_{key}",
                         "label": f"{element.get('id', eid)} {key.replace('_', ' ')}",
                         "value": value,
-                        "min": 0,
-                        "max": 4096,
+                        "min": min_value,
+                        "max": max_value,
                         "description": f"{key.replace('_', ' ').title()} for "
-                        f"'{element.get('id', eid)}' (pixels).",
+                        f"'{element.get('id', eid)}' ({unit}).",
                     }
                 )
 
@@ -2845,7 +3432,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
             _append_widget_config_fields(elements_out, element, eid)
 
     sdo = _sanitize_streamdeck_options(model.get("streamdeck_options"))
-    _merge_streamdeck_binding_args_into_actions(model.get("elements") or [], sdo)
+    _merge_streamdeck_feed_checks_into_actions(model.get("elements") or [], sdo)
     from .preview_mocks import derive_preview_mocks
 
     base: Dict[str, Any] = {
@@ -2874,11 +3461,11 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
 _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     "list": [
         ("max_items", "number"),
-        ("newest", "text"),
+        ("newest", "select", ["top", "bottom"]),
         ("row_template", "text"),
         ("row_gap", "number"),
-        ("add_animation", "text"),
-        ("remove_animation", "text"),
+        ("add_animation", "select", ["none", "fade", "slide", "slide side", "bounce"]),
+        ("remove_animation", "select", ["none", "fade"]),
         ("row_lifetime_s", "number"),
         ("row_background", "color"),
         ("row_padding", "number"),
@@ -2886,23 +3473,23 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     ],
     "wheel": [
         ("spin_ms", "number"),
-        ("easing", "text"),
-        ("pointer", "text"),
+        ("easing", "select", list(_CSS_EASINGS)),
+        ("pointer", "select", ["top", "right", "bottom", "left"]),
         ("variance", "checkbox"),
         ("click_sound", "checkbox"),
         ("click_volume", "number"),
         ("click_file", "text"),
         ("show_result", "checkbox"),
-        ("result_place", "text"),
+        ("result_place", "select", ["center", "top", "bottom", "above", "below"]),
         ("result_font_size", "number"),
-        ("result_font_family", "text"),
+        ("result_font_family", "select", "fonts"),
         ("result_color", "color"),
         ("result_bold", "checkbox"),
         ("result_format", "text"),
         ("result_hold_s", "number"),
     ],
     "now_playing": [
-        ("layout", "text"),
+        ("layout", "select", ["row", "stack"]),
         ("show_art", "checkbox"),
         ("show_title", "checkbox"),
         ("show_artist", "checkbox"),
@@ -3027,7 +3614,7 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("replay_muted", "checkbox"),
         ("playback_rate", "number"),
         ("max_seconds", "number"),
-        ("video_fit", "text"),
+        ("video_fit", "select", ["cover", "contain"]),
     ],
     "shoutout_card": [
         ("so_title", "text"),
@@ -3119,8 +3706,8 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("autohide_seconds", "number"),
         ("font_size", "number"),
         ("color", "color"),
-        ("font_family", "text"),
-        ("font_weight", "text"),
+        ("font_family", "select", "fonts"),
+        ("font_weight", "select", ["normal", "bold"]),
         ("row_gap", "number"),
         ("background_color", "color"),
         ("bar_color", "color"),
@@ -3144,8 +3731,8 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("autohide_seconds", "number"),
         ("font_size", "number"),
         ("color", "color"),
-        ("font_family", "text"),
-        ("font_weight", "text"),
+        ("font_family", "select", "fonts"),
+        ("font_weight", "select", ["normal", "bold"]),
         ("row_gap", "number"),
         ("background_color", "color"),
         ("color_1", "color"),
@@ -3199,8 +3786,18 @@ def _append_widget_config_fields(
             "value": stored,
             "description": f"{key.replace('_', ' ').title()} for '{label_base}'.",
         }
+        if kind == "select" and extra and list(extra[0]) == list(_CSS_EASINGS):
+            field["label"] = f"{label_base}: how the spin slows down" if etype == "wheel" else f"{label_base}: how it moves"
+            field["description"] = _easing_description(f"'{label_base}'" + (" spins" if etype == "wheel" else ""))
         if kind == "select" and extra:
-            field["options"] = list(extra[0])
+            if extra[0] == "fonts":
+                # Source Settings fills the list with the bundled fonts.
+                field["options_from"] = "fonts"
+                field["options"] = []
+                if key.endswith("font_family"):
+                    field["value"] = resolve_font_filename(str(stored)) or stored
+            else:
+                field["options"] = list(extra[0])
         elements_out.append(field)
 
 
@@ -3279,6 +3876,24 @@ def ensure_spore_template_logger(html: str, template_name: str) -> str:
     )
 
 
+def migrate_rules(model: Dict[str, Any], existing_html: Optional[str] = None) -> None:
+    """
+    Old rules (bindings) become rules on the feed model before a compile or save.
+
+    When "When an alert is already playing" changed since ``existing_html`` was built, rules
+    that listen only to the other alert move to the one this overlay now gets first (as the
+    editor does when the setting changes), so they keep running.
+    """
+    if not isinstance(model, dict) or model.get("legacy"):
+        return
+    from .data_feed_registry import migrate_alert_feeds, migrate_bindings_to_feeds
+
+    system = "instant" if str(model.get("alert_system") or "queue") == "instant" else "queue"
+    if existing_html and html_alert_system(existing_html) not in (None, system):
+        migrate_alert_feeds(model, system)
+    migrate_bindings_to_feeds(model)
+
+
 def compile_model(
     model: Dict[str, Any],
     *,
@@ -3294,7 +3909,8 @@ def compile_model(
             ``-end``) becomes ``model["advanced_js"]`` (even when empty); it is
             only kept from this HTML when the model has no ``advanced_js`` key.
             Structural deltas the user made outside the auto/dom
-            blocks are kept. When None we start from the boilerplate matching
+            blocks are kept. When None, or when it was built for the other
+            alert system, we start from the boilerplate matching
             ``model["alert_system"]``.
 
     Returns:
@@ -3310,9 +3926,14 @@ def compile_model(
         migrate_model_feeds(model)
         migrate_legacy_element_types(model)
         migrate_counter_rules(model)
+        migrate_rules(model, existing_html)
 
     alert_system = str(model.get("alert_system") or "queue")
     base_html = existing_html if existing_html else _load_boilerplate(alert_system)
+    if existing_html and html_alert_system(existing_html) not in (None, alert_system):
+        # "When an alert is already playing" changed since the last save: rebuild on the
+        # other boilerplate. Advanced JS is in the model (or read from existing_html below).
+        base_html = _load_boilerplate(alert_system)
 
     template_name = model.get("template_name") or "untitled"
     base_html = base_html.replace("__TEMPLATE_NAME__", template_name)
@@ -3340,11 +3961,11 @@ def compile_model(
     out_html = _replace_block(out_html, _AUTO_BEGIN, _AUTO_END, auto_replacement)
 
     if existing_html and not has_user_js:
-        existing_user = _extract_block(existing_html, _USER_BEGIN, _USER_END).strip()
+        existing_user = extract_user_js(existing_html)
         if existing_user:
             advanced_js = existing_user
     if has_user_js or advanced_js:
-        out_html = _replace_block(out_html, _USER_BEGIN, _USER_END, advanced_js)
+        out_html = _replace_block(out_html, _USER_BEGIN, _USER_END, _wrap_user_raw(advanced_js))
 
     style_parts: List[str] = []
     if font_css.strip():
@@ -3354,15 +3975,23 @@ def compile_model(
     exposed_css = _exposed_style_css(elements)
     if exposed_css:
         style_parts.append(exposed_css)
+    if any(
+        isinstance(el, dict) and (el.get("type") or "").lower() == "image"
+        for el in elements
+    ):
+        style_parts.append(EMPTY_IMAGE_CSS)
+    json_config = _derived_json_config(model)
+    head_parts: List[str] = []
     if style_parts:
-        styles = (
+        head_parts.append(
             '<style id="spore-studio-styles">\n'
             + "\n\n".join(style_parts)
             + "\n</style>"
         )
-        out_html = _replace_block(out_html, _STYLES_BEGIN, _STYLES_END, styles)
-    else:
-        out_html = _replace_block(out_html, _STYLES_BEGIN, _STYLES_END, "")
+    config_script = _config_cache_script(json_config)
+    if config_script:
+        head_parts.append(config_script)
+    out_html = _replace_block(out_html, _STYLES_BEGIN, _STYLES_END, "\n".join(head_parts))
 
     if any(
         isinstance(el, dict) and (el.get("type") or "").lower() == "qr"
@@ -3372,10 +4001,114 @@ def compile_model(
         if qr_tag not in out_html:
             out_html = out_html.replace("</head>", qr_tag + "\n</head>", 1)
 
-    json_config = _derived_json_config(model)
     out_html = inject_overlay_recovery(out_html)
     out_html = ensure_spore_template_logger(out_html, str(template_name))
     return out_html, json_config
+
+
+_CANVAS_FIELD_PATHS: Dict[str, Tuple[str, ...]] = {
+    "DesignWidth": ("design", "width"),
+    "DesignHeight": ("design", "height"),
+    "TemplateTitle": ("title",),
+    "Duration": ("duration_seconds",),
+    "Queued": ("queued",),
+}
+_RANGE_FIELD_RE = re.compile(r"_range_(\d+)_(min|max|src)$")
+
+
+def _element_field_path(element: Dict[str, Any], field_id: str) -> Optional[Tuple[Any, ...]]:
+    """Where a Source Settings field of ``element`` lives in the element model."""
+    eid = _slugify_id(element.get("id"))
+    etype = str(element.get("type") or "container").lower()
+    if field_id == (element.get("text_var") or eid + "Text"):
+        return ("props", "text")
+    if field_id == (element.get("src_var") or eid + "Src"):
+        return ("props", "src")
+    if field_id == (element.get("audio_src_var") or eid + "AudioSrc"):
+        return ("props", "audio_src")
+    if not field_id.startswith(eid + "_"):
+        return None
+    if field_id == counter_image_default_src_id(eid):
+        return ("counter_src", "default_src")
+    rng = _RANGE_FIELD_RE.search(field_id)
+    if rng and field_id == f"{eid}_range_{rng.group(1)}_{rng.group(2)}":
+        return ("counter_src", "ranges", int(rng.group(1)), rng.group(2))
+    if field_id == counter_format_config_id(eid) and etype in _TEXT_LIKE_TYPES:
+        mode = _effective_text_mode(element)
+        if mode == "counter":
+            return ("counter", "format")
+        if mode == "data_display":
+            return ("data_display", "format")
+    if etype == "progress_bar" and field_id == progress_bar_max_config_id(eid):
+        return ("progress_source", "max")
+    if etype == "progress_bar" and field_id == progress_bar_max_kind_config_id(eid):
+        return ("progress_source", "max_kind")
+    return ("props", field_id[len(eid) + 1:])
+
+
+def source_settings_field_targets(model: Dict[str, Any]) -> Dict[str, Tuple[Optional[int], Tuple[Any, ...]]]:
+    """Map each Source Settings field the model exports to where its value lives.
+
+    Returns ``{field_id: (element_index_or_None, path)}``; ``None`` means a model-level
+    value (canvas size, title, duration, queued). Used to pull Source Settings edits
+    back into the editor model when a template is opened (save regenerates the config
+    from the model).
+    """
+    targets: Dict[str, Tuple[Optional[int], Tuple[Any, ...]]] = {
+        fid: (None, path) for fid, path in _CANVAS_FIELD_PATHS.items()
+    }
+    base = {k: v for k, v in model.items() if k not in ("elements", "streamdeck_options", "dynamic_controls")}
+    for index, element in enumerate(model.get("elements") or []):
+        if not isinstance(element, dict) or element.get("legacy"):
+            continue
+        cfg = _derived_json_config(dict(base, elements=[json.loads(json.dumps(element))]))
+        for row in cfg.get("elements") or []:
+            fid = row.get("id") if isinstance(row, dict) else None
+            if not fid or fid in _CANVAS_FIELD_PATHS:
+                continue
+            path = _element_field_path(element, str(fid))
+            if path is not None:
+                targets.setdefault(str(fid), (index, path))
+    return targets
+
+
+def _jinja_literal(value: Any) -> Optional[str]:
+    """A Jinja literal for a scalar config value, or None when it has no simple literal."""
+    if value is None:
+        return "none"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return json.dumps(value) if math.isfinite(value) else None
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    return None
+
+
+def _config_cache_script(json_config: Dict[str, Any]) -> str:
+    """``window.__sporeConfigCache``: every Source Settings value, as the overlay renders it.
+
+    The "Source Settings field" data source (``config.<id>``) reads this cache. Values are
+    filled in at render time with ``|tojson``, which escapes ``<`` / ``>`` / ``&`` so a value
+    can't close the script.
+    """
+    entries: List[str] = []
+    for row in json_config.get("elements") or []:
+        if not isinstance(row, dict) or "id" not in row or "value" not in row:
+            continue
+        fid = str(row["id"])
+        literal = _jinja_literal(row["value"])
+        if literal is None or not _JINJA_IDENT_RE.match(fid):
+            continue
+        entries.append(f"{json.dumps(fid)}: {{{{ {fid}|default({literal})|tojson }}}}")
+    if not entries:
+        return ""
+    return (
+        '<script id="spore-config-cache">window.__sporeConfigCache = '
+        "Object.assign(window.__sporeConfigCache || {}, {"
+        + ", ".join(entries)
+        + "});</script>"
+    )
 
 
 def _neutralize_user_markers(js: str) -> str:
@@ -3385,6 +4118,33 @@ def _neutralize_user_markers(js: str) -> str:
     )
 
 
+# The overlay is served through Jinja, so Advanced JS is wrapped in a raw block: `{{`,
+# `{%` and `{#` in user code reach the page unchanged. The wrapper lines are JS comments,
+# so the unrendered file (checker, js-context) is still valid JavaScript.
+_USER_RAW_OPEN = "// {% raw %}"
+_USER_RAW_CLOSE = "// {% endraw %}"
+# An `endraw` tag inside the user code would end the raw block early: close the block,
+# print the `{%` through Jinja and reopen it.
+_USER_RAW_ENDRAW_RE = re.compile(r"\{%(?=[-+]?\s*endraw\b)")
+_USER_RAW_ENDRAW_ESC = '{% endraw %}{{ "{%" }}{% raw %}'
+
+
+def _wrap_user_raw(js: str) -> str:
+    """Wrap Advanced JS in ``{% raw %}`` so Jinja leaves it alone (empty stays empty)."""
+    if not js.strip():
+        return js
+    body = _USER_RAW_ENDRAW_RE.sub(lambda _m: _USER_RAW_ENDRAW_ESC, js)
+    return _USER_RAW_OPEN + "\n" + body + "\n" + _USER_RAW_CLOSE
+
+
+def _unwrap_user_raw(block: str) -> str:
+    """Undo :func:`_wrap_user_raw`; blocks saved before the wrapper come back unchanged."""
+    lines = block.strip().split("\n")
+    if len(lines) < 2 or lines[0].strip() != _USER_RAW_OPEN or lines[-1].strip() != _USER_RAW_CLOSE:
+        return block
+    return "\n".join(lines[1:-1]).replace(_USER_RAW_ENDRAW_ESC, "{%")
+
+
 def extract_user_js(html_text: str) -> str:
     """Public helper exposing the user-block extraction for round-tripping."""
-    return _extract_block(html_text, _USER_BEGIN, _USER_END).strip()
+    return _unwrap_user_raw(_extract_block(html_text, _USER_BEGIN, _USER_END).strip()).strip()

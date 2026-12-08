@@ -53,6 +53,15 @@
         }
     }
 
+    function previewTokenFromUrl() {
+        try {
+            var m = /(?:\?|&)__preview_token=([^&]+)/.exec((global.location && global.location.search) || '');
+            return m ? decodeURIComponent(m[1]) : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
     function mergeSocketOptions(options) {
         var ioOpts = {};
         var key;
@@ -67,6 +76,12 @@
                     ioOpts[key] = options.socketOptions[key];
                 }
             }
+        }
+        // Preview iframes (Spore Studio, Custom Sources) pass their preview token in
+        // the handshake so the server links this socket to it (mock test events).
+        var tok = previewTokenFromUrl();
+        if (tok && !ioOpts.query) {
+            ioOpts.query = { __preview_token: tok };
         }
         return ioOpts;
     }

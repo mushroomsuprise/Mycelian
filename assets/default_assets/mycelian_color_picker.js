@@ -645,7 +645,7 @@
         }
 
         /* ---- build ---- */
-        var root = el('div', 'mcp-pop', { role: 'dialog', 'aria-label': opts.title || 'Colour picker', tabindex: '-1' });
+        var root = el('div', 'mcp-pop', { role: 'dialog', 'aria-label': opts.title || 'Color picker', tabindex: '-1' });
         if (opts.title) { root.appendChild(el('div', 'mcp-title', { text: opts.title })); }
 
         var tabs = el('div', 'mcp-tabs', { role: 'tablist' });
@@ -665,15 +665,15 @@
         }, { alpha: allowAlpha });
         bodyS.appendChild(ctlS.fragment);
         var rowS = el('div', 'mcp-row');
-        var seg = el('div', 'mcp-seg', { role: 'group', 'aria-label': 'Colour format' });
-        var segHex = button('', 'HEX', 'Hex colour');
-        var segRgb = button('', 'RGB', 'RGB colour');
+        var seg = el('div', 'mcp-seg', { role: 'group', 'aria-label': 'Color format' });
+        var segHex = button('', 'HEX', 'Hex color');
+        var segRgb = button('', 'RGB', 'RGB color');
         seg.appendChild(segHex);
         seg.appendChild(segRgb);
-        var txt = el('input', 'mcp-inp is-text', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Colour value' });
+        var txt = el('input', 'mcp-inp is-text', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Color value' });
         var pct = el('input', 'mcp-inp is-num', { type: 'text', inputmode: 'numeric', 'aria-label': 'Opacity percent' });
         var pctUnit = el('span', 'mcp-unit', { text: '%' });
-        var eye = button('mcp-ib', svg('colorize'), 'Pick a colour from the screen');
+        var eye = button('mcp-ib', svg('colorize'), 'Pick a color from the screen');
         rowS.appendChild(seg);
         rowS.appendChild(txt);
         if (allowAlpha) { rowS.appendChild(pct); rowS.appendChild(pctUnit); }
@@ -696,7 +696,7 @@
         }
         var compare = el('div', 'mcp-compare');
         var before = preview('is-click');
-        before.title = 'Back to the colour you started with';
+        before.title = 'Back to the color you started with';
         before.appendChild(el('span', '', { text: 'Before' }));
         var after = preview('');
         after.appendChild(el('span', '', { text: 'New' }));
@@ -704,7 +704,7 @@
         compare.appendChild(after);
         bodyS.appendChild(compare);
         var presetHead = el('div', 'mcp-sect');
-        presetHead.appendChild(el('span', '', { text: opts.presetsLabel || 'Template colours' }));
+        presetHead.appendChild(el('span', '', { text: opts.presetsLabel || 'Template colors' }));
         var showAllBtn = button('mcp-link', 'Show all ' + presets.length);
         if (presets.length > PRESET_ROWS) { presetHead.appendChild(showAllBtn); }
         var presetGrid = el('div', 'mcp-swatches');
@@ -744,7 +744,7 @@
         bodyG.appendChild(gbar);
         var stopRow = el('div', 'mcp-stoprow');
         var mini = preview('mcp-mini');
-        var stopTxt = el('input', 'mcp-inp is-text', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Stop colour' });
+        var stopTxt = el('input', 'mcp-inp is-text', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Stop color' });
         var stopA = el('input', 'mcp-inp is-num', { type: 'text', inputmode: 'numeric', 'aria-label': 'Stop opacity percent' });
         var stopPos = el('input', 'mcp-inp is-num', { type: 'text', inputmode: 'numeric', 'aria-label': 'Stop position percent' });
         var stopDel = button('mcp-ib', svg('trash'), 'Remove this stop');
@@ -855,7 +855,7 @@
                     });
                 });
                 footIcon.innerHTML = svg('info');
-                hint.textContent = opts.note || (typeof opts.onInput === 'function' ? 'Changes show in the preview as you pick' : 'Enter or Done applies the colour');
+                hint.textContent = opts.note || (typeof opts.onInput === 'function' ? 'Changes show in the preview as you pick' : 'Enter or Done applies the color');
             } else {
                 var st = selStop();
                 ctlG.sync();

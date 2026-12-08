@@ -7,7 +7,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeFetch, fire, settle, plain } from "./helpers/env.mjs";
+import { makeFetch, fire, settle, plain, loadScript } from "./helpers/env.mjs";
 import { makeStudioWindow, fireDomReady } from "./helpers/studio.mjs";
 import { frameDoc, RED } from "./helpers/frame_doc.mjs";
 
@@ -27,6 +27,10 @@ const TEMPLATES = { spore: ["poll", "giveaway"], builtin: ["alerts"], legacy: ["
 function setup(opts = {}) {
     const data = { containers: opts.containers || { main: model(), side: model({ name: "Side", route: "side", slots: [] }) } };
     const fetch = makeFetch([
+        [/\/api\/spore-studio\/model\/[^/]+$/, (u) => {
+            const name = decodeURIComponent(u.split("/").pop());
+            return (opts.models && opts.models[name]) || { status: 404, body: { error: "Not found" } };
+        }],
         ["/api/spore-studio/container-templates", () => opts.templates || TEMPLATES],
         ["/api/spore-studio/containers/save", (u, init) => {
             if (opts.saveFails) { return opts.saveFails; }
@@ -56,7 +60,7 @@ function setup(opts = {}) {
         }],
         ["/api/spore-studio/containers", () => opts.listReply || { containers: Object.values(data.containers).map((c) => ({ name: c.name, route: c.route })) }],
     ]);
-    const { win, internals } = makeStudioWindow({ scripts: ["container_layout.js", "container_measure.js", "container_editor.js"], fetch, localStorage: opts.localStorage, confirm: opts.confirm });
+    const { win, internals } = makeStudioWindow({ scripts: ["container_layout.js", "container_measure.js", "container_editor.js"], fetch, localStorage: opts.localStorage, confirm: opts.confirm, url: opts.url });
     const C = internals.container_editor;
     const notes = [];
     if (!opts.noNotify) { win.sporeNotify = (o) => notes.push(plain(o)); }
@@ -71,6 +75,7 @@ async function containersMode(s) {
     await settle();
 }
 const slotEl = (s, id) => s.doc.querySelector('.mc-slot[data-slot="' + id + '"]');
+const tagEl = (s, id) => s.doc.querySelector('.mc-tags .mc-slot__tag[data-slot="' + id + '"]');
 async function confirmDialog(s, ok) {
     await settle();
     const overlay = s.doc.querySelector(".ss-create-overlay");
@@ -143,9 +148,10 @@ test("snapValue, clamp, embedSrc, suggestRoute, blankSlot", async () => {
     assert.equal(s.C.embedSrc(slot("x", { audio: { muted: false, volume: 0 } })), "/t_x?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1");
     assert.equal(s.C.embedSrc(slot("x", { audio: null })), "/t_x?mycelian_embed=1&mycelian_volume=100&mycelian_muted=0");
     assert.equal(s.C.suggestRoute("  My Stream Layout! "), "my_stream_layout");
-    assert.equal(s.C.suggestRoute("API"), "container");
-    assert.equal(s.C.suggestRoute("__"), "container");
-    assert.equal(s.C.suggestRoute(null), "container");
+    // Only a suggestion for the New scene form; saved addresses named "container" keep working.
+    assert.equal(s.C.suggestRoute("API"), "scene");
+    assert.equal(s.C.suggestRoute("__"), "scene");
+    assert.equal(s.C.suggestRoute(null), "scene");
     assert.equal(s.C.suggestRoute("x".repeat(60)).length, 48);
     const b = plain(s.C.blankSlot("poll", 10.4, 20.6));
     assert.equal(b.template, "poll");
@@ -162,9 +168,10 @@ test("switching to containers loads the list, templates and the first container"
     assert.equal(s.$("ss-mode-containers").getAttribute("aria-selected"), "true");
     assert.deepEqual(s.$("mc-container-select").options.map((o) => o.textContent), ["Main  /main", "Side  /side"]);
     assert.equal(s.$("mc-container-select").value, "main");
-    assert.deepEqual(s.doc.querySelectorAll("#mc-template-list h4").map((h) => h.textContent), ["Spore Studio", "Built-in", "Other templates"]);
+    assert.deepEqual(s.doc.querySelectorAll("#mc-template-list h4").map((h) => h.firstChild.textContent), ["Spore Studio", "Built-in", "Legacy templates"]);
+    assert.deepEqual(s.doc.querySelectorAll("#mc-template-list .mc-group__count").map((n) => n.textContent), ["2", "1", "1"]);
     assert.equal(s.doc.querySelectorAll(".mc-slot").length, 2);
-    assert.equal(slotEl(s, "a").querySelector(".mc-slot__label").textContent, "alerts");
+    assert.equal(tagEl(s, "a").querySelector(".mc-slot__label").textContent, "alerts");
     assert.equal(s.$("mc-canvas").style.width, "1920px");
     assert.match(s.$("mc-canvas").style.transform, /^scale\(/);
     s.$("ss-mode-containers").click(); // same mode: nothing
@@ -175,10 +182,14 @@ test("switching to containers loads the list, templates and the first container"
 test("an empty container list shows the empty inspector; list failures notify", async () => {
     const s = setup({ containers: {} });
     await containersMode(s);
-    assert.equal(s.doc.querySelector("#mc-inspector-host .ss-empty").textContent, "Create a container to combine templates on one route.");
+    const empty = s.doc.querySelector("#mc-inspector-host .ss-empty");
+    assert.match(empty.textContent, /^No scene yet\. A scene puts several templates on one OBS browser source\./);
+    empty.querySelector(".ss-btn--primary").click();
+    await settle();
+    assert.ok(s.doc.querySelector(".ss-create-overlay"), "the empty state's New scene button opens the create form");
     const f = setup({ listReply: { status: 500, body: { error: "db" } } });
     await containersMode(f);
-    assert.equal(f.notes.at(-1).title, "Couldn't load your containers");
+    assert.equal(f.notes.at(-1).title, "Couldn't load your scenes");
     assert.equal(f.notes.at(-1).dedupe, "containers_list");
 });
 
@@ -196,7 +207,7 @@ test("choosing another container loads it; a failed open restores the selection"
     fire(s.win, sel, "change");
     await settle();
     assert.equal(sel.value, "main");
-    assert.equal(s.notes.at(-1).title, "Couldn't open container “/side”");
+    assert.equal(s.notes.at(-1).title, "Couldn't open scene “/side”");
     assert.equal(s.notes.at(-1).dedupe, "container_open:side");
     const t = setup();
     await containersMode(t);
@@ -250,7 +261,7 @@ test("renderCanvas draws slots, frames, missing templates, ghosts and gutters", 
     assert.equal(frameA.getAttribute("src"), "/alerts?mycelian_embed=1&mycelian_volume=100&mycelian_muted=0");
     assert.equal(frameA.getAttribute("allow"), "autoplay");
     assert.ok(slotEl(s, "c").classList.contains("is-missing"));
-    assert.equal(slotEl(s, "c").querySelector(".mc-slot__label").textContent, "gone (missing)");
+    assert.equal(tagEl(s, "c").querySelector(".mc-slot__label").textContent, "gone (missing)");
     assert.ok((slotEl(s, "c").querySelector("iframe")) === null);
     assert.equal(slotEl(s, "d").querySelector(".mc-placeholder").textContent, "poll");
     assert.equal(slotEl(s, "d").style.outline, "1px dashed var(--ss-text-muted)");
@@ -320,6 +331,33 @@ test("placeholders mode skips frames, is remembered and stops measuring", async 
     assert.ok(remembered.$("mc-btn-placeholders").classList.contains("is-on"));
 });
 
+test("placeholders go through editor.js's prefs helper (server copy for the desktop app)", async () => {
+    const sets = [];
+    const handlers = {};
+    const s = setup({ beforeInit: (win) => {
+        win.SporeUiPrefs = { get: () => null, set: (k, v) => sets.push([k, v]), on: (k, fn) => { handlers[k] = fn; } };
+    } });
+    await containersMode(s);
+    s.$("mc-btn-placeholders").click();
+    assert.deepEqual(sets, [["mycelian-container-placeholders", "1"]]);
+    // the server's value arrives after start-up (desktop window: no localStorage)
+    handlers["mycelian-container-placeholders"]("0");
+    assert.equal(s.C.state.placeholders, false);
+    assert.ok(!s.$("mc-btn-placeholders").classList.contains("is-on"));
+    handlers["mycelian-container-placeholders"]("1");
+    assert.ok(s.$("mc-btn-placeholders").classList.contains("is-on"));
+});
+
+test("discard() throws away unsaved container edits (used by the tour)", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.state.model.width = 1000;
+    s.C.state.dirty = true;
+    s.win.MycelianContainerEditor.discard();
+    assert.equal(s.win.MycelianContainerEditor.isDirty(), false);
+    assert.equal(s.C.state.model.width, 1920);
+});
+
 test("clicking a slot selects it and shows handles; clicking the canvas clears", async () => {
     const s = setup();
     await containersMode(s);
@@ -329,8 +367,8 @@ test("clicking a slot selects it and shows handles; clicking the canvas clears",
     fire(s.win, s.doc, "mouseup", {});
     assert.equal(s.C.state.selectedId, "a");
     assert.ok(slotEl(s, "a").classList.contains("is-selected"));
-    assert.deepEqual(slotEl(s, "a").querySelectorAll(".mc-handle").map((h) => h.dataset.dir), ["e", "s", "se", "w", "n"]);
-    assert.equal(s.doc.querySelector("#mc-inspector-host h3").textContent.trim(), "alerts");
+    assert.deepEqual(slotEl(s, "a").querySelectorAll(".mc-handle").map((h) => h.dataset.dir), ["e", "s", "se", "w", "n", "ne", "sw", "nw"]);
+    assert.equal(s.doc.querySelector("#mc-inspector-host .mc-head .ss-elhead__id").textContent, "alerts");
     fire(s.win, slotEl(s, "a"), "mousedown", { button: 0 }); // mousedown on a child target bubbles to the canvas listener too
     fire(s.win, s.doc, "mouseup", {});
     fire(s.win, s.$("mc-canvas"), "mousedown", {});
@@ -404,11 +442,13 @@ test("every box gets all resize handles and shows its drawn size while dragging;
     await containersMode(s);
     s.C.state.selectedId = "a";
     s.C.renderCanvas();
-    assert.deepEqual(slotEl(s, "a").querySelectorAll(".mc-handle").map((h) => h.dataset.dir), ["e", "s", "se", "w", "n"]);
+    assert.deepEqual(slotEl(s, "a").querySelectorAll(".mc-handle").map((h) => h.dataset.dir), ["e", "s", "se", "w", "n", "ne", "sw", "nw"]);
     assert.equal(slotEl(s, "a").style.width, "500px", "fills up to b (space is x=0..900)");
     const handle = slotEl(s, "a").querySelector(".mc-handle--s");
     fire(s.win, handle, "mousedown", { clientX: 0, clientY: 0 });
-    fire(s.win, s.doc, "mousemove", { clientX: 0, clientY: 1 });
+    fire(s.win, s.doc, "mousemove", { clientX: 0, clientY: 2 });
+    assert.equal(s.C.state.dragging, false, "a couple of pixels of jitter is still a click");
+    fire(s.win, s.doc, "mousemove", { clientX: 0, clientY: 5 });
     assert.equal(slotEl(s, "a").style.width, "400px", "drawn size while dragging");
     assert.equal(s.doc.querySelectorAll(".mc-space").length, 0, "no indicators while dragging");
     fire(s.win, s.doc, "mouseup", {});
@@ -426,7 +466,7 @@ test("every box gets all resize handles and shows its drawn size while dragging;
     await containersMode(v);
     v.C.state.selectedId = "a";
     v.C.renderCanvas();
-    assert.deepEqual(slotEl(v, "a").querySelectorAll(".mc-handle").map((h) => h.dataset.dir), ["e", "s", "se", "w", "n"]);
+    assert.deepEqual(slotEl(v, "a").querySelectorAll(".mc-handle").map((h) => h.dataset.dir), ["e", "s", "se", "w", "n", "ne", "sw", "nw"]);
     const vg = v.doc.querySelector(".mc-gutter--v");
     assert.equal(vg.style.height, "12px");
     fire(v.win, vg, "mousedown", { clientX: 0, clientY: 0 });
@@ -627,9 +667,9 @@ test("slot inspector: padding uniform/split, fit and design size, audio", async 
     assert.deepEqual(plain(s.C.selectedSlot().audio), { muted: true, volume: 0 });
 });
 
-const SIZING = (host) => host.querySelector(".mc-seg");
+const SIZING = (host) => host.querySelector(".mc-size-cards");
 const pickRole = (s, host, value) => {
-    SIZING(host).querySelectorAll(".mc-seg__opt").find((b) => b.dataset.value === value).click();
+    SIZING(host).querySelectorAll(".mc-size-card").find((b) => b.dataset.value === value).click();
     return s.$("mc-inspector-host");
 };
 const summary = (host) => host.querySelector(".mc-summary").textContent;
@@ -643,7 +683,7 @@ test("sizing: Fixed / Fits its content / Fills leftover space, pairing a neighbo
     ] }) } });
     await containersMode(s);
     let host = await selectSlot(s, "ff7");
-    assert.deepEqual(SIZING(host).querySelectorAll(".mc-seg__opt").map((b) => [b.dataset.value, b.classList.contains("is-on")]),
+    assert.deepEqual(SIZING(host).querySelectorAll(".mc-size-card").map((b) => [b.dataset.value, b.classList.contains("is-on")]),
         [["fixed", true], ["fit", false], ["fill", false]]);
     assert.match(summary(host), /stays exactly where and how big you drew it/);
     host = pickRole(s, host, "fit");
@@ -661,7 +701,7 @@ test("sizing: Fixed / Fits its content / Fills leftover space, pairing a neighbo
     host = await selectSlot(s, "far");
     host = pickRole(s, host, "fill");
     assert.equal(s.C.state.model.slots[2].link.id, "Space 2");
-    assert.match(summary(host), /shares the space with the other boxes in it/);
+    assert.match(summary(host), /“alerts” is the only box in this shared space, so it keeps the size you drew\./);
     // a box next to one already in a space joins it
     s.C.state.model.slots.push(slot("goal", { template: "poll", y: 900, h: 100 }));
     host = await selectSlot(s, "goal");
@@ -743,7 +783,7 @@ test("sizing: shared-space picker, direction, limits with px/% and when nothing 
     host = await selectSlot(s, "b");
     const labels = host.querySelectorAll(".ss-form-row").map((r) => r.querySelector("label").textContent);
     assert.equal(labels.includes("When nothing shows"), false);
-    assert.equal(labels.includes("Preview as"), false);
+    assert.equal(labels.includes("Pretend content is"), false);
     assert.match(tipOf(limit("Never bigger than")), /Leave empty/);
 });
 
@@ -763,9 +803,11 @@ test("sizing: stack order buttons, and scale fit can't fit its content", async (
     s.C.state.model.slots[1].link = { id: "H", axis: "horizontal", role: "flexible" };
     s.C.state.model.slots[0].x = 800;
     s.C.nudgeOrder(1);
-    assert.equal(s.C.selectedSlot().x, 799);
+    // re-packed: b takes a's old start, a follows after the same 400px gap
+    assert.equal(s.C.selectedSlot().x, 800);
+    assert.equal(s.C.state.model.slots[0].x, 0);
     host = await selectSlot(s, "c");
-    const fit = SIZING(host).querySelectorAll(".mc-seg__opt").find((b) => b.dataset.value === "fit");
+    const fit = SIZING(host).querySelectorAll(".mc-size-card").find((b) => b.dataset.value === "fit");
     assert.equal(fit.disabled, true);
     assert.match(tipOf(fit), /Scale from design size/);
     fit.click();
@@ -774,7 +816,7 @@ test("sizing: stack order buttons, and scale fit can't fit its content", async (
     s.C.nudgeOrder(1);
 });
 
-test("simulate: per box and for all boxes; never saved, cleared on save", async () => {
+test("simulate: per box and for all boxes; never saved, and saving keeps the preview", async () => {
     const link = (role) => ({ id: "L", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
     const s = setup({ containers: { main: model({ height: 1000, slots: [
         slot("ff7", { template: "ff7", y: 600, h: 400, link: link("locked") }),
@@ -789,9 +831,9 @@ test("simulate: per box and for all boxes; never saved, cleared on save", async 
     assert.equal(slotEl(s, "chat").style.height, "1000px");
     assert.equal(s.$("mc-simulating").hidden, false);
     assert.match(s.$("mc-simulating").textContent, /ff7: Empty.*not saved/);
-    assert.match(slotEl(s, "ff7").querySelector(".mc-badge").textContent, /pretend empty/);
+    assert.match(tagEl(s, "ff7").querySelector(".mc-badge").textContent, /pretend empty/);
     const host = await selectSlot(s, "ff7");
-    const preview = host.querySelectorAll(".ss-form-row").find((r) => r.querySelector("label").textContent === "Preview as");
+    const preview = host.querySelectorAll(".ss-form-row").find((r) => r.querySelector("label").textContent === "Pretend content is");
     assert.equal(preview.querySelector(".mc-seg__opt.is-on").dataset.value, "empty");
     preview.querySelectorAll(".mc-seg__opt").find((b) => b.dataset.value === "half").click();
     assert.equal(slotEl(s, "ff7").style.height, "200px");
@@ -812,14 +854,16 @@ test("simulate: per box and for all boxes; never saved, cleared on save", async 
     s.$("mc-btn-simulate-live").click();
     assert.deepEqual(plain(s.C.state.simulate), {});
     assert.equal(s.$("mc-simulating").hidden, true);
-    // saving never sends pretend sizes and clears them
+    // saving never sends pretend sizes, and the preview stays as it was (it is editor-only)
     s.C.state.simulate.ff7 = "empty";
     s.C.state.dirty = true;
     s.$("mc-btn-save").click();
     await settle();
     const sent = JSON.parse(s.fetch.calls.find((c) => c.url.endsWith("/containers/save")).init.body);
     assert.equal(JSON.stringify(sent).includes("simulate"), false);
-    assert.deepEqual(plain(s.C.state.simulate), {});
+    assert.deepEqual(plain(s.C.state.simulate), { ff7: "empty" });
+    assert.equal(slotEl(s, "ff7").style.height, "0px");
+    assert.equal(s.$("mc-simulate").value, "mixed", "goal (also fits its content) is still live");
     // a container with no fits-content boxes disables the menu
     s.C.state.model.slots.forEach((x) => { x.link = null; });
     s.C.renderCanvas();
@@ -839,7 +883,7 @@ test("canvas indicators: shared space outline, badges, drawn-size ghost, minimum
     const space = s.doc.querySelector(".mc-space");
     assert.equal(space.getAttribute("data-label"), "Space 1 · top to bottom");
     assert.deepEqual([space.style.top, space.style.height, space.style.width], ["100px", "800px", "400px"]);
-    const badge = (id) => slotEl(s, id).querySelector(".mc-badge");
+    const badge = (id) => tagEl(s, id).querySelector(".mc-badge");
     assert.ok(badge("chat").classList.contains("mc-badge--fill"));
     assert.ok(badge("ff7").classList.contains("mc-badge--fit"));
     assert.ok(badge("title").classList.contains("mc-badge--fixed"));
@@ -853,7 +897,9 @@ test("canvas indicators: shared space outline, badges, drawn-size ghost, minimum
     assert.equal(s.doc.querySelector(".mc-crop"), null);
     const arrow = s.doc.querySelector(".mc-flow");
     assert.equal(arrow.textContent, "↕");
-    assert.match(tipOf(arrow), /“chat” gets the room “ff7” isn't using/);
+    assert.match(arrow.getAttribute("aria-label"), /“chat” gets the room “ff7” isn't using/);
+    // the marker lets clicks through, so the gap bar under it carries the tip
+    assert.match(tipOf(s.doc.querySelector(".mc-gutter")), /“chat” gets the room “ff7” isn't using\. Drag to change the gap/);
     // ff7 full and chat drawn taller: chat squeezed below its drawn size -> crop edge
     s.C.state.simulate.ff7 = "full";
     s.C.state.model.slots[0].y = 0;
@@ -939,7 +985,7 @@ test("slot inspector stacking buttons and removal", async () => {
 
 /* ------------------------------------------------------------------ palette */
 
-test("palette search filters templates; double-click and drop add slots", async () => {
+test("palette search filters templates; click and drop add slots", async () => {
     const s = setup();
     await containersMode(s);
     const search = s.$("mc-template-search");
@@ -950,7 +996,7 @@ test("palette search filters templates; double-click and drop add slots", async 
     const dt = { data: {}, setData(k, v) { this.data[k] = v; }, getData(k) { return this.data[k] || ""; } };
     fire(s.win, item, "dragstart", { dataTransfer: dt });
     assert.equal(dt.data["text/plain"], "giveaway");
-    fire(s.win, item, "dblclick");
+    fire(s.win, item, "click");
     assert.equal(s.C.state.model.slots.at(-1).template, "giveaway");
     assert.equal(s.C.state.selectedId, s.C.state.model.slots.at(-1).id);
     const canvas = s.$("mc-canvas");
@@ -966,9 +1012,9 @@ test("palette search filters templates; double-click and drop add slots", async 
 test("adding templates without a container asks to create one first", async () => {
     const s = setup({ containers: {} });
     await containersMode(s);
-    s.doc.querySelector(".mc-template") && fire(s.win, s.doc.querySelector(".mc-template"), "dblclick");
+    s.doc.querySelector(".mc-template") && fire(s.win, s.doc.querySelector(".mc-template"), "click");
     fire(s.win, s.$("mc-canvas"), "drop", { dataTransfer: { getData: () => "poll" } });
-    assert.deepEqual(s.notes.map((n) => n.title), ["Create a container first", "Create a container first"]);
+    assert.deepEqual(s.notes.map((n) => n.title), ["Create a scene first", "Create a scene first"]);
 });
 
 /* ------------------------------------------------------------------ save / create / duplicate / delete */
@@ -985,7 +1031,7 @@ test("save posts the model with the previous route and clears dirty state", asyn
     assert.equal(body.container.route, "renamed");
     assert.equal(s.C.state.dirty, false);
     assert.equal(s.C.state.savedRoute, "renamed");
-    assert.equal(s.notes.at(-1).title, "Saved container “/renamed”");
+    assert.equal(s.notes.at(-1).title, "Saved scene “/renamed”");
 });
 
 test("edits made while a save is in flight stay unsaved", async () => {
@@ -1005,7 +1051,7 @@ test("save failures keep the edits and explain; list refresh failures after save
     const s = setup({ saveFails: { status: 400, body: { error: "Route is taken" } } });
     await containersMode(s);
     await s.C.saveCurrent();
-    assert.equal(s.notes.at(-1).title, "Couldn't save container “/main”");
+    assert.equal(s.notes.at(-1).title, "Couldn't save scene “/main”");
     assert.equal(s.notes.at(-1).message, "Route is taken Your changes are still in the editor.");
     assert.equal(s.notes.at(-1).hint, "Fix the problem, then click Save again.");
     const t = setup({ saveFails: new Error("offline") });
@@ -1016,7 +1062,7 @@ test("save failures keep the edits and explain; list refresh failures after save
     await containersMode(u);
     u.fetch.on("/api/spore-studio/container-templates", { status: 500, body: {} });
     await u.C.saveCurrent();
-    assert.equal(u.notes.at(-1).title, "Couldn't load your containers");
+    assert.equal(u.notes.at(-1).title, "Couldn't load your scenes");
     const none = setup();
     await none.C.saveCurrent();
 });
@@ -1031,7 +1077,9 @@ test("Ctrl+S saves, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, Delete removes
     assert.equal(s.C.state.model.name, "X");
     fire(s.win, s.doc.body, "keydown", { key: "z", metaKey: true });
     fire(s.win, s.doc.body, "keydown", { key: "y", metaKey: true });
-    fire(s.win, s.doc.body, "keydown", { key: "Z", ctrlKey: true });
+    fire(s.win, s.doc.body, "keydown", { key: "Z", ctrlKey: true }); // Caps Lock: still undo
+    assert.equal(s.C.state.model.name, "Main");
+    fire(s.win, s.doc.body, "keydown", { key: "Z", ctrlKey: true, shiftKey: true });
     assert.equal(s.C.state.model.name, "X");
     fire(s.win, s.doc.body, "keydown", { key: "Delete" });
     assert.equal(s.C.state.model.slots.length, 2, "nothing selected");
@@ -1090,7 +1138,7 @@ test("create: the route follows the name until edited; success loads the new con
     const body = JSON.parse(s.fetch.calls.find((c) => c.url.endsWith("/containers/create")).body);
     assert.deepEqual(body, { name: "Other", route: "custom", width: 1280, height: 720 });
     assert.ok((s.doc.querySelector(".ss-create-overlay")) === null);
-    assert.equal(s.notes.at(-1).title, "Created container “/custom”");
+    assert.equal(s.notes.at(-1).title, "Created scene “/custom”");
     s.$("mc-btn-create").click();
     overlay = await fillForm(s, { 0: "Via enter" });
     overlay.querySelectorAll("input")[1].value = "";
@@ -1120,8 +1168,8 @@ test("create: validation errors stay in the form, other failures also notify", a
     t.$("mc-btn-create").click();
     t.doc.querySelector(".ss-create-overlay .ss-btn--primary").click();
     await settle();
-    assert.equal(t.doc.querySelector(".ss-form-error").textContent, "Couldn't create the container.");
-    assert.equal(t.notes.at(-1).title, "Couldn't create the container");
+    assert.equal(t.doc.querySelector(".ss-form-error").textContent, "Couldn't create the scene.");
+    assert.equal(t.notes.at(-1).title, "Couldn't create the scene");
     const u = setup();
     await containersMode(u);
     u.fetch.on("/api/spore-studio/container-templates", { status: 500, body: {} });
@@ -1129,7 +1177,7 @@ test("create: validation errors stay in the form, other failures also notify", a
     u.doc.querySelector(".ss-create-overlay .ss-btn--primary").click();
     await settle();
     assert.ok((u.doc.querySelector(".ss-create-overlay")) === null, "created: the form closes even if the list reload fails");
-    assert.equal(u.notes.at(-1).title, "Couldn't load your containers");
+    assert.equal(u.notes.at(-1).title, "Couldn't load your scenes");
 });
 
 test("create with unsaved edits asks first", async () => {
@@ -1151,7 +1199,7 @@ test("duplicate needs a saved container and posts the new name and route", async
     await containersMode(s);
     s.C.commit(() => { s.C.state.model.name = "dirty"; });
     s.$("mc-btn-duplicate").click();
-    assert.equal(s.notes.at(-1).title, "Save this container first");
+    assert.equal(s.notes.at(-1).title, "Save this scene first");
     s.C.discardContainerEdits();
     s.$("mc-btn-duplicate").click();
     const overlay = s.doc.querySelector(".ss-create-overlay");
@@ -1175,7 +1223,7 @@ test("duplicate needs a saved container and posts the new name and route", async
     g.$("mc-btn-duplicate").click();
     g.doc.querySelector(".ss-create-overlay .ss-btn--primary").click();
     await settle();
-    assert.equal(g.notes.at(-1).title, "Couldn't load your containers");
+    assert.equal(g.notes.at(-1).title, "Couldn't load your scenes");
 });
 
 test("delete confirms, deletes, then opens the next container or shows the empty state", async () => {
@@ -1190,7 +1238,7 @@ test("delete confirms, deletes, then opens the next container or shows the empty
     await confirmDialog(s, true);
     await settle();
     assert.deepEqual(JSON.parse(s.fetch.calls.find((c) => c.url.endsWith("/delete")).body), { route: "main" });
-    assert.equal(s.notes.at(-1).title, "Deleted container “/main”");
+    assert.equal(s.notes.at(-1).title, "Deleted scene “/main”");
     const t = setup({ containers: { only: model({ route: "only" }) }, listReply: { containers: [] } });
     await containersMode(t);
     t.C.__eval("state.model = " + JSON.stringify(model({ route: "only" })) + "; state.savedRoute = 'only'");
@@ -1202,18 +1250,18 @@ test("delete confirms, deletes, then opens the next container or shows the empty
     await containersMode(f);
     f.C.deleteContainerNow();
     await settle();
-    assert.equal(f.notes.at(-1).title, "Couldn't delete container “/main”");
+    assert.equal(f.notes.at(-1).title, "Couldn't delete scene “/main”");
     const g = setup();
     await containersMode(g);
     g.fetch.on("/api/spore-studio/container-templates", { status: 500, body: {} });
     g.C.deleteContainerNow();
     await settle();
-    assert.equal(g.notes.at(-1).title, "Couldn't load your containers");
+    assert.equal(g.notes.at(-1).title, "Couldn't load your scenes");
 });
 
 /* ------------------------------------------------------------------ preview, resize */
 
-test("preview opens the draft URL, warns for disabled containers and reports failures", async () => {
+test("preview opens the draft URL, also for a scene that is off, and reports failures", async () => {
     const s = setup();
     s.$("mc-btn-preview").click();
     await containersMode(s);
@@ -1223,9 +1271,13 @@ test("preview opens the draft URL, warns for disabled containers and reports fai
     assert.deepEqual(s.win.__opened.at(-1), ["/preview/main", "_blank"]);
     assert.equal(s.$("mc-dirty").textContent, "Unsaved changes (preview shows this draft)");
     assert.equal(JSON.parse(s.fetch.calls.find((c) => c.url.endsWith("/preview")).body).container.name, "draft");
+    // The preview is a draft page: it works while the scene is off (no "Enabled" detour).
     s.C.state.model.enabled = false;
     s.$("mc-btn-preview").click();
-    assert.equal(s.notes.at(-1).title, "Turn the container on first");
+    await settle();
+    assert.equal(s.win.__opened.length, 2);
+    assert.equal(JSON.parse(s.fetch.calls.filter((c) => c.url.endsWith("/preview")).at(-1).body).container.enabled, false);
+    assert.ok(!s.notes.some((n) => /Turn the scene on/.test(n.title || "")));
     const f = setup({ previewReply: { status: 500, body: {} } });
     await containersMode(f);
     f.$("mc-btn-preview").click();
@@ -1254,4 +1306,1102 @@ test("window resize and the canvas ResizeObserver refit only in container mode; 
     s.C.state.dragging = true;
     s.C.scheduleMeasure();
     s.C.runMeasure();
+});
+
+/* ------------------------------------------------------------------ bug-fix pass */
+
+test("keyboard: dialogs, the tour and text fields keep their keys; toggles still undo; Caps Lock and non-Latin layouts", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.name = "X"; });
+    // a dialog is open: no undo, no Delete
+    s.C.state.selectedId = "a";
+    s.win.SporeUI.confirm({ title: "Q", message: "M" });
+    await settle();
+    assert.equal(s.win.SporeUI.modalOpen(), true);
+    fire(s.win, s.doc.body, "keydown", { key: "z", ctrlKey: true });
+    fire(s.win, s.doc.body, "keydown", { key: "Backspace" });
+    assert.equal(s.C.state.model.name, "X");
+    assert.equal(s.C.state.model.slots.length, 2);
+    s.doc.querySelector(".ss-create-overlay .ss-modal__foot button").click();
+    await settle();
+    // the tour is running
+    s.doc.body.classList.add("ss-tour-running");
+    fire(s.win, s.doc.body, "keydown", { key: "Delete" });
+    assert.equal(s.C.state.model.slots.length, 2);
+    s.doc.body.classList.remove("ss-tour-running");
+    // a text field keeps its own undo; a checkbox / select / slider has none, so the container undoes
+    const text = s.doc.createElement("input");
+    s.doc.body.appendChild(text);
+    const undoInText = fire(s.win, text, "keydown", { key: "z", ctrlKey: true });
+    assert.equal(undoInText.defaultPrevented, false);
+    assert.equal(s.C.state.model.name, "X");
+    const box = s.doc.createElement("input");
+    box.type = "checkbox";
+    s.doc.body.appendChild(box);
+    fire(s.win, box, "keydown", { key: "z", ctrlKey: true });
+    assert.equal(s.C.state.model.name, "Main");
+    fire(s.win, box, "keydown", { key: "Delete" });
+    assert.equal(s.C.state.model.slots.length, 2, "Delete in a form control never removes a box");
+    const editable = s.doc.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    s.doc.body.appendChild(editable);
+    fire(s.win, editable, "keydown", { key: "y", ctrlKey: true });
+    assert.equal(s.C.state.model.name, "Main", "contenteditable keeps its redo");
+    // Russian layout: the key is a Cyrillic letter but the code is KeyZ / KeyY
+    fire(s.win, s.doc.body, "keydown", { key: "н", code: "KeyY", ctrlKey: true });
+    assert.equal(s.C.state.model.name, "X");
+    fire(s.win, s.doc.body, "keydown", { key: "я", code: "KeyZ", ctrlKey: true });
+    assert.equal(s.C.state.model.name, "Main");
+    fire(s.win, s.doc.body, "keydown", { key: "Я", code: "KeyZ", ctrlKey: true, shiftKey: true });
+    assert.equal(s.C.state.model.name, "X");
+});
+
+test("Ctrl/Cmd+S commits the field being typed in first, and never reaches the browser", async () => {
+    const s = setup();
+    await containersMode(s);
+    const name = s.$("mc-inspector-host").querySelector("input[type=text]");
+    name.focus();
+    name.value = "Typed";
+    name.addEventListener("blur", () => fire(s.win, name, "change"));
+    const ev = fire(s.win, name, "keydown", { key: "s", metaKey: true });
+    assert.equal(ev.defaultPrevented, true);
+    await settle();
+    const save = s.fetch.calls.find((c) => c.url.endsWith("/containers/save"));
+    assert.equal(JSON.parse(save.body).container.name, "Typed");
+    // Caps Lock / layout via code, and inside a dialog: prevented but no save
+    const before = s.fetch.calls.length;
+    s.win.SporeUI.confirm({ title: "Q", message: "M" });
+    await settle();
+    const inModal = fire(s.win, s.doc.body, "keydown", { key: "S", code: "KeyS", ctrlKey: true });
+    assert.equal(inModal.defaultPrevented, true);
+    await settle();
+    assert.equal(s.fetch.calls.length, before);
+});
+
+test("arrow keys nudge the selected box (snap aware, one undo step), Escape deselects, Enter selects a focused box", async () => {
+    const s = setup({ containers: { main: model({ snap: 0 }) } });
+    await containersMode(s);
+    const el = slotEl(s, "b");
+    assert.equal(el.tabIndex, 0);
+    el.focus();
+    fire(s.win, el, "keydown", { key: "Enter" });
+    assert.equal(s.C.state.selectedId, "b");
+    fire(s.win, el, "keydown", { key: "ArrowRight" });
+    fire(s.win, el, "keydown", { key: "ArrowDown", shiftKey: true });
+    assert.deepEqual([s.C.selectedSlot().x, s.C.selectedSlot().y], [501, 10]);
+    assert.equal(s.$("mc-dirty").textContent, "Unsaved changes");
+    s.C.undo();
+    assert.deepEqual([s.C.selectedSlot().x, s.C.selectedSlot().y], [500, 0], "one undo step for the burst");
+    s.clock.tick(700);
+    s.C.state.model.snap = 10;
+    s.C.selectedSlot().x = 503;
+    fire(s.win, el, "keydown", { key: "ArrowRight" });
+    assert.equal(s.C.selectedSlot().x, 510, "next grid line");
+    fire(s.win, el, "keydown", { key: "ArrowLeft", shiftKey: true });
+    assert.equal(s.C.selectedSlot().x, 500);
+    fire(s.win, el, "keydown", { key: "ArrowLeft" });
+    assert.equal(s.C.selectedSlot().x, 490);
+    s.C.selectedSlot().locked_position = true;
+    fire(s.win, el, "keydown", { key: "ArrowLeft" });
+    assert.equal(s.C.selectedSlot().x, 490, "a locked box doesn't move");
+    // forwarded from the Mycelian window's tab strip
+    s.C.selectedSlot().locked_position = false;
+    s.C.selectedSlot().y = 25;
+    s.win.dispatchEvent(Object.assign(new s.win.Event("message"), { data: { source: "mycelian-host", type: "spore-nudge", key: "ArrowUp", shiftKey: false } }));
+    assert.equal(s.C.selectedSlot().y, 20);
+    fire(s.win, el, "keydown", { key: "Escape" });
+    assert.equal(s.C.state.selectedId, null);
+    // clicking the grey area around the canvas deselects too
+    s.C.state.selectedId = "a";
+    fire(s.win, s.$("mc-canvas-scroll"), "mousedown", { button: 0 });
+    assert.equal(s.C.state.selectedId, null);
+});
+
+test("inspector values are clamped to what the server saves and written back", async () => {
+    const s = setup();
+    await containersMode(s);
+    let host = s.$("mc-inspector-host");
+    const width = rowInput(host, "Width");
+    width.value = "10";
+    fire(s.win, width, "change");
+    assert.equal(s.C.state.model.width, 50);
+    assert.equal(width.value, "50");
+    width.value = "1280";
+    fire(s.win, width, "change");
+    const height = rowInput(host, "Height");
+    height.value = "720";
+    fire(s.win, height, "change");
+    assert.equal(rowInput(host, "Resolution").value, "1280x720", "preset follows typed sizes");
+    height.value = "99999";
+    fire(s.win, height, "change");
+    assert.equal(height.value, "4320");
+    assert.equal(rowInput(host, "Resolution").value, "0x0");
+    width.value = "";
+    fire(s.win, width, "change");
+    assert.equal(s.C.state.model.width, 1280, "empty keeps the old value");
+    const snap = rowInput(host, "Snap grid (px)");
+    snap.value = "100";
+    fire(s.win, snap, "change");
+    assert.equal(snap.value, "64");
+    const route = rowInput(host, "Web address");
+    route.value = "  obs_main ";
+    fire(s.win, route, "change");
+    assert.equal(route.value, "obs_main");
+    assert.match(host.querySelector(".mc-url__text").textContent, /\/obs_main$/);
+    host = await selectSlot(s, "a");
+    const x = rowInput(host, "X");
+    x.value = "99999";
+    fire(s.win, x, "change");
+    assert.equal(s.C.selectedSlot().x, 15360);
+    assert.equal(x.value, "15360");
+    assert.match(x.parentNode.querySelector(".mc-pct").textContent, /^1200% of canvas/);
+    const w = rowInput(host, "W");
+    w.value = "0";
+    fire(s.win, w, "change");
+    assert.equal(s.C.selectedSlot().w, 1);
+    const y = rowInput(host, "Y");
+    y.value = "-99999";
+    fire(s.win, y, "change");
+    assert.equal(s.C.selectedSlot().y, -4320);
+    const z = rowInput(host, "Z-order");
+    z.value = "1000";
+    fire(s.win, z, "change");
+    assert.equal(s.C.selectedSlot().z, 999);
+    assert.equal(z.value, "999");
+    host.querySelectorAll("button").find((b) => b.textContent === "Bring forward").click();
+    assert.equal(s.C.selectedSlot().z, 999);
+    // the template picker redraws the inspector heading
+    host = s.$("mc-inspector-host");
+    const picker = rowInput(host, "Template");
+    picker.value = "poll";
+    fire(s.win, picker, "change");
+    assert.equal(s.doc.querySelector("#mc-inspector-host .mc-head .ss-elhead__id").textContent, "poll");
+});
+
+test("padding toggle only counts as a change when it changes the padding", async () => {
+    const s = setup();
+    await containersMode(s);
+    const same = (on) => {
+        const box = check(s.$("mc-inspector-host"), "Padding same on all sides");
+        box.checked = on;
+        fire(s.win, box, "change");
+    };
+    let host = await selectSlot(s, "a");
+    same(false);
+    assert.equal(s.C.state.history.length, 0);
+    assert.equal(s.$("mc-dirty").textContent, "");
+    host = s.$("mc-inspector-host");
+    const top = rowInput(host, "Top");
+    top.value = "12";
+    fire(s.win, top, "change");
+    same(true);
+    host = s.$("mc-inspector-host");
+    assert.equal(rowInput(host, "Padding").value, "12");
+    same(false);
+    same(true);
+    assert.equal(s.C.state.history.length, 2, "untick / tick of matching values adds nothing");
+});
+
+test("pretend sizes are dropped when the box is removed or stops fitting its content", async () => {
+    const link = (role) => ({ id: "L", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [slot("a", { y: 0, link: link("locked") }), slot("b", { y: 500, link: link("flexible") })] }) } });
+    await containersMode(s);
+    s.C.setSimulate("a", "empty");
+    assert.equal(s.$("mc-simulating").hidden, false);
+    s.C.commit(() => { s.C.state.model.slots[0].link.role = "flexible"; });
+    assert.deepEqual(plain(s.C.state.simulate), {});
+    assert.equal(s.$("mc-simulating").hidden, true);
+    s.C.undo();
+    s.C.setSimulate("a", "half");
+    s.C.state.selectedId = "a";
+    fire(s.win, s.doc.body, "keydown", { key: "Delete" });
+    assert.deepEqual(plain(s.C.state.simulate), {});
+    // a stale entry never shows on a box that doesn't fit its content
+    s.C.undo();
+    s.C.state.simulate.b = "full";
+    s.C.renderCanvas();
+    assert.equal(tagEl(s, "b").querySelector(".mc-badge").classList.contains("is-simulated"), false);
+    s.C.state.simulate.a = "full";
+    s.C.restore(JSON.stringify(Object.assign(JSON.parse(JSON.stringify(s.C.state.model)), { slots: [] })));
+    assert.deepEqual(plain(s.C.state.simulate), {});
+});
+
+test("stack order re-packs boxes of different sizes so neither leaves the canvas", async () => {
+    const link = (role) => ({ id: "L", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ height: 1080, slots: [slot("a", { y: 40, h: 600, link: link("flexible") }), slot("b", { y: 660, h: 380, link: link("locked") })] }) } });
+    await containersMode(s);
+    s.C.state.selectedId = "a";
+    s.C.nudgeOrder(1);
+    const [a, b] = s.C.state.model.slots;
+    assert.deepEqual([b.y, a.y, a.y + a.h], [40, 440, 1040], "b first, same 20px gap, same bottom edge");
+    s.C.nudgeOrder(-1);
+    assert.deepEqual([a.y, b.y], [40, 660]);
+    // overlapping boxes near the bottom edge stay on the canvas
+    a.y = 700; a.h = 300; b.y = 800; b.h = 280;
+    s.C.nudgeOrder(1);
+    assert.ok(a.y + a.h <= 1080 && b.y >= 0, JSON.stringify([a.y, b.y]));
+});
+
+test("pairing a box only picks a neighbour that lines up, is near and has nothing in between", async () => {
+    const s = setup({ containers: { main: model({ slots: [
+        slot("giveaway", { x: 1420, y: 360, w: 440, h: 620 }),
+        slot("bits", { x: 60, y: 960, w: 300, h: 55 }),
+        slot("top", { x: 1420, y: 40, w: 440, h: 300 }),
+    ] }) } });
+    await containersMode(s);
+    const m = s.C.state.model.slots;
+    const near = s.C.stackNeighbour(m[0]);
+    assert.equal(near.other.id, "top", "the box above in the same column");
+    assert.equal(near.axis, "vertical");
+    assert.equal(s.C.stackNeighbour(m[1]), null, "barely overlapping rows far apart don't pair");
+    // a narrow box in the gap doesn't line up itself, but it stops the pair across it
+    m.push(slot("mid", { x: 1300, y: 345, w: 160, h: 10 }));
+    assert.equal(s.C.stackNeighbour(m[0]), null);
+    m.pop();
+    // too far apart
+    m[2].y = 0; m[2].h = 20;
+    assert.equal(s.C.stackNeighbour(m[0]), null);
+});
+
+test("deleting the last container clears the canvas and disables container buttons", async () => {
+    const s = setup({ containers: { only: model({ route: "only" }) } });
+    await containersMode(s);
+    assert.equal(s.$("mc-btn-undo").disabled, true);
+    s.C.commit(() => { s.C.state.model.name = "Y"; });
+    assert.equal(s.$("mc-btn-undo").disabled, false);
+    s.C.state.simulate.a = "empty";
+    s.fetch.on("/api/spore-studio/containers", { containers: [] });
+    s.C.deleteContainerNow();
+    await settle();
+    assert.equal(s.C.state.model, null);
+    assert.equal(s.doc.querySelectorAll("#mc-canvas .mc-slot").length, 0);
+    assert.equal(s.$("mc-warnings").hidden, true);
+    assert.equal(s.$("mc-simulating").hidden, true);
+    for (const id of ["mc-btn-duplicate", "mc-btn-delete", "mc-btn-save", "mc-btn-preview", "mc-btn-undo", "mc-btn-redo"]) {
+        assert.equal(s.$(id).disabled, true, id);
+    }
+});
+
+test("drops: only known templates, placed inside the canvas on the grid; click-to-add snaps too", async () => {
+    const s = setup();
+    await containersMode(s);
+    const canvas = s.$("mc-canvas");
+    fire(s.win, canvas, "drop", { dataTransfer: { getData: () => "hello world" }, clientX: 10, clientY: 10 });
+    assert.equal(s.C.state.model.slots.length, 2, "arbitrary text is ignored");
+    fire(s.win, canvas, "drop", { dataTransfer: { getData: () => "poll" }, clientX: 955, clientY: 535 });
+    const added = s.C.state.model.slots.at(-1);
+    assert.deepEqual([added.x, added.y, added.x + added.w <= 1920, added.y + added.h <= 1080], [960, 720, true, true]);
+    s.C.state.model.snap = 7;
+    s.doc.querySelectorAll(".mc-template").find((i) => i.textContent.includes("giveaway")).dispatchEvent(new s.win.MouseEvent("click", { bubbles: true }));
+    const dbl = s.C.state.model.slots.at(-1);
+    assert.deepEqual([dbl.x % 7, dbl.y % 7, dbl.w % 7, dbl.h % 7], [0, 0, 0, 0]);
+    const search = s.$("mc-template-search");
+    search.value = "zzz";
+    fire(s.win, search, "input");
+    assert.equal(s.doc.querySelector("#mc-template-list .mc-no-match").textContent, "No templates match “zzz”.");
+});
+
+test("locked boxes get no resize handles and can't be dragged; every other selected box gets all eight", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.state.selectedId = "a";
+    s.C.state.model.slots[0].locked_position = true;
+    s.C.renderCanvas();
+    assert.equal(slotEl(s, "a").querySelectorAll(".mc-handle").length, 0);
+    assert.match(tagEl(s, "a").querySelector(".mc-slot__label").textContent, /locked$/);
+    s.C.startResize({ preventDefault() {}, clientX: 0, clientY: 0 }, "w");
+    assert.equal(s.C.state.dragging, false);
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 0, clientY: 0 });
+    fire(s.win, s.doc, "mousemove", { clientX: 40, clientY: 40 });
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.C.state.model.slots[0].x, 0);
+    assert.equal(s.notes.at(-1).title, "This box's position is locked");
+});
+
+test("Preview inside the app window asks the server to open the browser; entering containers closes the template preview", async () => {
+    const s = setup();
+    let closeAsked = 0;
+    s.doc.addEventListener("spore-studio:close-preview", () => { closeAsked += 1; });
+    await containersMode(s);
+    assert.equal(closeAsked, 1);
+    s.fetch.on("/api/spore-studio/containers/preview", { url: "/_spore_container_preview/tok123" });
+    s.fetch.on("/api/spore-studio/containers/preview/open", { ok: true });
+    s.win.top = {};
+    const opened = s.win.__opened.length;
+    s.$("mc-btn-preview").click();
+    await settle();
+    assert.equal(s.win.__opened.length, opened, "no window.open inside the app iframe");
+    const call = s.fetch.calls.find((c) => c.url.endsWith("/preview/open"));
+    assert.deepEqual(JSON.parse(call.body), { token: "tok123" });
+    s.fetch.on("/api/spore-studio/containers/preview/open", { status: 500, body: { error: "No browser" } });
+    s.$("mc-btn-preview").click();
+    await settle();
+    assert.match(s.notes.at(-1).message, /Paste this address .*\/_spore_container_preview\/tok123$/);
+    // the discard prompt never says "/" for an empty route
+    s.C.state.model.route = "";
+    assert.equal(s.C.discardMessage(), "Your changes to “Main” haven't been saved.");
+    s.C.state.model.name = "";
+    assert.equal(s.C.discardMessage(), "Your changes to this scene haven't been saved.");
+});
+
+/* ------------------------------------------------------------------ Scenes polish: cards, click-to-add, tags, bottom bar */
+
+test("sizing cards: a radio group with pictures, one tab stop, arrow keys pick the next card and skip a disabled one", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "alerts" }), slot("c", { template: "chat", x: 900, fit: "scale" })] }) } });
+    await containersMode(s);
+    const host = await selectSlot(s, "a");
+    const group = SIZING(host);
+    assert.equal(group.getAttribute("role"), "radiogroup");
+    assert.equal(group.getAttribute("aria-label"), "Sizing");
+    const cards = () => SIZING(s.$("mc-inspector-host")).querySelectorAll(".mc-size-card");
+    assert.deepEqual(cards().map((b) => [b.dataset.value, b.getAttribute("role"), b.getAttribute("aria-checked"), b.tabIndex, b.querySelector(".mc-size-card__name").textContent, !!b.querySelector("svg.mc-pic")]), [
+        ["fixed", "radio", "true", 0, "Fixed size", true],
+        ["fit", "radio", "false", -1, "Fits its content", true],
+        ["fill", "radio", "false", -1, "Fills leftover space", true],
+    ]);
+    assert.match(tipOf(cards()[2]), /Gets whatever room/);
+    const a = s.C.state.model.slots[0];
+    const at = [a.x, a.y];
+    // Right arrow: Fits its content (link.role "locked"); focus follows; the box isn't nudged.
+    const ev = fire(s.win, cards()[0], "keydown", { key: "ArrowRight" });
+    assert.equal(ev.defaultPrevented, true);
+    assert.equal(a.link.role, "locked");
+    assert.deepEqual([a.x, a.y], at);
+    assert.equal(s.doc.activeElement, cards()[1]);
+    assert.deepEqual(cards().map((b) => b.getAttribute("aria-checked")), ["false", "true", "false"]);
+    assert.deepEqual(cards().map((b) => b.tabIndex), [-1, 0, -1]);
+    fire(s.win, cards()[1], "keydown", { key: "ArrowDown" });
+    assert.equal(a.link.role, "flexible");
+    // Wraps around back to Fixed (no link).
+    fire(s.win, cards()[2], "keydown", { key: "ArrowRight" });
+    assert.equal(a.link, null);
+    fire(s.win, cards()[0], "keydown", { key: "ArrowUp" });
+    assert.equal(a.link.role, "flexible");
+    // Other keys are left alone.
+    assert.equal(fire(s.win, cards()[2], "keydown", { key: "x" }).defaultPrevented, false);
+    // A scaled box can't fit its content: the arrow skips that card.
+    await selectSlot(s, "c");
+    assert.equal(cards()[1].disabled, true);
+    fire(s.win, cards()[0], "keydown", { key: "ArrowRight" });
+    assert.equal(s.C.state.model.slots[1].link.role, "flexible");
+});
+
+test("library cards use the template editor's kind words (Alert / Overlay / Legacy / Built-in)", async () => {
+    const s = setup({
+        models: { poll: { alert_system: "instant", design: { width: 460, height: 480 } }, giveaway: { alert_system: "queue", design: { width: 800, height: 200 } } },
+        beforeInit: (win) => { loadScript(win, "assets/default_assets/spore_studio/studio_shell.js"); },
+    });
+    assert.equal(typeof s.win.SporeStudioShell.templateKind, "function");
+    await containersMode(s);
+    await settle();
+    const card = (name) => s.doc.querySelectorAll(".mc-template").find((i) => i.dataset.name === name);
+    assert.equal(card("poll").querySelector(".mc-template__meta").textContent, "Overlay · 460×480");
+    assert.equal(card("giveaway").querySelector(".mc-template__meta").textContent, "Alert · 800×200");
+    assert.equal(card("chat").querySelector(".mc-template__meta").textContent, "Legacy");
+    assert.equal(card("alerts").querySelector(".mc-template__meta").textContent, "Built-in");
+    assert.equal(card("poll").getAttribute("aria-label"), "Add poll to the scene (Overlay template)");
+    // The search finds them by that word too.
+    s.$("mc-template-search").value = "overlay";
+    fire(s.win, s.$("mc-template-search"), "input");
+    assert.deepEqual(s.doc.querySelectorAll(".mc-template").map((i) => i.dataset.name), ["poll"]);
+    // VN6: the ⌘K palette asks the same word through the facade.
+    assert.deepEqual(["poll", "giveaway", "chat", "alerts"].map((n) => s.win.MycelianContainerEditor.kindWord(n)), ["Overlay", "Alert", "Legacy", "Built-in"]);
+});
+
+test("VN7: the facade's confirmDiscard asks the scene's own question (for ⋯ Reload from disk)", async () => {
+    const s = setup();
+    await containersMode(s);
+    const asked = s.win.MycelianContainerEditor.confirmDiscard();
+    await settle();
+    assert.match(s.doc.querySelector(".ss-create-overlay").textContent, /Discard unsaved scene changes\?.*Your changes to \/main haven't been saved\./);
+    await confirmDialog(s, true);
+    assert.equal(await asked, true);
+});
+
+test("click-to-add: template size from its design, a free spot that overlaps nothing, In scene chip, Enter keeps focus", async () => {
+    const s = setup({ models: { poll: { design: { width: 460, height: 480 } } } });
+    await containersMode(s);
+    await settle();
+    assert.deepEqual(plain(s.C.state.sizes), { poll: { w: 460, h: 480 }, giveaway: null });
+    const card = (name) => s.doc.querySelectorAll(".mc-template").find((i) => i.dataset.name === name);
+    assert.equal(card("poll").querySelector(".mc-template__meta").textContent, "Spore · 460×480");
+    assert.equal(card("giveaway").querySelector(".mc-template__meta").textContent, "Spore");
+    assert.equal(card("chat").querySelector(".mc-template__meta").textContent, "Legacy");
+    assert.equal(card("alerts").dataset.kind, "builtin");
+    assert.ok(card("alerts").querySelector(".mc-template__used"), "alerts is already in the scene");
+    assert.equal(card("poll").querySelector(".mc-template__used"), null);
+    fire(s.win, card("poll"), "click");
+    const added = s.C.state.model.slots.at(-1);
+    assert.deepEqual([added.template, added.w, added.h], ["poll", 460, 480]);
+    const overlaps = (p, q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y;
+    assert.equal(s.C.state.model.slots.slice(0, -1).some((o) => overlaps(o, added)), false);
+    assert.deepEqual([added.x, added.y], [920, 20]);
+    assert.equal(s.C.state.selectedId, added.id);
+    assert.ok(card("poll").querySelector(".mc-template__used"), "In scene chip after adding");
+    assert.equal(s.C.state.dirty, true);
+    // Enter on a focused card adds too, and focus stays on that card after the list redraws.
+    card("giveaway").focus();
+    const enter = fire(s.win, card("giveaway"), "keydown", { key: "Enter" });
+    assert.equal(enter.defaultPrevented, true);
+    const second = s.C.state.model.slots.at(-1);
+    assert.equal(second.template, "giveaway");
+    assert.equal(s.C.state.model.slots.slice(0, -1).some((o) => overlaps(o, second)), false);
+    assert.equal(s.doc.activeElement, card("giveaway"));
+    // One undo step per add.
+    s.C.undo();
+    assert.equal(s.C.state.model.slots.at(-1).template, "poll");
+    // A full scene falls back to a cascade that stays inside it.
+    s.C.state.model.slots = [slot("big", { w: 1920, h: 1080 })];
+    const spot = s.C.freeSpot(400, 300);
+    assert.ok(spot.x + 400 <= 1920 && spot.y + 300 <= 1080);
+});
+
+test("click-to-add in a narrow window closes the floating library", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.$("ss-root").classList.add("ss-root--narrow");
+    const close = s.doc.querySelector("#mc-library [data-panel-close]");
+    assert.ok(close, "library has a close button");
+    let closed = 0;
+    close.addEventListener("click", () => { closed += 1; });
+    fire(s.win, s.doc.querySelectorAll(".mc-template")[0], "click");
+    assert.equal(closed, 1);
+    s.$("ss-root").classList.remove("ss-root--narrow");
+    fire(s.win, s.doc.querySelectorAll(".mc-template")[0], "click");
+    assert.equal(closed, 1);
+});
+
+test("name tags: a layer above the boxes; crowded tags shorten or tuck away, hovering peeks, pressing a tag picks its box", async () => {
+    const s = setup({ containers: { main: model({ slots: [
+        slot("a", { template: "alerts", z: 5 }), slot("b", { template: "chat", x: 500, z: 2 }), slot("c", { template: "poll", x: 900, z: 3 }),
+        slot("d", { template: "giveaway", x: 1300, z: 4 }), slot("e", { template: "chat", y: 600, z: 1 }),
+    ] }) } });
+    await containersMode(s);
+    s.C.state.selectedId = "a";
+    s.C.renderAll();
+    const layer = s.doc.querySelector("#mc-canvas > .mc-tags");
+    assert.ok(layer, "tag layer drawn");
+    assert.equal(layer.children.length, 5);
+    assert.equal(slotEl(s, "a").querySelector(".mc-slot__tag"), null, "tags no longer live inside the boxes");
+    assert.ok(tagEl(s, "a").classList.contains("is-selected"));
+    assert.equal(tagEl(s, "a").querySelector(".mc-slot__label").textContent, "alerts");
+    assert.equal(tagEl(s, "a").getAttribute("aria-hidden"), "true", "the box itself carries the name for screen readers");
+    // y = 0 is too close to the top for a tag above the box.
+    assert.ok(tagEl(s, "a").classList.contains("is-inside"));
+    // Fake layout: a and b's tags collide; c's tag covers box d (which doesn't touch c);
+    // e is a big background box behind everything, which never counts.
+    const R = (left, top, width, height) => ({ left, top, width, height });
+    slotEl(s, "a")._rect = R(0, 100, 100, 50); tagEl(s, "a")._rect = R(0, 70, 80, 20);
+    slotEl(s, "b")._rect = R(60, 160, 100, 50); tagEl(s, "b")._rect = R(60, 75, 80, 20);
+    slotEl(s, "c")._rect = R(400, 100, 100, 50); tagEl(s, "c")._rect = R(400, 70, 80, 20);
+    slotEl(s, "d")._rect = R(400, 50, 100, 30); tagEl(s, "d")._rect = R(400, 20, 80, 20);
+    slotEl(s, "e")._rect = R(0, 0, 2000, 2000); tagEl(s, "e")._rect = R(0, -30, 80, 20);
+    s.C.declutterTags(layer);
+    const cls = (id) => ["is-compact", "is-tucked"].filter((c) => tagEl(s, id).classList.contains(c)).join(" ");
+    assert.deepEqual(["a", "b", "c", "d", "e"].map(cls), ["", "is-compact is-tucked", "is-compact is-tucked", "", ""]);
+    // Hovering or focusing a box shows its whole tag.
+    fire(s.win, slotEl(s, "b"), "mouseenter");
+    assert.ok(tagEl(s, "b").classList.contains("is-peek"));
+    fire(s.win, slotEl(s, "b"), "mouseleave");
+    assert.equal(tagEl(s, "b").classList.contains("is-peek"), false);
+    slotEl(s, "c").focus();
+    assert.ok(tagEl(s, "c").classList.contains("is-peek"));
+    // Pressing a tag selects (and starts dragging) its box.
+    fire(s.win, tagEl(s, "d"), "mousedown", { button: 0, clientX: 410, clientY: 30 });
+    fire(s.win, s.doc, "mouseup");
+    assert.equal(s.C.state.selectedId, "d");
+    assert.ok(tagEl(s, "d").classList.contains("is-selected"));
+    // A removed box takes its tag with it.
+    s.C.state.model.slots = s.C.state.model.slots.filter((x) => x.id !== "e");
+    s.C.renderCanvas();
+    assert.equal(tagEl(s, "e"), null);
+    assert.equal(s.doc.querySelectorAll("#mc-canvas > .mc-tags").length, 1);
+});
+
+test("bottom bar: pretend segments follow the Fits-its-content boxes; zoom buttons, percentage and Fit", async () => {
+    const link = (id, role) => ({ id, axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "alerts" }), slot("b", { template: "chat", x: 500 })] }) } });
+    await containersMode(s);
+    const segs = () => s.$("mc-simulate-seg").querySelectorAll("[data-sim]");
+    assert.deepEqual(segs().map((b) => b.getAttribute("data-sim")), ["live", "empty", "half", "full"]);
+    assert.equal(s.$("mc-simulate-label").textContent, "Pretend content is");
+    // No box fits its content: nothing to pretend.
+    assert.ok(s.$("mc-simulate-seg").classList.contains("is-disabled"));
+    assert.ok(segs().every((b) => b.disabled));
+    assert.match(tipOf(s.doc.querySelector(".mc-simulate")), /Only for boxes set to “Fits its content”/);
+    s.C.state.model.slots[0].link = link("S", "locked");
+    s.C.state.model.slots[1].link = link("S", "locked");
+    s.C.renderAll();
+    assert.equal(segs()[0].disabled, false);
+    assert.deepEqual(segs().map((b) => b.getAttribute("aria-checked")), ["true", "false", "false", "false"]);
+    segs()[1].click();
+    assert.deepEqual(plain(s.C.state.simulate), { a: "empty", b: "empty" });
+    assert.deepEqual(segs().map((b) => b.classList.contains("is-on")), [false, true, false, false]);
+    assert.equal(s.C.state.dirty, false, "pretending is not an edit");
+    // Different pretend sizes per box: no segment is on.
+    s.C.state.simulate.b = "full";
+    s.C.renderAll();
+    assert.ok(s.$("mc-simulate-seg").classList.contains("is-mixed"));
+    assert.ok(segs().every((b) => !b.classList.contains("is-on")));
+    segs()[0].click();
+    assert.deepEqual(plain(s.C.state.simulate), {});
+    // Zoom (a 992×572 view fits the 1920×1080 scene at 50%).
+    s.$("mc-canvas-scroll")._rect = { left: 0, top: 0, width: 992, height: 572 };
+    s.C.renderCanvas();
+    const fit = s.C.fitScale();
+    assert.equal(fit, 0.5);
+    assert.equal(s.$("mc-zoom-value").textContent, Math.round(fit * 100) + "%");
+    assert.equal(s.$("mc-zoom-fit").getAttribute("aria-pressed"), "true");
+    // − and + use the template canvas's zoom steps (so 100% can be reached); the fit zoom is a step too.
+    s.$("mc-zoom-in").click();
+    assert.equal(s.C.state.zoom, 0.67);
+    assert.equal(s.$("mc-zoom-value").textContent, "67%");
+    assert.equal(s.$("mc-zoom-fit").getAttribute("aria-pressed"), "false");
+    assert.equal(s.$("mc-canvas").style.transform, "scale(" + s.C.state.zoom + ")");
+    s.$("mc-zoom-out").click();
+    assert.equal(s.C.state.zoom, null, "back at the fit size means Fit again");
+    s.$("mc-zoom-out").click();
+    assert.equal(s.C.state.zoom, 0.33);
+    // The percentage is a button: back to 100%.
+    assert.equal(s.$("mc-zoom-value").tagName, "BUTTON");
+    s.$("mc-zoom-value").click();
+    assert.equal(s.C.state.zoom, 1);
+    assert.equal(s.$("mc-zoom-value").textContent, "100%");
+    s.$("mc-zoom-in").click();
+    assert.equal(s.C.state.zoom, 1.25);
+    s.C.setZoom(10);
+    assert.equal(s.C.state.zoom, 4);
+    assert.equal(s.$("mc-zoom-in").disabled, true);
+    s.$("mc-zoom-fit").click();
+    assert.equal(s.C.state.zoom, null);
+    // Ctrl/Cmd + and - step, Ctrl/Cmd 0 is 100%, Shift+1 fits.
+    fire(s.win, s.win, "keydown", { key: "=", code: "Equal", ctrlKey: true });
+    assert.equal(s.C.state.zoom, 0.67);
+    fire(s.win, s.win, "keydown", { key: "0", code: "Digit0", metaKey: true });
+    assert.equal(s.C.state.zoom, 1);
+    fire(s.win, s.win, "keydown", { key: "-", code: "Minus", ctrlKey: true });
+    assert.equal(s.C.state.zoom, 0.75);
+    fire(s.win, s.doc.body, "keydown", { key: "!", code: "Digit1", shiftKey: true });
+    assert.equal(s.C.state.zoom, null);
+    // Ctrl/Cmd + wheel zooms at the pointer, gently: a trackpad's small steps don't fly off.
+    const wheel = fire(s.win, s.$("mc-canvas-scroll"), "wheel", { deltaY: -100, ctrlKey: true });
+    assert.equal(wheel.defaultPrevented, true);
+    assert.ok(Math.abs(s.C.state.zoom - fit * Math.exp(0.2)) < 1e-9);
+    s.C.setZoom(null);
+    for (let i = 0; i < 12; i++) { fire(s.win, s.$("mc-canvas-scroll"), "wheel", { deltaY: -3, ctrlKey: true }); }
+    assert.ok(s.C.state.zoom > fit && s.C.state.zoom < 0.55, "12 small pinch steps: " + s.C.state.zoom);
+    // A WebKit pinch (gesture events) zooms from where it started; wheel events meanwhile are ignored.
+    s.C.setZoom(null);
+    fire(s.win, s.$("mc-canvas-scroll"), "gesturestart", {});
+    fire(s.win, s.$("mc-canvas-scroll"), "gesturechange", { scale: 2 });
+    assert.equal(s.C.state.zoom, 1);
+    const during = fire(s.win, s.$("mc-canvas-scroll"), "wheel", { deltaY: -100, ctrlKey: true });
+    assert.equal(during.defaultPrevented, true);
+    assert.equal(s.C.state.zoom, 1);
+    fire(s.win, s.$("mc-canvas-scroll"), "gestureend", {});
+    const plainWheel = fire(s.win, s.$("mc-canvas-scroll"), "wheel", { deltaY: -100 });
+    assert.equal(plainWheel.defaultPrevented, false);
+    // Placeholders button says whether it is on.
+    s.$("mc-btn-placeholders").click();
+    assert.equal(s.$("mc-btn-placeholders").getAttribute("aria-pressed"), "true");
+});
+
+test("scene settings: copy the address; box header: Edit template opens it in the template editor", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "giveaway" })] }) } });
+    await containersMode(s);
+    const host = s.$("mc-inspector-host");
+    assert.equal(host.querySelector(".mc-head .ss-elhead__id").textContent, "Main");
+    host.querySelector(".mc-url__copy").click();
+    await settle();
+    const url = s.win.location.origin + "/main";
+    assert.equal(host.querySelector(".mc-url__text").textContent, url);
+    assert.deepEqual(s.win.navigator.clipboard.written.slice(-1), [url]);
+    assert.equal(s.notes.at(-1).title, "Address copied");
+    // No template editor entry for the template: no button.
+    let box = await selectSlot(s, "a");
+    assert.match(box.querySelector(".mc-head").textContent, /Box in Main/);
+    assert.equal(box.querySelector(".mc-head__edit"), null);
+    const select = s.$("ss-template-select");
+    ["poll", "giveaway"].forEach((name) => {
+        const opt = s.doc.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+    });
+    select.value = "poll";
+    let changed = 0;
+    select.addEventListener("change", () => { changed += 1; });
+    box = await selectSlot(s, "a");
+    box.querySelector(".mc-head__edit").click();
+    await settle();
+    assert.equal(s.C.state.mode, "templates");
+    assert.equal(select.value, "giveaway");
+    assert.equal(changed, 1);
+});
+
+test("SC18: the ⌘K palette's view of a scene: boxes front first, pick one, open a settings section at a field", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "alerts", z: 1 }), slot("b", { template: "chat", x: 500, z: 2 })] }) } });
+    const api = s.win.MycelianContainerEditor;
+    assert.equal(api.boxes(), null, "not in Scenes: nothing to list");
+    await containersMode(s);
+    assert.deepEqual(plain(api.boxes()), [
+        { id: "b", name: "chat", sizing: "Fixed size", selected: false },
+        { id: "a", name: "alerts", sizing: "Fixed size", selected: false },
+    ]);
+    assert.equal(api.selectBox("b"), true);
+    assert.equal(s.C.state.selectedId, "b");
+    assert.equal(s.doc.activeElement, slotEl(s, "b"), "the keyboard is on the box");
+    assert.equal(api.selectBox("nope"), false);
+
+    // a box section keeps the box; a scene section shows the scene's settings
+    assert.equal(api.openSection("position"), true);
+    assert.equal(s.C.state.selectedId, "b");
+    assert.equal(s.doc.activeElement.tagName, "SUMMARY");
+    assert.ok(s.doc.activeElement.closest('[data-mc-section="position"]').hasAttribute("open"));
+    assert.equal(api.openSection("canvas", "Background"), true);
+    assert.equal(s.C.state.selectedId, null);
+    assert.equal(s.doc.activeElement.tagName, "SELECT");
+    assert.ok(s.doc.activeElement.closest('[data-mc-section="canvas"]'));
+    assert.equal(api.openSection("canvas", "Snap grid (px)"), true);
+    assert.equal(s.doc.activeElement.type, "number");
+    assert.equal(api.openSection("general", "Scene is on"), true);
+    assert.equal(s.doc.activeElement.type, "checkbox");
+});
+
+/* ------------------------------------------------------------------ QA fixes (home bundle) */
+
+test("setMode resolves whether the mode changed (Keep editing: false); currentRoute names the open scene", async () => {
+    const s = setup();
+    const api = s.win.MycelianContainerEditor;
+    assert.equal(api.currentRoute(), "");
+    assert.equal(await api.setMode("containers"), true);
+    await settle();
+    assert.equal(api.currentRoute(), "main");
+    s.C.commit(() => { s.C.state.model.name = "Edited"; });
+    const kept = api.setMode("templates");
+    await confirmDialog(s, false);
+    assert.equal(await kept, false);
+    assert.equal(s.C.state.mode, "containers");
+    const left = api.setMode("templates");
+    await confirmDialog(s, true);
+    assert.equal(await left, true);
+    assert.equal(s.C.state.mode, "templates");
+});
+
+test("SC17: ?scene=<route> starts in Scenes with that scene, once (the address drops it)", async () => {
+    const s = setup({ url: "http://127.0.0.1:5000/spore-studio?template=poll&scene=side" });
+    s.clock.tick(10);
+    await settle(30);
+    assert.equal(s.C.state.mode, "containers");
+    assert.equal(s.C.state.model.route, "side");
+    const last = s.win.history._stack[s.win.history._stack.length - 1];
+    assert.deepEqual([last[0], last[2]], ["replace", "/spore-studio?template=poll"]);
+    const t = setup({ url: "http://127.0.0.1:5000/spore-studio?scene=nope" });
+    t.clock.tick(10);
+    await settle(30);
+    assert.equal(t.C.state.model.route, "main", "an unknown scene opens the first one");
+});
+
+/* ------------------------------------------------------------------ QA fix round (scenes) */
+
+const chipOn = (s, name) => !!s.doc.querySelector('#mc-template-list .mc-template[data-name="' + name + '"] .mc-template__used');
+
+test("SC1: the library's In scene chips follow drops, Delete, Remove from scene and a template swap", async () => {
+    const s = setup();
+    await containersMode(s);
+    assert.deepEqual(["alerts", "chat", "poll"].map((n) => chipOn(s, n)), [true, true, false]);
+    // Drag-add from the library.
+    fire(s.win, s.$("mc-canvas"), "drop", { clientX: 10, clientY: 10, dataTransfer: { getData: () => "poll" } });
+    assert.equal(chipOn(s, "poll"), true, "drop adds the chip");
+    // Delete key.
+    s.C.state.selectedId = "a";
+    fire(s.win, s.doc.body, "keydown", { key: "Delete" });
+    assert.equal(chipOn(s, "alerts"), false, "Delete removes the chip");
+    // Remove from scene.
+    let host = await selectSlot(s, "b");
+    host.querySelectorAll("button").find((b) => /Remove from scene/.test(b.textContent)).click();
+    assert.equal(chipOn(s, "chat"), false, "Remove from scene removes the chip");
+    // Template swap.
+    const added = s.C.state.model.slots.find((x) => x.template === "poll");
+    host = await selectSlot(s, added.id);
+    const picker = rowInput(host, "Template");
+    picker.value = "giveaway";
+    fire(s.win, picker, "change");
+    assert.deepEqual(["poll", "giveaway"].map((n) => chipOn(s, n)), [false, true]);
+    // Undo brings the chips back with the boxes.
+    s.C.undo();
+    assert.deepEqual(["poll", "giveaway"].map((n) => chipOn(s, n)), [true, false]);
+});
+
+test("SC3: a click with pixel jitter, a drag back to the start or an edit to the same value is no change", async () => {
+    const s = setup();
+    await containersMode(s);
+    const a = () => s.C.state.model.slots[0];
+    // 1px of jitter: no move, no undo step, still saved.
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 100, clientY: 100 });
+    fire(s.win, s.doc, "mousemove", { clientX: 101, clientY: 100 });
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.C.state.selectedId, "a");
+    assert.equal(s.C.state.dirty, false);
+    assert.equal(s.C.state.history.length, 0);
+    assert.equal(s.$("mc-btn-undo").disabled, true);
+    // Past the threshold but inside the snap grid: still no change.
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 100, clientY: 100 });
+    fire(s.win, s.doc, "mousemove", { clientX: 102, clientY: 102 });
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.C.state.history.length, 0);
+    // A real drag moves on the grid (the canvas is drawn at 0.5).
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 100, clientY: 100 });
+    fire(s.win, s.doc, "mousemove", { clientX: 100, clientY: 105 });
+    fire(s.win, s.doc, "mouseup", {});
+    assert.deepEqual([a().x, a().y], [0, 10]);
+    assert.equal(s.C.state.history.length, 1);
+    // Away and back again: the drag's undo step is taken back out, redo survives.
+    s.C.undo();
+    assert.equal(s.C.state.future.length, 1);
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 100, clientY: 100 });
+    fire(s.win, s.doc, "mousemove", { clientX: 160, clientY: 100 });
+    assert.equal(s.C.state.dirty, true, "unsaved while away");
+    fire(s.win, s.doc, "mousemove", { clientX: 100, clientY: 100 });
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.C.state.dirty, false);
+    assert.equal(s.C.state.history.length, 0);
+    assert.equal(s.C.state.future.length, 1, "redo kept");
+    // A resize handle pressed with jitter.
+    s.C.state.selectedId = "a";
+    s.C.renderCanvas();
+    fire(s.win, slotEl(s, "a").querySelector(".mc-handle--se"), "mousedown", { clientX: 0, clientY: 0 });
+    fire(s.win, s.doc, "mousemove", { clientX: 1, clientY: 1 });
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.C.state.dirty, false);
+    // Typing X = 1000, then back to 0: back at "Saved"; typing the same value adds no step.
+    const host = await selectSlot(s, "a");
+    const x = rowInput(host, "X");
+    x.value = "1000";
+    fire(s.win, x, "change");
+    assert.equal(s.C.state.dirty, true);
+    x.value = "0";
+    fire(s.win, x, "change");
+    assert.equal(s.C.state.dirty, false);
+    const steps = s.C.state.history.length;
+    x.value = "0";
+    fire(s.win, x, "change");
+    assert.equal(s.C.state.history.length, steps, "no step for no change");
+});
+
+test("SC10: saving keeps undo and redo; undoing past the save shows Unsaved again", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.slots[0].x = 100; });
+    s.C.commit(() => { s.C.state.model.slots[0].x = 200; });
+    await s.C.saveCurrent();
+    await settle();
+    assert.equal(s.C.state.dirty, false);
+    assert.equal(s.$("mc-btn-undo").disabled, false);
+    s.C.undo();
+    assert.equal(s.C.state.model.slots[0].x, 100);
+    assert.equal(s.C.state.dirty, true);
+    s.C.redo();
+    assert.equal(s.C.state.dirty, false);
+});
+
+test("SC5: picking % for an empty limit keeps %, and the number typed next is saved as %", async () => {
+    const link = (role) => ({ id: "S", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [slot("a", { link: link("locked") }), slot("b", { y: 400, link: link("flexible") })] }) } });
+    await containersMode(s);
+    await selectSlot(s, "b");
+    const row = (label) => s.$("mc-inspector-host").querySelectorAll(".ss-form-row").find((r) => r.querySelector("label").textContent === label);
+    let unit = row("Never bigger than").querySelector(".mc-unit");
+    unit.value = "pct";
+    fire(s.win, unit, "change");
+    assert.equal(row("Never bigger than").querySelector(".mc-unit").value, "pct", "no snap back to px");
+    assert.equal(s.C.state.dirty, false, "a unit with no number is no edit");
+    const max = row("Never bigger than").querySelector("input");
+    max.value = "50";
+    fire(s.win, max, "change");
+    const l = s.C.state.model.slots[1].link;
+    assert.deepEqual([l.max_px, l.max_pct], [null, 50]);
+    unit = row("Never smaller than").querySelector(".mc-unit");
+    unit.value = "pct";
+    fire(s.win, unit, "change");
+    assert.equal(row("Never smaller than").querySelector(".mc-unit").value, "pct");
+    const min = row("Never smaller than").querySelector("input");
+    min.value = "20";
+    fire(s.win, min, "change");
+    assert.deepEqual([l.min_px, l.min_pct], [0, 20]);
+});
+
+test("SC7: boxes short or narrow on screen drop the edge handles that would cover their middle", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { w: 300, h: 55 }), slot("b", { x: 500, w: 40, h: 40 })] }) } });
+    await containersMode(s);
+    s.C.state.selectedId = "a";
+    s.C.setZoom(1);
+    assert.equal(slotEl(s, "a").classList.contains("is-short"), false);
+    s.C.setZoom(0.25);
+    assert.ok(slotEl(s, "a").classList.contains("is-short"), "55px at 25% is 14px on screen");
+    assert.equal(slotEl(s, "a").classList.contains("is-narrow"), false);
+    assert.ok(slotEl(s, "b").classList.contains("is-short") && slotEl(s, "b").classList.contains("is-narrow"));
+});
+
+test("SC8: crowded tags move inside their box first; a closed-up box's tag is never tucked; space labels count", async () => {
+    const link = (role) => ({ id: "S", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [
+        slot("a", { template: "dyn", y: 100, h: 100, z: 2, link: link("locked") }),
+        slot("b", { template: "chat", y: 200, h: 300, z: 1, link: link("flexible") }),
+    ] }) } });
+    await containersMode(s);
+    s.C.setZoom(1); // tags above the boxes (at the fake fit zoom every tag sits inside)
+    const layer = () => s.doc.querySelector("#mc-canvas > .mc-tags");
+    const label = () => s.doc.querySelector(".mc-space .mc-space__label");
+    assert.equal(label().textContent, "S · top to bottom", "the space label is a real element now");
+    const R = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+    const tag = (id) => tagEl(s, id);
+    label()._rect = R(0, 500, 100, 16);
+    slotEl(s, "a")._rect = R(0, 100, 400, 100); tag("a")._rect = R(0, 75, 80, 20);
+    slotEl(s, "b")._rect = R(0, 200, 400, 300); tag("b")._rect = R(0, 175, 80, 20);
+    // b's tag above b covers a (the box right above it); inside b it is clear.
+    const outside = R(0, 175, 80, 20);
+    tag("b").getBoundingClientRect = () => (tag("b").classList.contains("is-nudged") ? R(10, 210, 80, 20) : outside);
+    s.C.declutterTags(layer());
+    assert.deepEqual(["is-nudged", "is-compact", "is-tucked"].filter((c) => tag("b").classList.contains(c)), ["is-nudged"]);
+    // A label in the way of the inside spot too: tucked, back at its usual spot.
+    label()._rect = R(10, 210, 80, 20);
+    s.C.declutterTags(layer());
+    assert.ok(tag("b").classList.contains("is-tucked"));
+    assert.equal(tag("b").classList.contains("is-nudged"), false);
+    // A closed-up box keeps its tag (only the tag can pick it), even when it hits another one.
+    s.C.state.simulate.a = "empty";
+    s.C.renderCanvas();
+    assert.ok(slotEl(s, "a").classList.contains("is-collapsed"));
+    assert.equal(slotEl(s, "a").style.zIndex, "1000", "a closed-up box sits above the other boxes");
+    slotEl(s, "a")._rect = R(0, 100, 400, 6); tag("a")._rect = R(0, 75, 80, 20);
+    slotEl(s, "b")._rect = R(0, 100, 400, 400);
+    tag("b").getBoundingClientRect = () => R(0, 75, 80, 20);
+    s.C.declutterTags(layer());
+    assert.equal(tag("a").classList.contains("is-tucked"), false);
+    assert.ok(tag("b").classList.contains("is-tucked"), "the other tag makes room");
+});
+
+test("SC9/SC12: scene wording: web address fields, the fallback address, the lone Fills-leftover summary", async () => {
+    const lone = { id: "S", axis: "vertical", role: "flexible", when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null };
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "chat", link: lone })] }) } });
+    await containersMode(s);
+    assert.equal(s.C.suggestRoute("!!!"), "scene");
+    s.$("mc-btn-create").click();
+    await settle();
+    const labels = s.doc.querySelectorAll(".ss-create-overlay .ss-form-row > label").map((l) => l.textContent);
+    assert.deepEqual(labels.slice(0, 2), ["Name", "Web address"]);
+    assert.equal(s.doc.querySelector(".ss-create-overlay").textContent.includes("Route"), false);
+    s.doc.querySelector(".ss-create-overlay .ss-modal__foot button").click();
+    const host = await selectSlot(s, "a");
+    assert.match(summary(host), /“chat” is the only box in this shared space/);
+    assert.equal(host.querySelector('[data-mc-section="sizing"] .ss-collapse__sum').textContent, "Fills leftover · S");
+});
+
+test("SC16: inspector redraws keep the focus on the same control; library and bottom-bar keys never touch the box", async () => {
+    const link = (role) => ({ id: "S", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "alerts", link: link("locked") }), slot("b", { template: "chat", y: 400, link: link("flexible") })] }) } });
+    await containersMode(s);
+    await selectSlot(s, "a");
+    for (const label of ["Fit", "Template", "When nothing shows", "Boxes stack"]) {
+        const el = rowInput(s.$("mc-inspector-host"), label);
+        el.focus();
+        fire(s.win, el, "change");
+        const active = s.doc.activeElement;
+        assert.notEqual(active, s.doc.body, label + ": focus kept");
+        assert.equal(active.closest(".ss-form-row").querySelector("label").textContent, label);
+    }
+    // Arrow keys and Backspace on a library card or the bottom bar leave the selected box alone.
+    const card = s.doc.querySelector("#mc-template-list .mc-template");
+    card.focus();
+    fire(s.win, card, "keydown", { key: "ArrowDown" });
+    fire(s.win, card, "keydown", { key: "Backspace" });
+    assert.equal(s.C.state.model.slots.length, 2);
+    assert.equal(s.C.state.model.slots[0].y, 0);
+    fire(s.win, s.$("mc-btn-placeholders"), "keydown", { key: "ArrowRight" });
+    assert.equal(s.C.state.model.slots[0].x, 0);
+    // The pretend segments: one tab stop, arrows pick the next option.
+    const segs = () => s.$("mc-simulate-seg").querySelectorAll("[data-sim]");
+    assert.deepEqual(segs().map((b) => b.tabIndex), [0, -1, -1, -1]);
+    segs()[0].focus();
+    fire(s.win, segs()[0], "keydown", { key: "ArrowRight" });
+    assert.deepEqual(plain(s.C.state.simulate), { a: "empty" });
+    assert.equal(s.doc.activeElement.getAttribute("data-sim"), "empty");
+    assert.deepEqual(segs().map((b) => b.tabIndex), [-1, 0, -1, -1]);
+    fire(s.win, segs()[1], "keydown", { key: "ArrowLeft" });
+    assert.deepEqual(plain(s.C.state.simulate), {});
+    // Remove from scene: the focus goes to the canvas, not the page.
+    const host = await selectSlot(s, "b");
+    const remove = host.querySelectorAll("button").find((b) => /Remove from scene/.test(b.textContent));
+    remove.focus();
+    remove.click();
+    assert.equal(s.doc.activeElement.id, "mc-canvas");
+    // Closing a dialog opened from the ⋯ menu (the menu item is gone) gives the focus to ⋯.
+    const d = setup();
+    await containersMode(d);
+    d.doc.body.focus();
+    d.$("mc-btn-create").click();
+    await settle();
+    d.doc.querySelector(".ss-create-overlay .ss-modal__foot button").click();
+    assert.equal(d.doc.activeElement.id, "ss-btn-more");
+});
+
+test("A14: every Scenes inspector field is named by its row's label; the scene canvas has a name", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "poll" })] }) } });
+    await containersMode(s);
+    const named = (host) => host.querySelectorAll(".ss-form-row").map((row) => {
+        const f = row.querySelector("input:not([type=hidden]), select, textarea");
+        if (!f) { return null; }
+        if (f.getAttribute("aria-label") || f.getAttribute("aria-labelledby")) { return true; }
+        const label = row.querySelector("label");
+        return !!(label && f.id && label.htmlFor === f.id && label.textContent.trim());
+    }).filter((x) => x !== null);
+    let host = s.$("mc-inspector-host");
+    s.C.state.selectedId = null;
+    s.C.renderAll();
+    host = s.$("mc-inspector-host");
+    host.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
+    s.C.renderAll();
+    const scene = named(s.$("mc-inspector-host"));
+    assert.ok(scene.length >= 3, "scene fields found");
+    assert.ok(scene.every(Boolean), "scene settings: every field has a name");
+    host = await selectSlot(s, "a");
+    const box = named(host);
+    assert.ok(box.length >= 3, "box fields found");
+    assert.ok(box.every(Boolean), "box settings: every field has a name");
+    assert.equal(rowInput(host, "Template").id, host.querySelectorAll(".ss-form-row")
+        .find((r) => r.querySelector("label").textContent === "Template").querySelector("label").htmlFor);
+    assert.ok(s.$("mc-canvas").getAttribute("aria-label"), "the scene canvas is named");
+});
+
+test("VN2/VN5: switching a limit's unit keeps the same limit (px <-> % of the space); unknown size keeps it and says why", async () => {
+    const link = (role, over = {}) => Object.assign({ id: "S", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null }, over);
+    // The space runs from y 0 to 700 (a: 0..300, b: 400..700).
+    const s = setup({ containers: { main: model({ slots: [slot("a", { link: link("locked") }), slot("b", { y: 400, link: link("flexible", { min_px: 140, max_px: 350 }) })] }) } });
+    await containersMode(s);
+    await selectSlot(s, "b");
+    const row = (label) => s.$("mc-inspector-host").querySelectorAll(".ss-form-row").find((r) => r.querySelector("label").textContent === label);
+    assert.equal(row("Never smaller than").querySelector(".mc-unit").getAttribute("aria-label"), "Never smaller than, unit");
+    assert.equal(row("Never bigger than").querySelector(".mc-unit").getAttribute("aria-label"), "Never bigger than, unit");
+    const pick = (label, value) => {
+        const unit = row(label).querySelector(".mc-unit");
+        unit.value = value;
+        fire(s.win, unit, "change");
+    };
+    const l = () => s.C.state.model.slots[1].link;
+    pick("Never smaller than", "pct");
+    pick("Never bigger than", "pct");
+    assert.deepEqual([l().min_px, l().min_pct, l().max_px, l().max_pct], [0, 20, null, 50], "140 of 700 is 20 %, 350 is 50 %");
+    assert.equal(row("Never smaller than").querySelector("input").value, "20");
+    // Straight back: the pixels it had, not a rounded-off number.
+    pick("Never smaller than", "px");
+    pick("Never bigger than", "px");
+    assert.deepEqual([l().min_px, l().min_pct, l().max_px, l().max_pct], [140, 0, 350, null]);
+    // A % limit switched to px is that share of the space.
+    pick("Never smaller than", "pct");
+    const min = row("Never smaller than").querySelector("input");
+    min.value = "10";
+    fire(s.win, min, "change");
+    pick("Never smaller than", "px");
+    assert.deepEqual([l().min_px, l().min_pct], [70, 0]);
+    // No size to go by: the limit stays, the unit list goes back, and a note says why.
+    const Layout = s.win.MycelianContainerLayout;
+    const real = Layout.groupExtent;
+    Layout.groupExtent = () => [0, 0];
+    try {
+        pick("Never bigger than", "pct");
+    } finally {
+        Layout.groupExtent = real;
+    }
+    assert.deepEqual([l().max_px, l().max_pct], [350, null]);
+    assert.equal(row("Never bigger than").querySelector(".mc-unit").value, "px");
+    assert.equal(s.notes.at(-1).title, "Couldn't switch the unit");
+    assert.match(s.notes.at(-1).message, /no size yet/);
+});
+
+test("VN3/VN4: thin or tiny boxes keep their middle free of handles; a resize never touches the axis the pointer didn't move", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("thin", { x: 700, y: 500, w: 400, h: 10 }), slot("tiny", { x: 100, y: 100, w: 40, h: 20 })] }) } });
+    await containersMode(s);
+    s.C.state.selectedId = "thin";
+    s.C.setZoom(0.5);
+    const cls = (id) => ["is-short", "is-narrow", "is-flat", "is-slim"].filter((c) => slotEl(s, id).classList.contains(c));
+    assert.deepEqual(cls("thin"), ["is-short", "is-flat"], "5px tall on screen: a line, so only the side handles");
+    assert.deepEqual(cls("tiny"), ["is-short", "is-narrow", "is-flat"], "tiny both ways: one corner, outside the box");
+    s.C.setZoom(2);
+    assert.deepEqual(cls("thin"), ["is-short"], "20px tall on screen: corners and sides");
+    // Dragging the top-right corner sideways only widens a 10px box: no jump to 20px, no move up.
+    const thin = () => s.C.state.model.slots.find((x) => x.id === "thin");
+    const drag = (dir, dx, dy) => {
+        fire(s.win, slotEl(s, "thin").querySelector(".mc-handle--" + dir), "mousedown", { clientX: 0, clientY: 0 });
+        fire(s.win, s.doc, "mousemove", { clientX: dx, clientY: dy });
+        fire(s.win, s.doc, "mouseup", {});
+        const t = thin();
+        return [t.x, t.y, t.w, t.h];
+    };
+    s.C.setZoom(1); // the fake canvas is drawn at half size: 1 screen px = 2 scene px
+    assert.deepEqual(drag("ne", 20, 0), [700, 500, 440, 10]);
+    assert.deepEqual(drag("e", 20, 1), [700, 500, 480, 10], "a pixel of wobble is not a height change");
+    assert.deepEqual(drag("se", 10, 30), [700, 500, 500, 70], "the corner follows the pointer both ways");
+    s.C.undo();
+    assert.deepEqual([thin().y, thin().h], [500, 10]);
+    assert.deepEqual(drag("n", 0, 15), [700, 500, 480, 10], "a box under 20px isn't pushed up to 20px");
+    assert.deepEqual(drag("n", 0, -15), [700, 470, 480, 40]);
+});
+
+test("VN8: an Undo or Redo that turns its own button off hands the focus to the other one, else the canvas", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.name = "Y"; });
+    const undo = s.$("mc-btn-undo");
+    const redo = s.$("mc-btn-redo");
+    undo.focus();
+    undo.click();
+    assert.equal(undo.disabled, true);
+    assert.equal(s.doc.activeElement, redo, "the last Undo: focus on Redo");
+    redo.click();
+    assert.equal(redo.disabled, true);
+    assert.equal(s.doc.activeElement, undo, "the last Redo: focus on Undo");
+    s.C.state.history = [];
+    s.C.state.future = [];
+    s.C.updateToolbar();
+    assert.equal(s.doc.activeElement, s.$("mc-canvas"), "both off: the canvas");
+});
+
+test("VN1: a tag crowded inside its box by a closed-up box's tag moves a line down; the selected tag makes way too", async () => {
+    const link = (role) => ({ id: "S", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [
+        slot("a", { template: "dyn", y: 0, h: 100, z: 2, link: link("locked") }),
+        slot("b", { template: "chat", y: 120, h: 300, z: 1, link: link("flexible") }),
+    ] }) } });
+    await containersMode(s);
+    s.C.state.simulate.a = "empty";
+    s.C.renderCanvas();
+    assert.ok(slotEl(s, "a").classList.contains("is-collapsed"));
+    const layer = () => s.doc.querySelector("#mc-canvas > .mc-tags");
+    const R = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+    const tag = (id) => tagEl(s, id);
+    const place = (bHeight) => {
+        s.doc.querySelectorAll(".mc-space__label").forEach((l) => { l._rect = R(0, 900, 10, 10); });
+        slotEl(s, "a")._rect = R(0, 0, 400, 1);
+        slotEl(s, "b")._rect = R(0, 0, 400, bHeight);
+        tag("a")._rect = R(4, 4, 160, 20);
+        // Both tags sit inside at the top; b's, one line down, is clear of a's.
+        tag("b").getBoundingClientRect = () => (tag("b").classList.contains("is-stacked") ? R(4, 28, 120, 20) : R(4, 4, 120, 20));
+    };
+    place(300);
+    s.C.declutterTags(layer());
+    assert.ok(tag("b").classList.contains("is-stacked"), "moved a line down");
+    assert.equal(tag("b").classList.contains("is-tucked"), false, "still names its box");
+    assert.equal(tag("a").classList.contains("is-tucked"), false);
+    // Selected, it makes way for the closed-up box's tag the same way (and is never tucked).
+    s.C.state.selectedId = "b";
+    s.C.renderCanvas();
+    place(300);
+    s.C.declutterTags(layer());
+    assert.ok(tag("b").classList.contains("is-stacked"));
+    // No room lower down in a short box: the selected tag stays where it was, shown.
+    place(30);
+    s.C.declutterTags(layer());
+    assert.deepEqual(["is-stacked", "is-tucked", "is-compact"].filter((c) => tag("b").classList.contains(c)), []);
 });

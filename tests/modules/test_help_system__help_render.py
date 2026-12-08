@@ -93,6 +93,166 @@ def test_non_token_braces_are_left_alone():
     assert hr.expand_tokens(text) == text
 
 
+# ----------------------------------------------------------------- {{shot:}} screenshots
+
+def _png_bytes(width: int, height: int) -> bytes:
+    """Smallest header image_size() needs: signature + IHDR."""
+    return (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+            + width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00" + b"\x00" * 8)
+
+
+def _webp_vp8x(width: int, height: int) -> bytes:
+    return (b"RIFF" + (30).to_bytes(4, "little") + b"WEBP" + b"VP8X" + (10).to_bytes(4, "little")
+            + b"\x00\x00\x00\x00" + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little"))
+
+
+def _webp_vp8l(width: int, height: int) -> bytes:
+    bits = (width - 1) | ((height - 1) << 14)
+    return (b"RIFF" + (30).to_bytes(4, "little") + b"WEBP" + b"VP8L" + (10).to_bytes(4, "little")
+            + b"\x2f" + bits.to_bytes(4, "little") + b"\x00" * 5)
+
+
+def _webp_vp8(width: int, height: int) -> bytes:
+    return (b"RIFF" + (30).to_bytes(4, "little") + b"WEBP" + b"VP8 " + (10).to_bytes(4, "little")
+            + b"\x00\x00\x00" + b"\x9d\x01\x2a" + width.to_bytes(2, "little") + height.to_bytes(2, "little"))
+
+
+@pytest.fixture
+def shots(tmp_path, monkeypatch):
+    """Point shots_dir() at a temporary folder and use the app's URL."""
+    folder = tmp_path / "shots"
+    folder.mkdir()
+    monkeypatch.setattr(hr, "shots_dir", lambda: folder)
+    hr.set_shots_base_url(hr.SHOTS_URL)
+    yield folder
+    hr.set_shots_base_url(hr.SHOTS_URL)
+
+
+@pytest.mark.parametrize(
+    "data, size",
+    [
+        (_png_bytes(1600, 1000), (1600, 1000)),
+        (_webp_vp8x(1600, 1000), (1600, 1000)),
+        (_webp_vp8l(321, 123), (321, 123)),
+        (_webp_vp8(800, 500), (800, 500)),
+        (b"GIF89a" + b"\x00" * 30, None),
+        (b"", None),
+    ],
+)
+def test_image_size_headers(tmp_path, data, size):
+    path = tmp_path / "img.bin"
+    path.write_bytes(data)
+    assert hr.image_size(path) == size
+
+
+def test_image_size_missing_file(tmp_path):
+    assert hr.image_size(tmp_path / "nope.png") is None
+
+
+def test_image_size_real_files(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    from PIL import features
+
+    Image.new("RGB", (37, 21)).save(tmp_path / "a.png")
+    assert hr.image_size(tmp_path / "a.png") == (37, 21)
+    if features.check("webp"):
+        for lossless in (False, True):
+            Image.new("RGB", (37, 21)).save(tmp_path / "a.webp", lossless=lossless)
+            assert hr.image_size(tmp_path / "a.webp") == (37, 21)
+        Image.new("RGBA", (37, 21)).save(tmp_path / "b.webp")
+        assert hr.image_size(tmp_path / "b.webp") == (37, 21)
+
+
+def test_shot_dark_and_light(shots):
+    (shots / "editor_main.dark.webp").write_bytes(_webp_vp8x(1600, 1000))
+    (shots / "editor_main.light.webp").write_bytes(_webp_vp8x(1600, 1000))
+    out = hr.expand_tokens("{{shot:editor_main}}")
+    assert out == (
+        '<figure class="hx-shot" data-shot="editor_main">'
+        '<button type="button" class="hx-shot-zoom" title="Click to enlarge">'
+        '<img class="hx-shot-img hx-shot-dark" src="/_mycelian_help/shots/editor_main.dark.webp" '
+        'alt="Editor main" width="1600" height="1000" loading="lazy" decoding="async">'
+        '<img class="hx-shot-img hx-shot-light" src="/_mycelian_help/shots/editor_main.light.webp" '
+        'alt="Editor main" width="1600" height="1000" loading="lazy" decoding="async">'
+        "</button></figure>"
+    )
+
+
+def test_shot_caption_alt_and_escaping(shots):
+    (shots / "a-b.dark.png").write_bytes(_png_bytes(10, 20))
+    (shots / "a-b.light.png").write_bytes(_png_bytes(10, 20))
+    out = hr.expand_tokens('{{ shot:a-b | Click <b>Save</b> &amp; "go" }}')
+    assert 'alt="Click Save &amp; &quot;go&quot;"' in out
+    assert "<figcaption>Click <b>Save</b> &amp; \"go\"</figcaption></figure>" in out
+    assert out.count("<img ") == 2
+
+
+def test_shot_single_variant_shows_for_both_themes(shots):
+    (shots / "only_light.light.png").write_bytes(_png_bytes(4, 3))
+    out = hr.expand_tokens("{{shot:only_light|One}}")
+    assert out.count("<img ") == 1
+    assert '<img class="hx-shot-img" src="/_mycelian_help/shots/only_light.light.png"' in out
+    assert "hx-shot-dark" not in out and "hx-shot-light" not in out
+    assert 'width="4" height="3"' in out
+
+
+def test_shot_prefers_webp_and_mixes_formats(shots):
+    (shots / "s.dark.png").write_bytes(_png_bytes(5, 5))
+    (shots / "s.dark.webp").write_bytes(_webp_vp8x(6, 6))
+    (shots / "s.light.png").write_bytes(_png_bytes(7, 7))
+    out = hr.expand_tokens("{{shot:s}}")
+    assert "s.dark.webp" in out and "s.dark.png" not in out
+    assert "s.light.png" in out and 'width="7"' in out
+
+
+def test_shot_unreadable_size_omits_dimensions(shots):
+    (shots / "odd.dark.png").write_bytes(b"not really a png")
+    out = hr.expand_tokens("{{shot:odd}}")
+    assert "width=" not in out and "height=" not in out
+    assert 'src="/_mycelian_help/shots/odd.dark.png"' in out
+
+
+def test_shot_missing_renders_placeholder(shots, caplog):
+    out = hr.expand_tokens("{{shot:nothing_here|Cap}}")
+    assert 'class="hx-shot hx-shot-missing"' in out
+    assert "Screenshot missing: nothing_here" in out
+    assert "<figcaption>Cap</figcaption>" in out
+    assert "<img" not in out
+    assert "Help screenshot missing: nothing_here" in caplog.text
+
+
+def test_shot_bad_names_are_not_tokens(shots):
+    for text in ("{{shot:Bad}}", "{{shot:../x}}", "{{shot:a b}}", "{{shot:_x}}"):
+        assert hr.expand_tokens(text) == text
+
+
+def test_shot_base_url_switch_clears_render_cache(shots, content):
+    (shots / "p.dark.png").write_bytes(_png_bytes(2, 2))
+    (content / "pg.html").write_text("<h2>T</h2>\n{{shot:p}}", encoding="utf-8")
+    assert 'src="/_mycelian_help/shots/p.dark.png"' in hr.render_topic_html("pg")[0]
+    hr.set_shots_base_url("file:///tmp/shots/")
+    assert 'src="file:///tmp/shots/p.dark.png"' in hr.render_topic_html("pg")[0]
+    hr.set_shots_base_url("")
+    assert 'src="/_mycelian_help/shots/p.dark.png"' in hr.render_topic_html("pg")[0]
+
+
+def test_shot_variants_cached_and_cleared(shots):
+    assert hr.shot_variants("late") == ()
+    (shots / "late.dark.png").write_bytes(_png_bytes(1, 1))
+    assert hr.shot_variants("late") == ()  # cached
+    hr.clear_caches()
+    assert hr.shot_variants("late") == (("dark", "late.dark.png", (1, 1)),)
+
+
+def test_shot_text_for_search():
+    assert hr.html_to_text("<p>a</p>{{shot:x|Big picture}}{{shot:y}}<p>b</p>") == "a Big picture b"
+
+
+def test_humanize_shot_name():
+    assert hr.humanize_shot_name("spore_studio-canvas") == "Spore studio canvas"
+    assert hr.humanize_shot_name("__") == "Screenshot"
+
+
 # ----------------------------------------------------------------- text helpers
 
 @pytest.mark.parametrize(
@@ -328,5 +488,6 @@ def test_clear_caches_clears_all(content):
     hr.help_page_js()
     hr.help_page_css()
     hr.clear_caches()
-    for fn in (hr.load_raw_html, hr.render_topic_html, hr.topic_plain_text, hr.help_page_css, hr.help_page_js):
+    for fn in (hr.load_raw_html, hr.render_topic_html, hr.topic_plain_text, hr.shot_variants,
+               hr.help_page_css, hr.help_page_js):
         assert fn.cache_info().currsize == 0

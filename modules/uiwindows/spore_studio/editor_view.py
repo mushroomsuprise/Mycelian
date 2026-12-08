@@ -12,6 +12,13 @@ The tab renders one of two states:
 * A full-bleed iframe pointing at ``http://127.0.0.1:{port}/_spore_studio_editor``
   once the server is up. The iframe handles all editor interaction itself;
   this module never reaches into it.
+
+The editor's own top bar has Reload and Open in browser. Inside the app those
+buttons post a message (``layout_events.EVENT_SPORE_HOST``) and this module does
+the work: it reloads the iframe with the server's current address and opens the
+browser from Python, which works on every platform. The editor also reports
+"ready" when it loads; if that doesn't arrive, the placeholder comes back with
+a "didn't load" message and Retry, so a dead frame is never a dead end.
 """
 
 from __future__ import annotations
@@ -19,7 +26,7 @@ from __future__ import annotations
 import logging
 import time
 import webbrowser
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from nicegui import ui
 
@@ -43,11 +50,9 @@ _TAB_CSS = """
 }
 .spore-studio-empty {
     color: var(--color-text-secondary);
+    background: var(--color-bg-base);
     text-align: center;
-}
-.spore-studio-toolbar {
-    border-bottom: 1px solid var(--color-border-default);
-    background: var(--color-bg-surface);
+    padding: 24px;
 }
 """
 
@@ -61,24 +66,50 @@ def _inject_css() -> None:
         f"<style id='spore-studio-tab-css'>{_TAB_CSS}</style>", shared=True
     )
     # The editor lives in a cross-origin iframe. A click that prevents default
-    # can leave keyboard focus on the main tab strip, so arrow keys move tabs
-    # instead of the selected element. Forward those keys into the editor.
+    # (selecting a block on the canvas) can leave keyboard focus out here, on
+    # the main tab strip, so arrow keys would move tabs instead of the block.
+    # The editor reports each click in it ("spore-pointer"): that click moves
+    # host focus off the tab strip, and arrows that then land on the page are
+    # forwarded into the editor. A tab focused afterwards (clicked or reached
+    # with Tab) keeps its arrow keys.
     ui.run_javascript(
         """
         if (!window.__mycelianSporeNudge) {
             window.__mycelianSporeNudge = true;
+            var editorActive = false;
+            var sporeFrame = function () {
+                var host = document.querySelector('.spore-studio-host');
+                if (!host || host.offsetParent === null) { return null; }
+                var iframe = host.querySelector('iframe');
+                return iframe && iframe.contentWindow ? iframe : null;
+            };
+            window.addEventListener('message', function (ev) {
+                var data = ev.data || {};
+                if (data.source !== 'mycelian-spore-editor' || data.type !== 'spore-pointer') { return; }
+                var iframe = sporeFrame();
+                if (!iframe || ev.source !== iframe.contentWindow) { return; }
+                editorActive = true;
+                var active = document.activeElement;
+                if (active && active !== document.body && active.closest &&
+                        active.closest('.q-tab, .q-tabs') && active.blur) {
+                    active.blur();
+                }
+            });
+            document.addEventListener('pointerdown', function () { editorActive = false; }, true);
             document.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Tab') { editorActive = false; return; }
                 if (!ev.key || ev.key.indexOf('Arrow') !== 0) { return; }
+                if (!editorActive || ev.altKey || ev.ctrlKey || ev.metaKey) { return; }
                 var target = ev.target;
                 if (!target || !target.closest) { return; }
                 if (target.closest('input, textarea, select, [contenteditable="true"]')) {
                     return;
                 }
-                if (!target.closest('.q-tab, .q-tabs')) { return; }
-                var host = document.querySelector('.spore-studio-host');
-                if (!host || host.offsetParent === null) { return; }
-                var iframe = host.querySelector('iframe');
-                if (!iframe || !iframe.contentWindow) { return; }
+                // Only from the page itself or the editor's own host, never a tab strip or dialog.
+                if (target !== document.body && target !== document.documentElement &&
+                        !target.closest('.spore-studio-host')) { return; }
+                var iframe = sporeFrame();
+                if (!iframe) { return; }
                 iframe.contentWindow.postMessage({
                     source: 'mycelian-host',
                     type: 'spore-nudge',
@@ -106,6 +137,24 @@ def _state() -> Dict[str, Any]:
     return {"iframe": None, "placeholder": None, "container": None, "pending_template": ""}
 
 
+# Seconds to wait for the editor's "ready" message after the iframe is pointed at it.
+LOAD_TIMEOUT_S = 20.0
+
+_PLACEHOLDER_TEXT = {
+    "waiting": (
+        "hourglass_empty",
+        "Waiting for the overlay server to start…",
+        "Spore Studio runs in-browser inside an iframe served by Mycelian's web engine. "
+        "The server starts with the alert system.",
+    ),
+    "stuck": (
+        "error_outline",
+        "Spore Studio didn't load",
+        "The overlay server may have stopped or restarted. Check it in the footer, then click Retry.",
+    ),
+}
+
+
 _live_state: Dict[str, Any] = {"current": None, "dirty": False}
 
 
@@ -115,10 +164,15 @@ def spore_studio_has_unsaved_changes() -> bool:
 
 
 def on_editor_dirty(event: Any) -> None:
-    """Page event from the editor iframe (``layout_events.EVENT_SPORE_DIRTY``)."""
+    """Page event from the editor iframe (``layout_events.EVENT_SPORE_DIRTY``).
+
+    It also carries the open template's name, so "Open externally" can reopen it.
+    """
     args = getattr(event, "args", None)
     if isinstance(args, dict):
         _live_state["dirty"] = bool(args.get("dirty"))
+        if "template" in args:
+            _live_state["template"] = str(args.get("template") or "").strip()[:200]
 
 
 def _reload_guarded(state: Dict[str, Any], message: str) -> None:
@@ -141,6 +195,38 @@ def _reload_guarded(state: Dict[str, Any], message: str) -> None:
         danger=True,
         icon="refresh",
     )
+
+
+def on_editor_host(event: Any) -> None:
+    """Page event from the editor iframe (``layout_events.EVENT_SPORE_HOST``).
+
+    ``ready``: the editor loaded. ``reload``: reload the iframe (the editor has already
+    asked about unsaved edits). ``open-external``: open the editor in the default browser.
+    Each carries the open template and scene, so they stay open.
+    """
+    args = getattr(event, "args", None)
+    if not isinstance(args, dict):
+        return
+    action = str(args.get("action") or "")
+    template = str(args.get("template") or "").strip()[:200]
+    scene = str(args.get("scene") or "").strip()[:200]
+    state = _live_state.get("current")
+    if action == "ready":
+        if isinstance(state, dict):
+            state["ready"] = True
+            if state.get("placeholder_mode") == "stuck":
+                _show_iframe(state)
+        return
+    if action == "reload":
+        if not isinstance(state, dict):
+            return
+        _live_state["dirty"] = False
+        state["pending_template"] = template
+        state["pending_scene"] = scene
+        _refresh_iframe(state)
+        return
+    if action == "open-external":
+        _open_externally(template=template, scene=scene)
 
 
 def open_template(name: str) -> None:
@@ -179,26 +265,6 @@ def create_spore_studio_tab() -> None:
     ) as container:
         state["container"] = container
 
-        with ui.row().classes(
-            "spore-studio-toolbar w-full items-center justify-end gap-1 px-2 py-1 shrink-0"
-        ):
-            ui.button(
-                "Reload editor",
-                icon="refresh",
-                on_click=lambda: _reload_guarded(
-                    state, "Reloading the editor throws away the edits you haven't saved."
-                ),
-            ).props("dense flat").tooltip(
-                "Reload the editor after the overlay server restarts"
-            )
-            ui.button(
-                "Open externally",
-                icon="open_in_new",
-                on_click=_open_externally,
-            ).props("dense flat").tooltip(
-                "Open the editor in your default browser"
-            )
-
         body = ui.element("div").classes("w-full grow relative min-h-0")
         state["body"] = body
 
@@ -215,14 +281,13 @@ def create_spore_studio_tab() -> None:
                 .style("display:none;gap:8px;")
             )
             state["placeholder"] = placeholder
+            icon_name, title, body_text = _PLACEHOLDER_TEXT["waiting"]
             with placeholder:
-                ui.icon("hourglass_empty", size="2rem")
-                ui.label("Waiting for the overlay server to start…").classes("text-sm")
-                ui.label(
-                    "Spore Studio runs in-browser inside an iframe served "
-                    "by Mycelian's web engine. The server starts with the "
-                    "alert system."
-                ).classes("text-xs opacity-70")
+                state["placeholder_icon"] = ui.icon(icon_name, size="2rem")
+                state["placeholder_title"] = ui.label(title).classes("text-sm")
+                state["placeholder_body"] = ui.label(body_text).classes(
+                    "text-xs opacity-70"
+                )
                 ui.button(
                     "Retry",
                     icon="refresh",
@@ -239,6 +304,43 @@ def create_spore_studio_tab() -> None:
     layout_schedule(0.5, lambda: _poll_editor(), once=True)
 
 
+def _show_placeholder(state: Dict[str, Any], mode: str) -> None:
+    """Show the placeholder over the iframe: "waiting" (no server) or "stuck" (no editor)."""
+    placeholder = state.get("placeholder")
+    if placeholder is None:
+        return
+    icon_name, title, body_text = _PLACEHOLDER_TEXT.get(mode, _PLACEHOLDER_TEXT["waiting"])
+    icon_el = state.get("placeholder_icon")
+    if icon_el is not None:
+        icon_el.name = icon_name
+    for key, text in (("placeholder_title", title), ("placeholder_body", body_text)):
+        label = state.get(key)
+        if label is not None:
+            label.text = text
+    state["placeholder_mode"] = mode
+    placeholder.style("display:flex")
+
+
+def _show_iframe(state: Dict[str, Any]) -> None:
+    placeholder = state.get("placeholder")
+    if placeholder is not None:
+        placeholder.style("display:none")
+    state["placeholder_mode"] = ""
+
+
+def _watch_load(state: Dict[str, Any]) -> None:
+    """After pointing the iframe at the editor: show "didn't load" unless it reports ready."""
+    generation = int(state.get("load_gen") or 0) + 1
+    state["load_gen"] = generation
+    state["ready"] = False
+
+    def check() -> None:
+        if state.get("load_gen") == generation and not state.get("ready"):
+            _show_placeholder(state, "stuck")
+
+    layout_schedule(LOAD_TIMEOUT_S, check, once=True)
+
+
 def _refresh_iframe(state: Dict[str, Any]) -> None:
     iframe = state.get("iframe")
     placeholder = state.get("placeholder")
@@ -248,7 +350,7 @@ def _refresh_iframe(state: Dict[str, Any]) -> None:
     if not url:
         iframe.props("src=")
         iframe.style("display:none")
-        placeholder.style("display:flex")
+        _show_placeholder(state, "waiting")
         return
     iframe.style("display:block")
     # Cache-bust so the iframe actually reloads when the URL is otherwise
@@ -260,12 +362,17 @@ def _refresh_iframe(state: Dict[str, Any]) -> None:
     pending = str(state.pop("pending_template", "") or "").strip()
     if pending:
         query += "&template=" + quote(pending)
+    scene = str(state.pop("pending_scene", "") or "").strip()
+    if scene:
+        query += "&scene=" + quote(scene)
     cache_busted = f"{url}?{query}"
     iframe.props(f'src="{cache_busted}"')
-    placeholder.style("display:none")
+    _show_iframe(state)
+    _watch_load(state)
 
 
-def _open_externally() -> None:
+def _open_externally(template: Optional[str] = None, scene: str = "") -> None:
+    """Open the editor in the default browser, with ``template`` (default: the open one)."""
     url = _editor_url()
     if not url:
         from ...notification_engine import notify
@@ -279,8 +386,19 @@ def _open_externally() -> None:
         )
         return
     # external=1 makes the editor show its messages in that browser tab
-    # instead of sending them to the app window.
+    # instead of sending them to the app window. The template open in the
+    # app's editor opens there too.
+    from urllib.parse import quote
+
     url = f"{url}?external=1"
+    if template is None:
+        template = str(_live_state.get("template") or "")
+    template = template.strip()
+    if template:
+        url += "&template=" + quote(template)
+    scene = str(scene or "").strip()
+    if scene:
+        url += "&scene=" + quote(scene)
     # Server-side webbrowser.open is the pattern used elsewhere in the app
     # (settings, help_browser, spotify) and is far more reliable than
     # ui.run_javascript("window.open(...)") which is async-only and gets

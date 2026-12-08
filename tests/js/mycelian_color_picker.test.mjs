@@ -521,20 +521,20 @@ test("knobs move with the keyboard", () => {
 
 test("EyeDropper button applies the sampled colour when supported", async () => {
     const s = openPicker({ value: "#000000" }, { extra: { EyeDropper: class { open() { return Promise.resolve({ sRGBHex: "#abcdef" }); } } } });
-    const eye = s.q('button[title="Pick a colour from the screen"]');
+    const eye = s.q('button[title="Pick a color from the screen"]');
     assert.ok(eye);
     eye.click();
     await new Promise((r) => setImmediate(r));
     assert.equal(s.h.value(), "#abcdef");
     const t = openPicker({ value: "#000000" }, { extra: { EyeDropper: class { open() { return Promise.reject(new Error("dismissed")); } } } });
-    t.q('button[title="Pick a colour from the screen"]').click();
+    t.q('button[title="Pick a color from the screen"]').click();
     await new Promise((r) => setImmediate(r));
     assert.equal(t.h.value(), "#000000");
     const u = openPicker({ value: "#000000" }, { extra: { EyeDropper: function () { throw new Error("nope"); } } });
-    assert.doesNotThrow(() => u.q('button[title="Pick a colour from the screen"]').click());
+    assert.doesNotThrow(() => u.q('button[title="Pick a color from the screen"]').click());
     const v = openPicker({ value: "#000000" }, { extra: { EyeDropper: class { open() { return Promise.resolve(null); } } } });
-    v.q('button[title="Pick a colour from the screen"]').click();
-    assert.equal(openPicker({ value: "#000" }).q('button[title="Pick a colour from the screen"]'), null);
+    v.q('button[title="Pick a color from the screen"]').click();
+    assert.equal(openPicker({ value: "#000" }).q('button[title="Pick a color from the screen"]'), null);
 });
 
 test("Escape cancels, Enter in a field finishes, Enter elsewhere does not", () => {
@@ -589,7 +589,7 @@ test("callback errors are logged, not thrown", () => {
 
 test("no onInput: hint says Enter or Done; pending input is dropped on close", () => {
     const s = openPicker({ value: "#000", onInput: undefined });
-    assert.equal(s.q(".mcp-hint").textContent, "Enter or Done applies the colour");
+    assert.equal(s.q(".mcp-hint").textContent, "Enter or Done applies the color");
     const t = openPicker({ value: "#000" });
     input(t, t.q("input.is-text"), "#111");
     input(t, t.q("input.is-text"), "#222");

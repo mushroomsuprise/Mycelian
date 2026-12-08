@@ -53,6 +53,24 @@ test("highlightJs: unterminated comment / string stop at the end or newline", ()
     assert.equal(J.highlightJs(""), "");
 });
 
+test("highlightJs marks regex literals where an operand is expected, not division", () => {
+    const { J } = setup();
+    const re = (s) => '<span class="ss-js-tok-re">' + s + "</span>";
+    assert.equal(J.highlightJs("/a'b/g"), re("/a'b/g"));
+    assert.equal(J.highlightJs('x = /"[/]"/;'), "x = " + re('/"[/]"/') + ";");
+    assert.equal(J.highlightJs("f(/\\//, 1)"),
+        '<span class="ss-js-tok-fn">f</span>(' + re("/\\//") + ", " + '<span class="ss-js-tok-num">1</span>)');
+    assert.equal(J.highlightJs("return /x/.test(s)"),
+        '<span class="ss-js-tok-kw">return</span> ' + re("/x/") + '.<span class="ss-js-tok-fn">test</span>(s)');
+    assert.equal(J.highlightJs("a / b / c"), "a / b / c", "division");
+    assert.equal(J.highlightJs("(a) / 2 // x"),
+        '(a) / <span class="ss-js-tok-num">2</span> <span class="ss-js-tok-com">// x</span>');
+    assert.equal(J.highlightJs("x = / y"), "x = / y", "unterminated: plain text");
+    assert.equal(J.highlightJs("s = 'a' /* c */ / 2"),
+        's = <span class="ss-js-tok-str">\'a\'</span> <span class="ss-js-tok-com">/* c */</span> / ' +
+        '<span class="ss-js-tok-num">2</span>');
+});
+
 test("lineCol and indentOf", () => {
     const { J } = setup();
     assert.deepEqual(JSON.parse(JSON.stringify(J.lineCol("ab\ncd\nef", 4))), { line: 2, col: 2 });
@@ -218,12 +236,152 @@ test("openers and quotes auto-pair and wrap a selection", () => {
     assert.equal(s.ta.value, '"ab"()');
 });
 
-test("typing a closer or quote over the same character just steps over it", () => {
-    const s = setup("f()");
+test("typing a closer or quote steps over it only when the editor inserted it", () => {
+    const s = setup("f");
+    s.E.open();
+    caret(s, 1);
+    key(s, "(");
+    key(s, "[");
+    assert.deepEqual(state(s), ["f([])", 3, 3]);
+    assert.equal(key(s, "]").defaultPrevented, true);
+    assert.equal(key(s, ")").defaultPrevented, true);
+    assert.deepEqual(state(s), ["f([])", 5, 5]);
+    key(s, '"');
+    assert.deepEqual(state(s), ['f([])""', 6, 6]);
+    // Typing inside the pair keeps the closer tracked (it stays the same distance from the end).
+    s.ta.value = 'f([])"ab"';
+    caret(s, 8);
+    fire(s.win, s.ta, "input");
+    assert.equal(key(s, '"').defaultPrevented, true);
+    assert.deepEqual(state(s).slice(1), [9, 9]);
+
+    // Closers that were already in the text are typed normally.
+    const t = setup("f()");
+    t.E.open();
+    caret(t, 2);
+    assert.equal(key(t, ")").defaultPrevented, false);
+    assert.deepEqual(state(t), ["f()", 2, 2]);
+    // Moving to another line forgets an auto-inserted closer.
+    t.ta.value = "x\ny";
+    caret(t, 1);
+    key(t, "(");
+    assert.equal(t.J.autoClosers.length, 1);
+    caret(t, 5);
+    fire(t.win, t.ta, "click");
+    assert.equal(t.J.autoClosers.length, 0);
+});
+
+test("quotes don't pair inside words; openers don't pair before a word", () => {
+    const s = setup("don");
+    s.E.open();
+    caret(s, 3);
+    assert.equal(key(s, "'").defaultPrevented, false, "don't -> native single quote");
+    s.ta.value = "foo";
+    caret(s, 0);
+    assert.equal(key(s, "(").defaultPrevented, false, "( before a word types alone");
+    assert.equal(key(s, '"').defaultPrevented, false);
+    s.ta.value = '""';
+    caret(s, 1);
+    assert.equal(key(s, '"').defaultPrevented, false, "quote before an untracked quote types alone");
+    s.ta.value = "a = ";
+    caret(s, 4);
+    assert.equal(key(s, "'").defaultPrevented, true);
+    assert.deepEqual(state(s), ["a = ''", 5, 5]);
+    caret(s, 0, 1);
+    key(s, "'");
+    assert.deepEqual(state(s), ["'a' = ''", 1, 2], "a selection is still wrapped");
+});
+
+test("Enter between braces puts the closing brace on its own line", () => {
+    const s = setup("  if (x) {}");
+    s.E.open();
+    caret(s, 10);
+    key(s, "Enter");
+    assert.deepEqual(state(s), ["  if (x) {\n    \n  }", 15, 15]);
+});
+
+test("Tab on lines selected up to the start of the next line leaves that line alone", () => {
+    const s = setup("a\nb\nc");
+    s.E.open();
+    caret(s, 0, 4);
+    key(s, "Tab");
+    assert.deepEqual(state(s), ["  a\n  b\nc", 0, 8]);
+    key(s, "Tab");
+    assert.deepEqual(state(s), ["    a\n    b\nc", 0, 12]);
+    key(s, "Tab", { shiftKey: true });
+    assert.deepEqual(state(s), ["  a\n  b\nc", 0, 8]);
+});
+
+test("Shift+Tab removes a leading tab or one/two spaces", () => {
+    const s = setup("\tx");
     s.E.open();
     caret(s, 2);
-    key(s, ")");
-    assert.deepEqual(state(s), ["f()", 3, 3]);
+    key(s, "Tab", { shiftKey: true });
+    assert.deepEqual(state(s), ["x", 1, 1]);
+    s.ta.value = " y";
+    caret(s, 2);
+    key(s, "Tab", { shiftKey: true });
+    assert.deepEqual(state(s), ["y", 1, 1]);
+    s.ta.value = "    abc";
+    caret(s, 5, 7);
+    key(s, "Tab", { shiftKey: true });
+    assert.deepEqual(state(s), ["  abc", 3, 5], "a one-line selection moves with its text");
+});
+
+/* ------------------------------------------------------------- native undo (execCommand) */
+
+// A browser-like execCommand('insertText' | 'delete') on the focused textarea.
+function nativeExec(s, log) {
+    s.doc.execCommand = (cmd, ui, text) => {
+        const ta = s.doc.activeElement;
+        log.push([cmd, text, ta && ta.id]);
+        if (ta !== s.ta) { return false; }
+        const a = ta.selectionStart;
+        const b = ta.selectionEnd;
+        const ins = cmd === "insertText" ? text : "";
+        ta.value = ta.value.slice(0, a) + ins + ta.value.slice(b);
+        ta.selectionStart = ta.selectionEnd = a + ins.length;
+        fire(s.win, ta, "input");
+        return true;
+    };
+}
+
+test("edits go through execCommand so the browser can undo them; the model syncs once", () => {
+    const s = setup("ab");
+    s.E.open();
+    const log = [];
+    nativeExec(s, log);
+    caret(s, 2);
+    key(s, "Enter");
+    assert.deepEqual(state(s), ["ab\n", 3, 3]);
+    assert.deepEqual(log.at(-1), ["insertText", "\n", "ss-js-input"]);
+    assert.deepEqual(s.store.sets, ["ab\n"], "the input event from execCommand isn't counted twice");
+    key(s, "(");
+    assert.deepEqual(state(s), ["ab\n()", 4, 4]);
+    key(s, "Backspace");
+    assert.deepEqual(log.at(-1), ["delete", "", "ss-js-input"]);
+    assert.deepEqual(state(s), ["ab\n", 3, 3]);
+    s.clock.tick(600);
+    assert.equal(s.store.commits, 1);
+    assert.equal(s.doc.getElementById("ss-js-count").textContent, "3 chars");
+});
+
+test("without a working execCommand the text is assigned directly", () => {
+    const s = setup("x");
+    s.E.open();
+    s.doc.execCommand = () => false;
+    caret(s, 1);
+    key(s, "Tab");
+    assert.deepEqual(state(s), ["x  ", 3, 3]);
+    assert.deepEqual(s.store.sets, ["x  "]);
+    s.doc.execCommand = () => { throw new Error("nope"); };
+    key(s, "Enter");
+    assert.equal(s.ta.value, "x  \n");
+    s.J.closeDialog();
+    s.doc.execCommand = () => { throw new Error("not called while closed"); };
+    caret(s, 0);
+    s.J.insertText("y");
+    assert.equal(s.ta.value, "yx  \n");
 });
 
 test("typing an opener before the same opener inserts a new pair",
@@ -320,6 +478,126 @@ test("Enter / Shift+Enter / Escape in the find box", () => {
     fire(s.win, input, "keydown", { key: "Escape" });
     assert.equal(s.doc.getElementById("ss-js-findbar").hidden, true);
     assert.equal(s.doc.activeElement, s.ta);
+});
+
+test("Enter in the find box keeps focus there, highlights matches and counts them", () => {
+    const s = findSetup("foo Foo\nfoo", "foo");
+    const input = s.doc.getElementById("ss-js-find");
+    const status = s.doc.getElementById("ss-js-find-status");
+    input.focus();
+    caret(s, 0);
+    fire(s.win, input, "input");
+    assert.equal(status.textContent, "3 matches", "case-insensitive by default");
+    fire(s.win, input, "keydown", { key: "Enter" });
+    fire(s.win, input, "keydown", { key: "Enter" });
+    assert.equal(s.doc.activeElement, input, "focus stays in Find");
+    assert.equal(s.ta.value, "foo Foo\nfoo", "a second Enter doesn't type over the match");
+    assert.deepEqual(state(s).slice(1), [4, 7]);
+    assert.equal(status.textContent, "2 of 3");
+    const marks = s.doc.querySelectorAll("#ss-js-findmarks .ss-js-findmark");
+    assert.equal(marks.length, 3);
+    assert.equal(s.doc.querySelectorAll("#ss-js-findmarks .ss-js-findmark--current").length, 1);
+    assert.match(marks[2].getAttribute("style"), /top:28px/);
+    fire(s.win, input, "keydown", { key: "Enter", shiftKey: true });
+    assert.equal(status.textContent, "1 of 3");
+
+    const caseBtn = s.doc.getElementById("ss-js-find-case");
+    caseBtn.click();
+    assert.equal(caseBtn.getAttribute("aria-pressed"), "true");
+    assert.equal(status.textContent, "1 of 2");
+    fire(s.win, input, "keydown", { key: "Enter" });
+    assert.deepEqual(state(s).slice(1), [8, 11], "Match case skips Foo");
+    caseBtn.click();
+
+    input.value = "zzz";
+    fire(s.win, input, "input");
+    assert.equal(status.textContent, "No matches");
+    assert.equal(status.getAttribute("data-state"), "none");
+    assert.equal(s.doc.querySelectorAll("#ss-js-findmarks .ss-js-findmark").length, 0);
+    fire(s.win, input, "keydown", { key: "Escape" });
+    assert.equal(s.doc.getElementById("ss-js-findbar").hidden, true);
+    assert.equal(status.textContent, "");
+    assert.equal(s.E.isOpen(), true);
+});
+
+test("replacing from the find bar edits through the textarea and gives focus back", () => {
+    const s = findSetup("a1 a1", "a1", "B");
+    const log = [];
+    nativeExec(s, log);
+    const rep = s.doc.getElementById("ss-js-replace");
+    rep.focus();
+    caret(s, 0);
+    fire(s.win, rep, "keydown", { key: "Enter" });
+    assert.deepEqual(state(s), ["B a1", 0, 1]);
+    assert.deepEqual(log.at(-1), ["insertText", "B", "ss-js-input"], "the textarea was focused for the edit");
+    assert.equal(s.doc.activeElement, rep, "focus stays in the replace box");
+    s.doc.getElementById("ss-js-replace-all").click();
+    assert.equal(s.ta.value, "B B");
+});
+
+test("replace one / all ignore case unless Match case is on", () => {
+    const s = findSetup("Ab ab AB", "ab", "x");
+    caret(s, 0);
+    s.doc.getElementById("ss-js-replace-one").click();
+    assert.deepEqual(state(s), ["x ab AB", 0, 1]);
+    s.doc.getElementById("ss-js-find-case").click();
+    s.doc.getElementById("ss-js-replace-all").click();
+    assert.equal(s.ta.value, "x x AB");
+    s.doc.getElementById("ss-js-find-case").click();
+    s.doc.getElementById("ss-js-replace").value = "$&";
+    s.doc.getElementById("ss-js-replace-all").click();
+    assert.equal(s.ta.value, "x x $&", "the replacement is plain text");
+});
+
+test("find jumps scroll sideways to a match far along a long line", () => {
+    const s = findSetup("x".repeat(300) + "needle", "needle");
+    const scroller = s.doc.getElementById("ss-js-scroller");
+    scroller.clientWidth = 400;
+    scroller.clientHeight = 300;
+    caret(s, 0);
+    s.doc.getElementById("ss-js-find-next").click();
+    assert.ok(scroller.scrollLeft > 300 * 7, "scrollLeft " + scroller.scrollLeft);
+    assert.equal(scroller.scrollTop, 0, "already in view vertically");
+});
+
+test("the gutter is padded by the code's horizontal scrollbar", () => {
+    const s = setup("a");
+    s.E.open();
+    const scroller = s.doc.getElementById("ss-js-scroller");
+    scroller.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 300, right: 500, bottom: 300 });
+    scroller.clientHeight = 285;
+    scroller.scrollTop = 40;
+    fire(s.win, scroller, "scroll", { bubbles: false });
+    const gutter = s.doc.getElementById("ss-js-gutter");
+    assert.equal(gutter.style.paddingBottom, "23px");
+    assert.equal(gutter.scrollTop, 40);
+});
+
+test("Escape anywhere in the dialog closes it; Tab stays inside the dialog", () => {
+    const s = setup("abc");
+    s.E.open();
+    const doneBtn = s.doc.getElementById("ss-js-done");
+    const findToggle = s.doc.getElementById("ss-js-find-toggle");
+    // Tab from the last control wraps to the first, Shift+Tab from the first to the last.
+    const items = s.J.focusableIn(s.doc.getElementById("ss-js-dialog"));
+    assert.ok(!items.some((el) => el.id === "ss-js-find"), "hidden find bar skipped");
+    items.at(-1).focus();
+    const tab = fire(s.win, items.at(-1), "keydown", { key: "Tab" });
+    assert.equal(tab.defaultPrevented, true);
+    assert.equal(s.doc.activeElement, findToggle);
+    fire(s.win, findToggle, "keydown", { key: "Tab", shiftKey: true });
+    assert.equal(s.doc.activeElement, items.at(-1));
+    doneBtn.focus();
+    assert.equal(fire(s.win, doneBtn, "keydown", { key: "Tab" }).defaultPrevented, false, "middle: native Tab");
+    // Escape in the find bar (not its input) closes the bar; elsewhere it closes the dialog.
+    findToggle.click();
+    const next = s.doc.getElementById("ss-js-find-next");
+    const esc1 = fire(s.win, next, "keydown", { key: "Escape" });
+    assert.equal(esc1.defaultPrevented, true);
+    assert.equal(s.doc.getElementById("ss-js-findbar").hidden, true);
+    assert.equal(s.E.isOpen(), true);
+    fire(s.win, findToggle, "keydown", { key: "Escape" });
+    assert.equal(s.E.isOpen(), false);
 });
 
 test("find with no query or no match does nothing", () => {
@@ -737,6 +1015,39 @@ test("pop-out page: says hello, follows the Studio page, sends edits and handles
 
     doc.getElementById("ss-js-done").click();
     assert.equal(socket.relayed().at(-1).type, "bye");
+});
+
+test("pop-out page: Ctrl/Cmd+S sends the pending edit and asks Studio to save", () => {
+    const socket = fakeSocket();
+    const { win } = makeStudioWindow({
+        scripts: ["advanced_js_editor.js"], body: popoutBody(),
+        url: "http://127.0.0.1:5000/_spore_studio_js_editor?channel=abcdef123456&template=t",
+    });
+    win.io = { connect: () => socket };
+    win.document.body.setAttribute("data-ss-js-popout", "1");
+    fireDomReady(win);
+    const ta = win.document.getElementById("ss-js-input");
+    ta.value = "let q = 1;";
+    fire(win, ta, "input");
+    const ev = fire(win, ta, "keydown", { key: "s", metaKey: true });
+    assert.equal(ev.defaultPrevented, true);
+    const msgs = socket.relayed().slice(-3).map((m) => m.type);
+    assert.deepEqual(msgs, ["edit", "commit", "save"]);
+    assert.equal(socket.relayed().at(-3).text, "let q = 1;");
+    const again = fire(win, win.document.body, "keydown", { key: "S", ctrlKey: true });
+    assert.equal(again.defaultPrevented, true);
+    assert.equal(socket.relayed().at(-1).type, "save");
+});
+
+test("Studio saves when the pop-out asks", () => {
+    const s = setupFull("a");
+    allowPopups(s);
+    let saves = 0;
+    s.E.bind({ save: () => { saves++; } });
+    s.doc.getElementById("ss-js-popout").click();
+    const channel = s.socket.emitted.find((e) => e[0] === "spore_js_join")[1].channel;
+    s.socket.fire("spore_js_relay", { channel, msg: { type: "save" } });
+    assert.equal(saves, 1);
 });
 
 test("pop-out page without a channel or socket explains instead of syncing", () => {

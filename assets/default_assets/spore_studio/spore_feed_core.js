@@ -89,6 +89,19 @@
         return isNaN(n) ? null : n;
     }
 
+    /* The alert events. A rule's alert kind and tier checks only apply to these. */
+    var ALERT_EVENTS = { next_alert: 1, instant_alert: 1 };
+
+    /* Is this an alert? With the event's name, only next_alert / instant_alert are; without
+       it (the editor's test panel), a payload that names an alert kind or a sub tier is. A rule
+       on both an alert and, say, Giveaway winner checks "Alert type: Raid" on the alerts only. */
+    function isAlertPayload(payload, eventName) {
+        if (eventName) { return !!ALERT_EVENTS[eventName]; }
+        if (!payload || typeof payload !== 'object') { return false; }
+        return !!(payload.alert_type || payload.alerttype || payload.type) ||
+            (payload.tier != null && payload.tier !== '');
+    }
+
     function tierMatches(filterTier, payloadTier) {
         var f = filterTier == null || filterTier === '' ? 'any' : String(filterTier);
         if (f === 'any') { return true; }
@@ -146,23 +159,38 @@
         return true;
     }
 
-    /* Why a payload passes or not, one line per check (for the editor's test panel). */
-    function filterReport(filters, payload) {
+    /* How a check's operator reads: data_feed_registry.FILTER_OPERATORS labels, the words the
+       rule window's check dropdown and summaries use ("Worked is yes"). */
+    var OP_LABELS = {
+        eq: 'is', ne: 'is not', contains: 'contains', not_contains: 'does not contain',
+        starts_with: 'starts with', ends_with: 'ends with', regex: 'matches the pattern',
+        gt: 'is greater than', gte: 'is at least', lt: 'is less than', lte: 'is at most',
+        between: 'is between', in_list: 'is one of', not_in_list: 'is not one of',
+        empty: 'is empty', not_empty: 'is not empty'
+    };
+    var OP_NO_VALUE = { empty: 1, not_empty: 1 };
+
+    /* Why a payload passes or not, one line per check (for the editor's test panel).
+       ``eventName`` (optional): the event it came on; see isAlertPayload. */
+    function filterReport(filters, payload, eventName) {
         filters = filters || {};
         payload = payload || {};
         var out = [];
-        var kinds = alertKinds(filters);
+        var alert = isAlertPayload(payload, eventName);
+        var kinds = alert ? alertKinds(filters) : [];
         if (kinds.length) {
             out.push({ ok: kinds.indexOf(alertType(payload)) >= 0, check: 'alert type is ' + kinds.join(' or '),
                        got: alertType(payload) });
         }
-        var tier = filters.tier;
+        var tier = alert ? filters.tier : '';
         if (tier && String(tier) !== 'any') {
             out.push({ ok: tierMatches(tier, payload.tier), check: 'tier is ' + tier });
         }
         (filters.rules || []).forEach(function (r) {
-            out.push({ ok: rule(r, payload), check: r.field + ' ' + (r.op || 'eq') + ' ' + (r.value == null ? '' : r.value),
-                       got: text(get(payload, r.field)), rule: true });
+            var op = r.op || 'eq';
+            var words = OP_LABELS[op] || op;
+            var check = r.field + ' ' + words + (OP_NO_VALUE[op] ? '' : ' ' + (r.value == null ? '' : r.value));
+            out.push({ ok: rule(r, payload), check: check, got: text(get(payload, r.field)), rule: true });
         });
         var who = String(payload.username != null ? payload.username : '').toLowerCase();
         var allow = list(filters.users_allow);
@@ -172,14 +200,18 @@
         return out;
     }
 
-    /* Shared filter check. ``state`` carries rate-limit memory for one feed. */
-    function filterPasses(filters, payload, state) {
+    /* Shared filter check. ``state`` carries rate-limit memory for one feed. ``eventName``
+       (optional): the event the payload came on. Alert kind and tier checks only apply to
+       alerts (isAlertPayload); other events of the same rule pass them. */
+    function filterPasses(filters, payload, state, eventName) {
         filters = filters || {};
         payload = payload || {};
-        var kinds = alertKinds(filters);
-        if (kinds.length && kinds.indexOf(alertType(payload)) < 0) { return false; }
-        var tier = filters.tier;
-        if (tier && String(tier) !== 'any' && !tierMatches(tier, payload.tier)) { return false; }
+        if (isAlertPayload(payload, eventName)) {
+            var kinds = alertKinds(filters);
+            if (kinds.length && kinds.indexOf(alertType(payload)) < 0) { return false; }
+            var tier = filters.tier;
+            if (tier && String(tier) !== 'any' && !tierMatches(tier, payload.tier)) { return false; }
+        }
 
         var rules = filters.rules || [];
         if (rules.length) {
@@ -248,11 +280,14 @@
                 if (abs >= 1e3) { return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; }
                 return String(n);
             case 'duration':
+                /* Seconds as m:ss, or h:mm:ss from an hour up (10800 -> 3:00:00). */
                 if (!isNum) { return s; }
                 var total = Math.max(0, Math.floor(n));
-                var m = Math.floor(total / 60);
+                var hrs = Math.floor(total / 3600);
+                var m = Math.floor((total % 3600) / 60);
                 var sec = total % 60;
-                return m + ':' + (sec < 10 ? '0' : '') + sec;
+                var mm = hrs > 0 ? (m < 10 ? '0' : '') + m : String(m);
+                return (hrs > 0 ? hrs + ':' : '') + mm + ':' + (sec < 10 ? '0' : '') + sec;
             case 'ordinal':
                 if (!isNum) { return s; }
                 var k = Math.abs(Math.round(n)) % 100;
@@ -696,8 +731,18 @@
     }
 
     /* One payload -> the item every action receives: value (number result), text, username. */
+    /* The payload's own alert_type / tier (only those it has). */
+    function rawAlertFields(payload) {
+        var out = {};
+        ['alert_type', 'tier'].forEach(function (k) {
+            if (Object.prototype.hasOwnProperty.call(payload, k)) { out[k] = payload[k]; }
+        });
+        return out;
+    }
+
     function buildItem(feed, payload, valueKind, opts) {
         payload = (payload && typeof payload === 'object') ? payload : { value: payload };
+        var raw0 = payload;
         /* Formulas see the alert kind as {alert_type}, whatever name the platform used. */
         var kind = alertType(payload);
         if (kind && payload.alert_type !== kind) { payload = Object.assign({}, payload, { alert_type: kind }); }
@@ -732,7 +777,9 @@
         }
         var txt;
         if (v.text) {
-            txt = render(v.text, Object.assign({}, item, { value: shown }));
+            /* {alert_type} and {tier} read as the event sent them ("cheer", "1000"), the same as
+               in an action's own Text (actionText); formulas and checks use the kinds above. */
+            txt = render(v.text, Object.assign({}, item, rawAlertFields(raw0), { value: shown }));
         } else if (valueKind) {
             txt = shown === '' ? '' : String(shown);
         } else {
@@ -741,18 +788,72 @@
         if (txt === '' && v.fallback) { txt = String(v.fallback); }
         item.text = txt;
         item.custom_text = !!v.text;
+        /* The value as shown (kept out of the item's own fields). */
+        Object.defineProperty(item, 'shown', { value: shown, enumerable: false, writable: true, configurable: true });
         return item;
     }
 
     var UNIT = { s: 1, min: 60, h: 3600 };
 
-    /* The amount one action works with: the formula result or a fixed number, times its unit. */
-    function actionAmount(action, item) {
+    /* A random amount, the way a counter's random change picks it (min..max, both included
+       for whole numbers; random_float rounds to ``decimals``). */
+    function randomAmount(action) {
+        var lo, hi, t;
+        if (action.amount === 'random_int') {
+            lo = Math.floor(num(action.min));
+            hi = Math.floor(action.max === '' || action.max == null ? lo : num(action.max));
+            if (hi < lo) { t = lo; lo = hi; hi = t; }
+            return lo + Math.floor(Math.random() * (hi - lo + 1));
+        }
+        lo = num(action.min);
+        hi = action.max === '' || action.max == null ? lo : num(action.max);
+        if (hi < lo) { t = lo; lo = hi; hi = t; }
+        var raw = lo + Math.random() * (hi - lo);
+        var dec = parseInt(action.decimals, 10);
+        if (!isNaN(dec) && dec >= 0) {
+            var p = Math.pow(10, dec);
+            return Math.round(raw * p) / p;
+        }
+        return raw;
+    }
+
+    /* The amount one action works with: the formula result, a fixed number, a random number or
+       a live value (``opts.source(action, item)`` reads it; else its fallback), times its unit. */
+    function actionAmount(action, item, opts) {
         action = action || {};
-        var base = action.amount === 'fixed' ? num(action.fixed) : item.value;
+        var base;
+        if (action.amount === 'fixed') { base = num(action.fixed); }
+        else if (action.amount === 'random_int' || action.amount === 'random_float') { base = randomAmount(action); }
+        else if (action.amount === 'source') {
+            base = opts && typeof opts.source === 'function' ? opts.source(action, item) : undefined;
+            if (base === '' || base == null || !isNumeric(base)) {
+                base = action.fallback === '' || action.fallback == null ? 1 : num(action.fallback);
+            } else { base = num(base); }
+        }
+        else { base = item.value; }
         if (base === '' || base == null) { return base; }
         var unit = UNIT[action.unit] || 1;
         return unit === 1 ? base : num(base) * unit;
+    }
+
+    /* An action's own text ("Text" in the Action step), or null when it uses the Value step's.
+       Fields come from the event itself ({message}, {user.name}); {value} is the Value step's
+       result as shown. */
+    function actionText(action, item, payload) {
+        if (!action || action.text == null || action.text === '') { return null; }
+        item = item || {};
+        var data = Object.assign({}, item, (payload && typeof payload === 'object') ? payload : {});
+        data.value = item.shown != null ? item.shown : item.value;
+        return render(String(action.text), data);
+    }
+
+    /* The requestId a Twitch API rule sends and listens for (Python: twitch_request_id). */
+    function twitchRequestId(elementId, feedId) {
+        function tok(v) {
+            var s = String(v == null ? 'el' : v).replace(/[^a-zA-Z0-9_]/g, '_');
+            return s || 'el';
+        }
+        return 'spore_tw_' + tok(elementId) + '_' + tok(feedId);
     }
 
     /* Rows to fire: one per entry of value.split_field (or just the payload). */
@@ -824,12 +925,13 @@
 
     var api = {
         get: get, text: text, list: list, alertType: alertType, normalizeSubTier: normalizeSubTier,
-        tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
+        isAlertPayload: isAlertPayload, tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
         mod: mod, render: render,
         tokenize: tokenize, parse: parse, compile: compile, fields: fields, run: run,
         runNumber: runNumber, runBool: runBool, truthy: truthy, num: num,
         FUNCTIONS: Object.keys(FUNCTIONS),
-        buildItem: buildItem, actionAmount: actionAmount, splitRows: splitRows, UNITS: UNIT,
+        buildItem: buildItem, actionAmount: actionAmount, actionText: actionText, randomAmount: randomAmount,
+        twitchRequestId: twitchRequestId, splitRows: splitRows, UNITS: UNIT,
         upgradeFeed: upgradeFeed
     };
     root.SporeFeedCore = api;
