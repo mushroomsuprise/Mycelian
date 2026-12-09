@@ -1,4 +1,4 @@
-<p class="hx-lead">A <strong>Counter</strong> block shows a number that changes during your stream: bits cheered, subs this stream, a death count. Its <strong>Live data</strong> decides when it changes and by how much. It can remember its value between streams, count toward goals, fill a progress bar and swap pictures as it grows.</p>
+<p class="hx-lead">A <strong>Counter</strong> block shows a number that changes during your stream: bits cheered, subs this stream, a death count. Its <strong>rules</strong> on the <strong>Behavior</strong> tab decide when it changes and by how much. It can remember its value between streams, count toward goals, fill a progress bar and swap pictures as it grows.</p>
 
 <div class="hx-meta">
   <span>{{icon:schedule}} About 5 minutes</span>
@@ -11,7 +11,7 @@
 <thead><tr><th>Block</th><th>Best for</th></tr></thead>
 <tbody>
 <tr><td><strong>Counter</strong></td><td>Running totals that add, take away, set or reset on events. Can remember its value, use goals and drive pictures and progress bars.</td></tr>
-<tr><td><strong>Text</strong> with a <strong>Set the text</strong> rule</td><td>Showing one detail of an event as it arrives, such as the latest username. See <a href="help:spore_studio_bindings">Rules</a>.</td></tr>
+<tr><td><strong>Text</strong> with a <strong>Replace this text</strong> rule</td><td>Showing one detail of an event as it arrives, such as the latest username. See <a href="help:spore_studio_bindings">Rules</a>.</td></tr>
 <tr><td><strong>Data display</strong></td><td>Showing a live value without math, such as session bits. See <a href="help:spore_studio_data_sources">Data sources</a>.</td></tr>
 </tbody>
 </table></div>
@@ -41,7 +41,7 @@
         <div class="hx-table-wrap"><table>
         <thead><tr><th>Field</th><th>What it does</th></tr></thead>
         <tbody>
-        <tr><td><strong>Counter name (used in code)</strong></td><td>The name progress bars, rules and Live data use to find this counter. Letters, numbers and <code>_</code> only.</td></tr>
+        <tr><td><strong>Counter name (used in code)</strong></td><td>The name progress bars and rules use to find this counter. Letters, numbers and <code>_</code> only.</td></tr>
         <tr><td><strong>Initial value</strong></td><td>Where the count starts, and what <strong>Reset</strong> goes back to</td></tr>
         <tr><td><strong>Min</strong> / <strong>Max</strong></td><td>The lowest and highest allowed value. Leave empty for no limit. Available as <code>{min}</code> and <code>{max}</code>.</td></tr>
         <tr><td><strong>Progressive goals</strong></td><td>Replaces <strong>Max</strong> with a list of goals. See <a href="#hx-progressive-goals">below</a>.</td></tr>
@@ -50,14 +50,23 @@
         <tr><td><strong>Value change animation</strong></td><td>Animates the number each time it changes. See <a href="#hx-value-change-animation">below</a>.</td></tr>
         </tbody>
         </table></div>
-        <p>The <strong>Appearance</strong> section adds <strong>Scroll</strong>, <strong>Scroll speed (s)</strong>, <strong>Scroll direction</strong> and <strong>Scroll gap (px)</strong>, if the number should move across the block like a marquee, plus the usual text styles.</p>
+        <p>Under the format, a note reminds you that when the counter changes is set on the Behavior tab. The <strong>Style</strong> section adds <strong>Scroll</strong>, <strong>Scroll speed (s)</strong>, <strong>Scroll direction</strong> and <strong>Scroll gap (px)</strong>, if the number should move across the block like a marquee, plus the usual text styles.</p>
       </div>
     </div>
   </div>
 
   <div class="hx-step">
-    <h3>Add a feed for each thing that changes it</h3>
-    <p>Scroll to <strong>Live data</strong> under <strong>Advanced</strong> and click <strong>+ New feed</strong>, or pick from <strong>Start from a recipe…</strong>: <strong>Count follows</strong>, <strong>Count subs (gifts count each)</strong> or <strong>Add up bits</strong>. A new counter feed starts on alerts with <strong>Add to this counter</strong>. In the Action step a counter offers:</p>
+    <h3>Add a rule for each thing that changes it</h3>
+    <p>A new counter has no rules. Open the <strong>Behavior</strong> tab and pick a recipe under <strong>Start from a recipe</strong>: <strong>Count follows</strong>, <strong>Count subs (gifts count each)</strong> or <strong>Add up bits</strong>. The recipe opens in the rule window, filled in; click <strong>Save rule</strong>. For anything else click <strong>+ New rule</strong> and go through its four steps: <strong>Source</strong> (what starts it, such as <strong>Alerts</strong> → <strong>Bits</strong>), <strong>Filter</strong>, <strong>Value</strong> (the amount) and <strong>Action</strong>.</p>
+
+    <div class="hx-split">
+      <div>
+
+{{shot:spore_counters_rules|The sub counter template's counter: one rule per kind of sub. Each card reads Source, Filter, Value, Action.}}
+
+      </div>
+      <div>
+    <p>In the Action step a counter offers its own actions first:</p>
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Effect</th></tr></thead>
     <tbody>
@@ -67,19 +76,24 @@
     <tr><td><strong>Reset this counter</strong></td><td>Returns to <strong>Initial value</strong></td></tr>
     </tbody>
     </table></div>
-    <p>The <strong>Amount</strong> is <strong>Value from the formula</strong> or <strong>A fixed amount</strong>. Use a fixed amount of 1 to count events. The whole editor is explained in <a href="help:spore_studio_data_feed">Live data</a>.</p>
+      </div>
+    </div>
+    <p>Their <strong>Amount</strong> is <strong>Value from the formula</strong> (the number the Value step works out, shown in brackets for the test event) or <strong>A fixed amount</strong>. Use a fixed amount of 1 to count events. Every rule and step is explained in <a href="help:spore_studio_bindings">Rules</a> and <a href="help:spore_studio_data_feed">Rules in depth</a>.</p>
+
+{{shot:spore_counters_action|The Action step of the “Gifted subs” rule: Add to this counter, using the formula's value (3 for the test event). What happens shows the result.}}
+
   </div>
 
   <div class="hx-step">
     <h3>Save and test</h3>
-    <p>Click <strong>Save</strong>, open <strong>Preview</strong> and click a test button under <strong>Alerts:</strong>, such as <strong>Bits</strong> or <strong>Sub</strong>. The number should change. Click {{icon:refresh}} in the preview to reload it and check that <strong>Remember the value</strong> works.</p>
+    <p>In the rule window, <strong>What happens</strong> shows what the test event does, for example <em>At 0 s: Add 3 to the counter</em>; <strong>Send to preview</strong> plays it in the preview, saved or not. Then click <strong>Save</strong>, open <strong>Preview</strong> and click a test button under <strong>Alerts:</strong>, such as <strong>Bits</strong> or <strong>Sub</strong>. The number should change. Click {{icon:refresh}} in the preview to reload it and check that <strong>Remember the value</strong> works.</p>
   </div>
 
 </section>
 
 <h2>The amount: a formula</h2>
 
-<p>How much the counter changes comes from the feed's Value step. Write a formula, or set the action's <strong>Amount</strong> to <strong>A fixed amount</strong>. With no formula, the action uses the event's own number (amount, quantity…).</p>
+<p>How much the counter changes comes from the rule's Value step. Write a formula, or set the action's <strong>Amount</strong> to <strong>A fixed amount</strong>. With no formula, the action uses the event's own number (amount, quantity…).</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Use for</th><th>Value step</th><th>Action</th></tr></thead>
@@ -93,7 +107,7 @@
 </tbody>
 </table></div>
 
-<p>Twitch cheers, Power-ups and Kick Kicks all count as Bits. To count one sub tier only, set <strong>Sub tier</strong> in the feed's Filter step. The test panel in the editor shows the amount for a sample event before you save.</p>
+<p>Twitch cheers, Power-ups and Kick Kicks all count as Bits. To count one sub tier only, set the tier in the rule's Filter step. <strong>What happens</strong> in the rule window shows the amount for the test event before you save. Activity Feed replays play a rule's visuals again but never count again.</p>
 
 <h2>Remember the value</h2>
 
@@ -186,49 +200,43 @@
 
 <h2>Changing a counter from somewhere else</h2>
 
-<p>A counter's Live data listens to Mycelian events. To change it from a Stream Deck key, as one step of a longer reaction, or by hand, use one of these:</p>
+<p>A counter's own rules usually listen to alerts. To change it from a Stream Deck key, from another block's rule, as one step of a longer reaction, or by hand, use one of these:</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>From</th><th>How</th></tr></thead>
 <tbody>
-<tr><td>A rule</td><td>On any block's <strong>Behavior</strong> tab, the <strong>Change a counter</strong> action, as the main action or a later step. See <a href="help:spore_studio_bindings">Rules</a>.</td></tr>
-<tr><td>A Stream Deck key</td><td>A rule with <strong>Trigger</strong> <strong>A Stream Deck key</strong> and the <strong>Change a counter</strong> action. See <a href="help:spore_studio_streamdeck">Stream Deck actions</a>.</td></tr>
+<tr><td>A rule on any block</td><td>The <strong>Change a counter</strong> action, which every block has, as the only action or one of several. See <a href="help:spore_studio_bindings">Rules</a>.</td></tr>
+<tr><td>A Stream Deck key</td><td>A rule whose Source is the <strong>Stream Deck key</strong> tab, with <strong>Change a counter</strong> (or, on the counter itself, <strong>Add to this counter</strong>). See <a href="help:spore_studio_streamdeck">Stream Deck actions</a>.</td></tr>
 <tr><td>Source Controls</td><td>A <strong>Counter control</strong>, which gives you −, + and Reset buttons in Source Settings. See <a href="help:spore_studio_dynamic_controls">Dynamic controls</a>.</td></tr>
 </tbody>
 </table></div>
 
-<div class="hx-split">
-  <div>
+{{shot:spore_counters_change_counter|A rule on the progress bar that adds 100 to Counter1 when the “Add 100 bits” Stream Deck key is pressed.}}
 
-{{shot:spore_counters_rule|A rule that adds 100 to counter1 when the “Add 100 bits” Stream Deck key is pressed.}}
-
-  </div>
-  <div>
-    <p>The <strong>Change a counter</strong> action has:</p>
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Field</th><th>Choices</th></tr></thead>
-    <tbody>
-    <tr><td><strong>Counter</strong></td><td>Any counter in this template, shown as <em>block (counter name)</em>. With none it says <em>No counters in this template yet</em>.</td></tr>
-    <tr><td><strong>Change</strong></td><td><strong>Add</strong>, <strong>Take away</strong>, <strong>Set to</strong>, <strong>Reset to its start</strong></td></tr>
-    <tr><td><strong>Amount</strong></td><td><strong>A fixed number</strong>: the <strong>Number</strong> (default 1).<br><strong>A random whole number</strong> or <strong>A random number</strong>: between <strong>From</strong> and <strong>To</strong> (defaults 1 and 5).<br><strong>A live value</strong>: a number from the event, such as <strong>Bits cheered</strong>, with a <strong>Number</strong> used when the live value is missing.</td></tr>
-    </tbody>
-    </table></div>
-    <p>The card reads like a sentence, for example <em>Add 100 to counter “counter1”</em>. <strong>Reset to its start</strong> hides <strong>Amount</strong>.</p>
-  </div>
-</div>
+<p>The <strong>Change a counter</strong> action has:</p>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Field</th><th>Choices</th></tr></thead>
+<tbody>
+<tr><td><strong>Counter</strong></td><td>Any counter in this template, by name. With none it says <em>No counters in this template yet</em>; a counter that was removed shows <em>(not in this template)</em>.</td></tr>
+<tr><td><strong>What to do</strong></td><td><strong>Add</strong>, <strong>Take away</strong>, <strong>Set to</strong>, <strong>Reset to its start</strong>. Reset hides <strong>Amount</strong>.</td></tr>
+<tr><td><strong>Amount</strong></td><td><strong>Value from the formula</strong>: the number from the Value step.<br><strong>A fixed amount</strong>: the <strong>Fixed amount</strong>.<br><strong>A random whole number</strong> or <strong>A random number</strong>: between <strong>From</strong> and <strong>To</strong> (defaults 1 and 5); a random number also has <strong>Decimals</strong> (0–6, default 2).<br><strong>A live value</strong>: a number read when the rule runs, such as <strong>Bits cheered</strong> or <strong>A total from this stream</strong>, with <strong>If it's missing</strong> (default 0, which leaves the counter as it is). See <a href="help:spore_studio_data_sources">Data sources</a>.</td></tr>
+</tbody>
+</table></div>
+<p>The card and the step rail read like a sentence, for example <em>Add 100 to “counter1”</em>.</p>
 
 <details class="hx-details">
-  <summary>Where did counter rules go?</summary>
-  <p>Older templates stored "counter rules" on the counter. When Mycelian starts, it backs those templates up and turns each rule into a Live data feed with the same event, filters and amount, and the old list is cleared. Old Stream Deck counter rules become feeds that match the key's action name. An amount that can't become a formula keeps working; its action says <em>This action uses an older amount setup</em> and has a <strong>Use the formula instead</strong> button. See <a href="help:spore_studio_data_feed">Live data</a>.</p>
+  <summary>Where did counter rules and Live data go?</summary>
+  <p>Older templates stored "counter rules" on the counter, and later a counter's Live data. Both are now rules on the Behavior tab, and older templates are upgraded when they load: they behave the same. Each old counter rule became a rule with the same event, filters and amount. Old Stream Deck counter rules listen to Stream Deck key presses with a check on the key's name. An amount that can't become a formula keeps working; its action says <em>This action uses an older amount setup</em>, shows that setup, and has a <strong>Use the formula instead</strong> button.</p>
 </details>
 
 <details class="hx-details">
   <summary>Other templates need to know when my counter changes</summary>
-  <p>Counters send <code>counter_changed</code> (with the counter name, value and change) and, with goals, <code>goal_reached</code>. Turn them on or off and rename them in the block's <strong>Outputs</strong> section. Other templates pick them in a feed's Source step under <strong>Another template</strong>, or in a rule's Event list under <strong>Your other templates</strong>. See <a href="help:spore_studio_data_feed">Template outputs</a>.</p>
+  <p>Counters send <em>counter changed</em> (<code>counter_changed</code>, with the counter name, value and change) and, with goals, <em>goal reached</em> (<code>goal_reached</code>). Turn them on or off and rename them in the block's <strong>Outputs</strong> section. Other templates pick them in a rule's Source step under <strong>Another template</strong>. See <a href="help:spore_studio_data_feed">Rules in depth</a>.</p>
 </details>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Sources, filters, formulas and actions in detail</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data sources</strong><span class="hx-card-text">Every live value a feed can read</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">The rule window, recipes and every action</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Sources, checks and formulas in detail</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data sources</strong><span class="hx-card-text">Every live value a rule can read</span></span></a>
   <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Examples</strong><span class="hx-card-text">Sub counter and bit counter overlays</span></span></a>
 </div>

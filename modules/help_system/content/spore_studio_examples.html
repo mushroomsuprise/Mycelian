@@ -54,20 +54,20 @@
   </div>
   <div class="hx-step">
     <h3>Make the first text show the follower's name</h3>
-    <p>Select the first text and open the <strong>Behavior</strong> tab. Under <strong>Quick start</strong>, click <strong>Show who triggered the alert</strong>. That rule sets the text to the name from each alert.</p>
+    <p>Select the first text and open the <strong>Behavior</strong> tab. Under <strong>Start from a recipe</strong>, click <strong>Name of whoever triggered any alert</strong>. The rule window opens with the rule filled in; click <strong>Save rule</strong>. That rule sets the text to the name from each alert.</p>
   </div>
   <div class="hx-step">
     <h3>Show the box on each follow</h3>
-    <p>Select the box (in the canvas or in <strong>Layers</strong>), open <strong>Behavior</strong> and click <strong>Show on follow</strong>. The rule reads <em>Someone follows → Show this for 5 s</em>. Because a rule shows the box, it starts hidden on the overlay. For a smoother look, open the <strong>Motion</strong> tab and pick an entrance and an exit.</p>
+    <p>Select the box (in the canvas or in <strong>Layers</strong>), open <strong>Behavior</strong>, click the <strong>Show on follow</strong> recipe and <strong>Save rule</strong>. The rule's card reads <em>Alert · Follow</em>, <em>Follow only</em>, <em>Not needed</em>, <em>Show for 5 s</em>. Because a rule shows the box, it starts hidden on the overlay. For a smoother look, open the <strong>Motion</strong> tab and pick an entrance and an exit.</p>
 
     {{shot:spore_examples_follow_alert|The box selected, with its Show on follow rule in the Behavior tab.}}
   </div>
   <div class="hx-step">
     <h3>Add the confetti</h3>
-    <p>Click <strong>Confetti</strong> under <strong>Alerts &amp; effects</strong>. Set its Position to 0, 0, 800, 200 so it covers the whole alert. In <strong>Behavior</strong>, click <strong>Confetti on follow</strong>. Colours, piece count and length are in the confetti's <strong>Design</strong> tab.</p>
+    <p>Click <strong>Confetti</strong> under <strong>Alerts &amp; effects</strong>. Set its Position to 0, 0, 800, 200 so it covers the whole alert. A new Confetti block already has one rule, <em>Confetti for winners</em>, which bursts when a giveaway winner is drawn; leave it, or delete it from its {{icon:more_horiz}} menu. In <strong>Behavior</strong>, click <strong>Start from a recipe…</strong>, pick <strong>Confetti on follow</strong> and click <strong>Save rule</strong>. Colours, piece count and length are in the confetti's <strong>Design</strong> tab.</p>
     <p>The confetti now lies on top of the box on the canvas, so clicks land on it. Select the box from <strong>Layers</strong> when you want to change it.</p>
 
-    {{shot:spore_examples_confetti_rule|The confetti's rule opened: when an alert plays with Alert type Follow, burst confetti.}}
+    {{shot:spore_examples_confetti_rule|The confetti's Confetti on follow rule in the rule window, on its Action step: Alert · Follow, Follow only, Burst confetti.}}
   </div>
   <div class="hx-step">
     <h3>Test, save and add to OBS</h3>
@@ -75,7 +75,7 @@
   </div>
 </section>
 
-<div class="hx-callout hx-tip"><p>Want it for subs and raids too? Add more rules to the box with <strong>Add a rule</strong>, or use <strong>Presets</strong> → <strong>Show on sub</strong>. More about rules in <a href="help:spore_studio_bindings">Rules</a>.</p></div>
+<div class="hx-callout hx-tip"><p>Want it for subs and raids too? Add more rules to the box with <strong>New rule</strong>, or use <strong>Start from a recipe…</strong> → <strong>Show on sub</strong>. More about rules in <a href="help:spore_studio_bindings">Rules</a>.</p></div>
 
 <h2>Sub goal progress bar</h2>
 
@@ -92,9 +92,9 @@
   </div>
   <div class="hx-step">
     <h3>Count the subs</h3>
-    <p>Open <strong>Live data</strong> (under <strong>Advanced</strong> in the Design tab), choose <strong>Start from a recipe…</strong> and pick <strong>Count subs (gifts count each)</strong>. New subs and resubs add 1; a gift of 5 subs adds 5.</p>
+    <p>With the counter selected, open the <strong>Behavior</strong> tab. Under <strong>Start from a recipe</strong>, click <strong>Count subs (gifts count each)</strong>, then <strong>Save rule</strong>. New subs and resubs add 1; a gift of 5 subs adds 5.</p>
 
-    {{shot:spore_examples_count_subs|The built-in subcounter's Live data: three feeds that add gifted subs, new subs and resubs to the counter.}}
+    {{shot:spore_examples_count_subs|The built-in subcounter's Rules: three rules that add gifted subs, new subs and resubs to the counter.}}
   </div>
   <div class="hx-step">
     <h3>Add the bar</h3>
@@ -130,8 +130,8 @@
     <p>Select a text and use the floating toolbar above it for font, size, colour, bold and alignment. Boxes take a background, border and corner radius in <strong>Style</strong>. Move things around freely.</p>
   </div>
   <div class="hx-step">
-    <h3>Leave the Live data alone</h3>
-    <p>Every part is driven by <strong>Live data</strong> feeds that listen to the giveaway: the keyword, entries, closing, the draw. The confetti's feed is called <em>Burst on a winner</em>. Deleting a block deletes its feeds too, so restyle rather than replace.</p>
+    <h3>Leave the rules alone</h3>
+    <p>Every part is driven by rules on its <strong>Behavior</strong> tab that listen to the giveaway: the keyword, entries, closing, the draw. The confetti's rule is called <em>Burst on a winner</em>. Deleting a block deletes its rules too, so restyle rather than replace.</p>
   </div>
   <div class="hx-step">
     <h3>Save and run a giveaway</h3>
@@ -211,11 +211,11 @@
 <h2>Before you go live</h2>
 
 <ul class="hx-checklist" data-checklist="spore_ex_golive">
-  <li>Open <strong>Preview</strong> and send each kind of test event your rules and Live data use.</li>
+  <li>Open <strong>Preview</strong> and send each kind of test event your rules use. A rule card's {{icon:play_arrow}} button tests that one rule.</li>
   <li>Click <strong>Save</strong>, then refresh the browser source in OBS.</li>
   <li>Alert templates are set to <strong>Wait its turn</strong>, so they take turns with your other alerts.</li>
   <li>Counters keep or reset their value the way you want (<strong>Remember the value</strong>). See <a href="help:spore_studio_counters">Counters</a>.</li>
-  <li>Live data shows on the events you chose. See <a href="help:spore_studio_data_feed">Live data</a>.</li>
+  <li>No rule card shows a ⚠ problem line. See <a href="help:spore_studio_data_feed">Rules in depth</a>.</li>
   <li>Stream Deck keys do what you expect. See <a href="help:spore_studio_streamdeck">Stream Deck</a>.</li>
   <li>Source Controls work from Mycelian's Source Controls tab while the overlay is open in OBS.</li>
 </ul>
@@ -226,5 +226,5 @@
   <a class="hx-card" href="help:spore_studio_overview">{{icon:auto_awesome}}<span><strong>Spore Studio overview</strong><span class="hx-card-text">The editor at a glance</span></span></a>
   <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Blocks</strong><span class="hx-card-text">Every block in the Add panel</span></span></a>
   <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">Make blocks react to your stream</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Drive any block from live data</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Source, Filter and Value in detail</span></span></a>
 </div>

@@ -59,9 +59,8 @@
 <tr><td><strong>Content</strong></td><td>What the block shows: its text, source, counter, slices… Each block's own list is below.</td></tr>
 <tr><td><strong>Style</strong></td><td>Colours, fonts, borders and spacing</td></tr>
 <tr><td><strong>Position</strong></td><td>X, Y, width and height in pixels. Inside a container, also where it is anchored.</td></tr>
-<tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: Auto (hidden until a Show rule runs, visible when there is none), <strong>Start hidden until shown</strong> or <strong>Start visible</strong></td></tr>
+<tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: Auto (hidden until a rule shows it, visible when no rule does), <strong>Start hidden until shown</strong> or <strong>Start visible</strong></td></tr>
 <tr><td colspan="2"><em>Advanced</em></td></tr>
-<tr><td><strong>Live data</strong></td><td>Feeds that drive the block from events and live values</td></tr>
 <tr><td><strong>Transformations</strong></td><td>Map a live value to size, position, rotation or skew</td></tr>
 <tr><td><strong>Outputs</strong></td><td>Results this block shares with other templates</td></tr>
 <tr><td><strong>Element info</strong></td><td><strong>Name (used in code)</strong>, <strong>Layer group</strong>, <strong>Move to canvas</strong> (when nested) and <strong>Delete element</strong></td></tr>
@@ -80,74 +79,90 @@
 
 <h2>What can make a block react</h2>
 
-<p>A block can react to your stream in four ways. Most people only need the first two.</p>
+<p>Almost everything a block reacts to is a <strong>rule</strong> on its <strong>Behavior</strong> tab. Rules (called bindings in older versions) and what used to be called Live data are now one list.</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Way</th><th>Where</th><th>Good for</th></tr></thead>
 <tbody>
-<tr><td><strong>Rules</strong></td><td><strong>Behavior</strong> tab</td><td>"When someone follows, show this for 5 seconds." One event, one or more steps. See <a href="help:spore_studio_bindings">Rules</a>.</td></tr>
-<tr><td><strong>Live data</strong></td><td>Design → <strong>Live data</strong></td><td>Numbers and text from events or statistics: add to a counter, fill a list, set a text. See <a href="help:spore_studio_data_feed">Live data</a>.</td></tr>
+<tr><td><strong>Rules</strong></td><td><strong>Behavior</strong> tab</td><td>"When someone follows, show this for 5 seconds." "Add the bits of every cheer to this counter." A rule can start from an event, a live value, another template's result, a Stream Deck key or a Twitch API answer. See <a href="help:spore_studio_bindings">Rules</a> and <a href="help:spore_studio_data_feed">Rules in depth</a>.</td></tr>
+<tr><td><strong>Transformations</strong></td><td>Design → <strong>Transformations</strong></td><td>Grow, move, rotate or skew the block from a live value</td></tr>
 <tr><td><strong>Source Controls</strong> and <strong>Stream Deck</strong></td><td>{{icon:settings}} <strong>Settings</strong> sheet</td><td>Buttons you press yourself. See <a href="help:spore_studio_dynamic_controls">Source Controls</a> and <a href="help:spore_studio_streamdeck">Stream Deck</a>.</td></tr>
 <tr><td><strong>Custom code</strong></td><td>{{icon:settings}} <strong>Settings</strong> → Custom code</td><td>Anything else, in JavaScript. See <a href="help:spore_studio_advanced_js">Custom code</a>.</td></tr>
 </tbody>
 </table></div>
 
-<h3>Rules on the Behavior tab</h3>
+<h3>Starting rules</h3>
 
-<p>A block with no rules shows <strong>No rules yet</strong> and a <strong>Quick start</strong> list made for that block type, for example <em>Confetti on follow</em> for confetti, <em>Count follows</em> for a counter or <em>Spin on cheer</em> for a wheel. Text blocks also get <em>Show who triggered the alert</em>. Once a block has rules, use <strong>Add a rule</strong> or <strong>Presets</strong>.</p>
+<p>Many blocks arrive with a rule already set up, so they work as soon as you drop them in: a Poll shows the poll, a Leaderboard refreshes on every alert, a Confetti block bursts for giveaway winners. Each rule card reads top to bottom: <strong>1</strong> what starts it, <strong>2</strong> which events get through, <strong>3</strong> the number or text it works out, <strong>4</strong> what the block does. Switch a rule off with its switch, test it with ▶, or edit it to change any step. The starting rule of each block is listed below as <em>Starts with</em>.</p>
 
 <div class="hx-split">
 <div>
 
-{{shot:spore_widgets_quick_start|A Confetti block's Behavior tab before it has rules: Quick start offers a burst on follow, sub, raid or cheer.}}
+{{shot:spore_widgets_starting_rule|The giveaway template's Confetti block: one rule that bursts confetti when a giveaway winner is drawn.}}
 
 </div>
 <div>
-<p>Some rule actions only fit some blocks:</p>
+
+{{shot:spore_widgets_recipes|A Timer with no rules yet: the Behavior tab offers recipes made for a timer, then the ones most blocks get.}}
+
+</div>
+</div>
+
+<h3>Recipes</h3>
+
+<p>A block with no rules shows <strong>No rules yet</strong> and <strong>Start from a recipe</strong>: ready-made rules for that block type. Once a block has rules, the same list is behind <strong>Start from a recipe…</strong> next to <strong>+ New rule</strong>, and inside the rule window as chips. A recipe opens in the rule window, filled in; <strong>Save rule</strong> adds it. If another rule of the block already does the same thing on the same events (so both would run), Spore Studio asks whether to switch that rule off.</p>
+
+<p>Recipes most blocks get: <em>Show on follow</em> and <em>Show on sub</em> (show the block for 5 seconds) and <em>Shake on cheer</em>. Confetti, Audio and Video get their own instead (<em>Confetti on …</em>, <em>Play on …</em>), and blocks that their own starting rule drives (a Poll, a List, the chat games…) don't get the two Show recipes. When the template has a Stream Deck key, there is also <em>Show or hide with a Stream Deck key</em> (<em>Burst confetti with a Stream Deck key</em> for Confetti, <em>Play with a Stream Deck key</em> for Audio and Video). Recipes made for one block type are listed under each block below.</p>
+
+<h3>Actions each block has</h3>
+
+<p>In a rule's <strong>Action</strong> step, every block offers these: <strong>Show this block</strong>, <strong>Hide this block</strong>, <strong>Toggle visibility</strong>, <strong>Show for a few seconds</strong>, <strong>Play an animation</strong>, <strong>Change a style property</strong>, <strong>Jump to a random spot</strong>, <strong>Move, turn or resize</strong>, <strong>Wiggle at random</strong> and <strong>Change a counter</strong>. The block's own actions come first in the list:</p>
+
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Action</th><th>Blocks</th></tr></thead>
+<thead><tr><th>Block</th><th>Its own actions</th></tr></thead>
 <tbody>
-<tr><td>Set the text</td><td>Text, Data display, Marquee</td></tr>
-<tr><td>Change the picture</td><td>Image</td></tr>
-<tr><td>Change the GIF or video</td><td>Video</td></tr>
-<tr><td>Play the sound</td><td>Audio, Video</td></tr>
-<tr><td>Start / Pause / Reset the timer</td><td>Timer</td></tr>
-<tr><td>Add a list row, Clear the list</td><td>List</td></tr>
-<tr><td>Spin the wheel</td><td>Wheel</td></tr>
-<tr><td>Burst confetti</td><td>Confetti</td></tr>
-<tr><td>Show, hide, show for a while, move, wiggle, jump to a random spot, play an animation, change a counter</td><td>Any block</td></tr>
+<tr><td>Text</td><td>Replace this text</td></tr>
+<tr><td>Marquee</td><td>Replace this scrolling text</td></tr>
+<tr><td>Data display</td><td>Show this value</td></tr>
+<tr><td>Counter</td><td>Add to this counter, Subtract from this counter, Set this counter, Reset this counter</td></tr>
+<tr><td>Stat card</td><td>Set the card value</td></tr>
+<tr><td>Timer</td><td>Start the timer, Pause the timer, Reset the timer, Set the timer</td></tr>
+<tr><td>Subathon timer</td><td>Add time, Start the timer, Pause the timer</td></tr>
+<tr><td>Image</td><td>Set the image</td></tr>
+<tr><td>Video</td><td>Set the video / GIF, Play the video's sound</td></tr>
+<tr><td>Audio</td><td>Set the audio file, Play the audio</td></tr>
+<tr><td>List</td><td>Add a row, Clear the list, Replace all rows</td></tr>
+<tr><td>Wheel</td><td>Spin the wheel, Add a slice</td></tr>
+<tr><td>Confetti</td><td>Burst confetti</td></tr>
+<tr><td>Progress bar</td><td>Set the current value, Set the goal (max)</td></tr>
+<tr><td>Live chart</td><td>Add a point, Clear the chart</td></tr>
+<tr><td>Cam frame</td><td>Pulse the frame, Start glowing, Stop glowing, Beat with a heart rate, Change the frame color</td></tr>
+<tr><td>Other widgets</td><td>The one that paints them (<em>Show the poll</em>, <em>Show the trivia game</em>…) and the extras listed under each block below</td></tr>
+<tr><td>Clock, Container, Shape, Divider, Gradient</td><td>Only the actions every block has</td></tr>
 </tbody>
 </table></div>
-</div>
-</div>
-
-<h3>Live data</h3>
-
-<p>Many blocks come with a feed already set up, such as the Poll, the Confetti (<em>Burst on a winner</em>) and the chat games. Each feed reads top to bottom: where the data comes from, which events count, the number or text it makes, and what the block does with it. <strong>+ New feed</strong> starts an empty one; <strong>Start from a recipe…</strong> offers ready-made feeds for some blocks (for example <em>Count subs (gifts count each)</em> for a counter or <em>Recent followers</em> for a list).</p>
-
-{{shot:spore_widgets_live_data|The giveaway template's Confetti block: one Live data feed that bursts confetti when a giveaway winner is drawn.}}
 
 <h3>Outputs</h3>
 
-<p>Some blocks announce results that other templates (and connectors) can react to, through a Live data feed whose source is another template. The <strong>Outputs</strong> section lists them, each with a <strong>Share</strong> switch and a <strong>Label</strong>.</p>
+<p>Some blocks announce results that other templates (and connectors) can react to: in their rules, pick the <strong>Another template</strong> source. The <strong>Outputs</strong> section lists them, each with a switch to share it and a <strong>Label</strong> (by default the output and the block, such as <em>Counter changed (Bit counter)</em>). The technical name in small print is what custom code listens for.</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Block</th><th>Output</th><th>When</th></tr></thead>
+<thead><tr><th>Block</th><th>Output (technical name)</th><th>When</th></tr></thead>
 <tbody>
-<tr><td>Wheel</td><td><code>wheel_result</code></td><td>The wheel stops</td></tr>
-<tr><td>Poll</td><td><code>poll_result</code></td><td>The poll ends</td></tr>
-<tr><td>Prediction</td><td><code>prediction_result</code></td><td>The prediction is resolved or refunded</td></tr>
-<tr><td>Timer</td><td><code>timer_finished</code></td><td>The timer reaches its limit or 0 (not on pause)</td></tr>
-<tr><td>Counter</td><td><code>counter_changed</code>, <code>goal_reached</code></td><td>The value changes; the count reaches one of its goals</td></tr>
-<tr><td>Progress bar</td><td><code>goal_reached</code></td><td>The bar is full</td></tr>
-<tr><td>List</td><td><code>list_row_added</code>, <code>list_cleared</code></td><td>A row is added; the list is cleared (both off by default)</td></tr>
-<tr><td>Trivia, Marble race, Bits race, Plinko</td><td><code>minigame_finished</code></td><td>The game ends</td></tr>
-<tr><td>Q&amp;A card</td><td><code>qa_question_shown</code></td><td>A question goes on screen</td></tr>
-<tr><td>Instant replay</td><td><code>replay_started</code>, <code>replay_finished</code></td><td>The replay starts or ends</td></tr>
-<tr><td>Shoutout card</td><td><code>shoutout_shown</code></td><td>A shoutout shows</td></tr>
-<tr><td>Subathon timer</td><td><code>subathon_time_added</code>, <code>subathon_ended</code></td><td>Time is added; time runs out</td></tr>
-<tr><td>Credits roll</td><td><code>credits_finished</code></td><td>The roll ends (not when it loops)</td></tr>
-<tr><td>Train meter</td><td><code>train_started</code>, <code>train_level_up</code>, <code>train_ended</code></td><td>A train starts, levels up or ends</td></tr>
+<tr><td>Wheel</td><td>result (<code>wheel_result</code>)</td><td>The wheel stops</td></tr>
+<tr><td>Poll</td><td>result (<code>poll_result</code>)</td><td>The poll ends</td></tr>
+<tr><td>Prediction</td><td>result (<code>prediction_result</code>)</td><td>The prediction is resolved or refunded</td></tr>
+<tr><td>Timer</td><td>finished (<code>timer_finished</code>)</td><td>The timer reaches its limit or 0 (not on pause)</td></tr>
+<tr><td>Counter</td><td>counter changed (<code>counter_changed</code>), goal reached (<code>goal_reached</code>)</td><td>The value changes; the count reaches one of its goals</td></tr>
+<tr><td>Progress bar</td><td>goal reached (<code>goal_reached</code>)</td><td>The bar is full</td></tr>
+<tr><td>List</td><td>row added (<code>list_row_added</code>), cleared (<code>list_cleared</code>)</td><td>A row is added; the list is cleared (both off by default)</td></tr>
+<tr><td>Trivia, Marble race, Bits race, Plinko</td><td>finished (<code>minigame_finished</code>)</td><td>The game ends</td></tr>
+<tr><td>Q&amp;A card</td><td>question shown (<code>qa_question_shown</code>)</td><td>A question goes on screen</td></tr>
+<tr><td>Instant replay</td><td>started (<code>replay_started</code>), finished (<code>replay_finished</code>)</td><td>The replay starts or ends</td></tr>
+<tr><td>Shoutout card</td><td>shown (<code>shoutout_shown</code>)</td><td>A shoutout shows</td></tr>
+<tr><td>Subathon timer</td><td>time added (<code>subathon_time_added</code>), ended (<code>subathon_ended</code>)</td><td>Time is added; time runs out</td></tr>
+<tr><td>Credits roll</td><td>finished (<code>credits_finished</code>)</td><td>The roll ends (not when it loops)</td></tr>
+<tr><td>Train meter</td><td>started (<code>train_started</code>), level up (<code>train_level_up</code>), ended (<code>train_ended</code>)</td><td>A train starts, levels up or ends</td></tr>
 </tbody>
 </table></div>
 
@@ -157,15 +172,15 @@
 <p>Words, names and labels. 320 × 60 to start.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Text</strong>. Style adds <strong>Highlight color</strong> and <strong>Highlight background</strong>.</li>
-  <li><strong>Reacts with</strong>: the rule <em>Set the text</em> (Quick start: <em>Show who triggered the alert</em>), or Live data <em>Replace this text</em> (recipes <em>Latest follower</em>, <em>Latest cheer</em>).</li>
+  <li><strong>Reacts with</strong>: no starting rule. Action <em>Replace this text</em>. Recipes <em>Latest follower</em>, <em>Latest cheer</em> and <em>Name of whoever triggered any alert</em>. Text <code>{nothing}</code> blanks it.</li>
 </ul>
-<p>Wrap words in double brackets to highlight them: <code>Type [[!enter]] to enter!</code> shows <em>!enter</em> in the highlight colours, without the brackets. It also works in text that Live data writes. With both highlight settings empty, highlighted words look like the rest.</p>
+<p>Wrap words in double brackets to highlight them: <code>Type [[!enter]] to enter!</code> shows <em>!enter</em> in the highlight colours, without the brackets. It also works in text that rules write. With both highlight settings empty, highlighted words look like the rest.</p>
 
 <h3>Counter</h3>
 <p>A number that goes up or down on events, with an optional target like 42/75. 220 × 60.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Counter name (used in code)</strong>, <strong>Initial value</strong>, <strong>Min</strong>, <strong>Max</strong> or <strong>Progressive goals</strong>, the format (<code>{value}</code>, <code>{min}</code>, <code>{max}</code>), <strong>Remember the value</strong> (keeps it across restarts) and a <strong>Value change animation</strong>.</li>
-  <li><strong>Reacts with</strong>: the rule <em>Change a counter</em> (Quick start <em>Count follows</em>, <em>Count subs</em>), Live data <em>Add to</em> / <em>Subtract from</em> / <em>Set</em> / <em>Reset this counter</em> (recipes <em>Count follows</em>, <em>Count subs (gifts count each)</em>, <em>Add up bits</em>), and a counter control in Source Controls.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Add to this counter</em>, <em>Subtract from this counter</em>, <em>Set this counter</em>, <em>Reset this counter</em>; recipes <em>Count follows</em>, <em>Count subs (gifts count each)</em>, <em>Add up bits</em>. Any block can also change it with <em>Change a counter</em>, and Source Controls with a counter control.</li>
 </ul>
 <p>Style can scroll the number like a marquee. Full guide: <a href="help:spore_studio_counters">Counters</a>.</p>
 
@@ -173,7 +188,7 @@
 <p>Shows one live value, like the latest follower's name. 280 × 60. A new one shows the name from each alert.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Format (use {value})</strong> and <strong>Default text</strong>, shown before the first value arrives.</li>
-  <li><strong>Reacts with</strong>: Live data <em>Show this value</em>, or the rule <em>Set the text</em>.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Latest alert's name</em> (the live value <em>Username</em>, read again on every alert). Action <em>Show this value</em>. Recipes <em>Latest follower</em>, <em>Latest sub</em>, <em>Latest cheer</em>, <em>Latest raid</em> and <em>Name of whoever triggered any alert</em>.</li>
 </ul>
 <p>See <a href="help:spore_studio_data_sources">Data sources</a> for the values you can show.</p>
 
@@ -181,7 +196,7 @@
 <p>An icon, a label and a live number in a card, like the bits so far this stream. 220 × 72.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Icon</strong> (short text or emoji), <strong>Label</strong>, <strong>Value format</strong>.</li>
-  <li><strong>Reacts with</strong>: a new card comes with a Live data feed that reads a statistic (total bits) every second; change it to show something else. <em>Set the card value</em> is its action.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the statistic</em>, which reads the live value <em>A total from this stream</em> (Total bits) every second and on every alert; change <strong>Which total</strong> to show something else. Action <em>Set the card value</em>.</li>
 </ul>
 <p>The editor shows a sample value; the overlay shows the real one.</p>
 
@@ -189,7 +204,7 @@
 <p>Text that scrolls across the screen, like a news crawl. 400 × 40.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Text</strong>. Style → Scrolling: <strong>Speed (s)</strong> for one full cycle, <strong>Direction</strong>, <strong>Gap (px)</strong>.</li>
-  <li><strong>Reacts with</strong>: the rule <em>Set the text</em>, or Live data <em>Replace this scrolling text</em>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Action <em>Replace this scrolling text</em>; recipe <em>Name of whoever triggered any alert</em>.</li>
 </ul>
 <p>For a scrolling number, use a Counter or Data display with Scroll on.</p>
 
@@ -204,7 +219,7 @@
 <p>A countdown or a stopwatch. 160 × 48.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Mode</strong> (Count down / Count up), <strong>Start (seconds)</strong>, <strong>Limit (seconds)</strong> for count up (0 = none), <strong>Switch OBS scene at zero</strong> (exact scene name; needs OBS connected), <strong>Format</strong> (or a custom one with <code>{hh} {h} {mm} {m} {ss} {s} {time} {total}</code>), <strong>Auto start</strong>. The <strong>Preview</strong> buttons Start, Pause and Reset only play it on the canvas.</li>
-  <li><strong>Reacts with</strong>: rules <em>Start / Pause / Reset the timer</em> (Quick start <em>Start on follow</em>, <em>Restart on raid</em>), Live data <em>Start / Pause / Reset / Set the timer</em>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Start the timer</em>, <em>Pause the timer</em>, <em>Reset the timer</em>, <em>Set the timer</em> (seconds, minutes or hours); recipes <em>Start on follow</em>, <em>Restart on raid</em>.</li>
 </ul>
 <p>Adding a timer also adds a Timer control (Start, Stop, reset) to the template's Source Controls. Custom code: <code>sporeTimerStart(id)</code>, <code>sporeTimerPause(id)</code>, <code>sporeTimerReset(id)</code>.</p>
 
@@ -212,7 +227,7 @@
 <p>A countdown that events add time to. 360 × 110.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Label</strong>, <strong>Starting time (seconds)</strong>, <strong>Most time (seconds)</strong> (0 = no cap), <strong>Time format</strong> (<code>{h}:{mm}:{ss}</code>; also <code>{d}</code>, <code>{hours_in_day}</code>, <code>{total_minutes}</code>, <code>{m}</code>, <code>{s}</code>), <strong>Finished text</strong>. Options: <strong>Flash added time</strong>, <strong>Start on first load</strong>.</li>
-  <li><strong>Reacts with</strong>: one Live data feed per way to earn time, each with <em>Add time</em> and a unit (seconds, minutes, hours). A new block comes with <em>Subs add time</em>. Recipes: <em>Gift subs add time</em>, <em>Bits add time</em>, <em>Any sub adds a minute (gifts count each)</em>, <em>New subs add time</em>, <em>Tips add time</em>. Live data can also start and pause it.</li>
+  <li><strong>Reacts with</strong>: one rule per way to earn time, each with <em>Add time</em> and a unit (seconds, minutes, hours). A new block starts with <em>Subs add time</em>: a minute for every sub, resub or gifted sub. Recipes: <em>Gift subs add time</em>, <em>Bits add time</em>, <em>Any sub adds a minute (gifts count each)</em>, <em>New subs add time</em>, <em>Tips add time</em>. Rules can also <em>Start the timer</em> and <em>Pause the timer</em>.</li>
 </ul>
 <p>The time is kept in Mycelian, so it survives OBS reloads and app restarts (a running timer keeps running while Mycelian is closed). A new block gets a Subathon control in Source Controls with Start, Stop and reset, also on the Stream Deck. Custom code: <code>sporeSubathonAdd</code>, <code>sporeSubathon</code>.</p>
 
@@ -222,7 +237,7 @@
 <p>A burst of confetti across the block. 640 × 360. It is drawn by the overlay itself, so it needs no internet. The block is see-through and pieces stay inside it, so size it to the area to cover. The canvas shows a still scatter; bursts play in Preview and OBS.</p>
 <ul>
   <li><strong>Content</strong>: Burst: <strong>Burst from</strong> (Both sides, Center, Top edge), <strong>Pieces</strong>, <strong>Duration (seconds)</strong>, <strong>Spread (degrees)</strong>. Style → Pieces: <strong>Piece size (px)</strong>, <strong>Gravity</strong>, <strong>Colors</strong>.</li>
-  <li><strong>Reacts with</strong>: the rule action <em>Burst confetti</em> (Quick start <em>Confetti on follow / sub / raid / cheer</em>), and Live data <em>Burst confetti</em>. A new block comes with a feed that bursts on a giveaway winner; recipes add <em>Confetti on raids</em> and <em>Confetti for giveaway winners</em>.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Confetti for winners</em> (a giveaway winner is drawn). Action <em>Burst confetti</em>. Recipes <em>Confetti on raids</em>, <em>Confetti for giveaway winners</em>, <em>Confetti on follow</em>, <em>Confetti on sub</em>, <em>Confetti on cheer</em>.</li>
 </ul>
 <p>Bursts can overlap. Custom code: <code>sporeConfetti('id')</code>.</p>
 
@@ -230,7 +245,7 @@
 <p>Chat emotes (and GIFs) fall, bounce or float up across the block. 1280 × 720. See-through, like Confetti; the canvas shows a still scatter.</p>
 <ul>
   <li><strong>Content</strong>: Limits: <strong>Emotes per message</strong>, <strong>Most on screen</strong>. Burst: <strong>Burst size</strong>, <strong>Burst emotes</strong> (emote ids or image URLs, one per line). Style → Movement: <strong>How they move</strong> (Fall, Bounce, Float up), <strong>Emote size (px)</strong>, <strong>Lifetime (seconds)</strong>.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed on chat messages (<em>Rain the message's emotes</em>). Add a feed with <em>Burst of emotes</em> to celebrate a cheer or raid.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Rain emotes from chat</em> (Chat message, <em>Rain the message's emotes</em>). Add a rule with <em>Burst of emotes</em> to celebrate a cheer or raid.</li>
 </ul>
 <p>Emote images load from Twitch, so OBS needs internet. Custom code: <code>sporeEmoteRain('id')</code> fires a burst.</p>
 
@@ -238,7 +253,7 @@
 <p>When someone raids, shows their avatar, the game they last streamed and one of their recent clips, then hides again. 560 × 420. Twitch must be connected in Mycelian.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong> (<code>{username} is here!</code>; also <code>{login}</code>, <code>{viewers}</code>, <code>{game}</code>), <strong>Second line</strong>. Timing &amp; clip: <strong>Show for (seconds)</strong>, <strong>Play a random clip</strong>, <strong>Longest clip (seconds)</strong>, <strong>Mute the clip</strong>.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed on alerts that runs <em>Show the shoutout</em> for raids. Set it to any to shout out whoever a feed sends, for example from a chat command. <em>Hide the shoutout</em> takes it down early.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Shout out raiders</em>: on every alert it runs <em>Show the shoutout</em>, whose <strong>Show for</strong> is <em>Raids only</em>. Set it to <em>Every event</em> to shout out whoever a rule sends, for example from a chat command. <em>Hide the shoutout</em> takes it down early.</li>
 </ul>
 <p>On the overlay it stays hidden until it shows. Twitch only plays clips inside pages it trusts: if the clip area stays empty in OBS, change the browser source address from <code>127.0.0.1</code> to <code>localhost</code>. Custom code: <code>sporeShoutout('id', 'username')</code>.</p>
 
@@ -246,7 +261,7 @@
 <p>Plays the clip OBS saves from its replay buffer, then hides again. 960 × 540.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Badge text</strong>. Playback: <strong>Volume (0–100)</strong>, <strong>Mute</strong>, <strong>Speed</strong> (0.5 is slow motion), <strong>Stop after (seconds)</strong>. Style → Picture: <strong>Fit</strong> (Fill the block / Show the whole picture).</li>
-  <li><strong>Reacts with</strong>: the <em>Instant replay</em> Source Control or Stream Deck key, or a connector action. A new block comes with a feed that runs <em>Play the replay</em>; <em>Stop the replay</em> hides it early.</li>
+  <li><strong>Reacts with</strong>: the <em>Instant replay</em> Source Control or Stream Deck key, or a connector action. A new block starts with the rule <em>Play instant replays</em> (<em>Play the replay</em>); <em>Stop the replay</em> hides it early.</li>
 </ul>
 <div class="hx-callout hx-warning"><p>It needs OBS connected in Mycelian and running on this computer (the file is read from disk), the replay buffer turned on and started in OBS (Settings → Output → Replay Buffer, then <strong>Start Replay Buffer</strong>), and a recording format the overlay can play: MP4 or Fragmented MP4. MKV often does not play in browser sources.</p></div>
 
@@ -254,7 +269,7 @@
 <p>Counts down to the next Twitch ad, then through the break, so viewers know when you're back. 420 × 90. It appears shortly before the ad and hides when the break is over.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Before the ad</strong> (<code>{time}</code> or <code>{seconds}</code>), <strong>During the ad</strong>. Options: <strong>Show a bar</strong>.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed on the ad schedule.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Count down to ads</em> (Ad schedule update, <em>Show the ad countdown</em>).</li>
 </ul>
 <p>It needs the ad manager turned on in <a href="help:chatbot_ads">Chatbot → Ads</a>.</p>
 
@@ -264,15 +279,15 @@
 <p>Fills toward a sub, bit or follow goal. 400 × 28.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Progress source</strong>: <strong>Counter that fills the bar</strong>, and <strong>Where 100% comes from</strong>: <em>A number I set</em> (<strong>Max value</strong>) or <em>Another counter</em>. Style: track and fill colours, border, <strong>Fill animation</strong>, <strong>Near-goal threshold (%)</strong> and <strong>Near-goal effect</strong>.</li>
-  <li><strong>Reacts with</strong>: its counter. Live data can override it with <em>Set the current value</em> or <em>Set the goal (max)</em>; the recipe <em>Follow a Twitch goal</em> mirrors a Twitch goal.</li>
+  <li><strong>Reacts with</strong>: its counter; no starting rule. A rule can override it with <em>Set the current value</em> or <em>Set the goal (max)</em>; the recipe <em>Follow a Twitch goal</em> mirrors a Twitch goal.</li>
 </ul>
 <p>The counter list says <em>(no counters in template)</em> until you add a Counter. If the counter uses progressive goals, the bar fills toward its current goal and Max value is not used.</p>
 
 <h3>Train meter</h3>
-<p>A level, a bar and a countdown for a running train. 460 × 96. By default it follows the Twitch hype train. Point a feed at <em>Add to the train</em> instead for a combo train from any event (recipes <em>Sub train</em>, <em>Follow train</em>): each event adds to it and restarts the countdown.</p>
+<p>A level, a bar and a countdown for a running train. 460 × 96. By default it follows the Twitch hype train. Use a rule with <em>Add to the train</em> instead for a combo train from any event (recipes <em>Sub train</em>, <em>Follow train</em>): each event adds to it and restarts the countdown.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Level text</strong>, <strong>Progress text</strong>, <strong>Finished text</strong>. Options: <strong>Hide when no train</strong>, <strong>Combo countdown (seconds)</strong>, <strong>Events per level</strong>.</li>
-  <li><strong>Reacts with</strong>: Live data <em>Follow the Twitch hype train</em>, <em>Add to the train</em>, <em>End the train</em>.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Follow the hype train</em> (<em>Follow the Twitch hype train</em>). Other actions: <em>Add to the train</em>, <em>End the train</em>.</li>
 </ul>
 <p>Custom code: <code>sporeTrainAdd('id', amount)</code>.</p>
 
@@ -280,14 +295,14 @@
 <p>Your top viewers from Mycelian's statistics. 320 × 220.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Rank by</strong> (Bits, Gift subs, Subs, Donations, Raids, Chat messages, Redeems, Watch streaks), <strong>Period</strong> (This session, Today, This week, This month, All time), <strong>Rows</strong>, <strong>Name text</strong>, <strong>Value text</strong>, <strong>When empty</strong>. Updates: <strong>Refresh every (seconds)</strong> (0 turns the timer off).</li>
-  <li><strong>Reacts with</strong>: it refreshes on its timer and when its Live data feed fires (any alert by default).</li>
+  <li><strong>Reacts with</strong>: it refreshes on its timer and when its starting rule <em>Refresh on every alert</em> runs (<em>Refresh the leaderboard</em>).</li>
 </ul>
 
 <h3>Live chart</h3>
 <p>A number over time as a line, filled area or bars: heart rate, viewer count, a counter. 420 × 180.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Value text</strong> (<code>{value}</code>, <code>{min}</code>, <code>{max}</code>, <code>{avg}</code>). Style → Chart: <strong>Chart type</strong>, <strong>Time shown (seconds)</strong>, <strong>Bottom value</strong>, <strong>Top value</strong>, <strong>Show min and max</strong>.</li>
-  <li><strong>Reacts with</strong>: Live data <em>Add a point</em> and <em>Clear the chart</em>. A new chart plots your heart rate (the <em>Plot my heart rate</em> recipe); change the feed to chart something else.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Plot my heart rate</em> (Heart rate update, <em>Add a point</em> with <code>{bpm}</code>); change the rule to chart something else. Other action: <em>Clear the chart</em>.</li>
 </ul>
 <p>Points are kept in the overlay, so reloading the browser source starts a fresh chart. Custom code: <code>sporeChartAdd('id', 42)</code>.</p>
 
@@ -299,28 +314,28 @@
 <p>A picture, logo or GIF (PNG, JPG, GIF, WebP). 200 × 200.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Image source</strong>: <em>One image</em> (<strong>Source URL</strong>) or <em>Changes with a counter</em> (a counter, <strong>Default src (fallback)</strong> and <strong>Src ranges (min–max)</strong> rows; <strong>+ Add range</strong>).</li>
-  <li><strong>Reacts with</strong>: the rule <em>Change the picture</em>, Live data <em>Set the image</em>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Action <em>Set the image</em>: the rule's text is the picture's address or file.</li>
 </ul>
 
 <h3>Video</h3>
 <p>A video clip or GIF. 320 × 180.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Visual source URL</strong>, <strong>Visual kind</strong> (video, or image for a GIF or still), <strong>Optional audio URL</strong>. Playback: <strong>Play automatically</strong>, <strong>Loop</strong>, <strong>Muted</strong>. Sound: volume and fades.</li>
-  <li><strong>Reacts with</strong>: rules <em>Change the GIF or video</em>, <em>Play the sound</em> (Quick start <em>Play on follow / cheer / raid</em>); Live data <em>Set the video / GIF</em>, <em>Play the audio</em>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Set the video / GIF</em> and <em>Play the video's sound</em> (<strong>Volume (0 to 1)</strong>, <strong>Fade in</strong>; blank uses the block's own); recipes <em>Play on follow</em>, <em>Play on cheer</em>, <em>Play on raid</em>.</li>
 </ul>
 
 <h3>Audio</h3>
 <p>A sound or music file. 120 × 32; nothing shows on stream.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Source URL</strong>. Sound: <strong>Volume (0–1)</strong>, <strong>Fade-in (ms)</strong>, <strong>Fade-out (ms)</strong>.</li>
-  <li><strong>Reacts with</strong>: the rule <em>Play the sound</em> (Quick start <em>Play on follow / cheer / raid</em>), Live data <em>Set the audio file</em>, <em>Play the audio</em>. Custom code: <code>sporePlayMediaAudio(id, opts)</code>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Set the audio file</em> and <em>Play the audio</em> (<strong>Volume (0 to 1)</strong>, <strong>Fade in</strong>; blank uses the block's own); recipes <em>Play on follow</em>, <em>Play on cheer</em>, <em>Play on raid</em>. Custom code: <code>sporePlayMediaAudio(id, opts)</code>.</li>
 </ul>
 
 <h3>Embed</h3>
 <p>A web page inside the overlay. 480 × 270.</p>
 <ul>
   <li><strong>Content</strong>: <strong>URL</strong>. Updates: <strong>Refresh (seconds)</strong> (0 keeps it loaded). Style: <strong>Scale</strong>.</li>
-  <li><strong>Reacts with</strong>: Live data <em>Set the page URL</em>.</li>
+  <li><strong>Reacts with</strong>: the action <em>Set the page URL</em>.</li>
 </ul>
 <p>The page must allow being shown inside another page; many sites refuse.</p>
 
@@ -328,21 +343,21 @@
 <p>A scannable code for a link: socials, merch or donations. 160 × 160. The overlay includes the generator, so nothing extra is needed.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Text or URL</strong>. Style: <strong>Foreground</strong> and <strong>Background</strong> (solid colours only).</li>
-  <li><strong>Reacts with</strong>: Live data <em>Set the QR text</em>.</li>
+  <li><strong>Reacts with</strong>: the action <em>Set the QR text</em>.</li>
 </ul>
 
 <h3>Now playing</h3>
 <p>The Spotify song: art, title, artist and progress. 360 × 84. See <a href="help:integrations_spotify">Spotify</a>.</p>
 <ul>
   <li><strong>Style</strong>: Layout (art beside or above the text; show art, title, artist, progress), text and colours.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed that paints it from Spotify updates.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the song playing</em>, which paints it from Spotify updates.</li>
 </ul>
 
 <h3>Game panel</h3>
 <p>A card about the game you're playing: cover art, PlayStation trophies or Steam achievements, goals and speedrun times. It can rotate between games. 440 × 190. The data comes from the <a href="help:games_tracker">Games Tracker</a>.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Show</strong> (Chosen games, Backlog, Last played) and <strong>Games</strong> (pick one, or several to rotate). Goals &amp; rotation: <strong>Goals shown</strong>, <strong>Rotate every (s)</strong>, <strong>Rotate animation</strong>. Style: what to show, <strong>Auto size</strong>, colours, card.</li>
-  <li><strong>Reacts with</strong>: Live data <em>Paint from the data</em>, from a Games Tracker game.</li>
+  <li><strong>Reacts with</strong>: it loads its games by itself. The action <em>Show the game</em> updates it from a Games Tracker game or a list of games.</li>
 </ul>
 
 <h2>Chat games</h2>
@@ -352,7 +367,7 @@
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Footer note</strong>. Rotating pages: <strong>Rotator</strong>, <strong>Rotator seconds</strong>, <strong>Rotator animation</strong>, <strong>Rotator animation (ms)</strong>. After a winner: <strong>After a winner</strong> (Highlight winners / Winners only), <strong>Winner effect</strong>, <strong>Dim other options</strong>, <strong>Autohide after winner (seconds)</strong>.</li>
   <li><strong>Style</strong>: <strong>Poll look</strong> (Bars, Labels inside, Cards), layout, what to show, colours, text, bars and border.</li>
-  <li><strong>Reacts with</strong>: a new block comes with the feed that paints it (<em>Paint from the data</em>).</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the poll</em> (Poll update and Poll ended), which paints it.</li>
 </ul>
 <p>The block stays hidden while no poll runs and appears when one starts. After the vote, <strong>Autohide after winner</strong> above 0 keeps the result up that long; 0 leaves it up. A refreshed browser source asks for the current poll and shows it straight away. Keywords and the footer note are hidden while the poll runs on Twitch.</p>
 
@@ -361,19 +376,19 @@
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Footer note</strong>, <strong>Locked text</strong>, <strong>Winner text</strong>, <strong>Refund text</strong>. After the result: <strong>Winner effect</strong>, <strong>Dim other outcomes</strong>, <strong>Hide after the result (seconds)</strong>.</li>
   <li><strong>Style</strong>: what to show (time left, percent, points, predictors, payout ratio, top predictor, totals), outcome colours (Twitch blue and pink first; <strong>More outcome colors</strong> for 3 to 10), text, bars and border.</li>
-  <li><strong>Reacts with</strong>: a new block comes with the feed that paints it.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the prediction</em> (Prediction update and Prediction ended), which paints it.</li>
 </ul>
 
 <h3>Wheel</h3>
 <p>A spinning prize wheel. 220 × 220.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Slices</strong> (label and colour; <strong>+ Slice</strong>, Remove). Result: <strong>Show result</strong>, <strong>Format</strong> (<code>{label}</code>), <strong>Hold (seconds)</strong> (0 keeps it until the next spin). Spin: <strong>Spin duration (ms)</strong>, <strong>Easing</strong>, <strong>Pointer</strong>, <strong>Mix up the spins</strong>. Sound: <strong>Click sound</strong>, <strong>Click volume (0–1)</strong>, <strong>Click sound file</strong>.</li>
-  <li><strong>Reacts with</strong>: the rule <em>Spin the wheel</em> (Quick start <em>Spin on cheer</em>, <em>Spin on channel points</em>); Live data <em>Spin the wheel</em> and <em>Add a slice</em>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Spin the wheel</em> and <em>Add a slice</em> (with a <strong>Slice color</strong>); recipes <em>Spin on cheer</em>, <em>Spin on channel points</em>.</li>
 </ul>
-<p>In Live data, <strong>Fill slices from field</strong> replaces the slices with a list in the data, and <strong>Land on field</strong> names the winner. For a giveaway: listen to the giveaway winner, fill from <code>pool_entries</code> and land on <code>winners</code>. Custom code: <code>sporeWheelSpin(id, payload)</code>; if <code>payload.label</code> matches a slice, that slice wins.</p>
+<p><em>Spin the wheel</em> has two optional fields: <strong>Slice names come from</strong> replaces the slices with a list in the event, and <strong>Winning slice comes from</strong> names the winner (blank spins to a random slice). For a giveaway: listen to the giveaway winner, fill from <code>pool_entries</code> and land on <code>winners</code>. Custom code: <code>sporeWheelSpin(id, payload)</code>; if <code>payload.label</code> matches a slice, that slice wins.</p>
 
 <h3>Trivia, Marble race, Plinko and Bits race</h3>
-<p>The chat games run from <a href="help:chatbot_games">Chatbot → Games</a>. Each block shows only while its own game runs, with a title, the stage and a bar counting down the time left. A new block comes with the feed that shows its game.</p>
+<p>The chat games run from <a href="help:chatbot_games">Chatbot → Games</a>. Each block shows only while its own game runs, with a title, the stage and a bar counting down the time left. A new block starts with the rule that shows its game (<em>Show the trivia game</em>, <em>Show the marble race</em>, <em>Show the Plinko board</em>, <em>Show the bits race</em>, on Mini-game update).</p>
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Block</th><th>Size</th><th>On screen</th><th>Content</th></tr></thead>
 <tbody>
@@ -391,29 +406,29 @@
 <p>A running list of recent events, each row in your own words. 280 × 180.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Max rows</strong>, <strong>New rows go</strong> (To the top / To the bottom), <strong>Remove rows after (seconds)</strong> (0 keeps a row until newer ones push it out). Style: rows, background and <strong>Add animation</strong> / <strong>Remove animation</strong>.</li>
-  <li><strong>Reacts with</strong>: rules <em>Add a list row</em>, <em>Clear the list</em> (Quick start <em>Add each follower</em>, <em>Add each sub</em>); Live data <em>Add a row</em>, <em>Clear the list</em>, <em>Replace all rows</em> (recipes <em>Recent followers</em>, <em>Recent cheers</em>, <em>Recent chat</em>).</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Every alert adds a row</em>. Actions <em>Add a row</em> (<strong>Row text</strong>: <em>This rule's text</em> or <em>The list's row template</em>), <em>Clear the list</em>, <em>Replace all rows</em>. Recipes <em>Recent followers</em>, <em>Recent cheers</em>, <em>Recent chat</em>, <em>Add each sub</em>; picking one offers to switch the starting rule off, so a follow doesn't add two rows.</li>
 </ul>
-<p>Giveaway winners add one row each when the feed splits rows on the winners field. <em>Replace all rows</em> rebuilds the list from a list in the data, such as the giveaway pool, so the built-in giveaway's entrant list survives a refresh. Custom code: <code>sporeListAdd(id, payload, literal)</code>, <code>sporeListClear(id)</code>.</p>
+<p>Giveaway winners add one row each when the rule's Value step splits rows on the winners field (<strong>Split into rows</strong>). <em>Replace all rows</em> rebuilds the list from a list in the event (<strong>List field</strong>, <code>pool_entries</code> by default), such as the giveaway pool, so the built-in giveaway's entrant list survives a refresh. Custom code: <code>sporeListAdd(id, payload, literal)</code>, <code>sporeListClear(id)</code>.</p>
 
 <h3>Viewer queue</h3>
 <p>Who is playing with you and who is waiting, from the <a href="help:chatbot_queue">viewer queue</a> (viewers join with <code>!join</code>). 380 × 340.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Closed text</strong>, <strong>Empty text</strong>. Options: <strong>Names shown</strong> (the rest show as +N more), <strong>Show notes</strong> (what viewers typed after <code>!join</code>), <strong>Hide while closed</strong>.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed on viewer queue updates.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the viewer queue</em> (Viewer queue update).</li>
 </ul>
 
 <h3>Q&amp;A card</h3>
 <p>The question on screen from <a href="help:chatbot_qa">Chatbot → Q&amp;A</a> (viewers ask with <code>!ask</code>), who asked, and how many are waiting. 640 × 160.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Asked-by line</strong>, <strong>Waiting line</strong> (<code>{queued}</code>, <code>{pending}</code>), <strong>Text when empty</strong>. Options: <strong>Show how many are waiting</strong>, <strong>Hide when no question is showing</strong>.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed that shows the current question. The Source Control <em>Q&amp;A: show next question</em> moves on.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the Q&amp;A question</em>, which shows the current question. The Source Control <em>Q&amp;A: show next question</em> moves on.</li>
 </ul>
 
 <h3>Song requests</h3>
 <p>The Spotify request playing, who asked for it, and what's next, from <a href="help:chatbot_songs">Chatbot → Songs</a> (viewers request with <code>!sr</code>). 520 × 260.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Playing line</strong>, <strong>Requested-by line</strong>, <strong>Text when empty</strong>. Options: <strong>Upcoming songs shown</strong> (0–5), <strong>Hide when nothing is requested</strong>.</li>
-  <li><strong>Reacts with</strong>: a new block comes with a feed on song request updates.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the song requests</em> (Song requests update).</li>
 </ul>
 <p>Songs you play yourself don't show here; only requests do.</p>
 
@@ -421,7 +436,7 @@
 <p>End-of-stream credits from your statistics (followers, subscribers, gifted subs, cheers, donations, raids, chatters) scrolling up the block. 1280 × 720.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Period</strong>, <strong>Title</strong>, <strong>Last line</strong>. Roll: <strong>Speed (px per second)</strong>, <strong>Roll when the overlay loads</strong>, <strong>Loop</strong>, <strong>Show amounts</strong>.</li>
-  <li><strong>Reacts with</strong>: Live data <em>Roll the credits</em>; Custom code <code>sporeCreditsRoll('id')</code>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Action <em>Roll the credits</em>; Custom code <code>sporeCreditsRoll('id')</code>.</li>
 </ul>
 <p>Put it in your ending scene. With <strong>Roll when the overlay loads</strong> on and OBS's <strong>Refresh browser when scene becomes active</strong> ticked, it rolls every time you switch to that scene.</p>
 
@@ -450,16 +465,16 @@
 <p>A border for your webcam that reacts to your stream. The middle is see-through, so place it over the camera and size it to match. 640 × 360.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Name tag</strong> (empty hides it). Style → Frame: <strong>Frame look</strong> (Solid, Neon glow, Turning gradient), <strong>Border width (px)</strong>, <strong>Corner radius (px)</strong>, <strong>Pulse length (ms)</strong>; Colors: <strong>Frame color</strong>, <strong>React color</strong>.</li>
-  <li><strong>Reacts with</strong>: a new frame pulses on every alert. Live data also offers <em>Start glowing</em> / <em>Stop glowing</em> (for example while a hype train runs), <em>Beat with a heart rate</em> (formula <code>{bpm}</code>; 0 stops it) and <em>Change the frame color</em>.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Pulse on every alert</em> (<em>Pulse the frame</em>). Rules also offer <em>Start glowing</em> / <em>Stop glowing</em> (for example while a hype train runs), <em>Beat with a heart rate</em> (formula <code>{bpm}</code>; 0 stops it) and <em>Change the frame color</em>.</li>
 </ul>
-<p><em>Pulse the frame</em> can use its own flash colour and length, for example a red flash for raids only. Custom code: <code>sporeFramePulse('id', '#ff0000', 800)</code>.</p>
+<p><em>Pulse the frame</em> can use its own <strong>Flash color</strong> and <strong>Length</strong>, for example a red flash for raids only. Custom code: <code>sporeFramePulse('id', '#ff0000', 800)</code>.</p>
 
 <h2>See also</h2>
 
 <div class="hx-cards">
   <a class="hx-card" href="help:spore_studio_design">{{icon:design_services}}<span><strong>Designing templates</strong><span class="hx-card-text">Canvas, the Design tab and Motion</span></span></a>
   <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">Make blocks react to events</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Drive blocks from live data</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Source, Filter and Value in detail</span></span></a>
   <a class="hx-card" href="help:spore_studio_counters">{{icon:pin}}<span><strong>Counters</strong><span class="hx-card-text">Goals, persistence and image ranges</span></span></a>
   <a class="hx-card" href="help:spore_studio_examples">{{icon:auto_awesome}}<span><strong>Recipes</strong><span class="hx-card-text">Step-by-step builds</span></span></a>
 </div>

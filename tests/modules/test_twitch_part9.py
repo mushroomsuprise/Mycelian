@@ -23,6 +23,7 @@ from modules import (  # noqa: E402
     alertutils,
     chatbot,
     statistics_manager,
+    template_config_parser as tcp,
     twitch as tw,
 )
 from modules.uiwindows import activity_feed  # noqa: E402
@@ -59,6 +60,7 @@ def pipe(monkeypatch):
     monkeypatch.setattr(chatbot, "send_chatbot_message", lambda m: rec.sent.append(m))
     monkeypatch.setattr(tw, "_notify_chatbot_event", lambda t, d: rec.events.append((t, d)))
     monkeypatch.setattr(tw, "match_point_reward_dedicated_template", lambda name: None)
+    monkeypatch.setattr(tw, "dedicated_template_timing", lambda alert: None)
     return rec
 
 
@@ -318,28 +320,45 @@ def test_points_configured_alert(api, pipe, monkeypatch):
     assert pipe.events[0][1]["reward_title"] == "Hydrate"
 
 
-def test_points_dedicated_template_without_media_holds_queue(api, pipe, monkeypatch):
+def _use_template(monkeypatch, queued=True, duration=4000):
+    """Real timing helper against one template config named after the reward."""
+    cfg = {"elements": [{"id": "Queued", "value": queued}, {"id": "Duration", "value": duration}]}
+    monkeypatch.setattr(tw, "dedicated_template_timing", tcp.dedicated_template_timing)
+    monkeypatch.setattr(tcp, "find_template_config_for_reward_title", lambda title: cfg)
+
+
+@pytest.mark.parametrize("queued", [True, False])
+def test_points_dedicated_template_without_media_holds_queue(api, pipe, monkeypatch, queued):
     alert = _alert()
     alert.enable_alert = True
     alert.gif_dir = alert.gif_name = ""
     alert.single_audio_dir = alert.single_audio_name = ""
     alert.randomized = False
+    alert.duration = 10.0
     monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: alert)
-    monkeypatch.setattr(tw, "match_point_reward_dedicated_template",
-                        lambda name: {"queued": True, "duration_seconds": 4})
+    _use_template(monkeypatch, queued=queued)
     run(api.on_points(_points()))
+    # The template's Duration sets the queue time whether or not it is marked Queued.
     assert alert.hold_queue_only is True and alert.duration == 4.0
 
 
-def test_points_dedicated_template_with_media_keeps_alert(api, pipe, monkeypatch):
+@pytest.mark.parametrize("media", ["gif", "audio", "randomized", "tts"])
+def test_points_dedicated_template_with_media_keeps_alert(api, pipe, monkeypatch, media):
     alert = _alert()
     alert.enable_alert = True
-    alert.gif_dir, alert.gif_name = "d", "g.gif"
+    alert.duration = 10.0
+    if media == "gif":
+        alert.gif_dir, alert.gif_name = "d", "g.gif"
+    elif media == "audio":
+        alert.single_audio_dir, alert.single_audio_name = "d", "s.mp3"
+    elif media == "randomized":
+        alert.randomized = True
+    else:
+        alert.tts_enabled = True
     monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: alert)
-    monkeypatch.setattr(tw, "match_point_reward_dedicated_template",
-                        lambda name: {"queued": True, "duration_seconds": 4})
-    run(api.on_points(_points()))
-    assert alert.hold_queue_only is False
+    _use_template(monkeypatch)
+    run(api.on_points(_points(user_input="say this")))
+    assert alert.hold_queue_only is False and alert.duration == 10.0
 
 
 def test_points_disabled_alert_stores_without_playing(api, pipe, monkeypatch):

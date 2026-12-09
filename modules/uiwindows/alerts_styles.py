@@ -95,6 +95,7 @@ body:not(.body--dark) .alr :is(p, span, div, label):not([class]) { color: inheri
 .alr-label-r { flex: 0 0 auto; margin-left: auto; padding-left: 6px; }
 .alr-row.is-pair > .alr-label:first-child { flex: 0 0 auto; }
 .alr-help { display: inline-flex; color: var(--color-text-muted); cursor: help; }
+.alr-note { font-size: .74rem; line-height: 1.35; color: var(--color-text-muted); padding: 0 0 6px; }
 .alr-help .alr-icon { font-size: 14px; }
 .alr-tag { font-size: .62rem; font-weight: 600; padding: 1px 6px; border-radius: 999px; white-space: nowrap; color: var(--color-text-secondary);
     background: var(--color-bg-base); border: 1px solid var(--color-border-subtle); text-transform: none; letter-spacing: 0; }

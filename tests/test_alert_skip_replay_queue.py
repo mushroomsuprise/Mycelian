@@ -440,8 +440,8 @@ class ReplayTests(_PipelineCase):
         }
         config = _alert("", "point", alert_name="Config title", enable_alert=True, duration=4.0)
         with patch.object(alertutils, "fetch_point_alert", return_value=config), patch(
-            "modules.template_config_parser.match_point_reward_dedicated_template",
-            return_value={"queued": True, "duration_seconds": 12.0},
+            "modules.template_config_parser.find_template_config_for_reward_title",
+            return_value={"elements": [{"id": "Queued", "value": True}, {"id": "Duration", "value": 12000}]},
         ):
             result = alertutils.replay_alert("Alert3")
         self.assertEqual(result["reason"], "queued")

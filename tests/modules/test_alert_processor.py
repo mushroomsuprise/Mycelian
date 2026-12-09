@@ -455,8 +455,7 @@ def test_process_alert_exception_notifies(eng):
 
 @pytest.fixture
 def point_tpl(monkeypatch):
-    state = {"silent": True, "cfg": {"route": "wheel"}, "lookups": []}
-    monkeypatch.setattr(tcp, "point_alert_silent_no_media_enabled", lambda: state["silent"])
+    state = {"cfg": {"route": "wheel"}, "lookups": []}
     monkeypatch.setattr(tcp, "find_template_config_for_reward_title",
                         lambda name: state["lookups"].append(name) or state["cfg"])
     monkeypatch.setattr(tcp, "point_reward_template_duration_seconds", lambda cfg: 12.0)
@@ -471,39 +470,51 @@ def _run_point(eng, alert):
 
 
 def test_point_without_media_uses_template_duration(eng, point_tpl):
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3))
-    assert data["duration"] == 12.0
+    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=10))
+    assert data["duration"] == 12.0 and data["hold_queue_only"] is True
     assert point_tpl["lookups"] == ["Spin"]
+
+
+def test_point_without_media_ignores_silent_setting(eng, point_tpl, monkeypatch):
+    # The template sets the time whether or not "silent empty point alerts" is on.
+    monkeypatch.setattr(tcp, "point_alert_silent_no_media_enabled", lambda: False)
+    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=10))
+    assert data["duration"] == 12.0 and data["hold_queue_only"] is True
 
 
 def test_point_without_media_no_template(eng, point_tpl):
     point_tpl["cfg"] = None
     data = _run_point(eng, _alert("P", alert_type="point", alert_name="", duration=3))
-    assert data["duration"] == 3 and point_tpl["lookups"] == [""]
-
-
-def test_point_without_media_silent_disabled(eng, point_tpl):
-    point_tpl["silent"] = False
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3))
-    assert data["duration"] == 3 and point_tpl["lookups"] == []
+    assert data["duration"] == 3 and data["hold_queue_only"] is False
 
 
 def test_point_template_lookup_error_is_ignored(eng, monkeypatch, point_tpl):
-    monkeypatch.setattr(tcp, "point_alert_silent_no_media_enabled",
-                        lambda: (_ for _ in ()).throw(RuntimeError("x")))
+    monkeypatch.setattr(tcp, "find_template_config_for_reward_title",
+                        lambda name: (_ for _ in ()).throw(RuntimeError("x")))
     data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3))
-    assert data["duration"] == 3
+    assert data["duration"] == 3 and data["hold_queue_only"] is False
 
 
 @pytest.mark.parametrize("extra", [
     {"gif_dir": "d", "gif_name": "g.gif"},
     {"single_audio_dir": "d", "single_audio_name": "a.mp3"},
     {"randomized": True},
-    {"hold_queue_only": True},
+    {"tts_enabled": True, "message": "read me"},
 ])
-def test_point_with_media_or_hold_skips_template(eng, point_tpl, extra):
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3, **extra))
+def test_point_with_media_keeps_entry_duration(eng, point_tpl, extra, caplog):
+    with caplog.at_level("INFO", logger=ap.logger.name):
+        data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3, **extra))
+    assert data["duration"] == 3 and data["hold_queue_only"] is False
+    assert "entry's 3.0s duration sets the queue time" in caplog.text
+
+
+def test_point_hold_keeps_its_duration(eng, point_tpl, caplog):
+    with caplog.at_level("INFO", logger=ap.logger.name):
+        data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3,
+                                      hold_queue_only=True))
     assert data["duration"] == 3 and point_tpl["lookups"] == []
+    assert "queue time 3.0s from its template overlay" in caplog.text
+    assert "held the queue" in caplog.text and "(done)" in caplog.text
 
 
 def test_point_blank_gif_strings_count_as_missing(eng, point_tpl):

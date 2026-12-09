@@ -96,7 +96,7 @@
 <h4>What switching does</h4>
 
 <ul>
-  <li><strong>Your rules follow.</strong> Rules that react to alerts move to the new alert event in the same undo step, and a note says <em>Alert rules updated</em> with how many moved. Stream Deck rules are not touched. In a rule's event list, the other alert event is marked <em>(this overlay doesn't get it)</em>.</li>
+  <li><strong>Your rules follow.</strong> Rules that react only to the old alert event move to the new one in the same undo step, and a note says <em>Alert rules updated</em> with how many moved. Rules set to <em>Automatic (whichever this overlay receives)</em> and Stream Deck rules are not touched. In a rule's Source step, the <strong>React when</strong> choice for the other alert is marked <em>(this overlay doesn't get it)</em>, and a rule that listens only to that alert gets a ⚠ line on its card.</li>
   <li><strong>The preview follows.</strong> The Live preview's alert buttons and the Behavior tab are rebuilt for the new choice.</li>
   <li><strong>The saved overlay changes when you save.</strong> Saving rebuilds the overlay page on the other alert system. Your blocks, rules and <a href="help:spore_studio_advanced_js">Advanced JS</a> are kept. Hand edits made to the overlay's HTML file outside the marked Spore Studio regions are not.</li>
 </ul>
@@ -168,7 +168,7 @@
   <li><strong>Test buttons.</strong> Each sends one pretend event into the preview only, shaped like the real one (demo names, realistic amounts).
     <ul>
       <li><strong>Alerts:</strong> a random alert, then one button per alert type: Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak and Hype train. Wait its turn templates get <em>Random queue alert</em>; Play right away templates get <em>Random instant alert</em>.</li>
-      <li><strong>Other:</strong> one button for each other event your rules or live data listen to.</li>
+      <li><strong>Other:</strong> one button for each other event your rules listen to.</li>
       <li><strong>Stream Deck:</strong> one button per Stream Deck key. It presses the key in the preview with its sample data.</li>
     </ul>
   </li>
@@ -177,7 +177,7 @@
 
 <p>{{icon:refresh}} (<em>Reload the preview</em>) reloads it; {{icon:close}} (<em>Close the preview window</em>) closes it. When you save, the same test buttons are saved with the template as <code>preview_mocks</code>, so the preview in Custom Sources offers them too.</p>
 
-<div class="hx-callout hx-tip"><p>Build rules on the <a href="help:spore_studio_bindings">Behavior tab</a>, try them here with the test buttons, then add the browser source to OBS.</p></div>
+<div class="hx-callout hx-tip"><p>Build rules on the <a href="help:spore_studio_bindings">Behavior tab</a>, try them here with the test buttons, then add the browser source to OBS. To test one rule, click {{icon:play_arrow}} on its card, or <strong>Send to preview</strong> in the rule window: the preview plays that rule's test event, as the rule is in the window, saved or not.</p></div>
 
 <h2>Legacy templates</h2>
 
@@ -187,7 +187,7 @@
   <li>You can change the values from the template's Source Settings. Where Spore Studio can read the template's layout, you can also move and resize its parts.</li>
   <li>Saving updates only the template's settings file. The HTML is not rebuilt, and its own script is left alone.</li>
   <li>You can't add blocks. Trying says <em>Legacy templates can't take new blocks. Choose New template in the ⋯ menu to make a Spore template you can edit visually.</em></li>
-  <li>Rules, Stream Deck keys (<em>Stream Deck actions are not edited here for legacy templates.</em>), the General fields and Custom code are not edited here. Change them in the template's own HTML and settings.</li>
+  <li>Rules, Stream Deck keys (<em>Stream Deck keys are not edited here for legacy templates.</em>), the General fields and Custom code are not edited here. Change them in the template's own HTML and settings.</li>
 </ul>
 
 <p>To get the full editor, make a new template and rebuild the design, or start from a similar built-in starter on the home screen.</p>
@@ -210,7 +210,7 @@
 <thead><tr><th>Feature</th><th>Instead</th></tr></thead>
 <tbody>
 <tr><td>Import an outside HTML project</td><td>Not available. Old templates open as legacy templates.</td></tr>
-<tr><td>Edit the full HTML and CSS source</td><td>Not available. Use rules, live data and Advanced JS.</td></tr>
+<tr><td>Edit the full HTML and CSS source</td><td>Not available. Use rules and Advanced JS.</td></tr>
 <tr><td>Control OBS scenes or sources</td><td>Not available. Add the saved address as a browser source yourself. To put several templates on one source, use <a href="help:spore_studio_containers">Scenes</a>.</td></tr>
 <tr><td>Export to a zip or a standalone HTML file</td><td>Not available. Share a <code>.mycelian</code> file from Source Settings instead.</td></tr>
 </tbody>

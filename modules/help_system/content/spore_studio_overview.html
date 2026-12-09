@@ -171,8 +171,8 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Tab</th><th>What it holds</th><th>Read more</th></tr></thead>
   <tbody>
-    <tr><td>{{icon:palette}} <strong>Design</strong></td><td>How the block looks. A header with its name and type, then <strong>Content</strong> (its text, value, image, poll words…), <strong>Style</strong>, <strong>Position</strong> and <strong>Visibility</strong>. Under <strong>Advanced</strong>: <strong>Live data</strong>, <strong>Transformations</strong>, <strong>Outputs</strong> and <strong>Element info</strong> (its ID and Layer group).</td><td><a href="help:spore_studio_design">Designing templates</a>, <a href="help:spore_studio_data_feed">Live data</a></td></tr>
-    <tr><td>{{icon:bolt}} <strong>Behavior</strong></td><td>Rules (called bindings in older versions) that read like sentences: “When someone follows → Show this for 5 s”. <strong>Quick start</strong> offers ready-made rules for the block.</td><td><a href="help:spore_studio_bindings">Rules</a></td></tr>
+    <tr><td>{{icon:palette}} <strong>Design</strong></td><td>How the block looks. A header with its name and type, then <strong>Content</strong> (its text, value, image, poll words…), <strong>Style</strong>, <strong>Position</strong> and <strong>Visibility</strong>. Under <strong>Advanced</strong>: <strong>Transformations</strong>, <strong>Outputs</strong> and <strong>Element info</strong> (its ID and Layer group).</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
+    <tr><td>{{icon:bolt}} <strong>Behavior</strong></td><td>The block's <strong>Rules</strong>: what it does when something happens on stream. Each rule is a card with four numbered lines (Source, Filter, Value, Action), such as <em>Alert · Follow</em>, <em>Follow only</em>, <em>Not needed</em>, <em>Show for 5 s</em>. <strong>New rule</strong> starts one; <strong>Start from a recipe</strong> offers ready-made rules for the block. Rules were called bindings in older versions, and what used to be <em>Live data</em> on the Design tab is now a rule here too. Older templates are upgraded when you open them and behave the same on stream.</td><td><a href="help:spore_studio_bindings">Rules</a>, <a href="help:spore_studio_data_feed">Rules in depth</a></td></tr>
     <tr><td>{{icon:auto_awesome}} <strong>Motion</strong></td><td>How the block comes in, what it does while on screen, and how it leaves. Show rules use these entrance and exit animations.</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
   </tbody>
 </table></div>
@@ -197,7 +197,7 @@
 
   <div class="hx-step">
     <h3>Make it react to an alert</h3>
-    <p>With the text still selected, open the <strong>Behavior</strong> tab (or click <strong>React to…</strong>). Under <strong>Quick start</strong>, click <strong>Show who triggered the alert</strong>: the text now shows the name from each alert. Click <strong>Show on follow</strong> on each block that should only appear for a follow. A rule works on its own block, so add one to every block you want to pop up.</p>
+    <p>With the text still selected, open the <strong>Behavior</strong> tab (or click <strong>React to…</strong>). Under <strong>Start from a recipe</strong>, click <strong>Name of whoever triggered any alert</strong>. The rule window opens with the rule filled in; click <strong>Save rule</strong>. The text now shows the name from each alert. To make a block appear only for a follow, select it and pick the <strong>Show on follow</strong> recipe, then <strong>Save rule</strong> (once a block has rules, the recipes are under <strong>Start from a recipe…</strong> next to <strong>New rule</strong>). A rule works on its own block, so add one to every block you want to pop up.</p>
 
 {{shot:spore_overview_rules|The Behavior tab of a text block with no rules yet}}
   </div>
@@ -228,9 +228,10 @@
 
 <ul>
   <li><strong>Recent</strong>: what you ran last (with an empty search).</li>
-  <li><strong>Actions</strong>: Save, Preview, Undo, Redo, Show or hide outlines, Zoom to fit, Zoom to 100%, Turn snapping on or off, Hand tool, Template settings, New template, Duplicate template, All templates, Reload from disk, Take the tour, Open help, Switch to Scenes, show a panel, Delete template. With a block selected also Animate, Make it react to events, Duplicate and Delete for that block.</li>
+  <li><strong>Actions</strong>: Save, Preview, Undo, Redo, Show or hide outlines, Zoom to fit, Zoom to 100%, Turn snapping on or off, Hand tool, Template settings, New template, Duplicate template, All templates, Reload from disk, Take the tour, Open help, Switch to Scenes, show a panel, Delete template. With a block selected also Animate, <em>Rules: make “…” react to events</em>, <strong>New rule…</strong>, Duplicate and Delete for that block. With no block selected, <em>Rules: pick a block first</em> says that rules belong to a block and opens Layers (or Add, when the template has no blocks yet).</li>
   <li><strong>Elements on canvas</strong>: pick one to select it.</li>
   <li><strong>Add a block</strong>: pick one to add it to the middle of the canvas.</li>
+  <li><strong>Rule recipes</strong>: ready-made rules for the selected block. Picking one opens it in the rule window on the Behavior tab.</li>
   <li><strong>Settings</strong>: sections of the selected block's Design and Motion tabs, Template settings sections, and fields such as Canvas size, How long it stays on screen, When an alert is already playing and Overlay address for OBS.</li>
   <li><strong>Templates</strong>: open another template.</li>
 </ul>
@@ -343,7 +344,7 @@
   <thead><tr><th>File</th><th>Purpose</th></tr></thead>
   <tbody>
     <tr><td><code>templates/{name}.html</code></td><td>The overlay OBS loads. Rebuilt on every save.</td></tr>
-    <tr><td><code>templates/template_configs/{name}.json</code></td><td>Source Settings values, Stream Deck actions and preview test buttons. Values you changed in Source Settings are kept: the editor reads them in when it opens the template.</td></tr>
+    <tr><td><code>templates/template_configs/{name}.json</code></td><td>Source Settings values, Stream Deck keys and preview test buttons. Values you changed in Source Settings are kept: the editor reads them in when it opens the template.</td></tr>
     <tr><td><code>templates/_spore/{name}.spore.json</code></td><td>The editor's own file. Spore Studio opens this, not the HTML.</td></tr>
     <tr><td><code>assets/{name}/</code></td><td>Images, video, audio and fonts for this template (the Media panel).</td></tr>
   </tbody>
@@ -361,9 +362,9 @@
 <div class="hx-cards">
   <a class="hx-card" href="help:spore_studio_design">{{icon:design_services}}<span><strong>Designing templates</strong><span class="hx-card-text">Canvas, Layers, Media, Design and Motion tabs</span></span></a>
   <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Widget reference</strong><span class="hx-card-text">Every block and its settings</span></span></a>
-  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">The Behavior tab: when, do, wait, then</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">The Behavior tab: rules, recipes and actions</span></span></a>
   <a class="hx-card" href="help:spore_studio_counters">{{icon:pin}}<span><strong>Counters</strong><span class="hx-card-text">Totals, goals and counter rules</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Drive any block from live events and values</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Source, Filter and Value in detail</span></span></a>
   <a class="hx-card" href="help:spore_studio_data_sources">{{icon:query_stats}}<span><strong>Data sources</strong><span class="hx-card-text">Live values and data displays</span></span></a>
   <a class="hx-card" href="help:spore_studio_streamdeck">{{icon:keyboard}}<span><strong>Stream Deck actions</strong><span class="hx-card-text">Map hardware keys to a template</span></span></a>
   <a class="hx-card" href="help:spore_studio_dynamic_controls">{{icon:tune}}<span><strong>Dynamic controls</strong><span class="hx-card-text">Live buttons on Source Controls</span></span></a>

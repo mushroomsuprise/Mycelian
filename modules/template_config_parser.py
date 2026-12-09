@@ -760,4 +760,64 @@ def match_point_reward_dedicated_template(
         return None
     queued = bool(_config_element_value(cfg, "Queued"))
     duration_seconds = point_reward_template_duration_seconds(cfg)
-    return {"queued": queued, "duration_seconds": duration_seconds} 
+    return {"queued": queued, "duration_seconds": duration_seconds}
+
+
+def _alert_field(alert: Any, name: str) -> Any:
+    if isinstance(alert, dict):
+        return alert.get(name)
+    return getattr(alert, name, None)
+
+
+def _has_text(value: Any) -> bool:
+    return bool(value and str(value).strip())
+
+
+def point_alert_media_reason(alert: Any) -> str:
+    """Why an Alert Settings point entry plays something of its own ("" = nothing).
+
+    Media or text to speech on the entry means the main alerts overlay plays it, so the
+    entry's duration (and the audio/TTS length) sets the queue time, not a matching template.
+    """
+    if _has_text(_alert_field(alert, "gif_dir")) and _has_text(_alert_field(alert, "gif_name")):
+        return "has gif"
+    if _alert_field(alert, "gif_random") and _has_text(_alert_field(alert, "gif_random_dir")):
+        return "has random gif"
+    if _has_text(_alert_field(alert, "single_audio_dir")) and _has_text(
+        _alert_field(alert, "single_audio_name")
+    ):
+        return "has audio"
+    if _alert_field(alert, "randomized"):
+        return "randomized audio"
+    if _alert_field(alert, "tts_enabled"):
+        try:
+            from .alert_rules import tts_text
+
+            data = {
+                name: _alert_field(alert, name)
+                for name in ("tts_enabled", "alert_type", "message", "tts_source",
+                             "tts_custom_message", "point_cost")
+            }
+            if tts_text(data):
+                return "tts"
+        except Exception as e:
+            logger.debug("TTS check for point alert failed: %s", e)
+            return "tts"
+    return ""
+
+
+def dedicated_template_timing(alert: Any) -> Optional[float]:
+    """Seconds a point alert should hold the queue when a template overlay shows it.
+
+    A point alert whose reward title matches a template config, and whose Alert Settings
+    entry (if any) plays nothing of its own, is shown by that template, so the template's
+    Duration sets the queue time. None when the entry has media/TTS or no template matches.
+    """
+    if str(_alert_field(alert, "alert_type") or "").strip().lower() not in ("point", "points"):
+        return None
+    if point_alert_media_reason(alert):
+        return None
+    cfg = find_template_config_for_reward_title(str(_alert_field(alert, "alert_name") or ""))
+    if not cfg:
+        return None
+    return point_reward_template_duration_seconds(cfg) 

@@ -469,37 +469,64 @@ def _drop_missing_alert_audio(alert_data: dict) -> None:
         logger.debug("Missing alert audio notice failed", exc_info=True)
 
 
+def _apply_dedicated_template_timing(alert: AlertObj) -> None:
+    """Let a matching template overlay set a point alert's queue time, and log who set it.
+
+    An Alert Settings entry that plays nothing itself (no gif, sound or TTS) is shown by the
+    template overlay named after the reward, so the template's Duration holds the queue.
+    """
+    if str(getattr(alert, "alert_type", "") or "") != "point":
+        return
+    title = str(getattr(alert, "alert_name", "") or "")
+    try:
+        from .template_config_parser import (
+            dedicated_template_timing,
+            find_template_config_for_reward_title,
+            point_alert_media_reason,
+        )
+
+        if alert.hold_queue_only:
+            logger.info(
+                "Point alert '%s': queue time %.1fs from its template overlay",
+                title, float(alert.duration or 0),
+            )
+            return
+        seconds = dedicated_template_timing(alert)
+        if seconds is not None:
+            alert.hold_queue_only = True
+            alert.duration = float(seconds)
+            logger.info(
+                "Point alert '%s': queue time %.1fs from its template overlay",
+                title, alert.duration,
+            )
+            return
+        if find_template_config_for_reward_title(title):
+            logger.info(
+                "Point alert '%s' matches a template overlay, but its Alert Settings entry "
+                "plays its own media (%s), so the entry's %.1fs duration sets the queue time",
+                title, point_alert_media_reason(alert) or "unknown", float(alert.duration or 0),
+            )
+    except Exception as exc:
+        logger.debug("Could not resolve point alert duration from template: %s", exc)
+
+
+def _log_queue_hold(alert: AlertObj, session, queue_seq: int) -> None:
+    """One line per alert: how long it held the queue and why it ended."""
+    if session is None or session.seq != queue_seq:
+        return
+    logger.info(
+        "Alert seq=%s (%s '%s') held the queue %.1fs (%s)",
+        queue_seq,
+        getattr(alert, "alert_type", ""),
+        getattr(alert, "alert_name", "") or getattr(alert, "username", ""),
+        time.monotonic() - session.started_at,
+        session.finish_reason or "unknown",
+    )
+
+
 def _process_alert(alert: AlertObj):
     try:
-        if getattr(alert, "alert_type", "") == "point" and not alert.hold_queue_only:
-            gif_ok = (
-                alert.gif_dir
-                and str(alert.gif_dir).strip()
-                and alert.gif_name
-                and str(alert.gif_name).strip()
-            )
-            audio_ok = alert.single_audio_dir and alert.single_audio_name
-            if not gif_ok and not audio_ok and not alert.randomized:
-                try:
-                    from .template_config_parser import (
-                        find_template_config_for_reward_title,
-                        point_alert_silent_no_media_enabled,
-                        point_reward_template_duration_seconds,
-                    )
-
-                    if point_alert_silent_no_media_enabled():
-                        cfg = find_template_config_for_reward_title(
-                            alert.alert_name or ""
-                        )
-                        if cfg:
-                            alert.duration = point_reward_template_duration_seconds(
-                                cfg
-                            )
-                except Exception as dur_exc:
-                    logger.debug(
-                        "Could not resolve point alert duration from template: %s",
-                        dur_exc,
-                    )
+        _apply_dedicated_template_timing(alert)
 
         # Copy for JSON serialization; the AlertObj itself stays unchanged.
         alert_data = dict(vars(alert))
@@ -557,6 +584,7 @@ def _process_alert(alert: AlertObj):
         _emit_alert_connector("alert_started", alert)
         session = get_session()
         if session is None or session.seq != queue_seq or session.finished:
+            _log_queue_hold(alert, session, queue_seq)
             _emit_alert_connector("alert_finished", alert,
                                   skipped=bool(session is not None and session.finish_reason == "skip"))
             web_engine.set_alert_playing(False)
@@ -589,6 +617,7 @@ def _process_alert(alert: AlertObj):
                 break
             _ALERT_COMPLETE.wait(timeout=0.2)
         final = get_session()
+        _log_queue_hold(alert, final, queue_seq)
         _emit_alert_connector("alert_finished", alert,
                               skipped=bool(final is not None and final.seq == queue_seq
                                            and final.finish_reason == "skip"))

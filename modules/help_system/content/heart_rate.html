@@ -9,7 +9,7 @@
 <p>Mycelian reconnects on its own when the connection drops. A reading older than 15 seconds counts as none, so overlays don't show a stale number.</p>
 
 <h2>Show it on stream</h2>
-<p>Overlays get the <code>heart_rate_update</code> event with every reading: <code>bpm</code> (empty when there is no fresh reading), <code>min</code>, <code>max</code> and <code>avg</code> for this session, and <code>connected</code>. In <a href="help:spore_studio_data_feed">Spore Studio</a>, give a <strong>Text</strong> or <strong>Data display</strong> block a feed on <em>Heart rate update</em> and map <code>bpm</code>. Add an animation chain such as <em>pulse</em> for a beating heart.</p>
+<p>Overlays get the <code>heart_rate_update</code> event with every reading: <code>bpm</code> (empty when there is no fresh reading), <code>min</code>, <code>max</code> and <code>avg</code> for this session, and <code>connected</code>. In <a href="help:spore_studio_data_feed">Spore Studio</a>, give a <strong>Text</strong> or <strong>Data display</strong> block a rule on <em>Heart rate update</em> and use <code>{bpm}</code> as its text. Add an animation chain such as <em>pulse</em> for a beating heart.</p>
 
 <h2>Variables</h2>
 <p>Chat commands and connector text can use <code>{heart_rate.bpm}</code>, <code>{heart_rate.min}</code>, <code>{heart_rate.max}</code> and <code>{heart_rate.avg}</code>, for example a <code>!heart</code> command that replies <code>My heart rate: {heart_rate.bpm} BPM</code>. They are empty while there is no reading.</p>

@@ -366,3 +366,20 @@ def test_update_delete_button_visibility(env):
         assert els["delete_btn"].visible is False
     del els["alert_select"]
     al.update_delete_button_visibility("bits")  # logged
+
+
+# ------------------------------------------------------------------ template timing hint
+
+def test_template_timing_hint_text(monkeypatch):
+    from modules import template_config_parser as tcp
+
+    cfg = {"template_name": "solid didnt like that", "elements": [{"id": "Duration", "value": 3000}]}
+    monkeypatch.setattr(tcp, "find_template_config_for_reward_title",
+                        lambda title: cfg if title == "Solid Didnt Like That" else None)
+    assert al.template_timing_hint_text("Other", {}) == ""
+    text = al.template_timing_hint_text("Solid Didnt Like That", None)
+    assert "“solid didnt like that” overlay shows this reward" in text and "(3 sec)" in text
+    text = al.template_timing_hint_text("Solid Didnt Like That",
+                                        {"single_audio_dir": "d", "single_audio_name": "s.mp3"})
+    assert "this alert has a sound" in text and "Duration above sets" in text
+    assert "uses text to speech" in al.template_timing_hint_text("Solid Didnt Like That", {"tts_enabled": True})

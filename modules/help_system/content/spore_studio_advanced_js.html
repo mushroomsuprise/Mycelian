@@ -1,4 +1,4 @@
-<p class="hx-lead">Advanced JS is your own JavaScript, saved into the overlay. Most templates never need it: rules, live data and widgets cover the usual cases. Reach for it when they can't do what you need. Your script is kept across saves and can call the same helpers Spore Studio's own code uses.</p>
+<p class="hx-lead">Advanced JS is your own JavaScript, saved into the overlay. Most templates never need it: rules and widgets cover the usual cases. Reach for it when they can't do what you need. Your script is kept across saves and can call the same helpers Spore Studio's own code uses.</p>
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Settings</span><span>Custom code</span></span></span>
@@ -68,7 +68,7 @@
 <thead><tr><th>Markers</th><th>What happens on Save</th></tr></thead>
 <tbody>
 <tr><td><code>// SPORE_STUDIO:user-begin</code> … <code>// SPORE_STUDIO:user-end</code></td><td>Your script, kept exactly as you wrote it. This is what the Custom code section edits.</td></tr>
-<tr><td><code>// SPORE_STUDIO:auto-begin</code> … <code>auto-end</code></td><td>Rebuilt from rules, counters, live data and widgets on every save. Don't edit it.</td></tr>
+<tr><td><code>// SPORE_STUDIO:auto-begin</code> … <code>auto-end</code></td><td>Rebuilt from rules, counters and widgets on every save. Don't edit it.</td></tr>
 <tr><td><code>SPORE_STUDIO:data-runtime-begin</code> … <code>data-runtime-end</code></td><td>The shared helper library. Replaced from the template boilerplate.</td></tr>
 <tr><td><code>&lt;!-- SPORE_STUDIO:dom-begin --&gt;</code> … <code>dom-end</code> and <code>styles-begin</code> … <code>styles-end</code></td><td>The blocks and their styles, rebuilt from the canvas.</td></tr>
 </tbody>
@@ -90,7 +90,7 @@
 <p>Changing <strong>When an alert is already playing</strong> (<a href="help:spore_studio_advanced">Template settings</a>) between <strong>Wait its turn</strong> and <strong>Play right away</strong> rebuilds the overlay on the other alert system the next time you save.</p>
 
 <ul>
-  <li><strong>Kept:</strong> your Advanced JS, your blocks and your rules. Rules that reacted to the old alert event move to the new one.</li>
+  <li><strong>Kept:</strong> your Advanced JS, your blocks and your rules. Rules that reacted only to the old alert event move to the new one.</li>
   <li><strong>Lost:</strong> anything typed into the overlay's HTML file by hand outside the marked regions, because the page starts again from a fresh boilerplate.</li>
   <li><strong>Check:</strong> a <code>socket.on('next_alert', …)</code> or <code>socket.on('instant_alert', …)</code> in your script still listens to the old event. Change it to match.</li>
 </ul>
@@ -159,7 +159,7 @@
   <div class="hx-tab-panel" data-panel="queue">
     <p>A <strong>Wait its turn</strong> template handles the alert queue for you. It lines up each <code>next_alert</code>, runs your rules, holds for <strong>How long it stays on screen</strong> (or the alert's own <code>duration</code>) and while its media plays, and then reports the alert done (<code>alert_playing</code>, <code>alert_progress</code>, <code>alert_complete</code>). It does this only when the template is one of the alert's <code>queue_holders</code>; otherwise it just watches.</p>
     <div class="hx-callout hx-warning"><p>Don't send <code>alert_complete</code> yourself in a Wait its turn template. The template already does, and an extra one ends the alert early. To make an alert last longer, raise <strong>How long it stays on screen</strong> in Template settings → General.</p></div>
-    <p>A <code>socket.on('next_alert', …)</code> listener in your script runs as soon as the alert arrives, not when the template's own queue reaches it. For per-alert visuals, prefer rules, which run in queue order.</p>
+    <p>A <code>socket.on('next_alert', …)</code> listener in your script runs as soon as the alert arrives, not when the template's own queue reaches it. For per-alert visuals, prefer rules: a rule whose <strong>React when</strong> is <em>The alert plays on stream (queued)</em> or <em>Automatic</em> runs when the alert's turn comes.</p>
   </div>
   <div class="hx-tab-panel" data-panel="sc">
     <p>A Source Control with action <code>my_action</code> on template <code>my_overlay</code> sends <code>my_overlay_my_action</code>. Listen for that name:</p>
@@ -184,7 +184,7 @@ socket.on('twitch-api-response', function (data) {
     sporeRefreshAllDataDisplays();
 });
 </code></pre>
-    <p>A data source of type <strong>Twitch API response field</strong> reads that cache. Ids Spore Studio makes for rules look like <code>spore_tw_elementId_0</code>.</p>
+    <p>A data source of type <strong>Twitch API response field</strong> reads that cache. Ids Spore Studio makes for Twitch API rules are the block's name and the rule's id, such as <code>spore_tw_elementId_feed1</code>. When an older template opens, its Twitch API rules get these ids and the data sources in its blocks follow; if your own script used an old id such as <code>spore_tw_elementId_0</code>, change it.</p>
   </div>
   <div class="hx-tab-panel" data-panel="db">
 <pre><code>sporeDbGet('my_overlay/counters', function (doc) {
@@ -200,9 +200,9 @@ sporeDbSet('my_overlay/counters', { note: 'saved from the overlay' });
 
 <h3>Counters and lists</h3>
 
-<p>Prefer a Counter's <a href="help:spore_studio_counters">live data</a> when the math is “add this field on this alert”. Use <code>sporeCounterAdjust</code> when the change depends on something live data can't see, such as a calculation, a timer or a Twitch response.</p>
+<p>Prefer a <a href="help:spore_studio_counters">counter rule</a> on the Behavior tab when the math is “add this field on this alert”. Use <code>sporeCounterAdjust</code> when the change depends on something only your script knows, such as state it keeps between events.</p>
 
-<p>A List with no live data stays empty until a rule or <code>sporeListAdd</code> adds rows. A List with live data (alerts, giveaways, any event) fills itself.</p>
+<p>A List with no rules stays empty until <code>sporeListAdd</code> adds rows. A List whose rules listen to alerts, giveaways or any other event fills itself.</p>
 
 <h2>Pitfalls</h2>
 

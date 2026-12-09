@@ -26,7 +26,7 @@
   </div>
   <div>
     <ol>
-      <li>Search box. See <a href="#find-a-block">Find a block</a>.</li>
+      <li>Search box. See <a href="#hx-find-a-block">Find a block</a>.</li>
       <li><strong>Recently used</strong>: the last six block types you added, however you added them. Click one to add another.</li>
       <li>A group heading with the number of blocks in it. Click it to fold the group; the editor remembers which groups you folded.</li>
       <li>A block card. Click it to add the block, or drag it onto the canvas.</li>
@@ -46,7 +46,7 @@
   </tbody>
 </table></div>
 
-<p>Nothing asks you where a new block goes: it gets a <a href="#layer-groups">layer group</a> on its own, and you can change it later. Older versions asked <em>Which category is it in?</em> on every add; that question is gone.</p>
+<p>Nothing asks you where a new block goes: it gets a <a href="#hx-layer-groups">layer group</a> on its own, and you can change it later. Older versions asked <em>Which category is it in?</em> on every add; that question is gone.</p>
 
 <div class="hx-callout hx-note"><p>A template that wasn't made in Spore Studio (a legacy template) can't take new blocks. The panel says so, and the cards are greyed out. Choose <strong>New template</strong> in the <strong>⋯</strong> menu at the top right to make one you can edit here.</p></div>
 
@@ -68,7 +68,7 @@
 
 <h3>Select a block</h3>
 
-<p>Click a block to select it. It gets eight resize handles and the <a href="#the-floating-toolbar">floating toolbar</a>, and the inspector shows its settings. Click an empty part of the canvas, or press <kbd>Esc</kbd>, to deselect. You can also select any block by clicking its row in <a href="#layers">Layers</a>.</p>
+<p>Click a block to select it. It gets eight resize handles and the <a href="#hx-the-floating-toolbar">floating toolbar</a>, and the inspector shows its settings. Click an empty part of the canvas, or press <kbd>Esc</kbd>, to deselect. You can also select any block by clicking its row in <a href="#hx-layers">Layers</a>.</p>
 
 <p><strong>Blocks that start hidden are drawn faint</strong> (ghosts). In an alert nearly every block starts hidden until a rule shows it, so ghosts stay clickable. When blocks overlap, the most visible one under the pointer wins, so a ghost lying on top never gets in the way of the blocks you can see. Confetti and emote rain usually cover the whole canvas, so clicks go straight through them; select them in Layers, then resize with the handles or move them with the arrow keys or X and Y.</p>
 
@@ -85,7 +85,7 @@
 <ul>
   <li><kbd>Ctrl</kbd>-click (<kbd>⌘</kbd>-click on a Mac) on the spot. Each click selects the next block down at that point, then wraps back round to the top one. It only selects; it never drags.</li>
   <li>Or right-click and choose <strong>Select block underneath</strong> at the top of the menu. The item shows only when there is a block below.</li>
-  <li>Or pick the block in <a href="#layers">Layers</a>.</li>
+  <li>Or pick the block in <a href="#hx-layers">Layers</a>.</li>
 </ul>
 
 <h3>Move and resize</h3>
@@ -93,7 +93,7 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Do this</th><th>Result</th></tr></thead>
   <tbody>
-    <tr><td>Drag a block</td><td>Moves it, snapping to guides (see <a href="#snap-and-guides">Snap</a>). The position is stored as X and Y in pixels.</td></tr>
+    <tr><td>Drag a block</td><td>Moves it, snapping to guides (see <a href="#hx-snap-and-guides">Snap</a>). The position is stored as X and Y in pixels.</td></tr>
     <tr><td>Drag one of the eight handles</td><td>Resizes from that corner or edge; the opposite side stays put. A block can't get smaller than its minimum size.</td></tr>
     <tr><td>Hold <kbd>Shift</kbd> while dragging a handle</td><td>Keeps the width-to-height ratio</td></tr>
     <tr><td>Arrow keys</td><td>Nudge the selected block 1 px, or 10 px with <kbd>Shift</kbd></td></tr>
@@ -105,7 +105,7 @@
   </tbody>
 </table></div>
 
-<p>A <a href="#hide-and-lock">locked</a> block can't be moved on the canvas; trying says <em>Locked blocks can't be moved on the canvas.</em></p>
+<p>A <a href="#hx-hide-and-lock">locked</a> block can't be moved on the canvas; trying says <em>Locked blocks can't be moved on the canvas.</em></p>
 
 <h3>Snap and guides</h3>
 
@@ -127,7 +127,7 @@
   <li><strong>Animate</strong>: opens the <strong>Motion</strong> tab.</li>
   <li><strong>React to…</strong>: opens the <strong>Behavior</strong> tab to add a <a href="help:spore_studio_bindings">rule</a>.</li>
   <li><strong>Duplicate</strong> (<kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd>).</li>
-  <li><strong>More actions</strong>: the same menu as a right-click (see <a href="#the-block-menu">The block menu</a>).</li>
+  <li><strong>More actions</strong>: the same menu as a right-click (see <a href="#hx-the-block-menu">The block menu</a>).</li>
 </ol>
 
 <p>The toolbar sits above the block, or below it when there is no room at the top of the view, and never covers the block itself. It hides while you drag, resize or pan. In a narrow window (under 1366 pixels wide) <strong>Animate</strong> and <strong>React to…</strong> show their icons only; point at one for its name.</p>
@@ -170,7 +170,7 @@
   <li><strong>Put a block in a container</strong>: drag it (from the canvas or the Add panel) over the container until the container lights up, then let go.</li>
   <li><strong>A block stays in its container</strong> while the pointer is still over the container, so small moves never take it out. To take it out, drag it past the container's edge. Or click <strong>Move to canvas</strong> in the block's <strong>Element info</strong> section.</li>
   <li><strong>No accidental drops</strong>: a container that was already under the pointer when you started dragging only takes the block once the pointer has left that container and come back. So to move a block into a container that overlaps the one it is in (or overlaps the spot where you grabbed it), drag it out and back in.</li>
-  <li>In <a href="#layers">Layers</a> you can also drag a row onto the middle of a container's row to put it inside.</li>
+  <li>In <a href="#hx-layers">Layers</a> you can also drag a row onto the middle of a container's row to put it inside.</li>
 </ul>
 
 <p>A block inside a container gets <strong>Placement in container</strong> in its Position section: a 3 × 3 grid of anchors (↖ ↑ ↗ ← ◎ → ↙ ↓ ↘) and <strong>Offset X</strong> / <strong>Offset Y</strong> for fine tuning. Picking an anchor resets the offset. Dragging changes the offset and keeps the anchor.</p>
@@ -185,7 +185,7 @@
   </div>
   <div>
     <ol>
-      <li><strong>Group by layer group</strong>. Off (shown): the full front-to-back order. On: blocks listed under their <a href="#layer-groups">layer group</a>.</li>
+      <li><strong>Group by layer group</strong>. Off (shown): the full front-to-back order. On: blocks listed under their <a href="#hx-layer-groups">layer group</a>.</li>
       <li>Each top-level block's layer group, as a small chip. Rows inside a container show the block type instead.</li>
       <li>The eye and lock buttons. They show on the selected row and the row under the pointer, and stay visible while they are on.</li>
       <li>Blocks inside a container, indented under it.</li>
@@ -199,7 +199,7 @@
     <tr><td>Click a row</td><td>Selects the block on the canvas and in the inspector</td></tr>
     <tr><td>Drag a row</td><td>Changes the order (a line shows where it will go). Drop on the middle of a container's row to put the block inside; drop between rows outside it to take it out. In the grouped view, dropping in another group moves the block to that group.</td></tr>
     <tr><td>Double-click a row, or <kbd>F2</kbd></td><td>Renames the block in place. <kbd>Enter</kbd> keeps the name, <kbd>Esc</kbd> cancels. This is the block's name in code, so rules and controls that use it are updated.</td></tr>
-    <tr><td>Right-click a row</td><td>Opens <a href="#the-block-menu">the block menu</a></td></tr>
+    <tr><td>Right-click a row</td><td>Opens <a href="#hx-the-block-menu">the block menu</a></td></tr>
   </tbody>
 </table></div>
 
@@ -276,8 +276,8 @@
   </div>
   <div>
     <ol>
-      <li>The header card: the block's icon and name, its type and where it sits (<em>on the canvas</em>, or <em>in</em> a container). <strong>⋯</strong> opens <a href="#the-block-menu">the block menu</a>. The type can't be changed; add a new block for a different type.</li>
-      <li>The <strong>Advanced</strong> divider. The sections above it are what most blocks need; the ones below are for live data and fine control.</li>
+      <li>The header card: the block's icon and name, its type and where it sits (<em>on the canvas</em>, or <em>in</em> a container). <strong>⋯</strong> opens <a href="#hx-the-block-menu">the block menu</a>. The type can't be changed; add a new block for a different type.</li>
+      <li>The <strong>Advanced</strong> divider. The sections above it are what most blocks need; the ones below are for fine control.</li>
     </ol>
   </div>
 </div>
@@ -287,9 +287,8 @@
   <tbody>
     <tr><td><strong>Content</strong></td><td>What the block shows or says: its text, file, poll words, timer start, wheel slices, color stops and so on. Blocks with special settings (Counter, Data display, Timer, Image source, Progress bar, Slices and Result on a wheel, List, Color stops) have them here. Summary: the words it shows, the file it plays, or a count.</td></tr>
     <tr><td><strong>Style</strong></td><td>Colors, fonts, sizes, borders and the other looks, in small groups such as Text, Alignment &amp; spacing, Background &amp; highlight. Bold, Italic, Underline and Strikethrough are one <strong>Text style</strong> row of B I U S buttons. Summary: font and size.</td></tr>
-    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels, and <a href="#containers-on-the-canvas">Placement in container</a> for a block inside a container. Summary: position and size.</td></tr>
+    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels, and <a href="#hx-containers-on-the-canvas">Placement in container</a> for a block inside a container. Summary: position and size.</td></tr>
     <tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: <em>Auto</em>, <em>Start hidden until shown</em> or <em>Start visible</em>. Auto hides the block while it has a Show rule that is on. See <a href="help:spore_studio_bindings">Rules</a>. Summary: Visible or Starts hidden.</td></tr>
-    <tr><td><strong>Live data</strong></td><td>Drives the block from events, live values or another template's output. See <a href="help:spore_studio_data_feed">Live data</a>. Summary: No feed, 1 feed…</td></tr>
     <tr><td><strong>Transformations</strong></td><td>Grows, moves, rotates or skews the block from a live value (below). Summary: None or how many are on.</td></tr>
     <tr><td><strong>Outputs</strong></td><td>Only some blocks (wheel, poll, timer, counter, progress bar, list): results the block announces for other templates to use. Summary: how many are on.</td></tr>
     <tr><td><strong>Element info</strong></td><td><strong>Name (used in code)</strong>, <strong>Layer group</strong>, <strong>Move to canvas</strong> for a block inside a container, and <strong>Delete element</strong>. Summary: the layer group.</td></tr>
@@ -342,7 +341,7 @@
     <tr><td><strong>Origin</strong></td><td>The pivot for size, rotate and skew: Center, Top left, Top center, Top right, Center left, Center right, Bottom left, Bottom center or Bottom right. With several transforms on, the last one's origin is used.</td></tr>
     <tr><td><strong>Input min</strong> / <strong>Input max</strong></td><td>The range of the live value</td></tr>
     <tr><td><strong>Output min</strong> / <strong>Output max</strong></td><td>The result. Size is a multiplier where 1 is unchanged; Move is pixels; Rotate and skew are degrees. Values in between are worked out along the way.</td></tr>
-    <tr><td>The value that drives it</td><td>Picked the same way as a <a href="help:spore_studio_data_feed">Live data</a> source: a live value (a counter, a stream stat), an event's field, or another template's output. On a Counter block it starts with that counter's own value.</td></tr>
+    <tr><td>The value that drives it</td><td>Picked under <strong>Run when</strong>: an event (alert, chat, giveaway…), a live value (a counter, a stream stat) or the output of another template, much like a rule's Source step (see <a href="help:spore_studio_data_feed">Rules in depth</a>). On a Counter block it starts with that counter's own value.</td></tr>
     <tr><td><strong>Use a fixed number</strong></td><td>Ignores the live value and uses a <strong>Fixed number</strong> instead</td></tr>
   </tbody>
 </table></div>
@@ -353,7 +352,7 @@
 
 <h2>Motion</h2>
 
-<p>The <strong>Motion</strong> tab (or <strong>Animate</strong> on the floating toolbar) sets how a block comes in and goes out, and effects that play after the entrance. Show and Hide rules play these animations. Blocks with an entrance or exit show an <em>anim</em> badge on the canvas while Outlines is on. Every setting is explained in <a href="help:spore_studio_bindings">Rules</a>, under <em>Show rules and the Motion tab</em>.</p>
+<p>The <strong>Motion</strong> tab (or <strong>Animate</strong> on the floating toolbar) sets how a block comes in and goes out, and effects that play after the entrance. Show and Hide rules play these animations. Blocks with an entrance or exit show an <em>anim</em> badge on the canvas while Outlines is on. Every setting is explained in <a href="help:spore_studio_bindings">Behavior: Rules &amp; Motion</a>.</p>
 
 <h2>Media</h2>
 
@@ -392,6 +391,6 @@
 <div class="hx-cards">
   <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">Make blocks react to stream events</span></span></a>
   <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Widget reference</strong><span class="hx-card-text">Every block's settings</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Live data</strong><span class="hx-card-text">Drive blocks from live values</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Source, Filter and Value in detail</span></span></a>
   <a class="hx-card" href="help:spore_studio_examples">{{icon:menu_book}}<span><strong>Examples and recipes</strong><span class="hx-card-text">Full walkthroughs</span></span></a>
 </div>

@@ -189,6 +189,7 @@ def _points(status="unfulfilled", rid="red-1"):
 def test_point_alert_keeps_the_redemption(api, pipe, monkeypatch):
     monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: AlertObj(enable_alert=True))
     monkeypatch.setattr(tw, "match_point_reward_dedicated_template", lambda name: None)
+    monkeypatch.setattr(tw, "dedicated_template_timing", lambda alert: None)
     run(api.on_points(_points()))
     alert = pipe.queued[0]
     assert (alert.redemption_id, alert.redemption_status) == ("red-1", "unfulfilled")

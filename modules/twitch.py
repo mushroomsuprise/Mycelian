@@ -73,7 +73,10 @@ from . import (
 )
 from .chatbot_core import EventType
 from .chatbot_manager import get_manager as get_chatbot_manager
-from .template_config_parser import match_point_reward_dedicated_template
+from .template_config_parser import (
+    dedicated_template_timing,
+    match_point_reward_dedicated_template,
+)
 from .text_safe import safe_console_str
 from .twitch_eventsub_patch import (
     ensure_channel_bits_use_custom_power_up_patch,
@@ -4607,18 +4610,12 @@ class Twitch_API:
         status = getattr(data.event, "status", "")
         alert.redemption_status = str(getattr(status, "value", status) or "").lower()
         if alert.enable_alert:
-            dedicated = match_point_reward_dedicated_template(alert.alert_name)
-            if dedicated and dedicated.get("queued"):
-                gif_ok = (
-                    alert.gif_dir
-                    and str(alert.gif_dir).strip()
-                    and alert.gif_name
-                    and str(alert.gif_name).strip()
-                )
-                audio_ok = alert.single_audio_dir and alert.single_audio_name
-                if not gif_ok and not audio_ok and not alert.randomized:
-                    alert.hold_queue_only = True
-                    alert.duration = float(dedicated["duration_seconds"])
+            # A matching template overlay shows an entry that plays nothing itself, so its
+            # Duration sets the queue time (Queued or not: this entry queues the alert anyway).
+            template_seconds = dedicated_template_timing(alert)
+            if template_seconds is not None:
+                alert.hold_queue_only = True
+                alert.duration = float(template_seconds)
             _queue_twitch_alert(alert)
         else:
             # Alert turned off: keep the record so history and replay still work.

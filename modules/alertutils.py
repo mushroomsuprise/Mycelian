@@ -3439,27 +3439,19 @@ def _is_point_type(alert_type: Any) -> bool:
 def _apply_point_dedicated_hold(replay: AlertObj) -> None:
     """Same dedicated-template queue hold the live point handler applies."""
     try:
-        from .template_config_parser import match_point_reward_dedicated_template
+        from .template_config_parser import dedicated_template_timing
 
-        dedicated = match_point_reward_dedicated_template(replay.alert_name or "")
+        seconds = dedicated_template_timing(replay)
     except Exception as exc:
         logger.debug("Replay dedicated template lookup failed: %s", exc)
         return
-    if not dedicated or not dedicated.get("queued"):
+    if seconds is None:
         return
-    gif_ok = (
-        replay.gif_dir
-        and str(replay.gif_dir).strip()
-        and replay.gif_name
-        and str(replay.gif_name).strip()
-    )
-    audio_ok = replay.single_audio_dir and replay.single_audio_name
-    if not gif_ok and not audio_ok and not replay.randomized:
-        replay.hold_queue_only = True
-        try:
-            replay.duration = float(dedicated["duration_seconds"])
-        except (KeyError, TypeError, ValueError):
-            pass
+    replay.hold_queue_only = True
+    try:
+        replay.duration = float(seconds)
+    except (TypeError, ValueError):
+        pass
 
 
 def build_replay_alert(stored: dict, config: Any = _MISSING) -> AlertObj:

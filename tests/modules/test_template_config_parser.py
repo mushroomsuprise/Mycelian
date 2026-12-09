@@ -535,6 +535,54 @@ def test_match_reward_title_by_stem_and_template_name(shared):
     assert tcp.match_point_reward_dedicated_template("nope") is None
 
 
+def _point(**fields):
+    base = {"alert_type": "point", "alert_name": "Solid Didnt Like That", "message": "hi"}
+    base.update(fields)
+    return base
+
+
+@pytest.mark.parametrize("queued", [True, False])
+def test_dedicated_template_timing_uses_template_duration(shared, queued):
+    _write(shared, "solid_didnt_like_that", {"template_name": "solid didnt like that", "elements": [
+        {"id": "Queued", "value": queued}, {"id": "Duration", "value": 3000.0}]})
+    assert tcp.dedicated_template_timing(_point()) == 3.0
+    assert tcp.dedicated_template_timing(_point(alert_type="points")) == 3.0
+    assert tcp.dedicated_template_timing(_point(alert_name="Other reward")) is None
+    assert tcp.dedicated_template_timing(_point(alert_type="follow")) is None
+
+
+@pytest.mark.parametrize(
+    "fields,reason",
+    [
+        ({"gif_dir": "d", "gif_name": "g.gif"}, "has gif"),
+        ({"gif_random": True, "gif_random_dir": "pics"}, "has random gif"),
+        ({"single_audio_dir": "d", "single_audio_name": "s.mp3"}, "has audio"),
+        ({"randomized": True}, "randomized audio"),
+        ({"tts_enabled": True}, "tts"),
+    ],
+)
+def test_entry_media_keeps_its_own_timing(shared, fields, reason):
+    _write(shared, "solid_didnt_like_that", {"elements": [{"id": "Duration", "value": 3000}]})
+    assert tcp.point_alert_media_reason(_point(**fields)) == reason
+    assert tcp.dedicated_template_timing(_point(**fields)) is None
+
+
+def test_media_reason_ignores_blank_media_and_silent_tts():
+    assert tcp.point_alert_media_reason(_point(gif_dir=" ", gif_name="g.gif", single_audio_dir="d")) == ""
+    assert tcp.point_alert_media_reason(_point(gif_random=True, gif_random_dir="")) == ""
+    # TTS on, but the redemption has no message to read.
+    assert tcp.point_alert_media_reason(_point(tts_enabled=True, message="")) == ""
+
+
+def test_media_reason_reads_alert_objects():
+    from modules.alertutils import AlertObj
+
+    alert = AlertObj(alert_type="point", alert_name="x")
+    assert tcp.point_alert_media_reason(alert) == ""
+    alert.single_audio_dir, alert.single_audio_name = "d", "s.mp3"
+    assert tcp.point_alert_media_reason(alert) == "has audio"
+
+
 def test_routes_dedupe_and_skip_blank_template_name(monkeypatch):
     monkeypatch.setattr(tcp, "_match_template_for_reward_title", lambda t: ("same", {"template_name": "same"}))
     assert tcp.find_matching_template_routes_for_reward_title("x") == ["same"]
