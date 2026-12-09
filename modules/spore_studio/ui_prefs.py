@@ -12,14 +12,14 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 from typing import Any, Dict
 
+from ..hub_safe_lock import HubSafeLock
 from ..path_utils import get_data_path
 
 logger = logging.getLogger(__name__)
 
-_LOCK = threading.Lock()
+_LOCK = HubSafeLock()
 _MAX_KEYS = 64
 _MAX_VALUE_CHARS = 2000
 

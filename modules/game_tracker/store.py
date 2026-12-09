@@ -15,13 +15,14 @@ import json
 import logging
 import os
 import sqlite3
-import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional
 
 from .goals import GameGoal, sorted_goals
 from .speedrun import SpeedrunLink, sorted_links
 from .models import GameEvent, TrackedGame, TrackerSettings
+
+from ..hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ class GameTrackerStore:
 
     def __init__(self, db_path: Optional[str] = None):
         self._db_path = db_path or self._default_db_path()
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         # (platform, game_id) -> the row's JSON; None until first read. JSON so every read is a fresh copy.
         self._games: Optional[Dict[tuple, str]] = None
         self._meta: Dict[str, Optional[str]] = {}  # key -> JSON (None: not set)
@@ -583,7 +584,7 @@ class GameTrackerStore:
 
 
 _store: Optional[GameTrackerStore] = None
-_store_lock = threading.Lock()
+_store_lock = HubSafeLock()
 
 
 def get_store() -> GameTrackerStore:

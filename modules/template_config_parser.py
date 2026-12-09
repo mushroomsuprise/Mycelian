@@ -28,9 +28,9 @@ import glob
 import json
 import logging
 import os
-import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
 from .path_utils import get_data_path
 
 logger = logging.getLogger(__name__)
@@ -156,7 +156,7 @@ class TemplateConfigParser:
         self._file_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
         self._hidden_cache: Dict[str, Tuple[float, bool]] = {}
         self._listing_cache: Optional[Tuple[float, List[str]]] = None
-        self._cache_lock = threading.Lock()
+        self._cache_lock = HubSafeLock()
         # Why the last save_config failed (for "Copy details" in the UI's error).
         self.last_error: str = ""
 
@@ -607,7 +607,7 @@ def normalize_template_match_key(s: Any) -> str:
 
 
 _shared_parser: Optional[TemplateConfigParser] = None
-_shared_parser_lock = threading.Lock()
+_shared_parser_lock = HubSafeLock()
 
 
 def get_shared_parser() -> TemplateConfigParser:

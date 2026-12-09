@@ -24,6 +24,8 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Dict, Optional
 from urllib.parse import quote
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 DB_PATH = "HeartRate/settings"
@@ -88,7 +90,7 @@ def hyperate_heartbeat(ref: int = 0) -> str:
 class HeartRateService:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self.settings = HeartRateSettings()
         self._loaded = False
         self._stop = threading.Event()
@@ -312,7 +314,7 @@ class HeartRateService:
 
 
 _instance: Optional[HeartRateService] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_heart_rate_service() -> HeartRateService:

@@ -18,6 +18,8 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 # When OBS is not running yet, reconnect with exponential backoff between attempts.
@@ -437,7 +439,7 @@ class ObsServiceImpl:
         self._req_queue: queue.Queue[
             Tuple[Optional[concurrent.futures.Future[Any]], str, Dict[str, Any]]
         ] = queue.Queue(maxsize=500)
-        self._cache_lock = threading.Lock()
+        self._cache_lock = HubSafeLock()
         self._snapshot: Dict[str, Any] = {
             "scene_names": [],
             "input_names": [],
@@ -459,7 +461,7 @@ class ObsServiceImpl:
         self._retry_after_fail_sec = _CONNECT_ATTEMPT_FIRST_WAIT_SEC
         self._idle_health_failures = 0
         self._last_idle_health_mono = 0.0
-        self._phase_lock = threading.Lock()
+        self._phase_lock = HubSafeLock()
         self._phase = "disconnected"
         self._connect_executor: Optional[concurrent.futures.ThreadPoolExecutor] = None
         # (host, port, password hash) the user was last told OBS rejected; cleared on connect.
@@ -474,7 +476,7 @@ class ObsServiceImpl:
         self._obs_seen_running: Optional[bool] = None
         self._obs_started_at = 0.0
         # Replay buffer saves: the last file and the callers waiting for the next one.
-        self._replay_lock = threading.Lock()
+        self._replay_lock = HubSafeLock()
         self._replay_waiters: List[concurrent.futures.Future[str]] = []
         self._last_replay_path = ""
 

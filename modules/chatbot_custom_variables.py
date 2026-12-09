@@ -42,6 +42,8 @@ import time
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 CUSTOM_VARIABLES_PATH = "chatbot_custom_variables"
@@ -692,7 +694,7 @@ def _evaluate_definition(definition: Dict[str, Any], context: Dict[str, Any], de
 _TWITCH_CACHE_SECONDS = 30.0
 _TWITCH_TIMEOUT_SECONDS = 8.0
 _twitch_cache: Dict[str, Any] = {}
-_twitch_cache_lock = threading.Lock()
+_twitch_cache_lock = HubSafeLock()
 
 
 def twitch_lookup_config(params: Dict[str, Any], context: Dict[str, Any], depth: int = 0) -> Dict[str, Any]:
@@ -756,7 +758,7 @@ def _evaluate_twitch(params: Dict[str, Any], context: Dict[str, Any], depth: int
 # Storage (cached)
 # --------------------------------------------------------------------------
 
-_cache_lock = threading.Lock()
+_cache_lock = HubSafeLock()
 _cache: Optional[Dict[str, Any]] = None
 _cache_failed_at = 0.0
 _FAILED_RETRY_SECONDS = 30.0

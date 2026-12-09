@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .connector_core import EventData
 from .connector_manager import get_manager
+from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
 
 logger = logging.getLogger(__name__)
@@ -791,7 +792,7 @@ _TEMPLATE_OUTPUT_DEDUPE_SEC = 1.0
 _TEMPLATE_OUTPUT_RESERVED = frozenset({"event_type", "timestamp", "source", "template", "output", "payload"})
 _VALUE_KEYS = ("value", "result", "winner", "label", "text", "name", "title")
 _recent_template_outputs: Dict[Tuple[str, str, str], float] = {}
-_template_output_lock = threading.Lock()
+_template_output_lock = HubSafeLock()
 
 
 def _template_output_fields(template: str, output: str, payload: Dict[str, Any]) -> Dict[str, Any]:

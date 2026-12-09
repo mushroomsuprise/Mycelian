@@ -19,9 +19,10 @@ import logging
 import os
 import random
 import re
-import threading
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ class AlertRules:
         return self.types.get(alert_type) or TypeRules()
 
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _cache: Optional[AlertRules] = None
 
 

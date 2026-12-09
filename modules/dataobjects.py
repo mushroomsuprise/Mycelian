@@ -44,6 +44,7 @@ from .encryption_utils import (
     ensure_encrypted,
     is_encrypted,
 )
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .notification_engine import nav_actions_settings, notify, notify_critical
 
 # How each settings blob is named in notifications ("Couldn't save your Twitch settings").
@@ -94,7 +95,7 @@ logger = logging.getLogger(__name__)
 
 # Serialize DiscordData DB read-modify-writes so a blank concurrent save cannot
 # overwrite a token that was just persisted on another thread.
-_discord_db_write_lock = threading.Lock()
+_discord_db_write_lock = HubSafeLock()
 # Set by StateManager.clear_fields when the user clears the Discord bot token: the next merged
 # write stores the blank token instead of keeping the old one.
 _discord_clear_token = threading.Event()
@@ -545,7 +546,7 @@ class StateManager:
     """
 
     def __init__(self):
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._state = {
             "twitch_data": {},
             "app_settings": {},

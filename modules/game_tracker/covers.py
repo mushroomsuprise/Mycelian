@@ -19,6 +19,8 @@ import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+from ..hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 COVER_DIR = os.path.join("data", "cache", "game_covers")
@@ -31,7 +33,7 @@ _SAFE_ID_RE = re.compile(r"[^A-Za-z0-9_.-]")
 DEFAULT_TTL_SEC = 30 * 24 * 3600
 DEFAULT_MISSING_TTL_SEC = 6 * 3600
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _index: Dict[str, Tuple[str, float, bool]] = {}  # key -> (source url, fetched at, ok)
 _loaded_from: Optional[str] = None
 _pending: set = set()

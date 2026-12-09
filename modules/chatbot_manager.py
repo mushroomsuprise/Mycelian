@@ -46,6 +46,7 @@ from .chatbot_core import (
     permission_allows,
     render_template,
 )
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .statistics_manager import get_statistics_manager
 from .notification_engine import nav_chatbot, notify, notify_critical
 from .path_utils import get_data_path
@@ -170,8 +171,8 @@ class GreetingFlagManager:
         self.file_path = Path(file_path)
         self.greeted_flags: Dict[str, bool] = {}  # user_id -> has_been_greeted
         self.last_reset_time: float = 0  # Global reset timestamp
-        self._lock = threading.RLock()
-        self._file_lock = threading.Lock()
+        self._lock = HubSafeRLock()
+        self._file_lock = HubSafeLock()
         self._dirty = False
         self._last_save = 0
         self._save_interval = 60  # Save every 60 seconds if dirty
@@ -375,12 +376,12 @@ class ChatbotManager:
         # Initialize flag manager for efficient default greeting tracking
         self.flag_manager = GreetingFlagManager()
 
-        self._lock = threading.RLock()
-        self._save_lock = threading.Lock()
+        self._lock = HubSafeRLock()
+        self._save_lock = HubSafeLock()
         self._save_dirty = False
         self._save_thread: Optional[threading.Thread] = None
         # Last JSON written per BotData path; unchanged blobs are skipped (DBX-04).
-        self._save_write_lock = threading.Lock()
+        self._save_write_lock = HubSafeLock()
         self._saved_json: Dict[str, str] = {}
         self._saved_backend: Any = None
         # BotData paths whose load failed (a failed read looks like empty data).
@@ -397,7 +398,7 @@ class ChatbotManager:
         # Stop flag per running timer thread, so a stopped thread never fires
         # again after a quick re-enable starts its replacement (TH-12).
         self._repeating_stops: Dict[str, threading.Event] = {}
-        self._scheduler_lock = threading.Lock()
+        self._scheduler_lock = HubSafeLock()
         # Kept for compatibility (status display); timers no longer wait.
         self._deferred_interval_events: List[ChatEvent] = []
 
@@ -2531,7 +2532,7 @@ class ChatbotManager:
 
 # Global instance
 _chatbot_manager = None
-_manager_lock = threading.Lock()
+_manager_lock = HubSafeLock()
 
 
 def _register_shutdown_flush(name: str, func) -> None:

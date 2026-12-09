@@ -40,6 +40,7 @@ from typing import Any, Dict, Optional, List, Tuple
 from dataclasses import dataclass, asdict
 from datetime import datetime
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .path_utils import get_data_path
 from .notification_engine import nav_actions_settings, notify, notify_critical
 
@@ -290,13 +291,13 @@ class SQLDatabase(DatabaseInterface):
             self.db_path = config.sql_database_path
         self.streamer_name = config.streamer_name
         self._connection = None
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._initialized = False
 
         # Connection pooling
         self._connection_pool = []
         self._pool_size = 3
-        self._pool_lock = threading.Lock()
+        self._pool_lock = HubSafeLock()
 
     def initialize(self) -> bool:
         """Initialize SQLite database and create tables"""
@@ -963,7 +964,7 @@ class FirebaseDatabase(DatabaseInterface):
         self._initialized = False
         self._connection_tested = False
         # One probe at a time; concurrent callers share its outcome (SU-04).
-        self._probe_lock = threading.Lock()
+        self._probe_lock = HubSafeLock()
         self._probe_flight: Optional[Dict[str, Any]] = None
 
     def _http_timeout(self) -> int:
@@ -2056,12 +2057,12 @@ class DatabaseManager:
     def __init__(self):
         self._config = DatabaseConfig()
         self._database: Optional[DatabaseInterface] = None
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._initialized = False
-        self._write_gen_lock = threading.Lock()
+        self._write_gen_lock = HubSafeLock()
         self._write_generation: Dict[str, int] = {}
-        self._path_write_locks: Dict[str, threading.Lock] = {}
-        self._listener_lock = threading.Lock()
+        self._path_write_locks: Dict[str, HubSafeLock] = {}
+        self._listener_lock = HubSafeLock()
         self._write_listeners: List[Any] = []
         # One "can't connect" notification per outage; reset on a successful connect.
         self._down_notified = False
@@ -2461,11 +2462,11 @@ class DatabaseManager:
             self._report_write_failure("Write", path)
         return ok
 
-    def _path_write_lock(self, path: str) -> threading.Lock:
+    def _path_write_lock(self, path: str) -> HubSafeLock:
         with self._write_gen_lock:
             lock = self._path_write_locks.get(path)
             if lock is None:
-                lock = threading.Lock()
+                lock = HubSafeLock()
                 self._path_write_locks[path] = lock
             return lock
 

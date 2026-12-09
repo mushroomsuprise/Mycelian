@@ -24,6 +24,8 @@ import time
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlencode
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 HELIX_USERS = "https://api.twitch.tv/helix/users"
@@ -39,7 +41,7 @@ _WARN_EVERY_SEC = 600  # a failing lookup is logged at most this often
 # login (spaces, other scripts) can't be looked up by name and keep their initial.
 _LOGIN_RE = re.compile(r"^[a-z0-9_]{1,25}$")
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _cache: Dict[str, Tuple[str, float]] = {}  # login -> (picture URL or "", fetched at)
 _pending: set = set()
 _loaded = False

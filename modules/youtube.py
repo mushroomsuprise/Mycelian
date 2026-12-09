@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import requests
 
 from .dataobjects import YouTubeData, state_manager
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -281,7 +282,7 @@ class YouTubeClient:
         self._last_api_success = False
         self._quota_exceeded_until = 0.0  # Timestamp when quota error expires
         self._excluded_video_ids_cache: Dict[str, set] = {}
-        self._refresh_lock = threading.Lock()
+        self._refresh_lock = HubSafeLock()
         self._live_running = False
         self._live_chat_id: Optional[str] = None
         self._live_page_token: Optional[str] = None

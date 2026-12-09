@@ -13,10 +13,12 @@ import logging
 import threading
 from typing import Any, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
-_oauth_lock = threading.Lock()
-_oauth_handoff_lock = threading.Lock()
+_oauth_lock = HubSafeLock()
+_oauth_handoff_lock = HubSafeLock()
 _active_authenticator: Any = None
 
 

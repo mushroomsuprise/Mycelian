@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import logging
 import random
-import threading
 import time
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,7 @@ def _int(value: Any, default: int = 0) -> int:
 
 class ViewerQueue:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = QueueSettings()
         self.is_open = False
@@ -342,7 +343,7 @@ def _minigame_wants(cmd: str) -> bool:
 
 
 _instance: Optional[ViewerQueue] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_viewer_queue() -> ViewerQueue:

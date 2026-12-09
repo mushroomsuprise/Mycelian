@@ -14,15 +14,15 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 from typing import Any, Dict, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
 from .path_utils import get_data_path
 
 logger = logging.getLogger(__name__)
 
 _FILENAME = "template_preview_settings.json"
-_SAVE_LOCK = threading.Lock()
+_SAVE_LOCK = HubSafeLock()
 
 _DEFAULTS: Dict[str, Any] = {
     "enable_preview_sounds": True,

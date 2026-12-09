@@ -36,11 +36,11 @@ import json
 import logging
 import os
 import tempfile
-import threading
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict
 
+from .hub_safe_lock import HubSafeRLock
 from .path_utils import get_data_path
 from .database_manager import normalize_firebase_database_url
 from .notification_engine import nav_actions_settings, notify_critical
@@ -80,7 +80,7 @@ class ConfigManager:
             self.config_path = Path(config_path)
         self._config: Optional[AppConfig] = None
         self._initialized = False
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
     
     def initialize(self) -> bool:
         """Initialize the configuration manager"""

@@ -46,6 +46,10 @@ class FakeTimer:
         if self.deactivate_error:
             raise self.deactivate_error
 
+    # NiceGUI's deactivate() only pauses a timer; the updater stops its timers with
+    # cancel(). Both count as stopping it here.
+    cancel = deactivate
+
     @property
     def active(self):
         return self._active
@@ -351,9 +355,9 @@ def modal(mgr, monkeypatch):
 
 def run_check(mgr, sched, manual):
     mgr.trigger_check_and_prompt(manual=manual)
-    poll, safety = sched[0], sched[1]
-    assert poll.interval == 0.2 and safety.interval == 1.0
-    return poll, safety
+    (poll,) = sched  # one poll timer; it cancels itself when the check ends
+    assert poll.interval == 0.2
+    return poll
 
 
 def test_trigger_skips_when_running_or_dialog_open(mgr, sched, client):
@@ -389,22 +393,24 @@ def test_trigger_unknown_version(mgr, sched, settings, notes, client, manual, no
 
 def test_trigger_auto_finds_update(mgr, sched, settings, notes, client, checker, modal, sync_threads):
     checker.result = INFO
-    poll, safety = run_check(mgr, sched, manual=False)
+    poll = run_check(mgr, sched, manual=False)
     assert mgr.is_checking is True
     assert checker.calls == [("1.0.0", False)]
-    assert poll.fn() is False
+    poll.fn()
     assert modal == [(INFO, False)]
     assert mgr.last_check_result == "available" and mgr.available_update is INFO
     assert mgr._automatic_startup_check_done is True and mgr.is_checking is False
     assert notes.works == []
-    assert safety.fn() is False and poll.deactivated == 1
+    assert poll.deactivated == 1
+    poll.fn()  # a tick already queued when it was cancelled does nothing
+    assert modal == [(INFO, False)] and poll.deactivated == 1
 
 
 def test_trigger_auto_suppressed_records_but_does_not_prompt(mgr, sched, settings, notes, client, checker, modal,
                                                              sync_threads):
     checker.result = INFO
     mgr._session_suppressed = True
-    poll, _ = run_check(mgr, sched, manual=False)
+    poll = run_check(mgr, sched, manual=False)
     poll.fn()
     assert modal == [] and mgr.last_check_result == "available"
 
@@ -412,7 +418,7 @@ def test_trigger_auto_suppressed_records_but_does_not_prompt(mgr, sched, setting
 def test_trigger_manual_finds_update(mgr, sched, settings, notes, client, checker, modal, sync_threads):
     checker.result = INFO
     mgr._session_suppressed = True  # manual checks ignore the session decline
-    poll, _ = run_check(mgr, sched, manual=True)
+    poll = run_check(mgr, sched, manual=True)
     assert checker.calls == [("1.0.0", True)]
     (work,) = notes.works
     assert work.title == "Checking for updates" and work.source == "updates"
@@ -423,7 +429,7 @@ def test_trigger_manual_finds_update(mgr, sched, settings, notes, client, checke
 
 
 def test_trigger_manual_up_to_date(mgr, sched, settings, notes, client, checker, modal, sync_threads):
-    poll, _ = run_check(mgr, sched, manual=True)
+    poll = run_check(mgr, sched, manual=True)
     poll.fn()
     (call,) = notes.works[0].calls
     assert call[:3] == ("done", "You're up to date", "Mycelian 1.0.0 is the latest version.")
@@ -431,7 +437,7 @@ def test_trigger_manual_up_to_date(mgr, sched, settings, notes, client, checker,
 
 
 def test_trigger_auto_up_to_date(mgr, sched, settings, notes, client, checker, modal, sync_threads):
-    poll, _ = run_check(mgr, sched, manual=False)
+    poll = run_check(mgr, sched, manual=False)
     poll.fn()
     assert mgr.last_check_result == "up_to_date" and mgr._automatic_startup_check_done is True
 
@@ -439,8 +445,9 @@ def test_trigger_auto_up_to_date(mgr, sched, settings, notes, client, checker, m
 @pytest.mark.parametrize("manual", [True, False])
 def test_trigger_reports_fetch_error(mgr, sched, settings, notes, client, checker, modal, sync_threads, manual):
     checker.error = ("GitHub is limiting requests right now.", "HTTP 403")
-    poll, _ = run_check(mgr, sched, manual=manual)
-    assert poll.fn() is False
+    poll = run_check(mgr, sched, manual=manual)
+    poll.fn()
+    assert poll.deactivated == 1
     assert mgr.last_check_result == "error" and mgr.last_check_error == "GitHub is limiting requests right now."
     if manual:
         (call,) = notes.works[0].calls
@@ -453,7 +460,7 @@ def test_trigger_reports_fetch_error(mgr, sched, settings, notes, client, checke
 
 def test_trigger_worker_exception(mgr, sched, settings, notes, client, checker, modal, sync_threads):
     checker.raise_exc = ValueError("bad json")
-    poll, _ = run_check(mgr, sched, manual=True)
+    poll = run_check(mgr, sched, manual=True)
     poll.fn()
     (call,) = notes.works[0].calls
     assert call[0] == "fail" and call[2] == "Something went wrong while checking."
@@ -461,13 +468,17 @@ def test_trigger_worker_exception(mgr, sched, settings, notes, client, checker, 
 
 
 @pytest.mark.parametrize("manual", [True, False])
-def test_trigger_poll_waits_then_times_out(mgr, sched, settings, notes, client, checker, held_threads, manual):
-    poll, safety = run_check(mgr, sched, manual=manual)
-    assert poll.fn() is True  # worker not finished yet
-    assert safety.fn() is True
-    for _ in range(148):
-        poll.fn()
-    assert poll.fn() is False  # 150th poll
+def test_trigger_poll_waits_then_times_out(mgr, sched, settings, notes, client, checker, held_threads, manual,
+                                          monkeypatch):
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(up.time, "monotonic", lambda: clock["now"])
+    poll = run_check(mgr, sched, manual=manual)
+    poll.fn()  # worker not finished yet
+    assert mgr.is_checking is True and poll.deactivated == 0
+    clock["now"] += up.CHECK_TIMEOUT_SECONDS
+    poll.fn()
+    assert poll.deactivated == 1
+    poll.fn()  # reported once
     assert mgr.last_check_result == "error" and mgr.last_check_error == "The update check timed out"
     assert mgr.is_checking is False
     if manual:
@@ -477,32 +488,34 @@ def test_trigger_poll_waits_then_times_out(mgr, sched, settings, notes, client, 
         assert mgr._automatic_startup_check_done is True
 
 
-def test_trigger_safety_timer_stop_error(mgr, sched, settings, notes, client, checker, held_threads, caplog):
-    poll, safety = run_check(mgr, sched, manual=False)
+def test_trigger_poll_timer_cancel_error(mgr, sched, settings, notes, client, checker, held_threads, caplog):
+    poll = run_check(mgr, sched, manual=False)
     held_threads[0].target()  # worker finishes
     poll.deactivate_error = RuntimeError("already gone")
     with caplog.at_level(logging.DEBUG, logger=up.logger.name):
-        assert safety.fn() is False
-    assert "Error stopping timer: already gone" in caplog.text
+        poll.fn()
+    assert "error stopping check timer: already gone" in caplog.text
+    assert mgr.is_checking is False and mgr.last_check_result == "up_to_date"
 
 
 def test_trigger_poll_exception(mgr, sched, settings, notes, client, checker, sync_threads, monkeypatch):
-    poll, _ = run_check(mgr, sched, manual=True)
+    poll = run_check(mgr, sched, manual=True)
 
     def boom(*a, **k):
         raise RuntimeError("record failed")
 
     monkeypatch.setattr(mgr, "_record_check", boom)
-    assert poll.fn() is False
+    poll.fn()
     (call,) = notes.works[0].calls
     assert call[0] == "fail" and call[3]["details"] == "RuntimeError: record failed"
     assert mgr.is_checking is False
 
 
 def test_trigger_poll_exception_auto(mgr, sched, settings, notes, client, checker, sync_threads, monkeypatch):
-    poll, _ = run_check(mgr, sched, manual=False)
+    poll = run_check(mgr, sched, manual=False)
     monkeypatch.setattr(mgr, "_record_check", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
-    assert poll.fn() is False and mgr.is_checking is False
+    poll.fn()
+    assert mgr.is_checking is False and poll.deactivated == 1
 
 
 def test_trigger_setup_exception_fails_work(mgr, settings, notes, client, checker, sync_threads, monkeypatch):

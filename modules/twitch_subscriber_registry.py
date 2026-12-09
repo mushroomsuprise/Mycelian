@@ -18,6 +18,8 @@ import time
 from collections import deque
 from typing import Optional, Set
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 _NEW_SUB_ALERT_DEDUP_SECONDS = 60.0
@@ -59,19 +61,19 @@ class SubscriberRegistry:
     """Ever-subscribed user registry backed by SQLite + in-memory sets."""
 
     def __init__(self, db_path: Optional[str] = None) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._user_ids: Set[str] = set()
         self._user_logins: Set[str] = set()
         self._session_helix_ready = False
         self._helix_snapshot_forbidden = False
         self._recent_new_sub_alerts: dict[str, float] = {}
         self._pending_tasks: dict[str, asyncio.Task] = {}
-        self._sync_lock = threading.Lock()
+        self._sync_lock = HubSafeLock()
         # DB writes run in call order on one reused connection. Calls from an
         # asyncio loop (EventSub chat) are queued for a writer thread so the
         # loop never waits on SQLite; other callers write before returning.
-        self._write_lock = threading.Lock()
-        self._queue_lock = threading.Lock()
+        self._write_lock = HubSafeLock()
+        self._queue_lock = HubSafeLock()
         self._pending_writes: deque = deque()
         self._write_conn: Optional[sqlite3.Connection] = None
         self._writer_wake = threading.Event()

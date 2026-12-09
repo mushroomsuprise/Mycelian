@@ -10,6 +10,8 @@ import threading
 import time
 from typing import Any, Optional, Set
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 _MODERATOR_CACHE_TTL_SECONDS = 1800
@@ -21,13 +23,13 @@ class ModeratorCache:
     """In-memory cache of moderator user IDs for the connected broadcaster."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
         self._moderator_ids: Set[str] = set()
         self._last_fetch: float = 0
         self._last_fetch_success: bool = False
         self._ttl = _MODERATOR_CACHE_TTL_SECONDS
         self._failure_ttl = _MODERATOR_CACHE_FAILURE_TTL_SECONDS
-        self._refresh_lock = threading.Lock()
+        self._refresh_lock = HubSafeLock()
 
     def _effective_ttl(self) -> float:
         if self._last_fetch_success:

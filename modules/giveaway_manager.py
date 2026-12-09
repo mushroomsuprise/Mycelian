@@ -10,10 +10,11 @@ from __future__ import annotations
 import logging
 import random
 import re
-import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ class GiveawayEntry:
 
 
 _giveaway_manager: Optional["GiveawayManager"] = None
-_giveaway_lock = threading.Lock()
+_giveaway_lock = HubSafeLock()
 
 
 def get_giveaway_manager() -> "GiveawayManager":
@@ -68,7 +69,7 @@ class GiveawayManager:
     """Thread-safe giveaway state and operations."""
 
     def __init__(self):
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._accepting_entries = False
         self._started_at = 0.0
         self._last_draw: Dict[str, Any] = {}
@@ -77,7 +78,7 @@ class GiveawayManager:
         self._last_error: str = ""
         # Config writes run after the state lock is released so chat entries never
         # wait on the DB. The sequence keeps the newest snapshot last (TH-06).
-        self._write_lock = threading.Lock()
+        self._write_lock = HubSafeLock()
         self._save_seq = 0
         self._written_seq = 0
         # Config as loaded when the stored copy could not be read (a failed read

@@ -5,10 +5,10 @@
 from __future__ import annotations
 
 import logging
-import threading
 from typing import Any, Callable, Dict, List, Optional, Type
 
 from ..database_manager import database_manager
+from ..hub_safe_lock import HubSafeRLock
 from .base import GameHook, HookUiMetadata
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ _HOOK_TYPES: Dict[str, Type[Any]] = {}
 
 _enabled_cache: Dict[str, bool] = {}
 _enabled_cache_loaded = False
-_enabled_cache_lock = threading.RLock()
+_enabled_cache_lock = HubSafeRLock()
 
 
 def _register_hook(cls: Type[Any]) -> Type[Any]:

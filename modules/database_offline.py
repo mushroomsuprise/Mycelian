@@ -22,6 +22,8 @@ import time
 from collections import OrderedDict
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 RETRY_SEC = 10.0
@@ -42,13 +44,13 @@ class OfflineWrites:
         self._write = write
         self._reachable = backend_reachable
         self._label = label
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._pending: "OrderedDict[str, Tuple[str, Any]]" = OrderedDict()
         self._offline = False
         self._since = 0.0
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
-        self._flushing = threading.Lock()
+        self._flushing = HubSafeLock()
 
     # ----- state -----
 

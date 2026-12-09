@@ -25,6 +25,7 @@ import requests
 import websocket
 
 from .donation_settings import clear_secret, get_settings, set_status, update_settings
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ CHANNELS_ME = "https://api.streamelements.com/kappa/v2/channels/me"
 TIP_TOPICS = ("channel.tips", "channel.tips.moderation")
 
 _client: Optional["StreamElementsClient"] = None
-_start_lock = threading.Lock()
+_start_lock = HubSafeLock()
 
 
 
@@ -247,7 +248,7 @@ class StreamElementsClient:
         self._gate = TipGate()
         self._reconnect_token = ""
         self._realtime_authenticated = False
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
 
     def status(self) -> str:
         return get_settings().streamelements_connection_status or "Disconnected"

@@ -62,6 +62,7 @@ from twitchAPI.oauth import UserAuthenticator
 from twitchAPI.type import AuthScope, InvalidRefreshTokenException, MissingScopeException
 from urllib.parse import parse_qs, urlparse
 
+from .hub_safe_lock import HubSafeLock
 from .twitch_chat_commands import is_allowed_slash_message
 
 from . import (
@@ -667,12 +668,12 @@ _RECENT_GIFT_RECIPIENT_TTL_SECONDS = 5.0
 # Pending qty==1 gifts waiting for a recipient name.
 # Each entry: {alert, gifter_login, gifter_id, created_at, task, resolved}
 _pending_single_gifts: list = []
-_pending_single_gifts_lock = threading.Lock()
+_pending_single_gifts_lock = HubSafeLock()
 
 # Recipients observed before the matching channel.subscription.gift event.
 # Each entry: {recipient, gifter_login, gifter_id, ts}
 _recent_gift_recipients: list = []
-_recent_gift_recipients_lock = threading.Lock()
+_recent_gift_recipients_lock = HubSafeLock()
 
 
 def _normalize_gift_match_key(value: Optional[str]) -> str:
@@ -883,7 +884,7 @@ def _show_sub_duration() -> bool:
 # a duration when every gift in it reported the same one.
 _GIFT_DURATION_NOTICE_TTL_SECONDS = 30.0
 _GIFT_DURATION_WATCH_SECONDS = 60.0
-_gift_duration_lock = threading.Lock()
+_gift_duration_lock = HubSafeLock()
 # {gifter_login, gifter_id, anonymous, tier, duration, community_gift_id, recipient, ts}
 _gift_duration_notices: list = []
 # Gift alerts emitted before their notices: {alert, gifter_login, gifter_id, anonymous,
@@ -1408,7 +1409,7 @@ class TwitchPermissionError(Exception):
 
 # Global flag to track initialization status
 _initialized = False
-_init_lock = threading.Lock()
+_init_lock = HubSafeLock()
 _staging_complete = threading.Event()
 
 # Global flag to track Twitch API connection status
@@ -1878,7 +1879,7 @@ class Twitch_API:
         )
 
         # Token refresh synchronization
-        self._refresh_lock = threading.Lock()
+        self._refresh_lock = HubSafeLock()
         self._last_refresh_attempt = None
         self._health_stop = threading.Event()
         self._connection_epoch = 0
@@ -1888,7 +1889,7 @@ class Twitch_API:
         self._last_revocation_reconnect = None
         # Serializes reconnect() so health-check, revocation, and 401 paths
         # don't spawn overlapping init threads.
-        self._reconnect_lock = threading.Lock()
+        self._reconnect_lock = HubSafeLock()
         self._reconnect_in_progress = False
         self._eventsub_reconnecting_since: Optional[float] = None
         # True when the last token refresh failed for a network reason (try again later, no sign-in).
@@ -6741,7 +6742,7 @@ class Twitch_API:
 _CHANNEL_POINTS_ICON_CACHE: dict[str, tuple[float, dict[str, str]]] = {}
 _CHANNEL_POINTS_ICON_CACHE_TTL = 3600.0
 _channel_points_unlocked: bool | None = None
-_channel_points_fetch_lock = threading.Lock()
+_channel_points_fetch_lock = HubSafeLock()
 
 # Twitch's website client id. gql.twitch.tv rejects third-party Helix client ids
 # and user tokens. The currency icon is public, so this call sends no Authorization.
@@ -7139,7 +7140,7 @@ def update_point_reward(reward_id: str, reward_data: dict):
 # Twitch shoutout limits: one every 2 minutes, and one per target streamer per hour.
 _SHOUTOUT_GLOBAL_COOLDOWN_SEC = 120.0
 _SHOUTOUT_TARGET_COOLDOWN_SEC = 3600.0
-_shoutout_lock = threading.Lock()
+_shoutout_lock = HubSafeLock()
 _shoutout_last_any = 0.0
 _shoutout_last_by_target: Dict[str, float] = {}
 

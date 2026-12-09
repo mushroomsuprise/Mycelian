@@ -20,6 +20,8 @@ import time
 from collections import OrderedDict
 from typing import Any, Dict, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 VIDEO_TYPES = {
@@ -33,7 +35,7 @@ _KEEP = 12  # registered replays kept servable
 SAVE_TIMEOUT_S = 12.0
 MODES = ("save", "last")
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _files: "OrderedDict[str, str]" = OrderedDict()
 
 

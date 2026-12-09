@@ -22,6 +22,8 @@ import time
 from datetime import datetime
 from typing import Any, Callable, Dict, Optional
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 OBS_EVERY_S = 1.5
@@ -64,7 +66,7 @@ def _timestamp(value: Any) -> Optional[float]:
 class StreamHealth:
     def __init__(self, clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time) -> None:
         self.clock, self.wall = clock, wall
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
         self._refreshing = False
         self._due = {"obs": 0.0, "session": 0.0, "twitch": 0.0}
         self._prev_bytes: Optional[tuple] = None  # (monotonic, outputBytes)
@@ -262,7 +264,7 @@ class StreamHealth:
 
 
 _instance: Optional[StreamHealth] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_stream_health() -> StreamHealth:

@@ -38,11 +38,12 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union, ClassVar
 
 from . import database_manager
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
 
-_ALERT_ID_LOCK = threading.Lock()
+_ALERT_ID_LOCK = HubSafeLock()
 _ALERT_ID_LAST_MS = 0
 _ALERT_ID_COUNTER = 0
 
@@ -207,7 +208,7 @@ class AlertStateManager:
     """
 
     def __init__(self):
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._alert_state = {
             "bits": {},
             "bit_ranges": {},
@@ -260,7 +261,7 @@ class AlertStateManager:
         self.last_write_error: str = ""
         self._resub_fallback_enabled: Optional[bool] = None
         self._startup_trim_done = False
-        self._trim_lock = threading.Lock()
+        self._trim_lock = HubSafeLock()
         self._trim_cancel = threading.Event()
         self._trim_pending = False
         self._trim_thread: Optional[threading.Thread] = None
@@ -274,7 +275,7 @@ class AlertStateManager:
         # included, so an empty collection is not re-read on every alert.
         # Writes from outside this manager drop the affected keys (see
         # _on_database_write), which brings back today's re-read for them.
-        self._loaded_lock = threading.Lock()
+        self._loaded_lock = HubSafeLock()
         self._loaded_state_keys: set = set()
         # Collections whose read failed: never written back until a read works.
         self._unreadable_state_keys: set = set()
@@ -286,7 +287,7 @@ class AlertStateManager:
         # Config writes run in mutation order on one thread, after the alert
         # lock is released, so readers never wait on database I/O.
         self._write_queue: "queue.Queue" = queue.Queue()
-        self._writer_lock = threading.Lock()
+        self._writer_lock = HubSafeLock()
         self._writes_idle = threading.Condition(self._writer_lock)
         self._pending_writes = 0
         self._writer_thread: Optional[threading.Thread] = None

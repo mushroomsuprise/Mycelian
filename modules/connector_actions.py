@@ -29,7 +29,6 @@ import logging
 import os
 import random
 import subprocess
-import threading
 from dataclasses import dataclass, field, fields
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -50,6 +49,7 @@ from .connector_placeholders import (
     substitute_shell_placeholders,
     substitute_url_placeholders,
 )
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -1465,7 +1465,7 @@ class AudioControlAction(BaseAction):
     # Pending restores (also stopped by the connector manager on shutdown).
     _active_restoration_tasks: Dict[str, asyncio.Task] = None
     _audio_change_registry: Dict[str, AudioChangeEntry] = None
-    _registry_lock = threading.Lock()
+    _registry_lock = HubSafeLock()
 
     def __post_init__(self):
         self.action_type = ActionType.AUDIO_CONTROL

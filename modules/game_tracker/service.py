@@ -26,6 +26,8 @@ from .speedrun import LSS_EXTENSIONS, TIMINGS, SpeedrunLink, SpeedrunWatcher, re
 from .models import PLATFORMS, PSN, STEAM, GameEvent, TrackedGame, TrackerSettings
 from .store import GameTrackerStore, get_store
 
+from ..hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 _view_writer = None
 
@@ -52,7 +54,7 @@ class GameTrackerService:
         self._queues: Dict[str, "queue.Queue[Tuple[str, Any]]"] = {p: queue.Queue() for p in PLATFORMS}
         self._threads: Dict[str, threading.Thread] = {}
         self._status: Dict[str, Dict[str, Any]] = {p: _blank_status() for p in PLATFORMS}
-        self._status_lock = threading.Lock()
+        self._status_lock = HubSafeLock()
         self._listeners: List[Callable[[], None]] = []
         self._summary: Optional[Tuple[float, Dict[str, Any]]] = None
         self._settings: Optional[TrackerSettings] = None
@@ -792,7 +794,7 @@ class _SteamClientHolder:
 
 
 _service: Optional[GameTrackerService] = None
-_service_lock = threading.Lock()
+_service_lock = HubSafeLock()
 
 
 def get_service() -> GameTrackerService:

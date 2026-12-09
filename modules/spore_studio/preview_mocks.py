@@ -22,14 +22,15 @@ from __future__ import annotations
 
 import logging
 import random
-import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+
+from ..hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
 _preview_queue_seq = 0
-_preview_queue_seq_lock = threading.Lock()
+_preview_queue_seq_lock = HubSafeLock()
 
 
 def _assign_preview_alert_queue_seq() -> int:

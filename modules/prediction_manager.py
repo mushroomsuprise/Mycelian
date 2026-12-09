@@ -16,12 +16,12 @@ from __future__ import annotations
 import copy
 import logging
 import os
-import threading
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import twitch_predictions as tp
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +116,7 @@ def format_message(text: str, snapshot: Dict[str, Any]) -> str:
 
 
 _manager: Optional["PredictionManager"] = None
-_manager_lock = threading.Lock()
+_manager_lock = HubSafeLock()
 
 
 def get_prediction_manager() -> "PredictionManager":
@@ -131,7 +131,7 @@ class PredictionManager:
     """Thread-safe prediction setups (per overlay) and the one live prediction."""
 
     def __init__(self, *, persist: bool = True):
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._persist_enabled = persist
         self._configs: Dict[str, Dict[str, Any]] = {}
         self._last_template: str = ""

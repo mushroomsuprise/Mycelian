@@ -33,6 +33,8 @@ import time
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 _SETTINGS_PATH = "Chatbot/MiniGames/settings"
@@ -252,7 +254,7 @@ def _fmt(template: str, **values: Any) -> str:
 
 class MiniGames:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = GameSettings()
         self.trivia_sets: List[Dict[str, Any]] = [dict(DEFAULT_TRIVIA_SET)]
@@ -900,7 +902,7 @@ class MiniGames:
 
 
 _instance: Optional[MiniGames] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_minigames() -> MiniGames:

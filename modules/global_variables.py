@@ -19,6 +19,8 @@ import threading
 import time
 from typing import Any, Dict, Optional, Union
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 DB_PATH = "Connectors/GlobalVariables"
@@ -76,7 +78,7 @@ def _tidy(num: float) -> Number:
 
 class GlobalVariables:
     def __init__(self) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._values: Dict[str, Any] = {}
         self._loaded = False
         self._retry_at = 0.0
@@ -267,7 +269,7 @@ def _emit_changed(name: str, value: Any, old: Any, deleted: bool = False) -> Non
 
 
 _instance: Optional[GlobalVariables] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_global_variables() -> GlobalVariables:

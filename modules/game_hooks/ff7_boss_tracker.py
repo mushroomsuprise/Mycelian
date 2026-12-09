@@ -5,8 +5,9 @@
 from __future__ import annotations
 
 import logging
-import threading
 from typing import Any, Dict, List, Tuple
+
+from ..hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,7 @@ def ff7_boss_match_sets_from_config(config: Dict[str, Any]) -> Tuple[frozenset[s
 
 class Ff7BossTracker:
     def __init__(self, name_substrings: frozenset[str], name_excludes: frozenset[str]) -> None:
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
         self._substr = name_substrings
         self._exclude = name_excludes
         self._boss_names: List[str] = []

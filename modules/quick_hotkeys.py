@@ -10,8 +10,9 @@ the listener runs those actions itself (see :mod:`modules.quick_actions`).
 from __future__ import annotations
 
 import logging
-import threading
 from typing import Dict, List
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ DB_PATH = "App/QuickHotkeys"
 PREFIX = "quick:"
 MAX_ROWS = 30
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _registered: List[Dict[str, str]] = []
 
 

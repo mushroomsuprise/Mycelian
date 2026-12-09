@@ -35,11 +35,11 @@ SOFTWARE.
 import json
 import logging
 import os
-import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from nicegui import background_tasks, run, ui
+from ..hub_safe_lock import HubSafeLock
 from ..ui_tooltip import clickable
 from nicegui.elements.mixins.text_element import TextElement
 
@@ -332,7 +332,7 @@ def _engine_generation() -> Any:
 
 # ------------------------------------------------------------------ live updates
 
-_dirty_lock = threading.Lock()
+_dirty_lock = HubSafeLock()
 _dirty_names: set = set()
 _dirty_state = {"all": False}
 

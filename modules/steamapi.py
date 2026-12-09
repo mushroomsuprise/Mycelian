@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import threading
 import time
 from typing import Any
 
@@ -24,6 +23,7 @@ from urllib.parse import urlencode
 import requests
 
 from . import api_usage
+from .hub_safe_lock import HubSafeRLock
 from .steam_data import SteamData
 
 logger = logging.getLogger(__name__)
@@ -256,7 +256,7 @@ class SteamClient:
         self.steam_id = (steam_id or "").strip() or None
         self.connected = False
         self.steam_data = SteamData(connection_status="Not Connected" if not self.api_key else "Disconnected")
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._client: _TimeoutClient | None = None
         self._users: Users | None = None
         self._apps: Apps | None = None

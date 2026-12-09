@@ -35,6 +35,7 @@ from urllib.parse import quote
 import aiohttp
 
 from . import update_sync
+from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_settings, notify, notify_progress
 from .ui_timer import app_schedule
 from packaging.version import \
@@ -49,7 +50,7 @@ GITHUB_API_BASE = "https://api.github.com"
 
 # Shared GitHub releases/latest cache (avoids duplicate startup fetches)
 _GITHUB_RELEASE_CACHE_TTL_SEC = 60.0
-_github_release_cache_lock = threading.Lock()
+_github_release_cache_lock = HubSafeLock()
 _github_release_cache: Optional[Tuple[float, Optional[Dict[str, Any]]]] = None
 # The first release whose updater can install an arbitrary release. Older tags have
 # no per-file manifest this updater understands, so they are never offered.
@@ -510,6 +511,9 @@ STARTUP_SETTLE_SECONDS = 10.0
 PRE_CHECK_DELAY_SECONDS = 3.0
 # Start periodic timer scheduling shortly after on_ui_ready (reads settings from state).
 PERIODIC_SCHEDULE_DELAY_SECONDS = 3.0
+# A check that has not answered by then is reported as timed out (the worker's own
+# HTTP timeouts normally end it sooner).
+CHECK_TIMEOUT_SECONDS = 30.0
 
 
 def _connected_client():
@@ -660,7 +664,7 @@ class UpdateManager:
                 logger.info("UpdateManager: auto-update disabled; stopping periodic checks")
                 if self._periodic_timer:
                     try:
-                        self._periodic_timer.deactivate()
+                        self._periodic_timer.cancel()
                     except Exception:
                         pass
                     self._periodic_timer = None
@@ -671,7 +675,7 @@ class UpdateManager:
 
             if self._periodic_timer:
                 try:
-                    self._periodic_timer.deactivate()
+                    self._periodic_timer.cancel()
                 except Exception:
                     pass
                 self._periodic_timer = None
@@ -702,9 +706,25 @@ class UpdateManager:
         logger.info("UpdateManager: update check requested (manual=%s)", manual)
         if self._check_running:
             logger.info("UpdateManager: check already running; skipping")
+            if manual:
+                notify(
+                    "Mycelian is already checking GitHub. The result will appear here shortly.",
+                    type="info",
+                    source="updates",
+                    title="Already checking for updates",
+                    dedupe_key="updates:check_running",
+                )
             return
         if self._dialog_is_open():
             logger.info("UpdateManager: update dialog already open; skipping")
+            if manual:
+                notify(
+                    "Close the update window that's already open, then try again.",
+                    type="info",
+                    source="updates",
+                    title="An update window is already open",
+                    dedupe_key="updates:dialog_open",
+                )
             return
         work = None
         try:
@@ -762,30 +782,45 @@ class UpdateManager:
             t = threading.Thread(target=worker, daemon=True)
             t.start()
 
-            poll_counter = {"count": 0}
-            max_polls = 150  # ~30s at 0.2s interval
+            # NiceGUI timers ignore the callback's return value, so the poll timer
+            # has to be cancelled explicitly. One timer, one finish path: an
+            # earlier second "safety" timer could pause the poll after the worker
+            # finished but before its result was read, leaving the check marked
+            # as running forever (About tab stuck on "Checking for updates…").
+            deadline = time.monotonic() + CHECK_TIMEOUT_SECONDS
+            poll_state: Dict[str, Any] = {"timer": None, "finished": False}
+
+            def finish() -> None:
+                poll_state["finished"] = True
+                self._check_running = False
+                timer = poll_state.get("timer")
+                poll_state["timer"] = None
+                if timer is not None:
+                    try:
+                        timer.cancel()
+                    except Exception as e:
+                        logger.debug(f"UpdateManager: error stopping check timer: {e}")
 
             def poll_result():
+                if poll_state["finished"]:
+                    return
                 try:
-                    poll_counter["count"] += 1
-                    if poll_counter["count"] >= max_polls:
+                    if not result_holder["completed"]:
+                        if time.monotonic() < deadline:
+                            return
                         logger.warning("UpdateManager: update check timed out")
                         self._record_check("error", error="The update check timed out")
                         if manual:
                             work.done(
                                 "The update check timed out",
-                                "GitHub didn't answer within 30 seconds.",
+                                f"GitHub didn't answer within {CHECK_TIMEOUT_SECONDS:.0f} seconds.",
                                 type="warning",
                                 hint="Check your internet connection, then try again from Settings → About.",
                                 actions=nav_actions_settings("About"),
                             )
                         else:
                             self._automatic_startup_check_done = True
-                        self._check_running = False
-                        return False
-
-                    if not result_holder["completed"]:
-                        return True
+                        return
 
                     if result_holder["error"]:
                         message, details = result_holder["error"]
@@ -800,45 +835,31 @@ class UpdateManager:
                             )
                         else:
                             self._automatic_startup_check_done = True
-                        self._check_running = False
-                        return False
+                        return
 
                     update_info = result_holder["update_info"]
                     self._record_check("available" if update_info else "up_to_date", update_info)
+                    if not manual:
+                        self._automatic_startup_check_done = True
                     if update_info and (manual or not self._session_suppressed):
                         if manual:
                             work.close()  # the update window takes over
                         self._show_update_modal(update_info, manual=manual)
                     elif manual:
                         work.done("You're up to date", f"Mycelian {current_app_version} is the latest version.")
-                    if not manual:
-                        self._automatic_startup_check_done = True
-                    self._check_running = False
-                    return False
                 except Exception as e:
                     logger.error(f"UpdateManager: poll_result error: {e}", exc_info=True)
-                    if manual:
-                        work.fail("Couldn't check for updates", "Something went wrong while checking.",
-                                  hint="Try again from Settings → About.", details=f"{type(e).__name__}: {e}")
-                    self._check_running = False
-                    return False
+                    if manual and work is not None:
+                        try:
+                            work.fail("Couldn't check for updates", "Something went wrong while checking.",
+                                      hint="Try again from Settings → About.", details=f"{type(e).__name__}: {e}")
+                        except Exception:
+                            pass
+                finally:
+                    if result_holder["completed"] or time.monotonic() >= deadline:
+                        finish()
 
-            # Create a timer that will keep checking until poll_result returns False
-            update_timer = app_schedule(0.2, poll_result)
-            
-            # Add a safety mechanism to ensure the timer stops after completion
-            def ensure_timer_stops():
-                if result_holder["completed"] and update_timer:
-                    try:
-                        update_timer.deactivate()
-                        logger.debug("UpdateManager: Ensured update check timer is stopped")
-                    except Exception as e:
-                        logger.debug(f"UpdateManager: Error stopping timer: {e}")
-                    return False
-                return not result_holder["completed"]
-            
-            # Safety timer that runs for longer intervals to ensure cleanup
-            app_schedule(1.0, ensure_timer_stops)
+            poll_state["timer"] = app_schedule(0.2, poll_result)
         except Exception as e:
             logger.error(f"UpdateManager.trigger_check_and_prompt error: {e}", exc_info=True)
             if work is not None:
@@ -910,7 +931,7 @@ class UpdateManager:
             timer = state.get("timer")
             if timer is not None:
                 try:
-                    timer.deactivate()
+                    timer.cancel()
                 except Exception:
                     pass
                 state["timer"] = None
@@ -1021,7 +1042,7 @@ class UpdateManager:
                 return
             timer = loading["timer"]
             if timer is not None:
-                timer.deactivate()
+                timer.cancel()
                 loading["timer"] = None
             if loading["cancelled"] or dialog.is_gone:
                 return
@@ -1159,15 +1180,12 @@ class UpdateManager:
                 timer = poll_holder.get("timer")
                 if timer is None:
                     return
-                try:
-                    timer.active = False
-                except Exception:
-                    pass
-                try:
-                    timer.deactivate()
-                except Exception:
-                    pass
                 poll_holder["timer"] = None
+                # deactivate() only pauses a NiceGUI timer; cancel() ends its loop.
+                try:
+                    timer.cancel()
+                except Exception:
+                    pass
 
             def retry() -> None:
                 self._begin_install(dialog, release, downgrade=downgrade)
@@ -1249,7 +1267,7 @@ class UpdateManager:
     def _cancel_periodic(self) -> None:
         if self._periodic_timer:
             try:
-                self._periodic_timer.deactivate()
+                self._periodic_timer.cancel()
             except Exception:
                 pass
             self._periodic_timer = None

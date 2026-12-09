@@ -27,10 +27,11 @@ import base64
 import logging
 import os
 import re
-import threading
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
 APP_SALT = b'MycelianStreamApp2024_Salt_Key'
 
 _KEY_FILENAME = ".encryption_key"
-_key_lock = threading.Lock()
+_key_lock = HubSafeLock()
 _cached_key = None
 _cached_fernet = None
 

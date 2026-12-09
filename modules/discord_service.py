@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 from .dataobjects import DiscordData, state_manager
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 if TYPE_CHECKING:
     import discord
@@ -106,7 +107,7 @@ class GoLiveAnnouncer:
     """Session-scoped multi-platform go-live Discord announcement with dedupe."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
         self.twitch_live = False
         self.youtube_live = False
         self.announcement_sent = False
@@ -339,7 +340,7 @@ class DiscordService:
     """Manages the discord.py client lifecycle on a background thread."""
 
     def __init__(self) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._thread: Optional[threading.Thread] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._client: Optional["discord.Client"] = None

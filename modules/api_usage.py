@@ -40,6 +40,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlsplit
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 HOUR = 3600.0
@@ -88,7 +90,7 @@ YOUTUBE_UNIT_COSTS = {
     "/youtube/v3/liveChat/messages": 5,
 }
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 # platform -> minute (epoch // 60) -> [requests, cost, errors, rate-limited]
 _minutes: Dict[str, Dict[int, List[int]]] = {}
 # platform -> last hour of (ts, endpoint) for the per-endpoint breakdown (memory only)
@@ -614,7 +616,7 @@ class ChangeGate:
         self.heartbeat = heartbeat
         self._sig: Optional[str] = None
         self._at = 0.0
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
 
     def should_send(self, payload: Any, now: Optional[float] = None) -> bool:
         import json
@@ -644,7 +646,7 @@ class Backoff:
         self.cap = cap
         self.until = 0.0
         self._delay = 0.0
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
 
     def active(self, now: Optional[float] = None) -> bool:
         return (time.time() if now is None else now) < self.until

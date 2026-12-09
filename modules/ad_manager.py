@@ -21,6 +21,8 @@ import time
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Dict, Optional
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +68,7 @@ def _fill(template: str, seconds: int) -> str:
 
 class AdManager:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = AdSettings()
         self._loaded = False
@@ -322,7 +324,7 @@ class AdManager:
 
 
 _instance: Optional[AdManager] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_ad_manager() -> AdManager:

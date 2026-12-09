@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 import time
 from collections import OrderedDict
 from typing import Optional
@@ -18,10 +17,11 @@ from .donation_currency import (
     normalize_currency,
 )
 from .donation_settings import get_settings
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
-_seen_lock = threading.Lock()
+_seen_lock = HubSafeLock()
 # Insertion-ordered, so eviction drops the oldest ids.
 _seen_ids: "OrderedDict[str, None]" = OrderedDict()
 _SEEN_LIMIT = 500

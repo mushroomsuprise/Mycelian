@@ -37,6 +37,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .database_manager import get_data, set_data, update_data
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .path_utils import get_data_path
 
 
@@ -407,20 +408,20 @@ class StatisticsManager:
         self.is_running = False
         self._needs_periodic_start = False  # Flag for deferred periodic saving
         self._periodic_thread = None  # Thread for periodic saving
-        self._data_lock = threading.RLock()
+        self._data_lock = HubSafeRLock()
 
         # Separate statistics database attributes
         self._stats_db_path: Optional[str] = None
-        self._stats_db_lock = threading.RLock()
+        self._stats_db_lock = HubSafeRLock()
         self._stats_db_pool: List[sqlite3.Connection] = []
         self._stats_db_pool_size = 3
-        self._stats_db_pool_lock = threading.Lock()
+        self._stats_db_pool_lock = HubSafeLock()
         self._stats_db_initialized = False
         self._event_batch: List[Tuple[Any, ...]] = []
-        self._event_batch_lock = threading.Lock()
+        self._event_batch_lock = HubSafeLock()
         # Held from taking a batch until it is written, so batches land in order
         # and a flush returns only after earlier in-flight rows are stored.
-        self._event_write_lock = threading.Lock()
+        self._event_write_lock = HubSafeLock()
         self._event_batch_stop = threading.Event()
         self._event_flush_wake = threading.Event()
         # Set when a batch fills up so the flusher skips the rest of its 1 s wait.
@@ -433,7 +434,7 @@ class StatisticsManager:
         # last committed. _spill_raw_user_map is the only writer of that table, so a
         # matching digest means the row already holds exactly this payload.
         self._spilled_user_digests: Dict[Tuple[str, str], bytes] = {}
-        self._user_spill_lock = threading.Lock()
+        self._user_spill_lock = HubSafeLock()
         # Set when stored lifetime totals could not be read in full. Saving then would
         # write this session's partial copy (defaults for whatever didn't load) over them.
         self._load_failed = False

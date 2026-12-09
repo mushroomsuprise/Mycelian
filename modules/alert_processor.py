@@ -30,11 +30,12 @@ from collections import deque
 from types import SimpleNamespace
 
 from .alertutils import AlertObj, initialize_alert_state
+from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
 from .shutdown import is_shutdown_in_progress
 
 ALERT_QUEUE: deque[AlertObj] = deque()
-_ALERT_QUEUE_LOCK = threading.Lock()
+_ALERT_QUEUE_LOCK = HubSafeLock()
 _ALERT_WAKE = threading.Event()
 _ALERT_COMPLETE = threading.Event()
 web_engine_instance = None  # Initialize to None; prefer web_engine.web_engine_instance
@@ -103,7 +104,7 @@ def notify_alert_playing(playing: bool) -> None:
 
 # The alert process_alert is handling right now (None between alerts). Read by
 # the queue-state broadcast and skip_current_alert.
-_CURRENT_ALERT_LOCK = threading.Lock()
+_CURRENT_ALERT_LOCK = HubSafeLock()
 _current_alert: dict | None = None
 
 

@@ -53,6 +53,7 @@ from urllib.request import Request, urlopen
 
 from . import alertutils, database_manager, fast_json, statistics_manager
 from .dataobjects import state_manager  # To access live PSN data
+from .hub_safe_lock import HubSafeLock
 from .path_utils import (
     get_assets_path,
     get_data_path,
@@ -185,7 +186,7 @@ send_from_directory = None
 SocketIO = None
 emit = None
 
-_server_deps_lock = threading.Lock()
+_server_deps_lock = HubSafeLock()
 
 
 def _ensure_server_deps() -> None:
@@ -1028,7 +1029,7 @@ def _sync_mute_button_state() -> None:
 
 
 # Monotonic id for the current queued alert; only matching client alert_complete advances the queue.
-_alert_queue_seq_lock = threading.Lock()
+_alert_queue_seq_lock = HubSafeLock()
 _alert_queue_seq = 0
 EXPECTED_ALERT_COMPLETE_SEQ: int | None = None
 
@@ -1079,14 +1080,14 @@ def _apply_playback_session_finished(newly_finished: bool) -> None:
 # ---------------------------------------------------------------------------
 
 ALERT_QUEUE_STATE_EVENT = "alert_queue_state"
-_queue_state_lock = threading.Lock()
+_queue_state_lock = HubSafeLock()
 _queue_state_revision = 0
 _queue_state_last_sig: Any = None
 
 # An id-less skip this soon after a skip is a double press (or a second open
 # copy of a Spore skip control), not a request to skip the next alert too.
 SKIP_DOUBLE_PRESS_GUARD_SEC = 0.35
-_skip_lock = threading.Lock()
+_skip_lock = HubSafeLock()
 _last_skip_at = 0.0
 
 
@@ -1306,10 +1307,10 @@ web_engine_instance = None
 
 # One OBS browser-source refresh per Mycelian process (not per overlay-server restart).
 _obs_browser_refresh_done_this_process = False
-_obs_browser_refresh_lock = threading.Lock()
+_obs_browser_refresh_lock = HubSafeLock()
 # One custom-browser-dock wake per Mycelian process (docks are not OBS inputs).
 _obs_dock_reload_done_this_process = False
-_obs_dock_reload_lock = threading.Lock()
+_obs_dock_reload_lock = HubSafeLock()
 
 
 def _obs_browser_refresh_already_done() -> bool:
@@ -1508,7 +1509,7 @@ def evaluate_bottleneck(
     }
 
 
-_RUN_GENERATION_LOCK = threading.Lock()
+_RUN_GENERATION_LOCK = HubSafeLock()
 
 
 class WebEngine:
@@ -1584,10 +1585,10 @@ class WebEngine:
         self._route_counter = 0  # Counter for unique endpoint names
 
         # Thread lock for authentication synchronization
-        self._auth_lock = threading.Lock()
+        self._auth_lock = HubSafeLock()
 
         # Custom Sources iframe preview: token -> {template, overrides, ts}
-        self._preview_sessions_lock = threading.Lock()
+        self._preview_sessions_lock = HubSafeLock()
         self._preview_sessions: Dict[str, Dict[str, Any]] = {}
         # Bumped on every preview-session change; part of the config cache keys.
         self._preview_sessions_rev = 0
@@ -1641,7 +1642,7 @@ class WebEngine:
             maxsize=self._QUEUE_MAX_SIZE
         )
         self._template_control_emit_worker_started = False
-        self._template_control_emit_worker_lock = threading.Lock()
+        self._template_control_emit_worker_lock = HubSafeLock()
 
         # Generic outbound emit queue for cross-thread Socket.IO emits (alerts,
         # PSN/YouTube updates, theme broadcasts, ...). Emitting on the gevent
@@ -1666,11 +1667,11 @@ class WebEngine:
 
         # Socket.IO client tracking (observability / heartbeat)
         self._socket_connected_count = 0
-        self._socket_connected_lock = threading.Lock()
+        self._socket_connected_lock = HubSafeLock()
         self._heartbeat_task_started = False
-        self._heartbeat_lock = threading.Lock()
+        self._heartbeat_lock = HubSafeLock()
         self._startup_client_sync_started = False
-        self._startup_client_sync_lock = threading.Lock()
+        self._startup_client_sync_lock = HubSafeLock()
         self._startup_overlay_recovery_sent = False
         self._overlay_hello_routes: Dict[str, str] = {}
         self._dock_wake_grace_done = False
@@ -1687,16 +1688,16 @@ class WebEngine:
         # Spore Studio preview bodies get their own slot: every editor change makes a new
         # preview key, and sharing one slot made each OBS refresh rebuild every config.
         self._all_template_configs_preview_cache: Optional[tuple] = None
-        self._all_template_configs_cache_lock = threading.Lock()
+        self._all_template_configs_cache_lock = HubSafeLock()
         self._all_template_configs_slow_log_at = 0.0
 
         # Bounded Twitch API worker (avoids per-request thread + event loop)
         self._twitch_api_queue: queue.Queue = queue.Queue(maxsize=self._QUEUE_MAX_SIZE)
         self._twitch_api_worker_started = False
-        self._twitch_api_worker_lock = threading.Lock()
+        self._twitch_api_worker_lock = HubSafeLock()
 
         # Spore Studio assets watcher: poll only these template asset folders
-        self._assets_watch_templates_lock = threading.Lock()
+        self._assets_watch_templates_lock = HubSafeLock()
         self._assets_watch_templates: set = set()
         # Open Spore Studio editors (socket sid -> template) keep their template watched.
         self._assets_watch_editor_sids: Dict[str, str] = {}
@@ -4298,14 +4299,14 @@ class WebEngine:
         # thread can't be killed, so later restarts don't wait on them again.
         self._abandoned_server_threads: List[threading.Thread] = []
         self._cached_listener: Any = None
-        self._listener_cache_lock = threading.Lock()
+        self._listener_cache_lock = HubSafeLock()
         self.is_running = False
 
         # Auto-recovery: a native supervisor thread (started by alert_processor)
         # restarts the server when its thread exits or the gevent hub freezes,
         # so OBS browser sources, Stream Deck, and alerts come back without the
         # user having to restart the whole app.
-        self._restart_lock = threading.Lock()
+        self._restart_lock = HubSafeLock()
         self._last_restart_ts = 0.0
         self._restart_attempts = 0
         # When the last restart "succeeded". A server that freezes again soon
@@ -4321,9 +4322,9 @@ class WebEngine:
 
         # Overload / bottleneck tracking
         self._slow_request_times: Deque[float] = deque(maxlen=64)
-        self._overload_lock = threading.Lock()
+        self._overload_lock = HubSafeLock()
         self._all_template_configs_rate: Dict[str, Deque[float]] = {}
-        self._all_template_configs_rate_lock = threading.Lock()
+        self._all_template_configs_rate_lock = HubSafeLock()
         self._all_template_configs_rate_log_at = 0.0
         self._last_reported_health_state: Optional[str] = None
         self._last_overload_health_log_at = 0.0
@@ -4333,10 +4334,10 @@ class WebEngine:
         self._http_latency_samples: Deque[Tuple[float, float]] = deque(
             maxlen=self._HTTP_LATENCY_MAX_SAMPLES
         )
-        self._http_latency_lock = threading.Lock()
+        self._http_latency_lock = HubSafeLock()
         self._tc_enqueue_times: Deque[float] = deque(maxlen=self._QUEUE_MAX_SIZE)
         self._tw_enqueue_times: Deque[float] = deque(maxlen=self._QUEUE_MAX_SIZE)
-        self._queue_metrics_lock = threading.Lock()
+        self._queue_metrics_lock = HubSafeLock()
         self._emit_delivery_lags_ms: Deque[float] = deque(maxlen=64)
         self._tc_drop_times: Deque[float] = deque(maxlen=64)
         self._tw_drop_times: Deque[float] = deque(maxlen=64)
@@ -4350,11 +4351,11 @@ class WebEngine:
         # _get_all_template_configs_cached.
         self._all_template_configs_building = False
         self._template_queue_metadata_cache: Optional[Tuple[float, bytes]] = None
-        self._template_queue_metadata_cache_lock = threading.Lock()
+        self._template_queue_metadata_cache_lock = HubSafeLock()
         self._template_queue_metadata_building = False
         # Short-TTL cache for GET /api/template-configs (dynamic controls)
         self._dynamic_controls_cache: Optional[Tuple[str, float, bytes]] = None
-        self._dynamic_controls_cache_lock = threading.Lock()
+        self._dynamic_controls_cache_lock = HubSafeLock()
         self._dynamic_controls_building = False
 
     def _build_all_template_configs(self, preview_tok: Optional[str]) -> Dict[str, Any]:
@@ -5488,7 +5489,7 @@ class WebEngine:
 
     def _spore_write(self, fn, *args):
         """Run a template save/create/delete; one at a time (they share files and routes)."""
-        lock = self.__dict__.setdefault("_spore_write_lock", threading.Lock())
+        lock = self.__dict__.setdefault("_spore_write_lock", HubSafeLock())
         with lock:
             return fn(*args)
 
@@ -5510,7 +5511,7 @@ class WebEngine:
             getattr(self, "_template_config_generation", 0),
         )
         cache = self.__dict__.setdefault("_spore_draft_cache", OrderedDict())
-        lock = self.__dict__.setdefault("_spore_draft_cache_lock", threading.Lock())
+        lock = self.__dict__.setdefault("_spore_draft_cache_lock", HubSafeLock())
         now = time.monotonic()
         with lock:
             hit = cache.get(key)

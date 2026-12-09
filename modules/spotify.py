@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 from .dataobjects import SpotifyData, state_manager
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ _TRACK_LINK = re.compile(r"(?:open\.spotify\.com/(?:intl-[a-z]+/)?track/|spotify
 spotify_client: Optional["SpotifyClient"] = None
 spotify_thread: Optional[threading.Thread] = None
 is_running = False
-_start_lock = threading.Lock()
+_start_lock = HubSafeLock()
 
 _AUTH_FAILURE_COOLDOWN_SEC = 300.0
 _API_BACKOFF_DEFAULT_SEC = 30.0
@@ -255,7 +256,7 @@ class SpotifyClient:
         self._last_api_success = False
         # True when the last API request got no response at all (offline, DNS, timeout).
         self._last_network_error = False
-        self._refresh_lock = threading.Lock()
+        self._refresh_lock = HubSafeLock()
         self._api_backoff_until = 0.0
         self._auth_failure_until = 0.0
         self._last_auth_error_code = ""

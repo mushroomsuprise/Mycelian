@@ -8,10 +8,11 @@ can read progress during first paint without importing the source editor.
 
 from __future__ import annotations
 
-import threading
 from typing import Any, Dict, Optional, Tuple
 
-_lock = threading.Lock()
+from .hub_safe_lock import HubSafeLock
+
+_lock = HubSafeLock()
 _state: Dict[str, Any] = {
     "active": False,
     "phase": "idle",

@@ -15,9 +15,9 @@ from __future__ import annotations
 import copy
 import logging
 import re
-import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeRLock
 from .twitch_polls import _broadcaster_and_api, _run, _value, check_scopes_in_background, parse_timestamp
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ GOAL_TYPES: Dict[str, str] = {
 }
 GOAL_EVENTS = ("twitch_goal_sync", "twitch_goal_begin", "twitch_goal_progress", "twitch_goal_end")
 
-_lock = threading.RLock()
+_lock = HubSafeRLock()
 _goals: Dict[str, Dict[str, Any]] = {}
 
 

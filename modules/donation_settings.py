@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import copy
 import logging
-import threading
 from dataclasses import asdict, dataclass, fields
 
 from .encryption_utils import ensure_decrypted, ensure_encrypted
+from .hub_safe_lock import HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ class DonationSettings:
     streamelements_last_error: str = ""
 
 
-_lock = threading.RLock()
+_lock = HubSafeRLock()
 _cache: DonationSettings | None = None
 # A failed read must not look like "no settings": writing the whole blob back
 # from defaults would wipe stored tokens. Until a read succeeds, remember which

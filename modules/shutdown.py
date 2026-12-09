@@ -17,6 +17,8 @@ import threading
 import time
 from typing import Any, Callable, Iterable
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 # Per-step caps; daemon threads get short joins on exit.
@@ -24,15 +26,15 @@ _SHUTDOWN_JOIN_TIMEOUT = 1.5
 _SHUTDOWN_INTEGRATION_PARALLEL_TIMEOUT = 2.5
 
 _shutdown_in_progress = False
-_shutdown_lock = threading.Lock()
+_shutdown_lock = HubSafeLock()
 _native_close_registered = False
 _native_close_exit_started = False
-_protect_lock = threading.Lock()
+_protect_lock = HubSafeLock()
 _protected_child_pids: set[int] = set()
 
 # Write-behind persistence (debounced saves) registers a flush here so the final
 # state reaches the database before exit. Flushes run after every producer stopped.
-_flush_lock = threading.Lock()
+_flush_lock = HubSafeLock()
 _pending_flushes: list[tuple[str, Callable[[], None]]] = []
 
 

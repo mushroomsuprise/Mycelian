@@ -5,8 +5,9 @@
 from __future__ import annotations
 
 import logging
-import threading
 import time
+
+from .hub_safe_lock import HubSafeLock
 
 
 class KeepaliveMissedFilter(logging.Filter):
@@ -16,7 +17,7 @@ class KeepaliveMissedFilter(logging.Filter):
 
     def __init__(self) -> None:
         super().__init__()
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
         self._seen_first = False
         self._suppressed = 0
         self._window_start = 0.0

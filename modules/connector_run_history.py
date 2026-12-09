@@ -26,6 +26,8 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 MAX_RUNS = 20
@@ -101,7 +103,7 @@ def classify(
 
 class RunHistory:
     def __init__(self) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._runs: Dict[str, Deque[RunRecord]] = {}
         self._version = 0
         self._changed: Dict[str, int] = {}
@@ -258,7 +260,7 @@ class RunHistory:
 
 
 _history: Optional[RunHistory] = None
-_history_lock = threading.Lock()
+_history_lock = HubSafeLock()
 
 
 def get_run_history() -> RunHistory:

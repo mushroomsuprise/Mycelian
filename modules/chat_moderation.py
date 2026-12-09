@@ -23,11 +23,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import threading
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -209,7 +210,7 @@ class Verdict:
 
 class ChatModeration:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = ModerationSettings()
         self._loaded = False
@@ -408,7 +409,7 @@ class ChatModeration:
 
 
 _instance: Optional[ChatModeration] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_moderation() -> ChatModeration:

@@ -35,6 +35,7 @@ from .connector_actions import create_action
 from .connector_core import ActionType, Connector, EventData, TriggerType
 from .connector_triggers import create_trigger, trigger_class_events
 from .hotkey_listener import get_listener
+from .hub_safe_lock import HubSafeRLock
 from .statistics_manager import get_statistics_manager
 from .notification_engine import nav_actions_main_tab, notify, notify_critical
 
@@ -211,7 +212,7 @@ class ConnectorManager:
         self.connector_thread = None
         self.connector_loop: Optional[asyncio.AbstractEventLoop] = None
         self.is_running = False
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self.hotkey_listener = get_listener()
         self._loop_mismatch_errors = 0
         self._loop_mismatch_rebuild_at = 0.0

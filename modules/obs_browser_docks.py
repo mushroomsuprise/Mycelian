@@ -31,16 +31,18 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 from urllib.parse import parse_qs, unquote, urlparse
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 _OBS_CONFIG_FILENAMES = ("user.ini", "global.ini")
 _OBS_PROCESS_STEMS = frozenset({"obs", "obs64", "obs32", "obsstudio", "obs-studio", "obs studio"})
 _DOCK_BOOT_FILENAME = "obs_dock_boot.html"
 _OBS_EXIT_FLUSH_SEC = 3.0
-_dock_boot_context_lock = threading.Lock()
+_dock_boot_context_lock = HubSafeLock()
 _dock_boot_port: Optional[int] = None
 _dock_boot_routes: List[str] = []
-_obs_exit_watcher_lock = threading.Lock()
+_obs_exit_watcher_lock = HubSafeLock()
 _obs_exit_watcher_started = False
 
 _DOCK_BOOT_HTML = """<!DOCTYPE html>

@@ -5,11 +5,12 @@
 from __future__ import annotations
 
 import logging
-import threading
 import time
 from typing import Dict, Optional, Tuple
 
 import requests
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ _SYMBOLS: Dict[str, str] = {
     "MYR": "RM",
 }
 
-_cache_lock = threading.Lock()
+_cache_lock = HubSafeLock()
 # (source, target) -> (rate, monotonic timestamp)
 _RATE_CACHE: Dict[Tuple[str, str], Tuple[float, float]] = {}
 

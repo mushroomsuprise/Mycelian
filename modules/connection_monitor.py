@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from .hub_safe_lock import HubSafeLock
 from .shutdown import is_shutdown_in_progress
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ _internet_status_label = "Online"
 _internet_settled_label = "Online"
 _last_external_probe_mono = 0.0
 _last_external_result_online = True
-_connectivity_lock = threading.Lock()
+_connectivity_lock = HubSafeLock()
 
 _service_probe_cache: Dict[str, tuple[bool, float]] = {}
 _last_reconnect_mono: Dict[str, float] = {}
@@ -59,7 +60,7 @@ _monitor_stop = threading.Event()
 
 # Background refresh for UI-loop readers: probes queued in request order and run
 # serially on one worker thread (the same order the UI loop used to run them inline).
-_bg_refresh_lock = threading.Lock()
+_bg_refresh_lock = HubSafeLock()
 _bg_refresh_pending: List[str] = []
 _bg_refresh_thread: Optional[threading.Thread] = None
 _bg_refresh_active: Optional[str] = None

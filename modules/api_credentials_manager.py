@@ -35,7 +35,6 @@ The credentials are stored encrypted in a separate JSON configuration file.
 import json
 import logging
 import os
-import threading
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict
@@ -46,6 +45,7 @@ from .encryption_utils import (
     ensure_encrypted,
     ensure_decrypted,
 )
+from .hub_safe_lock import HubSafeLock
 from .notification_engine import notify_critical
 from .path_utils import get_data_path
 
@@ -92,7 +92,7 @@ class APICredentialsManager:
             self.config_path = Path(config_path)
         self._credentials: Optional[APICredentials] = None
         self._initialized = False
-        self._save_lock = threading.Lock()
+        self._save_lock = HubSafeLock()
 
     def initialize(self) -> bool:
         """Initialize the API credentials manager"""

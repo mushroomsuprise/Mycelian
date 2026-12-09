@@ -36,6 +36,7 @@ import unicodedata
 from typing import Any, Dict, List
 from urllib.parse import quote
 
+from ..hub_safe_lock import HubSafeLock
 from ..path_utils import get_assets_path, ensure_directory_exists
 
 logger = logging.getLogger(__name__)
@@ -48,8 +49,8 @@ _TEMPLATE_NAME_RE = re.compile(r'^[^/\\<>:"|?*\x00-\x1f]+$')
 
 _POLL_INTERVAL_SECONDS = 1.5
 _IDLE_POLL_INTERVAL_SECONDS = 8.0
-_lock = threading.Lock()
-_poller_lock = threading.Lock()
+_lock = HubSafeLock()
+_poller_lock = HubSafeLock()
 _poller_started = False
 _stop_event = threading.Event()
 _known: Dict[str, Dict[str, float]] = {}

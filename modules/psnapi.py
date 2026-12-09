@@ -27,7 +27,6 @@ import copy
 import difflib
 import logging
 import re
-import threading
 import time
 import unicodedata
 from collections.abc import Iterable, Sequence
@@ -67,6 +66,7 @@ from psnawp_api.utils.endpoints import API_PATH, BASE_PATH
 
 from . import api_usage
 from .database_manager import database_manager
+from .hub_safe_lock import HubSafeLock
 from .psn_data import PSNData, PSNGameMismatch
 
 logger = logging.getLogger(__name__)
@@ -98,7 +98,7 @@ _TROPHY_SUFFIX_RE = re.compile(
 )
 
 # Process-local index for fast np_title_id / name lookups (avoids full DB scans)
-_game_cache_index_lock = threading.Lock()
+_game_cache_index_lock = HubSafeLock()
 _game_cache_by_title_id: dict[str, dict] = {}
 _game_cache_by_name: dict[str, dict] = {}
 _game_cache_by_comm_id: dict[str, dict] = {}
@@ -111,7 +111,7 @@ _game_cache_index_loaded = False
 # rescore every cached game on every 6 s presence cycle.
 _FUZZY_NAME_MEMO_MAX = 32
 _fuzzy_name_memo: dict[tuple, tuple] = {}
-_fuzzy_name_memo_lock = threading.Lock()
+_fuzzy_name_memo_lock = HubSafeLock()
 
 
 def _normalize_game_name_key(name: str | None) -> str:

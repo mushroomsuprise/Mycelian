@@ -28,11 +28,12 @@ SOFTWARE.
 from __future__ import annotations
 
 import logging
-import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 from urllib.parse import unquote
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +124,7 @@ class AlertPlaybackSession:
     last_progress_at: dict[str, float] = field(default_factory=dict)
     finished: bool = False
     finish_reason: str = ""
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _lock: HubSafeLock = field(default_factory=HubSafeLock, repr=False)
 
     def _mark_finished_unlocked(self, reason: str) -> bool:
         if self.finished:
@@ -295,7 +296,7 @@ class AlertPlaybackSession:
             return self._maybe_finish_unlocked(now)
 
 
-_session_lock = threading.Lock()
+_session_lock = HubSafeLock()
 _current_session: Optional[AlertPlaybackSession] = None
 
 

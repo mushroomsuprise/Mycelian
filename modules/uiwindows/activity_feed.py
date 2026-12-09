@@ -36,13 +36,13 @@ import hashlib
 import html
 import json
 import logging
-import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
 from nicegui import background_tasks, run, ui
 
 from .. import layout_events
+from ..hub_safe_lock import HubSafeLock, HubSafeRLock
 from ..notification_engine import nav_actions_main_tab, nav_actions_settings, notify
 from .. import alertutils
 from ..ui_timer import app_schedule, run_on_ui_loop
@@ -105,8 +105,8 @@ def _element_alive(el: Any) -> bool:
 
 # --------------------------------------------------------------------------- live list
 
-_live_lock = threading.RLock()
-_seq_lock = threading.Lock()
+_live_lock = HubSafeRLock()
+_seq_lock = HubSafeLock()
 _live_seq = 0
 
 # The tab gets the whole live list ("live" slot, revision ``_live_base``) once, then only
@@ -424,7 +424,7 @@ class ActivityFeedViewManager:
         self.revision = 0
         self._loaded = False
         self._view = normalize_view({})
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         # The stored view could not be read (not merely empty): saves must merge
         # onto the stored copy instead of writing defaults over it.
         self._read_failed = False
@@ -1827,7 +1827,7 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
 
 # --------------------------------------------------------------------------- stored alerts in the feed
 
-_stored_lock = threading.Lock()
+_stored_lock = HubSafeLock()
 _stored_loaded = False
 _stored_loading = False
 

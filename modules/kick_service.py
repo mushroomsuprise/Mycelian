@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from . import live_platforms as lp
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +184,7 @@ def pkce_pair() -> Tuple[str, str]:
 
 class KickService:
     def __init__(self) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self.settings = KickSettings()
         self._loaded = False
         self.status = "off"            # off | connecting | connected | error
@@ -645,7 +646,7 @@ class KickService:
 
 
 _service: Optional[KickService] = None
-_service_lock = threading.Lock()
+_service_lock = HubSafeLock()
 
 
 def get_kick_service() -> KickService:

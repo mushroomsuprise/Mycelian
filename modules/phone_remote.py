@@ -32,9 +32,10 @@ import hmac
 import logging
 import secrets
 import socket
-import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +102,7 @@ def lan_address() -> str:
 class PhoneRemote:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self.enabled = False
         self.pin = ""
         self.secret = ""
@@ -343,7 +344,7 @@ class PhoneRemote:
 
 
 _instance: Optional[PhoneRemote] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_phone_remote() -> PhoneRemote:

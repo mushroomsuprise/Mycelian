@@ -20,11 +20,12 @@ the list: ``Chatbot/SongRequests/queue``.
 from __future__ import annotations
 
 import logging
-import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ def blocked(track: Dict[str, Any], blocklist: str) -> bool:
 
 class SongRequests:
     def __init__(self, spotify: Optional[Callable[[], Any]] = None) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self.settings = SongRequestSettings()
         self.items: List[Dict[str, Any]] = []
         self._last_request: Dict[str, float] = {}
@@ -405,7 +406,7 @@ class SongRequests:
 
 
 _instance: Optional[SongRequests] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_song_requests() -> SongRequests:

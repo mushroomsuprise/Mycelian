@@ -26,6 +26,8 @@ import threading
 import time
 from typing import Any, Optional
 
+from .hub_safe_lock import HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 BLANK_URL = "about:blank"
@@ -40,7 +42,7 @@ _BLANK_AFTER_HIDE_SEC = 300.0
 
 _SPAWN_CONTEXT = multiprocessing.get_context("spawn")
 
-_state_lock = threading.RLock()
+_state_lock = HubSafeRLock()
 _process: Optional[Any] = None
 _conn: Optional[Any] = None
 _reader_thread: Optional[threading.Thread] = None

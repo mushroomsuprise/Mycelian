@@ -50,6 +50,7 @@ from .connector_placeholders import (
     _json_scan,
     portable_strftime,
 )
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -1078,7 +1079,7 @@ _ID_PARAMS = ("broadcaster_id", "moderator_id", "from_broadcaster_id")
 _BROADCASTER_USER_ID_PATHS = {"/streams/markers", "/streams/followed", "/channels/followed"}
 _METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 _reference_index: Optional[Dict[Tuple[str, str], Dict[str, str]]] = None
-_reference_lock = threading.Lock()
+_reference_lock = HubSafeLock()
 
 
 def _required_params(method: str, path: str) -> Dict[str, str]:

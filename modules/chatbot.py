@@ -41,6 +41,7 @@ from twitchAPI.type import AuthScope, InvalidRefreshTokenException
 
 from . import dataobjects
 from .api_credentials_manager import get_chatbot_credentials
+from .hub_safe_lock import HubSafeLock
 from .twitch_oauth import run_user_authentication, stop_active_oauth
 from .twitch_token_auth import (
     apply_user_authentication,
@@ -63,7 +64,7 @@ logger = logging.getLogger(__name__)
 # the echo of the app's own message when it is sent from the broadcaster account.
 _OWN_CHAT_ECHO_SECONDS = 20.0
 _recent_sent_chat: list = []
-_recent_sent_chat_lock = threading.Lock()
+_recent_sent_chat_lock = HubSafeLock()
 
 _CHATBOT_SIGNIN_HINT = (
     "Open Settings → Twitch and click Connect Chatbot to sign the chatbot account in again."
@@ -247,8 +248,8 @@ def _aiohttp_session_usable_on_running_loop(session) -> bool:
 
 # Global flag to track initialization status
 _initialized = False
-_init_lock = threading.Lock()
-_chatbot_reconnect_lock = threading.Lock()
+_init_lock = HubSafeLock()
+_chatbot_reconnect_lock = HubSafeLock()
 _chatbot_reconnect_in_progress = False
 _chatbot_token_validation_warned = False
 
@@ -256,7 +257,7 @@ _chatbot_token_validation_warned = False
 chatbot_connected = False
 
 _chatbot_send_queue: "queue.Queue" = queue.Queue()
-_chatbot_send_worker_lock = threading.Lock()
+_chatbot_send_worker_lock = HubSafeLock()
 _chatbot_send_worker_started = False
 
 
@@ -322,7 +323,7 @@ class Chatbot_API:
         )
 
         # Token refresh synchronization
-        self._refresh_lock = threading.Lock()
+        self._refresh_lock = HubSafeLock()
         # True when the last token refresh failed for a network reason (try again later, no sign-in).
         self._last_refresh_transient = False
         self._last_refresh_attempt = None

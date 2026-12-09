@@ -35,6 +35,7 @@ from .dataobjects import PSNSettingsData  # PSNSettingsData for type hint
 from .dataobjects import state_manager
 
 # Assuming these modules are in paths accessible by your main script
+from .hub_safe_lock import HubSafeLock
 from .psn_data import PSNData, PSNGameMismatch
 from .psnapi import (  # PSN client + matching helpers (psnawp)
     PSNClient,
@@ -157,7 +158,7 @@ def clear_psn_npsso_expired_notice() -> None:
 
 # --- Initialization and Management Functions ---
 
-_psn_init_lock = threading.Lock()
+_psn_init_lock = HubSafeLock()
 
 
 def _finalize_psn_client_state(

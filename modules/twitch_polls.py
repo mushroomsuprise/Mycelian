@@ -16,6 +16,8 @@ import re
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 POLL_SCOPE = "channel:manage:polls"
@@ -85,7 +87,7 @@ def readiness() -> str:
 
 
 _checked_tokens: set = set()
-_check_lock = threading.Lock()
+_check_lock = HubSafeLock()
 
 
 def check_scopes_in_background() -> None:

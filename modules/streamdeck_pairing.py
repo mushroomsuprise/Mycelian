@@ -25,9 +25,10 @@ import hmac
 import json
 import logging
 import secrets
-import threading
 from pathlib import Path
 from typing import Optional
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ PAIRING_FILE = "pairing.json"
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 _CODE_LEN = 8
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _code: Optional[str] = None
 
 

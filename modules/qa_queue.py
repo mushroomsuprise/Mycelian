@@ -18,11 +18,12 @@ Settings live under ``Chatbot/QA/settings``; the queue (so a restart keeps it) u
 from __future__ import annotations
 
 import logging
-import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ def _fmt(template: str, values: Dict[str, Any]) -> str:
 
 class QaQueue:
     def __init__(self) -> None:
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self.settings = QaSettings()
         self.items: List[Dict[str, Any]] = []
         self.current_id: str = ""
@@ -375,7 +376,7 @@ class QaQueue:
 
 
 _instance: Optional[QaQueue] = None
-_instance_lock = threading.Lock()
+_instance_lock = HubSafeLock()
 
 
 def get_qa_queue() -> QaQueue:

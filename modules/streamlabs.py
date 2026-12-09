@@ -26,6 +26,7 @@ import requests
 import websocket
 
 from .donation_settings import clear_secret, get_settings, set_status, update_settings
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ POLL_SEC = 20.0
 FINGERPRINT_SEC = 120.0
 
 _client: Optional["StreamlabsClient"] = None
-_start_lock = threading.Lock()
+_start_lock = HubSafeLock()
 
 
 def is_streamlabs_donation_event(event: Any) -> bool:
@@ -170,7 +171,7 @@ class DonationDeduper:
         self._high_water = 0
         self._primed = False
         self._primed_at = 0.0
-        self._lock = threading.Lock()
+        self._lock = HubSafeLock()
 
     def _seen(self, donation: dict, now: float) -> bool:
         if any(item and item in self._ids for item in donation.get("ids") or []):
@@ -271,8 +272,8 @@ class StreamlabsClient:
         self._poll_thread: Optional[threading.Thread] = None
         self._ws: Optional[websocket.WebSocketApp] = None
         self._deduper = DonationDeduper()
-        self._lock = threading.Lock()
-        self._oauth_lock = threading.Lock()
+        self._lock = HubSafeLock()
+        self._oauth_lock = HubSafeLock()
 
     def status(self) -> str:
         return get_settings().streamlabs_connection_status or "Disconnected"

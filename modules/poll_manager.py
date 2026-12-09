@@ -14,6 +14,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .twitch_polls import CHOICES_MAX as TWITCH_CHOICES_MAX
 
 logger = logging.getLogger(__name__)
@@ -315,7 +316,7 @@ def poll_widget_info(template: str) -> Dict[str, Any]:
 
 
 _poll_manager: Optional["PollManager"] = None
-_poll_lock = threading.Lock()
+_poll_lock = HubSafeLock()
 
 
 def _notify_poll_problem(title: str, message: str, hint: str, details: str, key: str,
@@ -359,7 +360,7 @@ class PollManager:
     """Thread-safe poll state for every template that hosts a Poll widget."""
 
     def __init__(self, *, persist: bool = True):
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._persist_enabled = persist
         self._templates: Dict[str, Dict[str, Any]] = {}
         self._timers: Dict[str, threading.Timer] = {}
@@ -367,7 +368,7 @@ class PollManager:
         self._last_error: Dict[str, str] = {}
         # Votes persist through one writer thread so chat never waits on the DB.
         # Writes are ordered by sequence, so an older payload never lands last.
-        self._write_lock = threading.Lock()
+        self._write_lock = HubSafeLock()
         self._payload_seq = 0
         self._written_seq = 0
         self._vote_dirty = False

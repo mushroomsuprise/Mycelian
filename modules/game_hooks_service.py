@@ -32,6 +32,7 @@ from .game_hooks.registry import (
     refresh_hook_enabled_cache,
     registered_hook_ids,
 )
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ class _HookWorker:
         self.hook_id = hook.hook_id
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
-        self._snapshot_lock = threading.Lock()
+        self._snapshot_lock = HubSafeLock()
         self._last_snapshot: Optional[Dict[str, Any]] = None
         self._write_queue: "queue.Queue[Tuple[concurrent.futures.Future[Any], str, Dict[str, Any]]]" = (
             queue.Queue(maxsize=_WRITE_QUEUE_MAXSIZE)
@@ -181,7 +182,7 @@ class GameHooksServiceImpl:
     def __init__(self) -> None:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
-        self._ui_state_lock = threading.Lock()
+        self._ui_state_lock = HubSafeLock()
         self._ui_snapshots: Dict[str, Optional[Dict[str, Any]]] = {}
         self._hooks: Dict[str, GameHook] = {}
         self._workers: Dict[str, _HookWorker] = {}

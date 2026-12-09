@@ -31,6 +31,8 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+from .hub_safe_lock import HubSafeRLock
+
 logger = logging.getLogger(__name__)
 
 # Hotkey notices already shown this session (by key), so a rebuild never repeats one.
@@ -249,7 +251,7 @@ class HotkeyListener:
         self.is_running = False
         self.listener_thread = None
         self.hotkey_mappings = {}  # key_combination -> list of connector_ids
-        self._lock = threading.RLock()
+        self._lock = HubSafeRLock()
         self._hotkeys_dirty = True
         self._wake = threading.Event()
         self._pynput_hotkeys = []

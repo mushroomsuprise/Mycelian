@@ -25,9 +25,10 @@ import json
 import logging
 import os
 import re
-import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+
+from ..hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ _DENY_PREFIXES = (
 )
 _DENY_SUFFIXES = ("_request", "_request_state", "-request")
 
-_lock = threading.Lock()
+_lock = HubSafeLock()
 _cache: Dict[str, Any] = {"key": None, "outputs": [], "checked_at": 0.0}
 # The relay asks for the output table on every Socket.IO event a template sends. The
 # file-mtime signature (a listdir plus a stat per template and config) is re-checked

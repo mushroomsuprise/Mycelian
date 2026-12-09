@@ -21,6 +21,7 @@ from typing import Optional
 
 from . import api_usage
 from .dataobjects import state_manager
+from .hub_safe_lock import HubSafeLock
 from .steam_data import SteamData
 from .steamapi import (
     SteamAPIError,
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
 steam_client_instance: Optional[SteamClient] = None
 steam_update_thread: Optional[threading.Thread] = None
 stop_steam_thread_event = threading.Event()
-_steam_init_lock = threading.Lock()
+_steam_init_lock = HubSafeLock()
 
 SUMMARY_SEC = 15  # Profile and current game
 ACHIEVEMENTS_SEC = 15  # Current game's achievements (and right away when the game changes)

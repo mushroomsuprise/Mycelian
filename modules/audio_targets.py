@@ -4,8 +4,9 @@
 
 import logging
 import sys
-import threading
 from typing import Any, Callable, Dict, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -339,7 +340,7 @@ class AudioTargetError(Exception):
 
 
 _AUDIO_EXECUTOR = None
-_AUDIO_EXECUTOR_LOCK = threading.Lock()
+_AUDIO_EXECUTOR_LOCK = HubSafeLock()
 
 
 def _audio_thread_init() -> None:

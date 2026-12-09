@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .connection_status_tracker import service_configured as _service_configured
+from .hub_safe_lock import HubSafeRLock
 from .service_alerts import ServiceAlertTracker
 from .notify_settings import LEVEL_TO_TYPE, current_prefs, level_of, normalize_source, source_label
 from .path_utils import get_data_path
@@ -60,7 +61,7 @@ _history: List[Dict[str, Any]] = []
 _history_loaded = False
 _history_refresh_callbacks: List[Callable[[], None]] = []
 _pending_toasts: List[tuple[str, Dict[str, Any]]] = []
-_history_lock = threading.RLock()
+_history_lock = HubSafeRLock()
 _MAX_PENDING_TOASTS = 20
 _service_watcher_started = False
 
