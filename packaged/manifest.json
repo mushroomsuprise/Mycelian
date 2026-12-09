@@ -1,5 +1,5 @@
 {
-  "version": "1.14.6",
+  "version": "1.14.7",
   "files": [
     {
       "path": "README.md",
@@ -2118,8 +2118,8 @@
     {
       "path": "packaged/windows/Mycelian.exe",
       "install": "Mycelian.exe",
-      "sha256": "cc6b3f258264e8837b130a9dd0ceb3d1a6e3d98d4f4a11e7e785cb1d781aa78c",
-      "size": 26197502,
+      "sha256": "66790eade8f577a99161ff5bbc205ac7c9237360638cefa568cab515ce59502d",
+      "size": 26202893,
       "action": "replace",
       "os": "windows"
     },
@@ -2446,7 +2446,7 @@
     {
       "path": "packaged/windows/runtime/base_library.zip",
       "install": "runtime/base_library.zip",
-      "sha256": "63a9f0b78852ef890ac787e53d2c62c7353d8727bbd319adb1581f9d61596d67",
+      "sha256": "c576dd0337065fee18bee474bd6880e11d10f997b8211c2d3469158fddcf75d7",
       "size": 1392211,
       "action": "replace",
       "os": "windows"

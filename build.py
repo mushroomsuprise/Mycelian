@@ -105,8 +105,8 @@ def get_os_specific_icon_path(os_name):
 # ============================================================================
 
 # Version and Build Date - Update these for new releases
-VERSION = "1.14.6"
-BUILD_DATE = "December 8th 2026"
+VERSION = "1.14.7"
+BUILD_DATE = "December 9th 2026"
 BUILD_NUMBER = "dev"
 
 # Stream Deck plugin version (manifest.json "Version"; Elgato semver, e.g. 0.2.2.0)
