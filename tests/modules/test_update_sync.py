@@ -298,6 +298,72 @@ def test_plan_changes_all_paths():
     assert plan["files"]["cfg.json"] == {"sha256": merge["sha256"], "action": "merge", "bundle": False}
 
 
+def _apply_release(entries, disk, local):
+    """Install ``entries`` over ``disk`` ({install: sha256}) the way sync_release would."""
+    plan = us.plan_changes(
+        entries, local,
+        dest_exists=lambda e: e["install"] in disk,
+        installed_unchanged=lambda e: disk.get(e["install"]) == e["sha256"],
+    )
+    disk = dict(disk)
+    for d in plan["deletes"]:
+        disk.pop(d["install"], None)
+    for e in plan["downloads"]:
+        disk[e["install"]] = e["sha256"]
+    return disk, {"version": "", "files": plan["files"]}, plan
+
+
+def test_skipping_releases_matches_installing_each_one():
+    """1.0 -> 1.2 in one update ends where 1.0 -> 1.1 -> 1.2 does.
+
+    Every release manifest lists the whole install, so the latest one alone
+    carries the changes made in every release skipped on the way.
+    """
+    v10 = [
+        entry("keep.txt", data=b"k"),
+        entry("changed_in_11.txt", data=b"a0"),
+        entry("changed_in_12.txt", data=b"b0"),
+        entry("removed_in_11.txt", data=b"r"),
+        entry("cfg.json", action="merge", data=b"{}"),
+        entry("seed.txt", action="if-missing", data=b"s0"),
+    ]
+    v11 = [
+        entry("keep.txt", data=b"k"),
+        entry("changed_in_12.txt", data=b"b0"),
+        entry("changed_in_11.txt", data=b"a1"),
+        entry("added_in_11.txt", data=b"n"),
+        entry("added_11_removed_12.txt", data=b"t"),
+        entry("cfg.json", action="merge", data=b'{"v": 1}'),
+        entry("seed.txt", action="if-missing", data=b"s1"),
+    ]
+    v12 = [
+        entry("keep.txt", data=b"k"),
+        entry("changed_in_11.txt", data=b"a1"),
+        entry("changed_in_12.txt", data=b"b2"),
+        entry("added_in_11.txt", data=b"n"),
+        entry("added_in_12.txt", data=b"m"),
+        entry("cfg.json", action="merge", data=b'{"v": 1}'),
+        entry("seed.txt", action="if-missing", data=b"s2"),
+    ]
+    disk10, local10, _ = _apply_release(v10, {}, None)
+
+    disk11, local11, _ = _apply_release(v11, disk10, local10)
+    stepwise, stepwise_local, _ = _apply_release(v12, disk11, local11)
+    direct, direct_local, plan = _apply_release(v12, disk10, local10)
+
+    assert direct == stepwise
+    assert direct_local == stepwise_local
+    assert sorted(e["install"] for e in plan["downloads"]) == [
+        "added_in_11.txt", "added_in_12.txt", "cfg.json", "changed_in_11.txt", "changed_in_12.txt",
+    ]
+    assert plan["deletes"] == [{"install": "removed_in_11.txt", "bundle": False}]
+    # every replace file is at its 1.2 contents; the user's seed file is left alone
+    want = {e["install"]: e["sha256"] for e in v12 if e["action"] != "if-missing"}
+    assert {k: v for k, v in direct.items() if k in want} == want
+    assert direct["seed.txt"] == v10[-1]["sha256"]
+    assert "added_11_removed_12.txt" not in direct and "removed_in_11.txt" not in direct
+
+
 def test_plan_changes_without_unchanged_check_and_bad_local():
     e = entry("a.txt")
     for local in ({"files": "nope"}, None, {}):
