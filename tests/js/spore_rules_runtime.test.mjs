@@ -250,6 +250,25 @@ test("counter_adjust builds the old delta spec and re-reads session stats first"
     assert.equal(s.win.__sporeStatsCache.total, 9);
 });
 
+test("counter_adjust's live value carries which value: Database path and key, Twitch rule and path, alert type (C1)", () => {
+    const seen = [];
+    const s = rig('<div id="a">a</div>', [{ elementId: "a", source: { kind: "event", events: ["go"] }, actions: [
+        { target: "counter_adjust", options: { counter_id: "c" }, amount: "source", source: "runtime", runtime_path: "scores", runtime_key: "top", fallback: 0 },
+        { target: "counter_adjust", options: { counter_id: "c" }, amount: "source", source: "twitch", twitch_binding: "req1", twitch_path: "data.0.n", fallback: 1 },
+        { target: "counter_adjust", options: { counter_id: "c" }, amount: "source", source: "alert.amount", alert_type_filter: "bit", tier_filter: "any", fallback: 0 },
+    ] }]);
+    s.I.__eval("sporeCounterAdjust = function (c, op, spec, p) { window.__adj.push([spec, spec.source === 'alert.amount' ? sporeRandomDelta(spec) : null]); };");
+    s.win.__adj = seen;
+    s.socket._recv("go", { alert_type: "follow", amount: 3 });
+    s.socket._recv("go", { alert_type: "bit", amount: 3 });
+    const got = JSON.parse(JSON.stringify(seen));
+    assert.deepEqual(got[0][0], { kind: "data_source", source: "runtime", fallback: 0, runtime_path: "scores", runtime_key: "top" });
+    assert.deepEqual(got[1][0], { kind: "data_source", source: "twitch", fallback: 1, twitch_binding: "req1", twitch_path: "data.0.n" });
+    assert.deepEqual(got[2][0], { kind: "data_source", source: "alert.amount", fallback: 0, alert_type_filter: "bit", tier_filter: "any" });
+    assert.equal(got[2][1], 0, "a follow isn't a cheer: the fallback");
+    assert.equal(got[5][1], 3, "a cheer's amount");
+});
+
 test("list_add with the list's row template; play_media passes the fade-in", () => {
     const played = [];
     const s = rig('<div id="l" class="spore-list" data-spore-list-template="{username}!"><div class="spore-list-rows"></div></div><div id="m">m</div>', [

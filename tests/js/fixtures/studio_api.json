@@ -965,7 +965,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1003,7 +1003,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1039,7 +1039,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1069,7 +1069,7 @@
       },
       {
        "key": "max",
-       "label": "Goal reached",
+       "label": "Goal",
        "type": "number"
       }
      ]
@@ -1092,7 +1092,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       }
      ]
@@ -1115,7 +1115,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1141,7 +1141,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1169,7 +1169,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1195,7 +1195,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       }
      ]
@@ -1218,7 +1218,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1256,7 +1256,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1294,7 +1294,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1332,7 +1332,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1375,7 +1375,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1413,7 +1413,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1446,7 +1446,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1474,7 +1474,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1505,7 +1505,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       }
      ]
@@ -1528,7 +1528,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1561,7 +1561,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1587,7 +1587,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1618,7 +1618,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1646,7 +1646,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -1684,7 +1684,7 @@
       },
       {
        "key": "elementId",
-       "label": "Block id",
+       "label": "Block",
        "type": "string"
       },
       {
@@ -6146,7 +6146,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -6179,7 +6179,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -6217,7 +6217,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -6247,7 +6247,7 @@
      },
      {
       "key": "max",
-      "label": "Goal reached",
+      "label": "Goal",
       "type": "number"
      }
     ],
@@ -6270,7 +6270,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -6307,7 +6307,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -25952,7 +25952,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -25990,7 +25990,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26033,7 +26033,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26063,7 +26063,7 @@
      },
      {
       "key": "max",
-      "label": "Goal reached",
+      "label": "Goal",
       "type": "number"
      }
     ],
@@ -26091,7 +26091,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26134,7 +26134,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26213,7 +26213,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26251,7 +26251,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26294,7 +26294,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -26324,7 +26324,7 @@
      },
      {
       "key": "max",
-      "label": "Goal reached",
+      "label": "Goal",
       "type": "number"
      }
     ],
@@ -26352,7 +26352,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -29181,7 +29181,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -29214,7 +29214,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -29252,7 +29252,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -29282,7 +29282,7 @@
      },
      {
       "key": "max",
-      "label": "Goal reached",
+      "label": "Goal",
       "type": "number"
      }
     ],
@@ -29305,7 +29305,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {
@@ -29342,7 +29342,7 @@
      },
      {
       "key": "elementId",
-      "label": "Block id",
+      "label": "Block",
       "type": "string"
      },
      {

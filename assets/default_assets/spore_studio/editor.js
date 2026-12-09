@@ -1525,14 +1525,14 @@
         /* slideIn/slideOut and scaleIn/scaleOut play the same effect, so each list offers the one
          * that reads right; the other still loads (and saves) unchanged from older templates. */
         { key: "anim_in", label: "Entrance", type: "select",
-          tooltip: "Animation played when a Show rule reveals this element",
+          tooltip: "Animation played when a Show rule reveals this block",
           options: [{ value: "none", label: "None" }, { value: "fade", label: "Fade" },
               { value: "slideIn", label: "Slide in" }, { value: "scaleIn", label: "Scale in" },
               { value: "bounce", label: "Bounce" }, { value: "typewriter", label: "Typewriter" },
               { value: "flip", label: "Flip" }, { value: "zoom", label: "Zoom" },
               { value: "spring", label: "Spring" }, { value: "blur", label: "Blur" }] },
         { key: "anim_out", label: "Exit", type: "select",
-          tooltip: "Animation played when a Hide rule removes this element",
+          tooltip: "Animation played when a Hide rule removes this block",
           options: [{ value: "none", label: "None" }, { value: "fade", label: "Fade" },
               { value: "slideOut", label: "Slide out" }, { value: "scaleOut", label: "Scale out" },
               { value: "bounce", label: "Bounce" }, { value: "typewriter", label: "Typewriter" },
@@ -8889,26 +8889,30 @@
     }
 
     /*
-     * A name for a rule nobody named, from when it runs and what it does ("On follow: add a
-     * row"), the same as data_feed_registry.rule_auto_label gives migrated rules.
+     * A short name for a rule nobody named, from when it runs and what it does ("On follow:
+     * add row", "Stream Deck key: replace text"), the same as data_feed_registry.rule_auto_label
+     * gives migrated rules. Action names lose "this", "the" and "a" ("a few" stays).
      */
     function ruleAutoLabel(type, feed) {
         var lowerFirst = function (w) {
             return w.charAt(1) && w.charAt(1) !== w.charAt(1).toUpperCase() ? w.charAt(0).toLowerCase() + w.slice(1) : w;
         };
+        var short = function (w) {
+            return lowerFirst(w.replace(/\b(?:this|the|an?)\s+(?!few\b)/gi, "").trim() || w);
+        };
         var words = (feed.actions || []).map(function (a) {
             var t = findFeedTarget(type, a.target);
-            return lowerFirst(t ? String(t.label) : String(a.target || "").replace(/_/g, " "));
+            return short(t ? String(t.label) : String(a.target || "").replace(/_/g, " "));
         });
         if (!words.length) { return ""; }
         var what = words.length <= 2 ? words.join(", ") : words[0] + " + " + (words.length - 1) + " more";
         var src = feed.source || {};
         var kind = src.kind || "event";
         var when = "";
-        if (kind === "streamdeck") { when = "With a Stream Deck key"; }
-        else if (kind === "twitch_api") { when = "From the Twitch API"; }
-        else if (kind === "value") { when = "From a live value"; }
-        else if (kind === "template_output") { when = "From another template"; }
+        if (kind === "streamdeck") { when = "Stream Deck key"; }
+        else if (kind === "twitch_api") { when = "Twitch API"; }
+        else if (kind === "value") { when = "Live value"; }
+        else if (kind === "template_output") { when = "Another template"; }
         else {
             var events = (src.events || []).filter(Boolean);
             if (events.length && events.every(function (e) { return FEED_ALERT_EVENTS.indexOf(e) >= 0; })) {
@@ -10015,7 +10019,12 @@
         if (/^(sub|resub)$/.test(String(sample.alert_type || "")) && "gift_qty" in sample) { sample.gift_qty = 0; }
         if (feed.source.kind === "value") { sample.value = feedLiveValueSample(feed.source.value); }
         /* The example output is one the feed waits for: it carries the "only when" pair. */
-        var match = feed.source.kind === "template_output" && feed.source.template_output && feed.source.template_output.match;
+        var tout = feed.source.kind === "template_output" ? (feed.source.template_output || {}) : null;
+        /* The template that sends it, by its file name like the real event ("poll"). */
+        if (tout && "template" in sample) { sample.template = String(tout.template || "").trim() || "my_overlay"; }
+        /* A counter's results name the counter after its block, like a real one does. */
+        if (tout && "counterId" in sample && tout.match && tout.match.elementId) { sample.counterId = String(tout.match.elementId); }
+        var match = tout && tout.match;
         if (match && typeof match === "object") {
             Object.keys(match).forEach(function (k) { sample[k] = match[k]; });
         }
@@ -10102,7 +10111,25 @@
             if (fields[i] && fields[i].key === k && fields[i].label && fields[i].label !== k) { return fields[i].label; }
         }
         if (k === "alert_type") { return "Alert type"; }
-        return feedFieldWords(k);
+        return feedCatalogFieldLabel(k, feed && !Array.isArray(feed) && feed.source ? feed.source.events : null) || feedFieldWords(k);
+    }
+
+    /* A field the rule's source doesn't send (a formula kept after switching to a live value):
+       its name from the events the rule listened to before, else from the alerts' fields (the
+       queued alert first), so it never reads as a key ("Amt cheered"). Other events aren't
+       asked: one key means different things there ("title" is a song or a game). "" when
+       none of them knows it. */
+    function feedCatalogFieldLabel(key, events) {
+        if (!state.registry || !state.registry.events) { return ""; }
+        var names = (events || []).concat(FEED_ALERT_EVENTS.slice().reverse());
+        var rows = names.map(registryEvent).filter(Boolean);
+        for (var i = 0; i < rows.length; i += 1) {
+            var pl = rows[i].payload || [];
+            for (var j = 0; j < pl.length; j += 1) {
+                if (pl[j] && pl[j].key === key && pl[j].label && pl[j].label !== key) { return pl[j].label; }
+            }
+        }
+        return "";
     }
 
     /* "3000" and "3" → "Tier 3", "prime" → "Prime": a sub tier in words. */
@@ -10202,6 +10229,14 @@
        (not [ ], which the text itself may use: "Type [[{keyword}]]" → "Type [[‹Keyword›]]").
        A text that is just one field reads as its name: "{username}" → "Username" (mark: keep
        the ‹ › anyway, for a line that quotes the text: Write “‹Username›”). */
+    /* "the Message" for a text that is just one field ("{message}", "{message|upper}"), else "". */
+    function feedSoleFieldWords(text, feed) {
+        var one = /^\s*\{([^{}]+)\}\s*$/.exec(String(text == null ? "" : text));
+        var key = one ? one[1].split("|")[0].trim() : "";
+        if (!key || key === "nothing") { return ""; }
+        return "the " + feedFieldLabel(feed, key);
+    }
+
     function feedTextWords(text, feed, mark) {
         var src = String(text == null ? "" : text);
         var one = /^\s*\{([^{}]+)\}\s*$/.exec(src);
@@ -10336,7 +10371,7 @@
             return feedDeltaText({ kind: k, min: action.min, max: action.max });
         }
         if (k === "source") {
-            return feedDeltaText({ kind: "data_source", source: action.source, source_id: action.source_id });
+            return feedDeltaText(feedAmountSourceSpec(action));
         }
         return "the value from the formula";
     }
@@ -10344,7 +10379,9 @@
     /* "Add 1 to “bits”", "Reset “bits” to its start": a counter action in one line. */
     function feedCounterAdjustText(action, amountText) {
         var o = action.options || {};
-        var name = o.counter_id ? "“" + o.counter_id + "”" : "a counter (none chosen yet)";
+        /* The counter by the name its picker shows ("Counter1"); one that is gone by its id. */
+        var row = feedCounterRow(o.counter_id);
+        var name = o.counter_id ? "“" + (row ? row.label : o.counter_id) + "”" : "a counter (none chosen yet)";
         var amt = amountText != null ? amountText : feedAmountKindText(action);
         var op = o.operation || "increment";
         if (op === "reset") { return "Reset " + name + " to its start"; }
@@ -10424,7 +10461,12 @@
                    more than the label, the same words as "What happens". */
                 label = feedDescribeAction(t, action, "", { text: "", value: "" }, t.label);
             } else if (hasText && ownText) {
-                label = feedDescribeAction(t, Object.assign({}, action), "", { text: feedTextWords(action.text, feed, true), value: "" }, t.label);
+                /* Text that is just one field reads by the field's name, not as a quote:
+                   Write the Message, not Write “‹Message›”. */
+                var sole = feedSoleFieldWords(action.text, feed);
+                var SOLE = "@@SOLEFIELD@@";
+                label = feedDescribeAction(t, Object.assign({}, action), "", { text: sole ? SOLE : feedTextWords(action.text, feed, true), value: "" }, t.label);
+                if (sole) { label = label.replace(new RegExp("[“\"]?" + SOLE + "[”\"]?"), sole); }
                 textSaid = true;
             } else if (hasText && action.target === "set_style") {
                 label = feedDescribeAction(t, action, "", { text: "", value: "" }, t.label).replace(/“”/g, "this rule's text");
@@ -10440,6 +10482,7 @@
         if (feedRowFrom(t, action)) { bits.push(feedRowFromWords(t, action)); }
         else if (action.text && !textSaid) {
             bits.push(action.text === FEED_BLANK_TEXT ? (t && t.id === "set_src" ? "no file yet" : "no text")
+                : feedSoleFieldWords(action.text, feed) ? "text from " + feedSoleFieldWords(action.text, feed)
                 : "text “" + feedTextWords(action.text, feed, true) + "”");
         }
         if (action.when) { bits.push("only if " + feedFormulaPretty(action.when)); }
@@ -10488,6 +10531,11 @@
             else if (!feedCounterRow(cid)) { out.push("The counter “" + cid + "” isn't in this template."); }
             var op = (a.options && a.options.operation) || "increment";
             if (op !== "reset" && a.amount === "source" && !a.source) { out.push("“" + t.label + "” has no live value chosen."); }
+            else if (op !== "reset" && a.amount === "source") {
+                /* A live value that needs a detail (which counter, the Database key…) left blank. */
+                var lvp = feedValueSourceProblem(feedAmountSourceSpec(a));
+                if (lvp) { out.push("“" + t.label + "”: " + lvp.text.charAt(0).toLowerCase() + lvp.text.slice(1)); }
+            }
         }
         /* Moving actions whose every amount is 0 or blank do nothing on stream. */
         if (t && (a.target === "transform_jitter" || a.target === "set_transform")) {
@@ -10841,9 +10889,41 @@
             return "a random " + (k === "random_int" ? "whole number" : "number") + " from " +
                 feedNumberText(delta.min != null ? delta.min : 1) + " to " + feedNumberText(delta.max != null ? delta.max : 5);
         }
-        var src = String(delta.source || delta.source_id || "");
+        var spec = feedClone(delta);
+        hydrateSourceSpec(spec);
+        var src = String(spec.source || spec.source_id || "");
         var row = src ? findDataSourceRow(src) : null;
-        return "the live value of " + (row ? (row.label || row.id) : (src || "a source")) + (delta.source_id && delta.source ? " (" + delta.source_id + ")" : "");
+        var which = feedLiveDetailWords(spec);
+        /* A value picked by its details reads by them ("the value of “Counter1”", "the saved
+           value scores › top"); others by the live value's name. */
+        var kind = sourceDetailKind(spec.source);
+        if (which && kind === "counter") { return "the value of “" + which + "”"; }
+        if (which && kind === "stats") { return "this stream's " + which.charAt(0).toLowerCase() + which.slice(1); }
+        if (which && kind === "config") { return "the setting “" + which + "”"; }
+        if (which && kind === "runtime") { return "the saved value " + which; }
+        if (which && kind === "twitch") { return "the Twitch answer's " + which; }
+        return "the live value of " + (row ? (row.label || row.id) : (src || "a source")) + (which ? " (" + which + ")" : "");
+    }
+
+    /* Which value of a live value's kind, in words: the counter's name ("Counter1"), the total
+       ("Total bits"), the setting, the Database path and key, or the Twitch answer's part. */
+    function feedLiveDetailWords(spec) {
+        var kind = sourceDetailKind(spec.source);
+        var id = String(spec.source_id == null ? "" : spec.source_id).trim();
+        var pick = function (rows) {
+            var r = rows.filter(function (x) { return String(x.id) === id; })[0];
+            return r ? (r.label || r.id) : id;
+        };
+        if (kind === "counter") { return id ? pick(listCountersInModel()) : ""; }
+        if (kind === "stats") { return id ? pick(sessionStatChoices()) : ""; }
+        if (kind === "config") { return id; }
+        if (kind === "runtime") { return [spec.runtime_path, spec.runtime_key].filter(Boolean).join(" › "); }
+        if (kind === "twitch") { return String(spec.twitch_path || ""); }
+        if (kind === "alert" && spec.alert_type_filter && spec.alert_type_filter !== "any") {
+            return alertKindLabel(spec.alert_type_filter) + " only";
+        }
+        if (!kind && id && spec.source) { return id; }
+        return "";
     }
 
     /* The built-in animation classes of "Play an animation", in words. */
@@ -10857,6 +10937,7 @@
         var v = (own === undefined || own === null || own === "") && opt ? opt.default : own;
         if (v === undefined || v === null || v === "") { return key === "counter_id" ? "(none chosen)" : "(not set)"; }
         if (key === "class_name" && FEED_CLASS_WORDS[v]) { return FEED_CLASS_WORDS[v]; }
+        if (key === "counter_id" && feedCounterRow(v)) { return feedCounterRow(v).label; }
         var choice = ((opt && (opt.options || opt.choices)) || []).filter(function (c) {
             return (c && typeof c === "object" ? c.id : c) === v;
         })[0];
@@ -10948,12 +11029,26 @@
             var matchVal = matchKey ? spec.match[matchKey] : "";
             var matchRow = document.createElement("div");
             matchRow.className = "ss-feed__pair";
-            var keyInput = inputEl("text", matchKey, function (v) {
-                var k = String(v || "").trim();
-                spec.match = k ? (function () { var o = {}; o[k] = valInput.value; return o; })() : {};
-                ctx.commit(false);
-            });
-            keyInput.placeholder = "field";
+            /* The result's fields by name ("Block"); a typed box only when the result is unknown. */
+            var outFields = feedPayloadFields(feed).filter(function (f) { return f.key !== "template"; });
+            var keyInput = outFields.length
+                ? buildIdSelect(matchKey, outFields.map(function (f) { return { id: f.key, label: f.label || feedFieldWords(f.key) }; }),
+                    function (v) {
+                        var k = String(v || "").trim();
+                        spec.match = k ? (function () { var o = {}; o[k] = valInput.value; return o; })() : {};
+                        ctx.commit(true);
+                    }, "Any result (no check)")
+                : inputEl("text", matchKey, function (v) {
+                    var k = String(v || "").trim();
+                    spec.match = k ? (function () { var o = {}; o[k] = valInput.value; return o; })() : {};
+                    ctx.commit(false);
+                });
+            if (outFields.length) {
+                keyInput.title = "Which field of the result to check";
+            } else {
+                keyInput.placeholder = "field";
+            }
+            keyInput.setAttribute("data-fd", "match-key");
             keyInput.setAttribute("aria-label", "Only when this field");
             var valInput = inputEl("text", matchVal, function (v) {
                 var k = keyInput.value.trim();
@@ -12559,7 +12654,7 @@
         rid.setAttribute("data-fd", "tw-answer-hint");
         rid.textContent = "Twitch's answer comes back as “Answer”. To show part of it, write its path in a text or " +
             "formula, like {data.data.0.display_name} for the first user's display name. A Data display can show it too: " +
-            "pick this rule under its live value “Twitch API response field”.";
+            "pick this rule under its live value “" + ((findDataSourceRow("twitch") || {}).label || "Part of a Twitch API answer") + "”.";
         rid.title = "Request id: " + feedTwitchRequestId(ctx.el, feed);
         host.appendChild(rid);
     }
@@ -12808,7 +12903,9 @@
     ];
 
     /* Formula tokens as coloured chips under the input, so the structure reads at a glance. */
-    function paintFormulaChips(host, src) {
+    /* A field reads by its name ("Bits cheered"); its {key} is in the tooltip. feed (optional)
+       gives the names. */
+    function paintFormulaChips(host, src, feed) {
         host.textContent = "";
         if (!SFC || !String(src || "").trim()) { return; }
         var toks;
@@ -12818,7 +12915,11 @@
             var chip = document.createElement("span");
             chip.className = "ss-formula__tok ss-formula__tok--" + t.t;
             var text = String(src).slice(t.p, t.e);
-            if (t.t === "field") { text = t.v; }
+            if (t.t === "field") {
+                var key = String(t.v);
+                text = feedFieldLabel(feed || [], key.split("|")[0].trim()) || key;
+                chip.title = "{" + key + "}";
+            }
             if (!text) { return; }
             if (text === "*") { text = "×"; }
             if (text === "/") { text = "÷"; }
@@ -12938,7 +13039,7 @@
         input.setAttribute("aria-describedby", result.id + " " + warn.id);
 
         function paint() {
-            paintFormulaChips(chips, input.value);
+            paintFormulaChips(chips, input.value, feed);
             result.textContent = "";
             result.classList.remove("is-error");
             warn.hidden = true;
@@ -12974,7 +13075,7 @@
             result.appendChild(big);
             var steps = document.createElement("span");
             steps.className = "ss-formula__steps";
-            steps.textContent = r.steps.join("   ");
+            steps.textContent = r.steps.map(function (st) { return feedStepWords(st, feed); }).join("   ");
             result.appendChild(steps);
             var notes = [];
             var unknown = feedFormulaUnknownFields(feed);
@@ -13251,10 +13352,49 @@
         action.amount = kind;
         if (kind !== "random_int" && kind !== "random_float") { delete action.min; delete action.max; }
         if (kind !== "random_float") { delete action.decimals; }
-        if (kind !== "source") { delete action.source; delete action.source_id; delete action.fallback; }
+        if (kind !== "source") {
+            delete action.source; delete action.fallback;
+            FEED_AMOUNT_SOURCE_KEYS.forEach(function (k) { delete action[k]; });
+        }
     }
 
-    function buildFeedCounterAdjustFields(body, action, item, ctx) {
+    /* A live-value amount's details, the same ones the Source step's "A live value" tab has
+       (which counter, setting, Database path and key, Twitch API rule and path, alert type, tier). */
+    var FEED_AMOUNT_SOURCE_KEYS = ["source_id", "runtime_path", "runtime_key", "twitch_binding", "twitch_path",
+        "alert_type_filter", "tier_filter"];
+
+    /* The live-value amount as a Source-step spec (feedAmountSourceStore writes it back;
+       "any" filters and blanks aren't kept). */
+    function feedAmountSourceSpec(action) {
+        var spec = { kind: "data_source", source: action.source || "" };
+        FEED_AMOUNT_SOURCE_KEYS.forEach(function (k) { if (action[k] != null && action[k] !== "") { spec[k] = action[k]; } });
+        if (action.fallback != null) { spec.fallback = action.fallback; }
+        hydrateSourceSpec(spec);
+        return spec;
+    }
+
+    function feedAmountSourceStore(action, spec) {
+        action.source = spec.source || "";
+        FEED_AMOUNT_SOURCE_KEYS.forEach(function (k) {
+            var v = spec[k];
+            var blank = v == null || String(v).trim() === "" ||
+                ((k === "alert_type_filter" || k === "tier_filter") && String(v) === "any");
+            if (blank) { delete action[k]; } else { action[k] = v; }
+        });
+        if (spec.fallback != null && spec.fallback !== "" && !isNaN(Number(spec.fallback))) { action.fallback = Number(spec.fallback); }
+    }
+
+    /* The Amount choice that takes the Value step's number, in the same words as that step:
+       its formula, the event's own number, or (while every action brings its own amount and
+       the step says "Not needed") a pointer to set the step up. */
+    function feedResultAmountLabel(el, feed, item) {
+        var n = feedNumberText(item.value === "" || item.value == null ? 1 : item.value);
+        if (el && feed && !feedNeedsValue(el, feed)) { return "From the Value step (set it up there)"; }
+        if (feed && feed.value && feed.value.number) { return "Value from the formula (" + n + ")"; }
+        return "The event's own number (" + n + ")";
+    }
+
+    function buildFeedCounterAdjustFields(body, action, item, ctx, el, feed) {
         var o = action.options;
         var cSel = feedCounterSelect(o.counter_id, function (v) {
             if (v) { o.counter_id = v; } else { delete o.counter_id; }
@@ -13274,7 +13414,7 @@
         body.appendChild(formRow("What to do", opSel, "Add to it, take away from it, set it, or put it back to its start value."));
         if (op === "reset") { return; }
         var kinds = [
-            { id: "result", label: "Value from the formula (" + feedNumberText(item.value === "" ? 1 : item.value) + ")" },
+            { id: "result", label: feedResultAmountLabel(el, feed, item) },
             { id: "fixed", label: "A fixed amount" },
             { id: "random_int", label: "A random whole number" },
             { id: "random_float", label: "A random number" },
@@ -13320,24 +13460,26 @@
             num("To", "max", 5, "max", "Highest random amount (included)");
             if (k === "random_float") { num("Decimals", "decimals", 2, "decimals", "Digits after the decimal point (0–6)", true); }
         } else if (k === "source") {
-            var spec = { source: action.source || "", source_id: action.source_id || "" };
-            hydrateSourceSpec(spec);
+            var spec = feedAmountSourceSpec(action);
             var srcSel = buildDataSourceSelect(spec.source || "", function (sid) {
-                action.source = sid;
-                delete action.source_id;
+                feedAmountSourceStore(action, { source: sid, fallback: action.fallback });
                 ctx.redraw();
             }, { hideDisplayOnly: true });
             srcSel.setAttribute("data-fd", "source");
             body.appendChild(formRow("Live value", srcSel, "The number is read from this when the rule runs"));
-            var detail = sourceDetailKind(spec.source);
-            if (detail === "counter" || detail === "stats") {
-                var det = buildIdSelect(spec.source_id || "", detail === "counter" ? listCountersInModel() : sessionStatChoices(),
-                    function (v) {
-                        if (v) { action.source_id = v; } else { delete action.source_id; }
-                        ctx.light();
-                    }, detail === "counter" ? "(select counter)" : "(pick a total)");
-                det.setAttribute("data-fd", "source-id");
-                body.appendChild(formRow(detail === "counter" ? "Counter to read" : "Which total", det));
+            /* Which value of that kind: the same fields as the Source step's "A live value" tab. */
+            var firstDetail = body.children.length;
+            appendDataSourceDetailFields(body, spec, function () {
+                feedAmountSourceStore(action, spec);
+                ctx.light();
+                feedPaintActionProblems(body.querySelector('[data-fd="act-problems"]'), el, action);
+            }, function () { ctx.redraw(); });
+            feedAmountSourceStore(action, spec);
+            var detailNames = ({ counter: ["source-id"], stats: ["source-id"], config: ["source-id", "source-id-typed"],
+                runtime: ["runtime-path", "runtime-key"], twitch: ["twitch-binding", "twitch-path"] })[sourceDetailKind(spec.source)] || [];
+            for (var di = firstDetail; di < body.children.length; di += 1) {
+                var dc = body.children[di].querySelector("select, input, textarea");
+                if (dc && !dc.getAttribute("data-fd")) { dc.setAttribute("data-fd", detailNames[di - firstDetail] || "source-detail"); }
             }
             num("If it's missing", "fallback", 0, "fallback", "Used when the live value has nothing (0 leaves the counter as it is)");
         }
@@ -13609,11 +13751,11 @@
         var legacyDelta = feedLegacyDelta(action);
         var skipKeys = {};
         if (t.id === "counter_adjust" && !legacyDelta) {
-            buildFeedCounterAdjustFields(body, action, item, ctx);
+            buildFeedCounterAdjustFields(body, action, item, ctx, el, feed);
             skipKeys = { counter_id: true, operation: true };
         } else if (t.amount === "number") {
             var amountRows = [
-                { id: "result", label: "Value from the formula (" + feedNumberText(item.value) + ")" },
+                { id: "result", label: feedResultAmountLabel(el, feed, item) },
                 { id: "fixed", label: "A fixed amount" }
             ];
             if (FEED_AMOUNT_KINDS.indexOf(action.amount) > 1) {
@@ -13713,15 +13855,21 @@
                 body.appendChild(err);
             }
         }
-        var probs = feedActionProblems(el, action).filter(function (p) { return p.indexOf("“Only if”") !== 0; });
-        if (probs.length) {
-            var pr = document.createElement("div");
-            pr.className = "ss-feed__problems";
-            pr.textContent = "⚠ " + probs.join(" ");
-            body.appendChild(pr);
-        }
+        /* Kept (hidden while empty) so typing in a field can update it without a redraw. */
+        var pr = document.createElement("div");
+        pr.className = "ss-feed__problems";
+        pr.setAttribute("data-fd", "act-problems");
+        body.appendChild(pr);
+        feedPaintActionProblems(pr, el, action);
         card.appendChild(body);
         return card;
+    }
+
+    function feedPaintActionProblems(box, el, action) {
+        if (!box || !el) { return; }
+        var probs = feedActionProblems(el, action).filter(function (p) { return p.indexOf("“Only if”") !== 0; });
+        box.hidden = !probs.length;
+        box.textContent = probs.length ? "⚠ " + probs.join(" ") : "";
     }
 
     /* The test panel is built once per dialog draw and then updated in place (the trace, the
@@ -17311,7 +17459,17 @@
     function propertySectionSummaries(el) {
         var animIn = el.animations && el.animations.anim_in;
         var animOut = el.animations && el.animations.anim_out;
-        var chainCount = animChainSteps(el.animations).length;
+        var chain = animChainSteps(el.animations);
+        var chainCount = chain.length;
+        /* The names the Motion tab's pickers show ("Slide in", "Pulse"), never the stored ids. */
+        var animWord = function (key, v) {
+            var f = ANIMATION_SCHEMA.filter(function (x) { return x.key === key; })[0];
+            var o = ((f && f.options) || []).filter(function (x) { return x.value === v; })[0];
+            return o ? o.label : (FEED_ANIM_WORDS[v] || feedFieldWords(v));
+        };
+        var chainWords = chainCount <= 2
+            ? chain.map(function (st) { return EMPHASIS_LABELS[st.effect] || feedFieldWords(st.effect); }).join(", ")
+            : chainCount + " effects";
         var out = {
             "Content": contentSummary(el),
             "Element info": el.category || "",
@@ -17322,8 +17480,8 @@
             "Outputs": outputsSummary(el),
             "Style": appearanceSummary(el),
             "Animations": (animIn && animIn !== "none") || (animOut && animOut !== "none") || chainCount
-                ? [animIn && animIn !== "none" ? animIn : "", chainCount ? "then " + chainCount : "",
-                    animOut && animOut !== "none" ? animOut : ""].filter(Boolean).join(" / ")
+                ? [animIn && animIn !== "none" ? animWord("anim_in", animIn) : "", chainCount ? "then " + chainWords : "",
+                    animOut && animOut !== "none" ? animWord("anim_out", animOut) : ""].filter(Boolean).join(" / ")
                 : "None"
         };
         return out;
@@ -17735,7 +17893,7 @@
         notifyShell();
         if (!el) {
             host.innerHTML = '<div class="ss-empty">Select an element on the canvas or in the outline.</div>';
-            motionEmpty("Select an element on the canvas to animate it.");
+            motionEmpty("Select a block on the canvas to animate it.");
             upgradeNativeTitles(host);
             return;
         }
@@ -18098,7 +18256,7 @@
         var head = document.createElement("div");
         head.className = "ss-anim-chain-head";
         head.textContent = "Then play";
-        head.title = "Effects played one after another once the entrance finishes (or on load when the element starts visible)";
+        head.title = "Effects played one after another once the entrance finishes (or on load when the block starts visible)";
         wrap.appendChild(head);
         var list = document.createElement("div");
         wrap.appendChild(list);
@@ -18181,7 +18339,7 @@
             animChainChanged(el);
         });
         var loop = loopToggle.input;
-        wrap.appendChild(formRowInline("Repeat while shown", loopToggle.wrap, "Keep playing the effects until the element hides"));
+        wrap.appendChild(formRowInline("Repeat while shown", loopToggle.wrap, "Keep playing the effects until the block hides"));
         var gap = document.createElement("input");
         gap.type = "number";
         gap.min = 0;
@@ -18432,7 +18590,7 @@
         });
         return formRow(
             "On overlay load", sel,
-            "Auto hides the element while it has a Show rule (Behavior tab), so it appears when the rule runs. " +
+            "Auto hides the block while it has a Show rule (Behavior tab), so it appears when the rule runs. " +
             "Pick Start hidden or Start visible to choose yourself."
         );
     }

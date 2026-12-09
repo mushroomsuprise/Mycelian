@@ -547,13 +547,13 @@ def test_starting_rules_have_names_and_new_rules_on_other_blocks_dont():
 def test_migrated_rules_get_a_readable_name():
     assert _migrate_one({"event": "next_alert", "filter": {"alert_type": "follow"}, "action": "show_for",
                          "args": {"seconds": 5}, "chain": [{"action": "flash_class", "args": {}}]})[0]["label"] == \
-        "On follow: show for a few seconds, play an animation"
+        "On follow: show for a few seconds, play animation"
     assert _migrate_one({"event": "next_alert", "action": "set_text", "args": {"from_payload": "username"}})[0]["label"] == \
-        "On every alert: replace this text"
+        "On every alert: replace text"
     keys = {"streamdeck_options": {"actions": {"go": {"name": "Go", "event": "mig_go"}}}}
     assert _migrate_one({"trigger": "streamdeck", "streamdeck_action": "go", "action": "toggle"}, **keys)[0]["label"] == \
-        "With a Stream Deck key: toggle visibility"
-    assert _migrate_one({"event": "giveaway_winner", "action": "show"})[0]["label"] == "On giveaway winner: show this block"
+        "Stream Deck key: toggle visibility"
+    assert _migrate_one({"event": "giveaway_winner", "action": "show"})[0]["label"] == "On giveaway winner: show block"
     assert dfr.rule_auto_label({"actions": []}) == ""
 
 

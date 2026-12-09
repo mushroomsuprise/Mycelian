@@ -234,6 +234,24 @@ def test_template_display_name_and_older_generated_labels(tdir):
     assert rows["typed"]["label"] == "Big goal"
 
 
+def test_older_generated_outputs_get_todays_field_names(tdir):
+    # B3/B6: a config saved before keeps "Block id" and a doubled "Goal reached" until its next
+    # save; the catalog reads them with today's names, and hand-written outputs keep theirs.
+    old = [{"key": "template", "label": "Template name"}, {"key": "elementId", "label": "Block id"},
+           {"key": "goal", "label": "Goal reached", "type": "number"}, {"key": "max", "label": "Goal reached", "type": "number"},
+           {"key": "extra", "label": "Extra"}]
+    _write(tdir, "bitcounter", "", {"outputs": {
+        "bit_counter_goal": {"event": "goal_reached", "label": "Goal reached (Bit counter)", "element_id": "bit_counter",
+                             "element_type": "counter", "generated": True, "payload": old},
+        "hand": {"event": "my_event", "label": "Mine", "payload": [{"key": "elementId", "label": "Block id"}]},
+    }})
+    rows = {r["output_id"]: r for r in to._scan_templates()}
+    labels = [p["label"] for p in rows["bit_counter_goal"]["payload"]]
+    assert labels == ["Template name", "Block", "Goal reached", "Goal", "Extra"]
+    assert len(set(labels)) == len(labels)
+    assert rows["hand"]["payload"][0]["label"] == "Block id"
+
+
 def test_scan_templates_unreadable_file_skipped(tdir, monkeypatch):
     _write(tdir, "a", "socket.emit('a_evt')")
     _write(tdir, "b", "socket.emit('b_evt')")

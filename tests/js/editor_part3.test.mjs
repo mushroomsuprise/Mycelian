@@ -197,7 +197,7 @@ test("animations section edits and recomputes the minimum duration", async () =>
     assert.deepEqual([t.animations.anim_in, t.animations.anim_in_ms, t.animations.anim_out, t.animations.anim_out_ms], ["fade", 4000, "scaleOut", 0]);
     assert.equal(s.$("#ss-duration-min-label").textContent, "At least 4.0 s, so every animation can finish.");
     s.select(t.id);
-    assert.equal(motion(s).querySelector('summary[data-section="Animations"] .ss-collapse__sum').textContent, "fade / scaleOut");
+    assert.equal(motion(s).querySelector('summary[data-section="Animations"] .ss-collapse__sum').textContent, "Fade / Scale out");
 });
 
 test("open sections and scroll position survive a redraw of the same element", async () => {
@@ -270,7 +270,7 @@ test("section summaries follow edits without a redraw (IB5)", async () => {
     setValue(s.win, collapse(pane(s), "Visibility").querySelector("select"), "hidden", ["change"]);
     assert.equal(sum("Visibility"), "Starts hidden");
     setValue(s.win, control(collapse(motion(s), "Animations"), "Entrance"), "fade", ["change"]);
-    assert.equal(sum("Animations"), "fade");
+    assert.equal(sum("Animations"), "Fade");
     const size = prop(collapse(pane(s), "Style"), "Size");
     setValue(s.win, size.control, "48", ["change"]);
     assert.match(sum("Style"), /48px/);

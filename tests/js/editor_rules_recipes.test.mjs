@@ -248,13 +248,13 @@ test("VList-6: rules built from old wiring get readable names", async () => {
     const s = await blank();
     const M = (el) => plain(s.E.migrateLegacyFeeds(el).map((f) => f.label));
     assert.deepEqual(M({ id: "l", type: "list", props: {} }), ["Every alert adds a row"]);
-    assert.deepEqual(M({ id: "l", type: "list", props: { alert_type: "follow" } }), ["On follow: add a row"]);
-    assert.deepEqual(M({ id: "l", type: "list", props: { source: "giveaway" } }), ["On giveaway entry and more: add a row"]);
-    assert.deepEqual(M({ id: "w", type: "wheel", props: { source: "giveaway" } }), ["On giveaway winner: spin the wheel"]);
+    assert.deepEqual(M({ id: "l", type: "list", props: { alert_type: "follow" } }), ["On follow: add row"]);
+    assert.deepEqual(M({ id: "l", type: "list", props: { source: "giveaway" } }), ["On giveaway entry and more: add row"]);
+    assert.deepEqual(M({ id: "w", type: "wheel", props: { source: "giveaway" } }), ["On giveaway winner: spin wheel"]);
     assert.deepEqual(M({ id: "p", type: "poll" }), ["Show the poll"]);
     const t = M({ id: "t", type: "text", text_mode: "data_display", data_display: { source: { kind: "data_source", source: "alert.username" } } });
     assert.equal(t.length, 1);
-    assert.match(t[0], /^From a live value: /);
+    assert.match(t[0], /^Live value: /);
     assert.equal(s.E.ruleAutoLabel("list", { actions: [], source: { kind: "event", events: [] } }), "");
 });
 

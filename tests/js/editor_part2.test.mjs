@@ -1284,7 +1284,9 @@ test("dialog value step: formula, chips, live result, palettes and limits", asyn
     setValue(s.win, fd(s, "formula"), "{gift_qty} * 60", ["input"]);
     assert.equal(w.value.number, "{gift_qty} * 60");
     assert.match(fd(s, "result").textContent, /= 180/);
-    assert.deepEqual(fdMain(s).querySelectorAll(".ss-formula__tok").map((n) => n.textContent), ["gift_qty", "×", "60"]);
+    assert.deepEqual(fdMain(s).querySelectorAll(".ss-formula__tok").map((n) => n.textContent), ["Gift sub quantity", "×", "60"]);
+    assert.equal(fdMain(s).querySelector(".ss-formula__tok--field").title, "{gift_qty}", "the key stays in the tooltip");
+    assert.match(fd(s, "result").textContent, /Gift sub quantity = 3/, "the working reads by field names");
     assert.match(dlg(s).querySelector('.ss-fd__step[data-step="value"]').textContent, /Gift sub quantity × 60 ✓/);
     // palettes insert at the caret
     const input = fd(s, "formula");

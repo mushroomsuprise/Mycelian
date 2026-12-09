@@ -727,7 +727,7 @@ def _p(key: str, label: str, type_: str = "string") -> Dict[str, str]:
 
 
 _TEMPLATE_FIELD = _p("template", "Template name")
-_ELEMENT_FIELD = _p("elementId", "Block id")
+_ELEMENT_FIELD = _p("elementId", "Block")
 
 BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
     "trivia": [
@@ -838,7 +838,8 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
                 _p("goal", "Goal reached", "number"),
                 _p("nextGoal", "Next goal", "number"),
                 _p("index", "Goal index", "number"),
-                _p("max", "Goal reached", "number"),
+                # The same number as "goal", under the name a progress bar's goal uses.
+                _p("max", "Goal", "number"),
             ],
         ),
     ],
@@ -926,6 +927,19 @@ def plain_output_label(label: str, element_id: str, element_type: str) -> str:
         if label == f"{element_id} {spec['label']}":
             return output_default_label(element_id, spec["label"])
     return label
+
+
+def plain_output_payload(payload: List[Dict[str, Any]], element_type: str, event: str) -> List[Dict[str, Any]]:
+    """A generated output's fields with today's names ("Block", not the older "Block id"):
+    a template saved before keeps the old names in its config until the next save."""
+    names: Dict[str, str] = {}
+    for spec in BLOCK_OUTPUTS.get(str(element_type or "").lower(), []):
+        if spec["event"] == event:
+            names = {p["key"]: p["label"] for p in spec["payload"]}
+            break
+    if not names:
+        names = {_TEMPLATE_FIELD["key"]: _TEMPLATE_FIELD["label"], _ELEMENT_FIELD["key"]: _ELEMENT_FIELD["label"]}
+    return [dict(p, label=names.get(p.get("key"), p.get("label"))) for p in payload]
 
 
 def build_widget_outputs(elements: List[Dict[str, Any]], template_name: str) -> Dict[str, Any]:
@@ -1371,7 +1385,17 @@ def _normalize_action(raw: Any, block_type: str) -> Optional[Dict[str, Any]]:
         out["source"] = _str(raw.get("source")).strip()
         out["source_id"] = _str(raw.get("source_id")).strip()
         out["fallback"] = _num(raw.get("fallback"), 1)
+        # Which value of that kind (a Database path and key, a Twitch API rule and path, an
+        # alert type or tier), like the Source step's live value; kept only when set.
+        for key in _ACTION_LIVE_DETAIL_KEYS:
+            value = _str(raw.get(key)).strip()
+            if value and not (key in ("alert_type_filter", "tier_filter") and value.lower() == "any"):
+                out[key] = value
     return out
+
+
+_ACTION_LIVE_DETAIL_KEYS = ("runtime_path", "runtime_key", "twitch_binding", "twitch_path",
+                            "alert_type_filter", "tier_filter")
 
 
 def _normalize_twitch_api(raw: Any) -> Dict[str, str]:
@@ -2141,10 +2165,19 @@ def _lower_first(text: str) -> str:
     return text[:1].lower() + text[1:] if text[1:2] and not text[1:2].isupper() else text
 
 
+_RULE_NAME_ARTICLES = re.compile(r"\b(?:this|the|an?)\s+(?!few\b)", re.IGNORECASE)
+
+
+def _short_action_words(label: str) -> str:
+    """An action's name, shortened for a rule name: "Replace this text" -> "replace text"
+    ("a few" stays: "show for a few seconds")."""
+    return _lower_first(_RULE_NAME_ARTICLES.sub("", label).strip() or label)
+
+
 def rule_auto_label(feed: Dict[str, Any], block_type: str = "") -> str:
-    """A name for a rule nobody named, from when it runs and what it does: "On follow: show
-    for a few seconds, play an animation", "With a Stream Deck key: toggle visibility".
-    Migrated old rules get one."""
+    """A short name for a rule nobody named, from when it runs and what it does: "On follow:
+    show for a few seconds, play animation", "Stream Deck key: toggle visibility".
+    Migrated old rules get one; the editor's ruleAutoLabel gives the same."""
     feed = feed if isinstance(feed, dict) else {}
     actions = [a for a in feed.get("actions") or [] if isinstance(a, dict)]
     own = {t["id"]: t for t in targets_for(block_type)} if block_type else {}
@@ -2152,20 +2185,20 @@ def rule_auto_label(feed: Dict[str, Any], block_type: str = "") -> str:
     for action in actions:
         tid = str(action.get("target") or "")
         target = own.get(tid) or find_target(tid)
-        words.append(_lower_first(str(target["label"]) if target else tid.replace("_", " ")))
+        words.append(_short_action_words(str(target["label"]) if target else tid.replace("_", " ")))
     if not words:
         return ""
     what = ", ".join(words) if len(words) <= 2 else f"{words[0]} + {len(words) - 1} more"
     src = feed.get("source") if isinstance(feed.get("source"), dict) else {}
     kind = src.get("kind") or "event"
     if kind == "streamdeck":
-        when = "With a Stream Deck key"
+        when = "Stream Deck key"
     elif kind == "twitch_api":
-        when = "From the Twitch API"
+        when = "Twitch API"
     elif kind == "value":
-        when = "From a live value"
+        when = "Live value"
     elif kind == "template_output":
-        when = "From another template"
+        when = "Another template"
     else:
         events = [str(e) for e in src.get("events") or [] if e]
         filters = feed.get("filters") if isinstance(feed.get("filters"), dict) else {}

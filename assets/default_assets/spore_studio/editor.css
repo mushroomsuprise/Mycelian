@@ -333,13 +333,21 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     border-color: var(--ss-border-strong);
 }
 .ss-btn:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+/* Text on the accent: white or black, whichever reads on that accent (≥ 4.5:1). The theme's
+   --color-text-inverse is the page's opposite colour (near-black in dark themes), which
+   doesn't read on a saturated purple. Engines without relative colours keep white. */
 .ss-btn--primary {
     background: var(--ss-accent);
     border-color: var(--ss-accent);
-    color: var(--color-text-inverse, #fff);
+    color: #fff;
+    color: lch(from var(--ss-accent) calc((49.44 - l) * infinity) 0 0);
     box-shadow: 0 2px 10px color-mix(in srgb, var(--ss-accent) 35%, transparent);
 }
-.ss-btn--primary:hover { background: var(--ss-accent-hover); border-color: var(--ss-accent-hover); }
+.ss-btn--primary:hover {
+    background: var(--ss-accent-hover);
+    border-color: var(--ss-accent-hover);
+    color: lch(from var(--ss-accent-hover) calc((49.44 - l) * infinity) 0 0);
+}
 .ss-btn--ghost { background: transparent; border-color: transparent; }
 .ss-btn--ghost:hover { background: var(--ss-soft); border-color: var(--ss-border); }
 /* Reload / Open in browser: quieter than Preview, a gap before the ⋯ / Preview / Save group. */

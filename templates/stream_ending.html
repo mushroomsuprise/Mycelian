@@ -6797,21 +6797,26 @@
             if (kind === 'random_float') { spec.decimals = parseInt(action.decimals, 10) || 0; }
             return spec;
         }
-        if (kind === 'source') {
-            var src = { kind: 'data_source', source: String(action.source || '') };
-            if (action.source_id) { src.source_id = String(action.source_id); }
-            src.fallback = sporeFeedNum(action.fallback, 1);
-            return src;
-        }
+        if (kind === 'source') { return sporeFeedLiveSpec(action); }
         var v = item && item.value !== '' && item.value != null ? sporeCoerceNumber(item.value, 1) : 1;
         return { kind: 'fixed', value: v };
     }
 
+    /* An action's "A live value" amount as a data-source spec, with the details that say which
+       value (counter, setting, Database path and key, Twitch API rule and path, alert type, tier). */
+    var SPORE_FEED_LIVE_KEYS = ['source_id', 'runtime_path', 'runtime_key', 'twitch_binding', 'twitch_path',
+        'alert_type_filter', 'tier_filter'];
+    function sporeFeedLiveSpec(action) {
+        var spec = { kind: 'data_source', source: String(action.source || ''), fallback: sporeFeedNum(action.fallback, 1) };
+        SPORE_FEED_LIVE_KEYS.forEach(function (k) {
+            if (action[k] != null && action[k] !== '') { spec[k] = String(action[k]); }
+        });
+        return spec;
+    }
+
     /* A live value an action's amount reads ("A live value"). */
     function sporeFeedSourceAmount(action) {
-        var spec = { kind: 'data_source', source: String(action.source || ''), fallback: sporeFeedNum(action.fallback, 1) };
-        if (action.source_id) { spec.source_id = String(action.source_id); }
-        return sporeRandomDelta(spec);
+        return sporeRandomDelta(sporeFeedLiveSpec(action));
     }
 
     function sporeFeedProgressOverride(feed, key, value) {

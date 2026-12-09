@@ -189,10 +189,11 @@ def _in_words(row: Dict[str, Any]) -> Dict[str, Any]:
     row["template_label"] = template_display_name(row.get("template") or "")
     if row.get("generated") and row.get("element_id"):
         try:
-            from .data_feed_registry import plain_output_label
+            from .data_feed_registry import plain_output_label, plain_output_payload
         except Exception:  # pragma: no cover - import cycles must not break discovery
             return row
         row["label"] = plain_output_label(row["label"], row["element_id"], row.get("element_type") or "")
+        row["payload"] = plain_output_payload(row.get("payload") or [], row.get("element_type") or "", row.get("event") or "")
     return row
 
 

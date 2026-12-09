@@ -339,25 +339,40 @@ test("Action step: Change a counter picks a counter, what to do, and the amount 
     setValue(s.win, c().querySelector('[data-fd="max"]'), "9", ["change"]);
     setValue(s.win, c().querySelector('[data-fd="decimals"]'), "12", ["change"]);
     assert.deepEqual([w.actions[0].max, w.actions[0].decimals], [9, 6]);
-    assert.ok(fdTrace(s).includes("act:At 0 s: Add a random number from 1 to 9 to “" + cid + "”"), fdTrace(s).join(" | "));
+    // C2: the counter reads by the name its picker shows, never its id
+    const cname = c().querySelector('[data-fd="counter"]').querySelectorAll("option")[1].textContent;
+    assert.ok(fdTrace(s).includes("act:At 0 s: Add a random number from 1 to 9 to “" + cname + "”"), fdTrace(s).join(" | "));
+    // C4: while this action brings its own amount, the Value step isn't needed and the formula
+    // choice says so; with the formula in use it reads like the Value step
+    assert.equal(s.E.feedNeedsValue(t, w), false);
+    assert.equal(c().querySelector('[data-fd="amount"] option[value="result"]').textContent, "From the Value step (set it up there)");
+    setValue(s.win, c().querySelector('[data-fd="amount"]'), "result", ["change"]);
+    await settle();
+    assert.equal(s.E.feedNeedsValue(t, w), true);
+    assert.match(c().querySelector('[data-fd="amount"] option[value="result"]').textContent, /^The event's own number \(/);
+    w.value.number = "{amount} * 2";
+    s.E.renderFeedDialog();
+    assert.match(c().querySelector('[data-fd="amount"] option[value="result"]').textContent, /^Value from the formula \(/);
+    w.value.number = "";
     setValue(s.win, c().querySelector('[data-fd="amount"]'), "source", ["change"]);
     await settle();
     assert.ok(s.E.feedLocalProblems(t, w).includes("“Change a counter” has no live value chosen."));
     setValue(s.win, c().querySelector('[data-fd="source"]'), "stats", ["change"]);
     await settle();
+    assert.ok(s.E.feedLocalProblems(t, w).includes("“Change a counter”: no total is picked for the live value."));
     setValue(s.win, c().querySelector('[data-fd="source-id"]'), "total_bits", ["change"]);
     assert.deepEqual([w.actions[0].source, w.actions[0].source_id, w.actions[0].fallback], ["stats", "total_bits", 0]);
     setValue(s.win, c().querySelector('[data-fd="operation"]'), "set", ["change"]);
     await settle();
-    assert.match(s.E.feedActionText(t, w.actions[0], 0), new RegExp("^Set “" + cid + "” to the live value of"));
+    assert.match(s.E.feedActionText(t, w.actions[0], 0), new RegExp("^Set “" + cname + "” to this stream.s total bits$"));
     setValue(s.win, c().querySelector('[data-fd="amount"]'), "fixed", ["change"]);
     await settle();
     setValue(s.win, c().querySelector('[data-fd="fixed"]'), "7", ["change"]);
-    assert.ok(fdTrace(s).includes("act:At 0 s: Set “" + cid + "” to 7"), fdTrace(s).join(" | "));
+    assert.ok(fdTrace(s).includes("act:At 0 s: Set “" + cname + "” to 7"), fdTrace(s).join(" | "));
     setValue(s.win, c().querySelector('[data-fd="operation"]'), "reset", ["change"]);
     await settle();
     assert.equal(c().querySelector('[data-fd="amount"]'), null, "a reset needs no amount");
-    assert.equal(s.E.feedActionText(t, w.actions[0], 0), "Reset “" + cid + "” to its start");
+    assert.equal(s.E.feedActionText(t, w.actions[0], 0), "Reset “" + cname + "” to its start");
     assert.equal(s.E.feedNeedsValue(t, w), false);
     // a counter that is gone
     w.actions[0].options.counter_id = "nope";
@@ -495,4 +510,189 @@ test("a merged rule saves its new keys and round-trips through the saved templat
     fd(s, "cancel").click();
     await settle();
     assert.equal(dlg(s), null);
+});
+
+/* ------------------------------------------------------------------ FIX3 polish */
+
+test("C1: Change a counter's live value has the Source step's detail fields for every kind, and saves them", async () => {
+    const s = await boot();
+    const counter = await s.add("counter");
+    const cid = counter.counter.counter_id;
+    const t = await s.add("text");
+    s.select(t.id);
+    s.E.openFeedDialog(t, null, { step: "action" });
+    const w = s.E.feedDialog.work;
+    w.source.events = ["new-message"];
+    w.label = "Live amount";
+    w.actions = [{ target: "counter_adjust", options: { counter_id: cid, operation: "increment" }, amount: "source", source: "", fallback: 0 }];
+    s.E.renderFeedDialog();
+    const c = () => actionCard(s, 0);
+    const labels = () => c().querySelectorAll(".ss-form-row__head label").map((l) => l.textContent);
+    const pick = async (sid) => { setValue(s.win, c().querySelector('[data-fd="source"]'), sid, ["change"]); await settle(); };
+    await pick("counter");
+    assert.ok(labels().includes("Counter"), labels().join(","));
+    assert.ok(c().querySelector('[data-fd="source-id"]'));
+    await pick("stats");
+    assert.ok(labels().includes("Which total"));
+    await pick("config");
+    assert.ok(labels().includes("Setting") && labels().includes("Or type its name"), labels().join(","));
+    setValue(s.win, c().querySelector('[data-fd="source-id-typed"]'), "goal_amount", ["input", "change"]);
+    assert.equal(w.actions[0].source_id, "goal_amount");
+    await pick("twitch");
+    assert.ok(labels().includes("Twitch API rule") && labels().includes("Response path"), labels().join(","));
+    assert.equal("source_id" in w.actions[0], false, "a new kind starts clean");
+    setValue(s.win, c().querySelector('[data-fd="twitch-path"]'), "data.0.view_count", ["input", "change"]);
+    assert.equal(w.actions[0].twitch_path, "data.0.view_count");
+    assert.ok(s.E.feedLocalProblems(t, w).includes("“Change a counter”: no Twitch API rule is picked for the live value."));
+    await pick("runtime");
+    assert.ok(labels().includes("Database path") && labels().includes("Database key"), labels().join(","));
+    assert.equal("twitch_path" in w.actions[0], false);
+    setValue(s.win, c().querySelector('[data-fd="runtime-path"]'), "scores", ["input", "change"]);
+    assert.ok(s.E.feedLocalProblems(t, w).includes("“Change a counter”: the saved value needs both its Database path and its key."));
+    assert.match(c().querySelector('[data-fd="act-problems"]').textContent, /needs both its Database path and its key/);
+    const keyBox = c().querySelector('[data-fd="runtime-key"]');
+    setValue(s.win, keyBox, "top", ["input", "change"]);
+    assert.deepEqual(plain(s.E.feedLocalProblems(t, w)), []);
+    assert.equal(c().querySelector('[data-fd="runtime-key"]'), keyBox, "typing doesn't redraw the card");
+    assert.equal(c().querySelector('[data-fd="act-problems"]').hidden, true, "the warning goes as soon as the key is typed");
+    assert.match(s.E.feedActionText(t, w.actions[0], 0), /^Add the saved value scores › top to “/);
+    // an alert value with several alert kinds asks which one, like the Source step
+    await pick("alert.quantity");
+    assert.ok(labels().includes("Alert type"), labels().join(","));
+    await pick("runtime");
+    setValue(s.win, c().querySelector('[data-fd="runtime-path"]'), "scores", ["input", "change"]);
+    setValue(s.win, c().querySelector('[data-fd="runtime-key"]'), "top", ["input", "change"]);
+    fd(s, "save").click();
+    await settle();
+    await s.E.saveCurrent();
+    await settle();
+    const body = s.saved.at(-1);
+    const model = body.model || body;
+    const feed = model.elements.find((e) => e.id === t.id).data_feed.find((f) => f.label === "Live amount");
+    const a = feed.actions[0];
+    assert.deepEqual([a.amount, a.source, a.runtime_path, a.runtime_key, "alert_type_filter" in a], ["source", "runtime", "scores", "top", false]);
+    // reopened, the fields show what was saved
+    s.E.openFeedDialog(s.E.elementByIdFromModel(t.id), feed.id, { step: "action" });
+    assert.deepEqual([c().querySelector('[data-fd="runtime-path"]').value, c().querySelector('[data-fd="runtime-key"]').value], ["scores", "top"]);
+});
+
+test("C2/D1: counters read by their picker name; a text that is one field reads by its name in the rail and cards", async () => {
+    const s = await boot();
+    const counter = await s.add("counter");
+    const cid = counter.counter.counter_id;
+    const t = await s.add("text");
+    s.select(t.id);
+    s.E.openFeedDialog(t, null, { step: "action" });
+    const w = s.E.feedDialog.work;
+    w.source.events = ["new-message"];
+    w.actions = [{ target: "counter_adjust", options: { counter_id: cid, operation: "increment" }, amount: "fixed", fixed: 100 }];
+    s.E.renderFeedDialog();
+    const cname = actionCard(s, 0).querySelector('[data-fd="counter"] option[value="' + cid + '"]').textContent;
+    assert.notEqual(cname, cid);
+    assert.match(step(s, "action").textContent, new RegExp("Add 100 to “" + cname + "”"));
+    assert.ok(fdTrace(s).includes("act:At 0 s: Add 100 to “" + cname + "”"), fdTrace(s).join(" | "));
+    w.actions = [{ target: "set_text", options: {}, text: "{message}" }];
+    s.E.renderFeedDialog();
+    const rail = step(s, "action").textContent;
+    assert.doesNotMatch(rail, /‹|“/, rail);
+    assert.match(rail, / the Message/, rail);
+    assert.match(s.E.feedActionText(t, w.actions[0], 0), /^[A-Z][a-z]+ the Message/);
+    assert.doesNotMatch(s.E.feedActionText(t, w.actions[0], 0), /‹|“/);
+    // more than one field (or words around it) is still quoted
+    w.actions = [{ target: "set_text", options: {}, text: "Hi {username}" }];
+    s.E.renderFeedDialog();
+    assert.match(step(s, "action").textContent, /“Hi ‹Username›”/);
+});
+
+test("B1/B2/B4/B6: Twitch hint, formula chips and working, kept formulas and template outputs read by names", async () => {
+    const s = await boot();
+    const t = await s.add("text");
+    s.select(t.id);
+    s.E.openFeedDialog(t, null);
+    const w = s.E.feedDialog.work;
+    // B1: the hint names the live value the way the picker does
+    tab(s, "twitch_api").click();
+    await settle();
+    const twRow = API.data_sources.sources.find((r) => r.id === "twitch");
+    assert.match(fd(s, "tw-answer-hint").textContent, new RegExp("“" + twRow.label + "”"));
+    // B2: chips show field names, the key is the tooltip; the working uses names too
+    tab(s, "event").click();
+    await settle();
+    w.source.kind = "event";
+    w.source.events = ["next_alert"];
+    w.value.number = "max({amt_cheered}, {amount})";
+    w.actions = [{ target: "set_text", options: {} }];
+    s.E.feedDialog.step = "value";
+    s.E.renderFeedDialog();
+    const toks = fdMain(s).querySelectorAll(".ss-formula__tok--field");
+    assert.deepEqual(toks.map((n) => n.textContent), ["Bits cheered", "Amount"]);
+    assert.deepEqual(toks.map((n) => n.title || n.getAttribute("data-ss-tip")), ["{amt_cheered}", "{amount}"]);
+    assert.doesNotMatch(fd(s, "result").textContent, /amt_cheered/);
+    assert.match(fd(s, "result").textContent, /Bits cheered = /);
+    // B4: switched to a live value, the kept formula still reads by the alert's names
+    w.source.kind = "value";
+    w.source.value = { kind: "data_source", source: "alert.amount" };
+    s.E.renderFeedDialog();
+    assert.match(step(s, "value").textContent, /Bits cheered/);
+    assert.doesNotMatch(step(s, "value").textContent, /Amt cheered/);
+    w.source.events = [];
+    s.E.renderFeedDialog();
+    assert.match(step(s, "value").textContent, /Bits cheered/, "the alerts' names when no earlier event is kept");
+    // B6: another template's result: the check picks a field by name, the test event names a real template
+    const out = API.data_catalog.template_outputs.find((r) => r.match && r.match.elementId && r.payload.some((p) => p.key === "elementId"));
+    w.source.kind = "template_output";
+    w.source.template_output = { template: out.template, event: out.event, match: { elementId: out.match.elementId } };
+    w.value.number = "";
+    s.E.feedDialog.step = "source";
+    s.E.renderFeedDialog();
+    const key = fd(s, "match-key");
+    assert.equal(key.tagName, "SELECT");
+    assert.equal(key.selectedOptions[0].textContent, "Block");
+    assert.ok(key.querySelectorAll("option").every((o) => !/^elementId$|^template$/.test(o.textContent)));
+    const sample = JSON.parse(fd(s, "sample").value);
+    assert.equal(sample.template, out.template);
+    assert.equal(sample.elementId, out.match.elementId);
+    assert.ok(fdTrace(s).some((l) => /Only when Block is “/.test(l)), fdTrace(s).join(" | "));
+});
+
+test("D3: rules named for nobody get short names (no 'With a', 'this', 'the')", async () => {
+    const s = await boot();
+    const L = (type, feed) => s.E.ruleAutoLabel(type, feed);
+    assert.equal(L("text", { actions: [{ target: "set_text" }], source: { kind: "streamdeck" } }), "Stream Deck key: replace text");
+    assert.equal(L("text", { actions: [{ target: "set_text" }], source: { kind: "twitch_api" } }), "Twitch API: replace text");
+    assert.equal(L("text", { actions: [{ target: "show_for" }, { target: "flash_class" }], source: { kind: "value" } }),
+        "Live value: show for a few seconds, play animation");
+    assert.equal(L("text", { actions: [{ target: "hide" }], source: { kind: "template_output" } }), "Another template: hide block");
+});
+
+test("A2: Behavior and Motion tabs and the rule window say block, never element", async () => {
+    const s = await boot();
+    const t = await s.add("text");
+    s.select(t.id);
+    const words = (root) => {
+        const out = [root.textContent];
+        root.querySelectorAll("*").forEach((n) => {
+            for (const a of ["title", "aria-label", "placeholder", "data-ss-tip"]) {
+                const v = n.getAttribute(a);
+                if (v) { out.push(v); }
+            }
+        });
+        return out.join(" \n ");
+    };
+    const bad = /\belements?\b/i;
+    const near = (text) => (text.match(new RegExp(".{0,60}" + bad.source + ".{0,40}", "i")) || [""])[0];
+    for (const id of ["#ss-pane-bindings", "#ss-pane-motion"]) {
+        const text = words(s.$(id));
+        assert.doesNotMatch(text, bad, id + ": " + near(text));
+    }
+    s.doc.querySelectorAll('.ss-tab[data-tab="bindings"], .ss-tab[data-tab="motion"]').forEach((tb) => {
+        assert.doesNotMatch(words(tb) + " " + (tb.getAttribute("title") || ""), bad);
+    });
+    s.E.openFeedDialog(t, null);
+    for (const st of ["source", "filter", "value", "action"]) {
+        s.E.feedDialog.step = st;
+        s.E.renderFeedDialog();
+        const text = words(dlg(s));
+        assert.doesNotMatch(text, bad, st + ": " + near(text));
+    }
 });

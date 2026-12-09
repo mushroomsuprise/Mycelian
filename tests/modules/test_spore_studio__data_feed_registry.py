@@ -337,13 +337,13 @@ def test_legacy_wiring_gets_readable_rule_names():
     for t in ("poll", "prediction", "now_playing"):
         assert label({"type": t}) == dfr.STARTING_RULE_LABELS[t]
     # Anything narrower: when it runs and what it does, like migrated old rules.
-    assert label({"type": "list", "props": {"alert_type": "follow"}}) == "On follow: add a row"
-    assert label({"type": "list", "props": {"source": "giveaway"}}) == "On giveaway entry and more: add a row"
-    assert label({"type": "list", "props": {"source": "payload", "source_event": "chat_message"}}).endswith(": add a row")
-    assert label({"type": "wheel", "props": {"source": "giveaway"}}) == "On giveaway winner: spin the wheel"
+    assert label({"type": "list", "props": {"alert_type": "follow"}}) == "On follow: add row"
+    assert label({"type": "list", "props": {"source": "giveaway"}}) == "On giveaway entry and more: add row"
+    assert label({"type": "list", "props": {"source": "payload", "source_event": "chat_message"}}).endswith(": add row")
+    assert label({"type": "wheel", "props": {"source": "giveaway"}}) == "On giveaway winner: spin wheel"
     assert label({"type": "text", "text_mode": "data_display",
                   "data_display": {"source": {"kind": "data_source", "source": "alert.username"}}}) == \
-        "From a live value: replace this text"
+        "Live value: replace text"
     # Old counter rules and data displays that only named a source are named too.
     model = {"elements": [
         {"id": "c", "type": "counter", "counter": {"rules": [{"event": "next_alert", "filter": {"alert_type": "follow"}}]}},
@@ -351,7 +351,7 @@ def test_legacy_wiring_gets_readable_rule_names():
     ]}
     assert dfr.migrate_counter_rules(model) is True
     assert [f["label"] for e in model["elements"] for f in e["data_feed"]] == [
-        "On follow: add to this counter", "From a live value: show this value"]
+        "On follow: add to counter", "Live value: show value"]
 
 
 def test_legacy_wiring_names_survive_the_load_migrations_and_a_round_trip():
@@ -374,8 +374,8 @@ def test_legacy_wiring_names_survive_the_load_migrations_and_a_round_trip():
 
     first = load(model)
     labels = {e["id"]: [f["label"] for f in e["data_feed"]] for e in first["elements"]}
-    assert labels["lst"] == ["On follow: add a row", "Every alert adds a row"]
-    assert labels["dd"] == ["From a live value: replace this text"]
+    assert labels["lst"] == ["On follow: add row", "Every alert adds a row"]
+    assert labels["dd"] == ["Live value: replace text"]
     assert all(lbl for lbls in labels.values() for lbl in lbls)
     again = load(json.loads(json.dumps(first)))
     assert again == first
@@ -775,6 +775,50 @@ def test_subathon_default_feed_adds_a_minute_per_sub_by_quantity():
     assert dfr.default_feed("subathon_timer")["filters"]["alert_types"] == ["sub", "resub", "giftsub"]
     assert dfr.default_feed("counter")["label"] == "" and dfr.default_feed("counter")["value"]["number"] == ""
     assert "any_sub_time" in [r["id"] for r in dfr.recipes_for("subathon_timer")]
+
+
+def test_live_value_amount_keeps_which_value_through_normalize_and_a_save():
+    """C1: "Change a counter" with a live value keeps the details the Source step's live value
+    has (Database path and key, Twitch API rule and path, alert type, tier); blanks and "any"
+    aren't written, and an older action keeps its exact shape."""
+    action = {"target": "counter_adjust", "options": {"counter_id": "c", "operation": "increment"},
+              "amount": "source", "source": "runtime", "runtime_path": " scores ", "runtime_key": "top", "fallback": 0,
+              "twitch_binding": "", "alert_type_filter": "any", "tier_filter": "any"}
+    feed = dfr.normalize_feed({"source": {"kind": "event", "events": ["go"]}, "actions": [action]}, "counter")
+    a = feed["actions"][0]
+    assert (a["source"], a["runtime_path"], a["runtime_key"], a["fallback"]) == ("runtime", "scores", "top", 0)
+    for gone in ("twitch_binding", "twitch_path", "alert_type_filter", "tier_filter"):
+        assert gone not in a
+    tw = dfr.normalize_feed({"actions": [dict(action, source="twitch", twitch_binding="req1", twitch_path="data.0.n",
+                                              alert_type_filter="bit", tier_filter="3000")]}, "counter")["actions"][0]
+    assert (tw["twitch_binding"], tw["twitch_path"], tw["alert_type_filter"], tw["tier_filter"]) == ("req1", "data.0.n", "bit", "3000")
+    # a saved template round-trips unchanged
+    again = json.loads(json.dumps(feed))
+    assert dfr.normalize_feed(again, "counter") == feed
+    # other amounts never carry them
+    fixed = dfr.normalize_feed({"actions": [dict(action, amount="fixed", fixed=3)]}, "counter")["actions"][0]
+    assert "runtime_path" not in fixed and "source" not in fixed
+
+
+def test_counter_goal_output_fields_have_distinct_names():
+    """B3: the counter's goal output lists each field once by name ("Goal reached", "Goal")."""
+    for etype, outs in dfr.BLOCK_OUTPUTS.items():
+        for out in outs:
+            labels = [p["label"] for p in out["payload"]]
+            assert len(labels) == len(set(labels)), (etype, out["id"], labels)
+    goal = [o for o in dfr.BLOCK_OUTPUTS["counter"] if o["event"] == "goal_reached"][0]
+    names = {p["key"]: p["label"] for p in goal["payload"]}
+    assert (names["goal"], names["max"], names["elementId"]) == ("Goal reached", "Goal", "Block")
+
+
+def test_rule_auto_labels_are_short():
+    """D3: names for rules nobody named drop "With a", "From the", "this" and "the"."""
+    L = dfr.rule_auto_label
+    assert L({"actions": [{"target": "set_text"}], "source": {"kind": "streamdeck"}}, "text") == "Stream Deck key: replace text"
+    assert L({"actions": [{"target": "set_text"}], "source": {"kind": "twitch_api"}}, "text") == "Twitch API: replace text"
+    assert L({"actions": [{"target": "hide"}], "source": {"kind": "template_output"}}, "text") == "Another template: hide block"
+    assert L({"actions": [{"target": "show_for"}, {"target": "flash_class"}], "source": {"kind": "value"}}, "text") == \
+        "Live value: show for a few seconds, play animation"
 
 
 def test_style_action_says_which_property_and_value_and_labels_are_plain():
