@@ -93,8 +93,14 @@ def test_minimize_hides_then_blanks_and_restore_reverses_it(monkeypatch):
     monkeypatch.setattr(tray_controller, "_flush_pending_update_prompt", lambda: None)
     monkeypatch.setattr(tray_controller, "_minimized", False, raising=False)
     monkeypatch.setattr(tray_controller, "_window_url", "http://127.0.0.1:8080/", raising=False)
+    monkeypatch.setattr(tray_controller, "_blanked", False, raising=False)
+    monkeypatch.setattr(tray_controller, "_unsaved_work_in_window", lambda: False)
+    # The unload runs on a timer after the hide; run that step here instead of waiting.
+    monkeypatch.setattr(tray_controller, "_schedule_blank", lambda: None)
 
     assert tray_controller.minimize_to_tray(reason="test") is True
+    assert window.calls == [("hide",)]
+    assert tray_controller._blank_if_still_hidden() is True
     assert window.calls == [("hide",), ("load_url", tray_controller.BLANK_URL)]
     assert tray_controller.is_minimized() is True
 
@@ -746,8 +752,12 @@ def test_minimize_hides_the_dock_icon_before_hiding_the_window(monkeypatch):
         "push_window_method",
         lambda name, *a: order.append(f"{name}:{a}") or True,
     )
+    monkeypatch.setattr(tray_controller, "_blanked", False, raising=False)
+    monkeypatch.setattr(tray_controller, "_unsaved_work_in_window", lambda: False)
+    monkeypatch.setattr(tray_controller, "_schedule_blank", lambda: None)
 
     assert tray_controller.minimize_to_tray(reason="test") is True
+    assert tray_controller._blank_if_still_hidden() is True  # the timer's step, run now
     assert order.index("mycelian_set_dock_visible:(False,)") < order.index("hide")
     assert "mycelian_prepare_for_blank:()" in order
     assert order[-1] == f"load_url:{tray_controller.BLANK_URL}"

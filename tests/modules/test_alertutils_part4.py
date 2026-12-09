@@ -211,32 +211,59 @@ def dedicated(monkeypatch):
     return state
 
 
-def test_apply_point_dedicated_hold_sets_hold(dedicated):
+@pytest.fixture
+def timing(monkeypatch):
+    """Patch the shared "does a template overlay set this point alert's length" helper."""
+    state = {"value": 7.0, "calls": []}
+
+    def fake(alert):
+        state["calls"].append(alert.alert_name)
+        v = state["value"]
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+    monkeypatch.setattr(tcp, "dedicated_template_timing", fake)
+    return state
+
+
+def test_apply_point_dedicated_hold_sets_hold(timing):
     r = au.AlertObj(alert_name="Spin", duration=2)
     au._apply_point_dedicated_hold(r)
     assert r.hold_queue_only is True and r.duration == 7.0
-    assert dedicated["calls"] == ["Spin"]
+    assert timing["calls"] == ["Spin"]
 
 
-def test_apply_point_dedicated_hold_bad_duration(dedicated):
-    dedicated["value"] = {"queued": True}
+def test_apply_point_dedicated_hold_bad_duration(timing):
+    timing["value"] = "abc"
     r = au.AlertObj(duration=2)
     au._apply_point_dedicated_hold(r)
     assert r.hold_queue_only is True and r.duration == 2
 
 
-@pytest.mark.parametrize("value", [None, {}, {"queued": False}, RuntimeError("x")])
-def test_apply_point_dedicated_hold_no_template(dedicated, value):
-    dedicated["value"] = value
+@pytest.mark.parametrize("value", [None, RuntimeError("x")])
+def test_apply_point_dedicated_hold_no_template(timing, value):
+    timing["value"] = value
     r = au.AlertObj()
     au._apply_point_dedicated_hold(r)
     assert r.hold_queue_only is False
 
 
+@pytest.mark.parametrize("queued", [True, False])
+def test_apply_point_dedicated_hold_ignores_queued_flag(monkeypatch, queued):
+    cfg = {"elements": [{"id": "Queued", "value": queued}, {"id": "Duration", "value": 4000}]}
+    monkeypatch.setattr(tcp, "find_template_config_for_reward_title", lambda title: cfg)
+    r = au.AlertObj(alert_type="point", alert_name="Spin", duration=10)
+    au._apply_point_dedicated_hold(r)
+    assert r.hold_queue_only is True and r.duration == 4.0
+
+
 @pytest.mark.parametrize("media", [{"gif_dir": "d", "gif_name": "g"}, {"single_audio_dir": "d", "single_audio_name": "a"},
-                                   {"randomized": True}])
-def test_apply_point_dedicated_hold_with_media(dedicated, media):
-    r = au.AlertObj(**media)
+                                   {"randomized": True}, {"tts_enabled": True, "message": "hi"}])
+def test_apply_point_dedicated_hold_with_media(monkeypatch, media):
+    cfg = {"elements": [{"id": "Duration", "value": 4000}]}
+    monkeypatch.setattr(tcp, "find_template_config_for_reward_title", lambda title: cfg)
+    r = au.AlertObj(alert_type="point", alert_name="Spin", **media)
     au._apply_point_dedicated_hold(r)
     assert r.hold_queue_only is False
 
@@ -269,16 +296,16 @@ def test_build_replay_alert_non_dict(env, monkeypatch):
     assert r.alert_type == "" and r.is_replay
 
 
-def test_build_replay_alert_point_keeps_title_and_holds(env, dedicated):
+def test_build_replay_alert_point_keeps_title_and_holds(env, timing):
     config = au.AlertObj(alert_type="point", alert_name="Config Name", hold_queue_only=True)
     r = au.build_replay_alert({"alert_type": "point", "alert_name": "Hydrate"}, config)
     assert r.alert_name == "Hydrate"
     assert r.hold_queue_only is True and r.duration == 7.0  # no media -> dedicated hold
 
 
-def test_build_replay_alert_point_without_config_skips_hold(env, dedicated, monkeypatch):
+def test_build_replay_alert_point_without_config_skips_hold(env, timing, monkeypatch):
     r = au.build_replay_alert({"alert_type": "points"}, None)
-    assert r.hold_queue_only is False and dedicated["calls"] == []
+    assert r.hold_queue_only is False and timing["calls"] == []
 
 
 def test_replay_point_hold(env, dedicated, monkeypatch):

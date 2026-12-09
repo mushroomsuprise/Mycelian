@@ -98,7 +98,8 @@
         </div>
         <div id="connector-error" class="status-message error" style="display: none;"></div>
         <p class="help-text">
-            Create a connector in Mycelian with the <strong>Stream Deck</strong> trigger, then refresh this list.
+            Create a connector in Mycelian with the <strong>Stream Deck</strong> trigger and save it, then refresh this list.
+            Connectors that are switched off are marked (off); the key only works while they're on.
         </p>
     </sdpi-item>
 
@@ -120,9 +121,45 @@
 
         document.addEventListener('DOMContentLoaded', function () {
             setupEventListeners();
-            readSettingsFromComponents();
-            loadConnectors();
+            loadSavedSettings();
         });
+
+        function sdClient() {
+            return window.SDPIComponents && window.SDPIComponents.streamDeckClient;
+        }
+
+        // The hidden sdpi fields aren't filled yet on DOMContentLoaded, so ask Stream Deck
+        // for the saved settings (and listen for later changes) before picking the connector.
+        async function loadSavedSettings() {
+            const client = sdClient();
+            if (client && typeof client.getSettings === 'function') {
+                try {
+                    const info = await client.getSettings();
+                    applySettings((info && info.settings) || {});
+                } catch (error) {
+                    readSettingsFromComponents();
+                }
+                if (client.didReceiveSettings && typeof client.didReceiveSettings.subscribe === 'function') {
+                    client.didReceiveSettings.subscribe(function (ev) {
+                        applySettings((ev && ev.payload && ev.payload.settings) || {});
+                    });
+                }
+            } else {
+                await new Promise(function (resolve) { setTimeout(resolve, 150); });
+                readSettingsFromComponents();
+            }
+            loadConnectors();
+        }
+
+        function applySettings(settings) {
+            currentSettings = Object.assign({ serverUrl: '127.0.0.1:5000' }, currentSettings, settings || {});
+            if (!currentSettings.serverUrl) {
+                currentSettings.serverUrl = '127.0.0.1:5000';
+            }
+            if (availableConnectors.length) {
+                populateConnectorSelect();
+            }
+        }
 
         function setupEventListeners() {
             const serverUrlField = document.querySelector('[setting="serverUrl"]');
@@ -172,14 +209,33 @@
             if (connectorNameSetting) {
                 connectorNameSetting.value = currentSettings.connectorName || '';
             }
+            const client = sdClient();
+            if (client && typeof client.setSettings === 'function') {
+                client.setSettings({
+                    serverUrl: currentSettings.serverUrl || '127.0.0.1:5000',
+                    connectorId: currentSettings.connectorId || '',
+                    connectorName: currentSettings.connectorName || ''
+                });
+            }
         }
 
+        // Same rules as the plugin: "host", "host:port" or a full URL like http://host:5000/.
         function parseServerUrl(serverUrl) {
-            const parts = serverUrl.split(':');
+            const text = String(serverUrl || '').trim()
+                .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+                .replace(/[/?#].*$/, '');
+            const parts = text.split(':');
             if (parts.length === 2) {
-                return { host: parts[0], port: parseInt(parts[1], 10) };
+                const port = parseInt(parts[1], 10);
+                return {
+                    host: parts[0] || '127.0.0.1',
+                    port: Number.isInteger(port) && port > 0 && port <= 65535 ? port : 5000
+                };
             }
-            return { host: parts[0], port: 5000 };
+            if (parts.length === 1) {
+                return { host: parts[0] || '127.0.0.1', port: 5000 };
+            }
+            return { host: '127.0.0.1', port: 5000 };
         }
 
         function mycelianServerBase(serverUrl) {
@@ -272,13 +328,13 @@
             refreshConnectorsBtn.disabled = true;
 
             try {
-                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/get_connectors`);
+                const response = await mycelianFetch(`http://${host}:${port}/api/streamdeck/get_connectors?include_off=1`);
                 const result = await response.json();
 
                 if (result.success && Array.isArray(result.connectors)) {
                     availableConnectors = result.connectors;
-                    populateConnectorSelect();
                     hideConnectorError();
+                    populateConnectorSelect();
                 } else {
                     showConnectorError('Failed to load connectors from server');
                     connectorSelect.innerHTML = '<option value="">No connectors found</option>';
@@ -297,8 +353,9 @@
 
             availableConnectors.forEach(function (connector) {
                 const option = document.createElement('option');
+                const off = connector.enabled === false;
                 option.value = connector.connector_id;
-                option.textContent = connector.name;
+                option.textContent = off ? connector.name + ' (off)' : connector.name;
                 option.dataset.name = connector.name;
                 if (connector.description) {
                     option.title = connector.description;
@@ -307,29 +364,28 @@
             });
 
             if (currentSettings.connectorId) {
-                const exists = availableConnectors.some(function (c) {
+                const match = availableConnectors.find(function (c) {
                     return c.connector_id === currentSettings.connectorId;
                 });
-                if (exists) {
+                if (match) {
                     connectorSelect.value = currentSettings.connectorId;
+                    if (match.enabled === false) {
+                        showConnectorError('This connector is switched off in Mycelian. Turn it on there for the key to work.');
+                    }
+                    if (match.name && match.name !== currentSettings.connectorName) {
+                        currentSettings.connectorName = match.name;  // renamed in Mycelian
+                        saveSettings();
+                    }
+                } else {
+                    // Keep the saved choice visible instead of silently falling back.
+                    const option = document.createElement('option');
+                    option.value = currentSettings.connectorId;
+                    option.textContent = (currentSettings.connectorName || 'Saved connector') + ' (not found)';
+                    connectorSelect.appendChild(option);
+                    connectorSelect.value = currentSettings.connectorId;
+                    showConnectorError('The saved connector no longer exists or no longer uses the Stream Deck trigger.');
                 }
             }
-        }
-
-        if (typeof $SD !== 'undefined' && typeof $SD.on === 'function') {
-            $SD.on('didReceiveSettings', function (settings) {
-                const newSettings = settings || {};
-                if (!newSettings.serverUrl) {
-                    newSettings.serverUrl = '127.0.0.1:5000';
-                }
-                currentSettings = newSettings;
-                readSettingsFromComponents();
-                if (availableConnectors.length === 0) {
-                    loadConnectors();
-                } else {
-                    populateConnectorSelect();
-                }
-            });
         }
     </script>
 </body>

@@ -176,7 +176,8 @@ def test_create_goal_template_writes_a_spore_template(sandbox, env):
     html = (sandbox / "twitch_goal_followers.html").read_text()
     sidecar = json.loads((sandbox / "_spore" / "twitch_goal_followers.spore.json").read_text())
     assert "goal_bar" in html and "twitch_goal_progress" in html
-    assert sidecar["elements"][2]["data_feed"][1]["target"]["id"] == "set_max"
+    # Saved feeds use the v2 shape: the old single "target" is now the first action.
+    assert sidecar["elements"][2]["data_feed"][1]["actions"][0]["target"] == "set_max"
     assert (sandbox / "template_configs" / "twitch_goal_followers.json").exists()
     assert env.sent == [("twitch_goal_sync", "g1", None)]  # the new overlay is filled at once
     ok, second = tg.create_goal_template("follower", label="Follow goal")
