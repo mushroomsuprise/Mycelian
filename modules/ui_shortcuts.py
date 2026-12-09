@@ -67,12 +67,13 @@ SHORTCUTS_HEAD_HTML = """
     emitEvent('mycelian-spore-dirty', { dirty: !!d.dirty, template: String(d.template || '').slice(0, 200) });
   });
   // The Spore Studio top bar asks the app to reload it or open it in the browser, and
-  // reports that it loaded ("ready"), the same way.
+  // reports that it loaded ("ready"), the same way. Template settings asks for a folder to
+  // export the template into ("export-to").
   window.addEventListener('message', function (e) {
     var d = e && e.data;
     if (!d || d.type !== 'mycelian-spore-host') return;
     var action = String(d.action || '');
-    if (action !== 'ready' && action !== 'reload' && action !== 'open-external') return;
+    if (action !== 'ready' && action !== 'reload' && action !== 'open-external' && action !== 'export-to') return;
     var frames = document.querySelectorAll('iframe');
     var ours = false;
     for (var i = 0; i < frames.length; i++) { if (frames[i].contentWindow === e.source) { ours = true; break; } }

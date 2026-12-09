@@ -53,6 +53,7 @@ export async function bootEditor(opts = {}) {
         [/\/api\/spore-studio\/assets\/[^/]+$/, { template: opts.template || "", files: [], folders: [] }],
         ["/api/spore-studio/save", (u, init) => { const body = JSON.parse(init.body); saved.push(body); return opts.saveReply || { ok: true, template_name: body.template_name || (body.model && body.model.template_name) }; }],
         ["/api/spore-studio/preview/", { ok: true }],
+        ["/api/spore-studio/export", (u, init) => opts.exportReply || { ok: true, path: "/home/me/Downloads/x.mycelian", file: "x.mycelian", folder: "/home/me/Downloads" }],
         ["/api/spore-studio/notify", { ok: true }],
         // Stateful like modules/spore_studio/ui_prefs.py: POST merges (null removes), GET returns all.
         ["/api/spore-studio/ui-prefs", (u, init) => {
@@ -68,7 +69,7 @@ export async function bootEditor(opts = {}) {
     const fetch = makeFetch(routes);
     const localStorage = Object.assign({ "mycelian-spore-last-template": opts.template || "" }, opts.localStorage || {});
     const { win, internals } = makeStudioWindow({
-        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "studio_shell.js", "canvas_tools.js", "studio_settings.js", "block_catalog.js", "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"],
+        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "template_export.js", "studio_shell.js", "canvas_tools.js", "studio_settings.js", "block_catalog.js", "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"],
         fetch, localStorage, url: opts.url || "http://127.0.0.1:5000/spore-studio" + (opts.template ? "?template=" + encodeURIComponent(opts.template) : ""),
         confirm: opts.confirm, prompt: opts.prompt, extra: opts.extra, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight,
     });

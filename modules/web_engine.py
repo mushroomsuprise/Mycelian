@@ -3350,6 +3350,44 @@ class WebEngine:
                     {"Content-Type": "application/json"},
                 )
 
+        @self.app.route("/api/spore-studio/export", methods=["POST"])
+        def export_spore_studio_template():
+            """Save the template's ``.mycelian`` bundle in Downloads (``template_exporter``).
+
+            The app shows the result with "Show in folder". This computer only: the bundle
+            carries the template's Source Settings values.
+            """
+            if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
+                return ({"error": "forbidden"}, 403, {"Content-Type": "application/json"})
+            try:
+                from . import template_exporter as _te
+
+                payload = request.get_json(silent=True) or {}
+                # Under the write lock, so a save that is still running finishes first.
+                result = self._run_off_hub(
+                    self._spore_write,
+                    functools.partial(
+                        _te.export_and_notify,
+                        str(payload.get("name") or "").strip(),
+                        source="spore_studio",
+                    ),
+                )
+                if not result.ok:
+                    return ({"error": result.error}, 400, {"Content-Type": "application/json"})
+                return (
+                    {"ok": True, "path": str(result.path), "file": result.path.name,
+                     "folder": str(result.path.parent)},
+                    200,
+                    {"Content-Type": "application/json"},
+                )
+            except Exception as e:
+                logger.error("Spore Studio export error: %s", e, exc_info=True)
+                return (
+                    {"error": str(e)},
+                    500,
+                    {"Content-Type": "application/json"},
+                )
+
         # Add Stream Deck API endpoints
         @self.app.route("/api/streamdeck/toggle_alerts", methods=["POST"])
         def streamdeck_toggle_alerts():

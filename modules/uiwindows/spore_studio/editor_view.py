@@ -202,6 +202,7 @@ def on_editor_host(event: Any) -> None:
 
     ``ready``: the editor loaded. ``reload``: reload the iframe (the editor has already
     asked about unsaved edits). ``open-external``: open the editor in the default browser.
+    ``export-to``: ask for a folder and export the template there (the editor saved first).
     Each carries the open template and scene, so they stay open.
     """
     args = getattr(event, "args", None)
@@ -227,6 +228,11 @@ def on_editor_host(event: Any) -> None:
         return
     if action == "open-external":
         _open_externally(template=template, scene=scene)
+        return
+    if action == "export-to" and template:
+        from ..template_bundle_ui import export_template_to
+
+        export_template_to(template, source="spore_studio")
 
 
 def open_template(name: str) -> None:

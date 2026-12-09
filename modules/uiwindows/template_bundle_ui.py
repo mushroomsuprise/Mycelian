@@ -1,67 +1,51 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Source Settings buttons for template share bundles (see :mod:`modules.template_bundles`)."""
+"""Export and import dialogs for template share bundles, used by Source Settings and Spore Studio.
+
+The export itself is :mod:`modules.template_exporter`; the file format is
+:mod:`modules.template_bundles`.
+"""
 
 from __future__ import annotations
 
 import logging
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable
 
 from nicegui import run, ui
 
 from ..notification_engine import notify
-from ..template_bundles import EXTENSION, BundleError, export_bundle, install_bundle, preview_bundle
+from ..template_bundles import EXTENSION, BundleError, install_bundle, preview_bundle
+from ..template_exporter import downloads_folder, export_and_notify
 
 logger = logging.getLogger(__name__)
 
 
-def downloads_folder() -> Path:
-    """The user's Downloads folder, or their home folder when there isn't one."""
-    home = Path.home()
-    downloads = home / "Downloads"
-    return downloads if downloads.is_dir() else home
-
-
-def _bundle_path(template_name: str, folder: Optional[Path] = None) -> Path:
-    folder = folder or downloads_folder()
-    stem = "".join(c if c.isalnum() or c in " _-" else "_" for c in template_name).strip() or "template"
-    path = folder / f"{stem}{EXTENSION}"
-    n = 2
-    while path.exists():
-        path = folder / f"{stem} {n}{EXTENSION}"
-        n += 1
-    return path
-
-
-async def share_template(template_name: str) -> None:
+async def share_template(template_name: str, *, source: str = "source_settings") -> None:
     """Write ``<name>.mycelian`` to Downloads and offer to show it."""
     if not template_name:
         return
-    target = _bundle_path(template_name)
-    try:
-        written = await run.io_bound(export_bundle, template_name, str(target))
-    except BundleError as exc:
-        notify(str(exc), type="warning", source="source_settings", title="Couldn't share this template")
-        return
-    except Exception as exc:
-        logger.error("Template bundle export failed", exc_info=True)
-        notify("See the log for details.", type="error", source="source_settings", title="Couldn't share this template",
-               details=f"{type(exc).__name__}: {exc}")
+    await run.io_bound(export_and_notify, template_name, source=source)
+
+
+def export_template_to(template_name: str, *, source: str = "source_settings") -> None:
+    """Ask for a folder, then write ``<name>.mycelian`` there."""
+    from .file_picker import open_file_picker
+
+    if not template_name:
         return
 
-    def reveal() -> None:
-        from ..path_utils import reveal_in_file_manager
+    async def export(folder: str) -> None:
+        await run.io_bound(export_and_notify, template_name, Path(folder), source=source)
 
-        try:
-            reveal_in_file_manager(Path(written).parent)
-        except Exception:
-            logger.debug("reveal failed", exc_info=True)
+    def picked(result) -> None:
+        folder = str(result.path)
+        ui.timer(0.01, lambda: export(folder), once=True)
 
-    notify(f"Saved {Path(written).name} in {Path(written).parent}. Send it to anyone with Mycelian; they open it "
-           "with Import in Source Settings.", type="positive", source="source_settings", title="Template bundle ready",
-           actions=[{"kind": "call", "label": "Show in folder", "icon": "folder_open", "fn": reveal}])
+    open_file_picker(title=f"Export “{template_name}”", subtitle="Choose the folder to save the .mycelian file in",
+                     extensions=[], on_pick=picked, mode="folder", scope="system", icon="ios_share",
+                     start=str(downloads_folder()), confirm_label="Save here")
 
 
 def import_template(on_installed: Callable[[str], None]) -> None:

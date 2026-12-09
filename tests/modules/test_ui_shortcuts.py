@@ -89,6 +89,7 @@ def test_install_routes_the_page_event(monkeypatch):
     assert layout_events.EVENT_SPORE_HOST in layout_events.EVENTS
     assert "'mycelian-spore-host'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
     assert "action !== 'open-external'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
+    assert "action !== 'export-to'" in ui_shortcuts.SHORTCUTS_HEAD_HTML
     assert layout_events.EVENT_SAVE_SHORTCUT in layout_events.EVENTS
     js = ui_shortcuts.SHORTCUTS_HEAD_HTML
     # Ctrl on Windows/Linux, Cmd on macOS; leaves keys someone else handled alone.

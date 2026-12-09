@@ -20721,6 +20721,17 @@
             });
     }
 
+    /* Resolves when no save is running (a queued one included), or after 30 s. */
+    function waitForSaves() {
+        return new Promise(function (resolve) {
+            var tries = 0;
+            (function poll() {
+                if (!state.saving || ++tries > 300) { resolve(); return; }
+                setTimeout(poll, 100);
+            })();
+        });
+    }
+
     function finishSave() {
         state.saving = false;
         updateToolbarState();
@@ -25049,6 +25060,8 @@
         deselect: function () { if (state.model && state.selectedId) { deselectAll(); } },
         tourSample: addTourSample,
         save: function () { saveCurrent(); },
+        /* Save, then resolve once no save is running (export waits for it; check dirty() after). */
+        saveNow: function () { return Promise.resolve(saveCurrent()).then(waitForSaves, waitForSaves); },
         openRules: openRulesTab,
         newRule: function () { return !!startNewRule(selectedElement()); },
         ruleRecipes: function () { var el = selectedElement(); return el && !isLegacyModel() && !isLegacyElement(el) && !isReadOnlyLegacyElement(el) ? ruleRecipesFor(el).map(function (r) { return { id: r.id, label: r.label, description: r.description, icon: r.icon }; }) : []; },

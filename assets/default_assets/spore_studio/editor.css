@@ -3816,7 +3816,7 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 #ss-pane-canvas .ss-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #ss-pane-canvas select, #ss-pane-canvas input[type="text"], #ss-pane-canvas input[type="number"] { max-width: 100%; }
 #ss-pane-advanced .ss-code-area { min-height: 320px; }
-.ss-share-url { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ss-share-url, .ss-share-export { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ss-share-url__text {
     flex: 1 1 260px;
     min-width: 0;

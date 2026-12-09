@@ -78,13 +78,13 @@ async def _inline(fn, *args, **kwargs):
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    from modules.uiwindows import template_bundle_ui
+    from modules import template_exporter
 
     mgr = Mgr()
     monkeypatch.setattr(connector_manager, "get_manager", lambda: mgr)
     downloads = tmp_path / "Downloads"
     downloads.mkdir()
-    monkeypatch.setattr(template_bundle_ui, "downloads_folder", lambda: downloads)
+    monkeypatch.setattr(template_exporter, "downloads_folder", lambda: downloads)
     monkeypatch.setattr(ui_mod, "run", SimpleNamespace(io_bound=_inline))
     notes = []
     monkeypatch.setattr(ui_mod, "notify", lambda msg="", **kw: notes.append((msg, kw)))

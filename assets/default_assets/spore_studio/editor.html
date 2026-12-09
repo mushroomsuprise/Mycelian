@@ -493,12 +493,15 @@
                             <p class="ss-sheet__lead">Start a new template from this one. The copy keeps its blocks, size and alert system.</p>
                             <button type="button" class="ss-btn" id="ss-share-duplicate" data-ss-icon="copy"><span>Duplicate template</span></button>
                         </div>
-                        <div class="ss-section ss-pane-card">
-                            <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="share"></span><span>Share as a file</span></h3>
-                            <p class="ss-sheet__lead">To give this template to someone else or move it to another computer, open
-                                <b>Source Settings</b> in Mycelian, pick the template and click its share button (the box with an arrow, “Share this template as a .mycelian file”). That saves a
-                                <code>.mycelian</code> file with the template, its settings and its media. The same toolbar has
-                                <b>Import</b> for files you receive.</p>
+                        <div class="ss-section ss-pane-card" id="ss-share-export-host">
+                            <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="share"></span><span>Export as a file</span></h3>
+                            <p class="ss-sheet__lead">Save this template, its settings and its media as one <code>.mycelian</code> file, to give
+                                to someone else or move to another computer. They add it with <b>Import</b> in Source Settings.</p>
+                            <div class="ss-share-export">
+                                <button type="button" class="ss-btn ss-btn--primary" id="ss-share-export" data-ss-icon="download"><span>Export to Downloads</span></button>
+                                <button type="button" class="ss-btn" id="ss-share-export-to" data-ss-icon="folder" hidden><span>Save to…</span></button>
+                            </div>
+                            <p class="ss-sheet__note" id="ss-share-export-unsaved" hidden>Your unsaved changes are saved first, so the file has your latest edits.</p>
                         </div>
                     </section>
                 </div>
@@ -736,6 +739,7 @@
     <script src="/assets/default_assets/spore_studio/studio_rules.js"></script>
     <script src="/assets/default_assets/spore_studio/spore_feed_core.js"></script>
     <script src="/assets/default_assets/spore_studio/spore_ui.js"></script>
+    <script src="/assets/default_assets/spore_studio/template_export.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_shell.js"></script>
     <script src="/assets/default_assets/spore_studio/block_catalog.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_settings.js"></script>

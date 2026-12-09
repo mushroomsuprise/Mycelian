@@ -936,6 +936,29 @@ def test_spore_delete(client, sp, monkeypatch):
     assert client.post("/api/spore-studio/delete", json={}).status_code == 500
 
 
+def test_spore_export(client, monkeypatch, tmp_path):
+    from modules import template_exporter as te
+
+    written = tmp_path / "neon.mycelian"
+    calls = []
+
+    def fake(name, folder=None, *, source):
+        calls.append((name, folder, source))
+        return te.ExportResult(path=written) if name == "neon" else te.ExportResult(error="Not a Spore template.")
+
+    monkeypatch.setattr(te, "export_and_notify", fake)
+    assert _json(client.post("/api/spore-studio/export", json={"name": " neon "})) == {
+        "ok": True, "path": str(written), "file": "neon.mycelian", "folder": str(tmp_path)}
+    assert calls == [("neon", None, "spore_studio")]
+    res = client.post("/api/spore-studio/export", json={"name": "legacy"})
+    assert res.status_code == 400 and _json(res) == {"error": "Not a Spore template."}
+    # Another computer on the network can't make this one write files
+    res = client.post("/api/spore-studio/export", json={"name": "neon"}, environ_base={"REMOTE_ADDR": "192.168.1.20"})
+    assert res.status_code == 403 and len(calls) == 2
+    monkeypatch.setattr(te, "export_and_notify", mock.Mock(side_effect=RuntimeError("boom")))
+    assert client.post("/api/spore-studio/export", json={"name": "neon"}).status_code == 500
+
+
 # --------------------------------------------------------------------------- Stream Deck HTTP API
 
 

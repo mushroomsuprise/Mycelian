@@ -266,6 +266,39 @@ test("Duplicate template opens the create dialog copying this template; legacy t
     assert.equal(dup.disabled, true);
 });
 
+test("Share & export: Export to Downloads saves unsaved edits first, then exports; legacy templates cannot", async () => {
+    const s = await blank();
+    shell(s).openSettings("share");
+    const exp = s.$("#ss-share-export");
+    assert.equal(exp.disabled, false);
+    assert.equal(s.$("#ss-share-export-to").hidden, true, "a browser tab has no folder picker");
+    assert.equal(s.$("#ss-share-export-unsaved").hidden, true);
+    await s.add("text", 10, 10);
+    shell(s).openSettings("share");
+    assert.equal(s.$("#ss-share-export-unsaved").hidden, false, "says unsaved edits are saved first");
+    const saves = s.saved.length;
+    exp.click();
+    assert.equal(exp.disabled, true, "off while it runs");
+    await settle(40);
+    assert.equal(s.saved.length, saves + 1);
+    const posts = s.fetch.calls.filter((c) => c.url.includes("/api/spore-studio/export"));
+    assert.equal(posts.length, 1);
+    assert.deepEqual(JSON.parse(posts[0].body), { name: "zz" });
+    const saveAt = s.fetch.calls.findIndex((c) => c.url.includes("/api/spore-studio/save"));
+    assert.ok(saveAt >= 0 && saveAt < s.fetch.calls.indexOf(posts[0]), "saved before exporting");
+    assert.equal(exp.disabled, false);
+    assert.equal(s.$("#ss-share-export-unsaved").hidden, true);
+    shell(s).closeSettings();
+
+    const legacy = await bootEditor({ template: "old", models: { old: Object.assign(blankModel("old"), { legacy: true }) } });
+    shell(legacy).openSettings("share");
+    assert.equal(legacy.$("#ss-share-export").disabled, true);
+    assert.match(legacy.$("#ss-share-export").title, /Source Settings/);
+    legacy.$("#ss-share-export").click();
+    await settle();
+    assert.equal(legacy.fetch.calls.filter((c) => c.url.includes("/api/spore-studio/export")).length, 0);
+});
+
 test("nothing selected: the inspector shows the template summary, updated live; rows open the sheet", async () => {
     const s = await blank();
     const sum = s.$("#ss-template-summary");

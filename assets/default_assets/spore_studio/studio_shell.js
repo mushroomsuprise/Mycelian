@@ -534,6 +534,44 @@
             dup.title = canDup ? "Make a new template that starts as a copy of this one"
                 : (m ? "Only Spore Studio templates can be copied here" : "Open a template first");
         }
+        renderExport(m, !!(E && E.dirty && E.dirty()));
+    }
+
+    function exporter() { return window.SporeTemplateExport || null; }
+
+    function busy(btn) { return btn.getAttribute("aria-busy") === "true"; }
+
+    function renderExport(m, dirty) {
+        var X = exporter();
+        var verdict = X ? X.check(m) : { ok: false, reason: "Export isn't available" };
+        var toDownloads = document.getElementById("ss-share-export");
+        if (toDownloads) {
+            toDownloads.disabled = !verdict.ok || busy(toDownloads);
+            toDownloads.title = verdict.ok ? "Save a .mycelian file of this template in your Downloads folder" : verdict.reason;
+        }
+        var toFolder = document.getElementById("ss-share-export-to");
+        if (toFolder) {
+            /* The folder picker is the Mycelian window's; a browser tab has Downloads only. */
+            toFolder.hidden = !(X && X.canChooseFolder());
+            toFolder.disabled = !verdict.ok || busy(toFolder);
+            toFolder.title = verdict.ok ? "Choose the folder to save the .mycelian file in" : verdict.reason;
+        }
+        var note = document.getElementById("ss-share-export-unsaved");
+        if (note) { note.hidden = !(verdict.ok && dirty); }
+    }
+
+    /* One export at a time from the sheet; the buttons stay off until it finishes. */
+    function runExport(how, btn) {
+        var X = exporter();
+        var m = model();
+        if (!X || !X.check(m).ok || (btn && busy(btn))) { return; }
+        if (btn) { btn.setAttribute("aria-busy", "true"); btn.disabled = true; }
+        var job = how === "folder" ? X.toFolder(m.template_name) : X.toDownloads(m.template_name);
+        Promise.resolve(job).then(done, done);
+        function done() {
+            if (btn) { btn.removeAttribute("aria-busy"); }
+            renderShare();
+        }
     }
 
     function copyText(text) {
@@ -633,6 +671,10 @@
                 if (E && E.duplicateTemplate) { closeSettings(); E.duplicateTemplate(); }
             });
         }
+        var exp = document.getElementById("ss-share-export");
+        if (exp) { exp.addEventListener("click", function () { runExport("downloads", exp); }); }
+        var expTo = document.getElementById("ss-share-export-to");
+        if (expTo) { expTo.addEventListener("click", function () { runExport("folder", expTo); }); }
     }
 
     /* ------------------------------------------------------------ nothing-selected summary */

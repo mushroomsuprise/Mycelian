@@ -32,6 +32,7 @@
             "#ss-gen-alert-cards [role=radio][aria-checked=true], #ss-gen-alert-cards [role=radio]"],
         ["general", "Page title", "browser tab title heading", "ss-template-title"],
         ["share", "Overlay address for OBS", "url link browser source copy obs web address", "ss-share-copy"],
+        ["share", "Export template as a file", "export download save mycelian bundle backup share file move computer", "ss-share-export"],
         ["code", "Advanced JS", "javascript script custom code js", ""],
         ["streamdeck", "Stream Deck sample data", "keys buttons actions json elgato", ""]
     ];

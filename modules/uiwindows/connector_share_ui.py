@@ -34,7 +34,7 @@ def _reveal(path: str) -> None:
 
 async def export_connectors(connector_ids: List[str], name: str, folder: str = "") -> None:
     """Write the connectors (in this order) to ``Downloads/<name>.mycelian-connector``."""
-    from .template_bundle_ui import downloads_folder
+    from ..template_exporter import downloads_folder
 
     manager = connector_manager.get_manager()
     dicts = []
@@ -68,7 +68,7 @@ async def export_connectors(connector_ids: List[str], name: str, folder: str = "
 def import_connectors(on_done: Callable[[List[str]], None]) -> None:
     """Pick a file, preview it, confirm, add. ``on_done(new_ids)`` refreshes the list."""
     from .file_picker import open_file_picker
-    from .template_bundle_ui import downloads_folder
+    from ..template_exporter import downloads_folder
 
     def picked(result) -> None:
         ui.timer(0.01, lambda: _preview(str(result.path), on_done), once=True)

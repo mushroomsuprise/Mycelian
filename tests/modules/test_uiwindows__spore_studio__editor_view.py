@@ -180,6 +180,16 @@ def test_editor_host_reload_and_open_external(monkeypatch, isolate):
     ev.on_editor_host(SimpleNamespace(args={"action": "ready"}))
 
 
+def test_editor_host_export_to_asks_for_a_folder(monkeypatch):
+    from modules.uiwindows import template_bundle_ui
+
+    asked = []
+    monkeypatch.setattr(template_bundle_ui, "export_template_to", lambda name, source: asked.append((name, source)))
+    ev.on_editor_host(SimpleNamespace(args={"action": "export-to", "template": " neon "}))
+    ev.on_editor_host(SimpleNamespace(args={"action": "export-to", "template": ""}))
+    assert asked == [("neon", "spore_studio")]
+
+
 # ---------------------------------------------------------------- open_template
 
 def test_open_template_blank_ignored():

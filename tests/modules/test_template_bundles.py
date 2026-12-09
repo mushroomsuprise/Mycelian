@@ -92,6 +92,24 @@ def test_round_trip_with_rename_and_values(sb):
     assert tb.install_bundle(out, name="neon") == "neon 3"  # never overwrites
 
 
+def test_bundle_carries_the_whole_spore_sidecar(sb):
+    """``template/model.json`` is the Spore Studio sidecar (``_spore/<name>.spore.json``), every
+    field of it, and installing writes it back as the new template's sidecar."""
+    sp.save_template(model("neon", advanced_js="console.log('hi')", rules=[{"id": "r1", "when": "alert"}],
+                           future_field={"kept": True}))
+    sidecar = sb.templates / "_spore" / "neon.spore.json"
+    on_disk = json.loads(sidecar.read_text(encoding="utf-8"))
+    out = tb.export_bundle("neon", str(sb.tmp / "neon"))
+    with zipfile.ZipFile(out) as zf:
+        assert json.loads(zf.read("template/model.json")) == on_disk
+
+    # Moved to another computer (no "neon" there yet): the same sidecar comes back, byte for byte in content.
+    sp.delete_template("neon")
+    assert not sidecar.exists()
+    assert tb.install_bundle(out) == "neon"
+    assert json.loads(sidecar.read_text(encoding="utf-8")) == on_disk
+
+
 def test_export_refuses_non_spore(sb):
     with pytest.raises(tb.BundleError, match="isn't a Spore Studio template"):
         tb.export_bundle("legacy", str(sb.tmp / "x"))
@@ -174,10 +192,52 @@ def test_safe_member_path():
         assert tb.safe_member_path(bad) is None
 
 
-def test_bundle_ui_helpers(tmp_path, monkeypatch):
+def _inline_ui(monkeypatch, ui_mod):
+    """run.io_bound runs inline; ui.timer callbacks are collected to run by hand."""
+    from types import SimpleNamespace
+
+    async def io_bound(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    timers = []
+    monkeypatch.setattr(ui_mod, "run", SimpleNamespace(io_bound=io_bound))
+    monkeypatch.setattr(ui_mod, "ui", SimpleNamespace(timer=lambda _delay, fn, once=False: timers.append(fn)))
+    exports = []
+    monkeypatch.setattr(ui_mod, "export_and_notify", lambda name, folder=None, *, source: exports.append((name, folder, source)))
+    return timers, exports
+
+
+def test_share_template_exports_to_downloads(monkeypatch):
+    import asyncio
+
     from modules.uiwindows import template_bundle_ui as ui_mod
 
-    (tmp_path / "neon.mycelian").write_bytes(b"x")
-    path = ui_mod._bundle_path("ne/on", folder=tmp_path)
-    assert path.name == "ne_on.mycelian"
-    assert ui_mod._bundle_path("neon", folder=tmp_path).name == "neon 2.mycelian"
+    _timers, exports = _inline_ui(monkeypatch, ui_mod)
+    asyncio.run(ui_mod.share_template("neon"))
+    asyncio.run(ui_mod.share_template("neon", source="spore_studio"))
+    asyncio.run(ui_mod.share_template(""))
+    assert exports == [("neon", None, "source_settings"), ("neon", None, "spore_studio")]
+
+
+def test_export_template_to_asks_for_a_folder_then_exports_there(monkeypatch, tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from modules import template_exporter
+    from modules.uiwindows import file_picker
+    from modules.uiwindows import template_bundle_ui as ui_mod
+
+    timers, exports = _inline_ui(monkeypatch, ui_mod)
+    monkeypatch.setattr(template_exporter, "downloads_folder", lambda: tmp_path)
+    monkeypatch.setattr(ui_mod, "downloads_folder", lambda: tmp_path)
+    pickers = []
+    monkeypatch.setattr(file_picker, "open_file_picker", lambda **kw: pickers.append(kw))
+    ui_mod.export_template_to("")
+    assert pickers == []
+    ui_mod.export_template_to("neon", source="spore_studio")
+    (kw,) = pickers
+    assert kw["mode"] == "folder" and kw["scope"] == "system" and kw["start"] == str(tmp_path)
+    assert kw["extensions"] == [] and exports == []
+    kw["on_pick"](SimpleNamespace(path=tmp_path / "out"))
+    asyncio.run(timers[0]())
+    assert exports == [("neon", tmp_path / "out", "spore_studio")]
