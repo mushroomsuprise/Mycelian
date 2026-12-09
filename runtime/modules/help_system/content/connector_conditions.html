@@ -48,9 +48,9 @@
 <tr><td>starts with</td><td>The text starts with the value, even mid-word.</td><td>starts with</td></tr>
 <tr><td>ends with</td><td>The text ends with the value.</td><td>ends with</td></tr>
 <tr><td>first word is</td><td>The first word is exactly the value. Best for chat commands.</td><td>first word</td></tr>
-<tr><td>matches pattern</td><td>The text matches a regular expression, such as <code>^!(so|shoutout)\b</code>. An invalid pattern never matches.</td><td>matches</td></tr>
+<tr><td>matches pattern</td><td>The text matches a regular expression, such as <code>^!(so|shoutout)\b</code>. The editor won't save a pattern that isn't valid.</td><td>matches</td></tr>
 <tr><td colspan="3" class="hm-xs hm-muted"><strong>Aa</strong> applies to every text comparison, patterns included.</td></tr>
-<tr><td>True/false<br><span class="hm-xs hm-muted">Is a moderator, Was gifted…</span></td><td>is / is not</td><td>The field is (not) <em>true</em> or <em>false</em>.</td><td>= true / ≠ true</td></tr>
+<tr><td>True/false<br><span class="hm-xs hm-muted">Is a moderator, Anonymous…</span></td><td>is / is not</td><td>The field is (not) <em>true</em> or <em>false</em>.</td><td>= true / ≠ true</td></tr>
 </tbody>
 </table></div>
 
@@ -142,12 +142,13 @@
     <li>Sub tiers are <code>1</code>, <code>2</code> or <code>3</code>.</li>
     <li>Number comparisons fail when either side is not a number, such as <code>$5</code>. Use <strong>Amount</strong>, not <strong>Amount as shown</strong>.</li>
     <li>With <strong>first word is</strong>, the value must be the whole first word. Use <strong>starts with</strong> to match part of it.</li>
+    <li><strong>Command word</strong> keeps the capitals the viewer typed on Twitch, Kick and Discord alike, so turn on <strong>Aa</strong> to match <code>!Hello</code> and <code>!hello</code> with one condition.</li>
   </ul>
 </details>
 
 <details class="hx-details">
   <summary>Test says nothing ran, but real events work</summary>
-  <p>Test uses fixed sample data, for example 100 bits or the chat message <code>!hello there</code>. If your conditions exclude those values, it reports <em>Test event didn't pass the conditions, so nothing ran.</em> See <a href="help:connectors_intro">Connector System Introduction</a> for the sample values.</p>
+  <p>Test uses fixed sample data, for example 100 bits or the chat message <code>!hello there</code>. If your conditions exclude those values, it reports <em>Test didn't run</em> with <em>The sample event didn't pass the conditions, so nothing ran.</em> Triggers with their own settings (heart rate value, Discord channel, template result, variable name, game platform or grade) get a sample that matches those settings. See <a href="help:connectors_intro">Connector System Introduction</a> for the sample values.</p>
 </details>
 
 <details class="hx-details">

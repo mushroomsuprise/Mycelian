@@ -15,6 +15,15 @@
     <button data-tab="brb">BRB hotkey</button>
     <button data-tab="sc">Super Chat thanks</button>
     <button data-tab="tip">Tips to Discord</button>
+    <button data-tab="deaths">Death counter</button>
+    <button data-tab="milestone">Counter milestone</button>
+    <button data-tab="wheel">Wheel result</button>
+    <button data-tab="kick">Kick welcome</button>
+    <button data-tab="discord">Discord !clip</button>
+    <button data-tab="trophy">Platinum banner</button>
+    <button data-tab="heart">Heart rate scene</button>
+    <button data-tab="random">Random reward</button>
+    <button data-tab="shared">Shared actions</button>
   </div>
 
   <!-- Raid welcome -->
@@ -274,6 +283,262 @@
     </div>
     <p><strong>What happens:</strong> Streamlabs, StreamElements and YouTube Super Chat tips of 20 or more (in your alert currency) are posted to your Discord channel with the tipper's message. Add <em>Source is not youtube</em> to leave Super Chats out. Needs your Discord bot connected; see <a href="help:guide_discord">Connect Discord</a>.</p>
   </div>
+
+  <!-- Death counter -->
+  <div class="hx-tab-panel" data-panel="deaths">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Death counter</span><span class="hm-cx2-desc">!death adds one, mods only</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Chat message</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">If</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-cond"><span class="hx-mi">filter_alt</span>Message first word !death</span><span class="hm-cx2-chip is-cond"><span class="hx-mi">filter_alt</span>Is a moderator = true</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Change a counter</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send chat message → Twitch</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Chat message (Twitch)</td></tr>
+        <tr><th>Conditions</th><td>Message · first word is · <code>!death</code>, AND Is a moderator · is · <em>true</em></td></tr>
+        <tr><th>Action 1</th><td>Change a counter: Name <code>deaths</code>, Change <em>Count up</em>, By <code>1</code></td></tr>
+        <tr><th>Action 2</th><td>Send chat message: <code>Deaths so far: {global.deaths}</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> a mod types <code>!death</code>, the <code>deaths</code> counter goes up by one and chat shows the new total. <code>{global.deaths}</code> also works in <a href="help:chatbot_variables">chatbot responses</a> and Spore Studio, and it is kept after restarts. Add a second connector with <code>!resetdeaths</code> and <em>Change a counter → Reset to 0</em>.</p>
+  </div>
+
+  <!-- Counter milestone -->
+  <div class="hx-tab-panel" data-panel="milestone">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Death milestones</span><span class="hm-cx2-desc">Celebrate every 25 deaths</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Variable changed</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>If / otherwise</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Show a banner</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Variable changed, Variable <code>deaths</code></td></tr>
+        <tr><th>Action 1</th><td>If / otherwise: Value <code>{value}</code>, Check <em>is</em>, Compare with <code>25</code>, When true run the next <code>1</code> action</td></tr>
+        <tr><th>Action 2</th><td>Show a banner: <code>25 deaths! Send help.</code>, Show for <code>10</code> sec</td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> whenever the <em>Death counter</em> example changes <code>deaths</code>, this connector runs too, and at exactly 25 it shows a banner. A connector never runs from its own change, and a chain of connectors changing variables stops after 3, so it can't loop forever.</p>
+  </div>
+
+  <!-- Wheel result -->
+  <div class="hx-tab-panel" data-panel="wheel">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Wheel winner</span><span class="hm-cx2-desc">Announce what the wheel landed on</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Template result</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send chat message → Twitch</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Show a banner</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Template result: Template <em>your wheel template</em>, Result <code>wheel_result</code></td></tr>
+        <tr><th>Action 1</th><td>Send chat message: <code>The wheel says: {value}!</code></td></tr>
+        <tr><th>Action 2</th><td>Show a banner: <code>🎡 {value}</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> when the wheel on your Spore Studio overlay stops, chat and the banner say what it landed on. The template has to be open in OBS (or a browser). Any template result works the same way: a timer finishing, a goal being reached, a subathon ending.</p>
+  </div>
+
+  <!-- Kick welcome -->
+  <div class="hx-tab-panel" data-panel="kick">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Kick sub thanks</span><span class="hm-cx2-desc">Thank Kick subs in Kick chat</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Subscription</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send chat message → Kick</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Subscription (Kick)</td></tr>
+        <tr><th>Action 1</th><td>Send chat message, Send to <strong>Kick</strong> only: <code>Thanks for subbing on Kick, {username}! {months} months strong.</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> a Kick sub or resub gets a thank-you in Kick chat. Messages Mycelian sends to Kick never trigger a Kick <em>Chat message</em> connector, so replies can't loop. Needs Kick connected; see <a href="help:integrations_kick">Kick</a>.</p>
+  </div>
+
+  <!-- Discord !clip -->
+  <div class="hx-tab-panel" data-panel="discord">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Clip from Discord</span><span class="hm-cx2-desc">!clip in #mods makes a Twitch clip</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Discord message</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">If</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-cond"><span class="hx-mi">filter_alt</span>Command word = clip</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Create a clip</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send Discord message → #mods</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Discord message: Channel <code>mods</code></td></tr>
+        <tr><th>Condition</th><td>Command word · is · <code>clip</code></td></tr>
+        <tr><th>Action 1</th><td>Create a clip</td></tr>
+        <tr><th>Action 2</th><td>Send Discord message to <code>#mods</code>: <code>Clipped! {action1.clip_url}</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> a mod types <code>!clip</code> in your Discord <code>#mods</code> channel; Mycelian clips the last 30 seconds of your Twitch stream and posts the link back in Discord. Turn on <strong>Discord messages</strong> in Settings → Discord first; see <a href="help:guide_discord">Connect Discord</a>.</p>
+  </div>
+
+  <!-- Platinum banner -->
+  <div class="hx-tab-panel" data-panel="trophy">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Platinum!</span><span class="hm-cx2-desc">Celebrate platinum trophies</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Trophy or achievement unlocked</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Show a banner</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send chat message → Twitch</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Trophy or achievement unlocked: Platform <em>PlayStation</em>, Grade <em>Platinum</em></td></tr>
+        <tr><th>Action 1</th><td>Show a banner: <code>🏆 Platinum in {game_title}!</code>, Show for <code>15</code> sec</td></tr>
+        <tr><th>Action 2</th><td>Send chat message: <code>We just got the platinum in {game_title} ({unlock_rarity}% of players have it)!</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> when the <a href="help:games_tracker">Games Tracker</a> sees a new platinum, it shows a banner and tells chat. Pick <em>Steam achievement</em> or <em>Any grade</em> to celebrate other unlocks.</p>
+  </div>
+
+  <!-- Heart rate scene -->
+  <div class="hx-tab-panel" data-panel="heart">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Panic cam</span><span class="hm-cx2-desc">Big cam when my heart races</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Heart rate crosses a value</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>OBS — Show/hide scene item</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send chat message → Twitch</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Heart rate crosses a value: When my heart rate <em>goes above</em> <code>140</code> BPM. Cooldown <code>60</code> sec</td></tr>
+        <tr><th>Action 1</th><td>OBS action, <em>OBS — Show/hide scene item</em>: your <em>Big cam</em> source, Visible on</td></tr>
+        <tr><th>Action 2</th><td>Send chat message: <code>Heart rate just hit {bpm} BPM 😱</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> when your heart rate climbs past 140, OBS shows your big camera and chat hears about it. It fires once per crossing and waits until you drop back below before firing again. Make a second connector with <em>drops below</em> to hide the camera. Needs Pulsoid or HypeRate; see <a href="help:heart_rate">Heart rate</a>.</p>
+  </div>
+
+  <!-- Random reward -->
+  <div class="hx-tab-panel" data-panel="random">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Mystery box</span><span class="hm-cx2-desc">Channel points: one of three surprises</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Channel points reward</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">If</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-cond"><span class="hx-mi">filter_alt</span>Reward name = Mystery box</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Pick at random</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Play an alert: Channel points reward</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>OBS — Toggle filter</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Send chat message → Twitch</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Channel points reward</td></tr>
+        <tr><th>Condition</th><td>Reward name · is · <code>Mystery box</code></td></tr>
+        <tr><th>Action 1</th><td>Pick at random: Choose one of the next <code>3</code> actions, Chances <code>2, 1, 1</code></td></tr>
+        <tr><th>Action 2</th><td>Play an alert: Channel points reward</td></tr>
+        <tr><th>Action 3</th><td>OBS action, <em>OBS — Toggle filter</em> on your camera</td></tr>
+        <tr><th>Action 4</th><td>Send chat message: <code>{username} got the rare prize! 🎉</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> each redemption runs exactly one of actions 2–4: the alert half the time, the camera filter or the chat message a quarter of the time each. Switched-off actions are never picked.</p>
+  </div>
+
+  <!-- Shared actions -->
+  <div class="hx-tab-panel" data-panel="shared">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Hype moment</span><span class="hm-cx2-desc">Shared steps for big events</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">bolt</span>Stream Deck button</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Show a banner</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>OBS — Set program scene</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Connector 1</th><td><strong>Hype moment</strong>: Trigger Stream Deck button; actions Show a banner <code>HYPE!</code> and OBS <em>Set program scene</em> <code>Hype</code></td></tr>
+        <tr><th>Connector 2</th><td><strong>Big cheer hype</strong>: Trigger Bits cheered, condition Bits at least (≥) <code>1000</code>; action Run another connector → <em>Hype moment</em></td></tr>
+        <tr><th>Connector 3</th><td><strong>Raid hype</strong>: Trigger Raid, condition Viewers at least (≥) <code>50</code>; action Run another connector → <em>Hype moment</em></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> a big cheer, a big raid or your Stream Deck button all run the same <em>Hype moment</em> steps, so you only edit them in one place. The variables of the event that started it (like <code>{username}</code>) are passed along, and <code>{chained_from}</code> says which connector called it.</p>
+  </div>
 </div>
 
 <h2>Tips for your own connectors</h2>
@@ -281,10 +546,11 @@
 <ul>
   <li><strong>Start small.</strong> One trigger and one action. Test, then add.</li>
   <li><strong>Test sends for real.</strong> {{icon:play_arrow}} on the card and <strong>Save &amp; test</strong> run the actions with sample data (100 bits, a raid of 42…), so a chat action posts to your real chat. If your conditions reject the sample, nothing runs; see <a href="help:connectors_intro">Testing a connector</a>.</li>
-  <li><strong>Watch for loops.</strong> A chat connector with <em>Message contains hype</em> whose reply also contains "hype" can answer itself. Use <strong>first word is</strong> with a <code>!command</code>, keep the trigger word out of the reply, or set a <strong>Cooldown</strong>.</li>
+  <li><strong>Watch for loops.</strong> A chat connector with <em>Message contains hype</em> whose reply also contains "hype" can answer itself. Use <strong>first word is</strong> with a <code>!command</code>, keep the trigger word out of the reply, or set a <strong>Cooldown</strong>. <strong>Variable changed</strong> and <strong>Run another connector</strong> stop by themselves after 3 connectors in a row.</li>
   <li><strong>Use waits for overlays.</strong> Give a scene or banner a few seconds before the next step.</li>
   <li><strong>Plan for missing data.</strong> An anonymous cheer or an empty message leaves its variable blank. Write messages that still read well without it; the preview line in the editor helps.</li>
   <li><strong>Need OR?</strong> Click the <strong>AND</strong>/<strong>OR</strong> pill on a condition row. The summary line under the conditions says exactly when the connector runs.</li>
+  <li><strong>Share what works.</strong> {{icon:more_horiz}} → <strong>Export…</strong> on a card saves it as a file a friend can import; it comes in switched off. See <a href="help:connectors_intro">Connector basics</a>.</li>
 </ul>
 
 <div class="hx-cards">

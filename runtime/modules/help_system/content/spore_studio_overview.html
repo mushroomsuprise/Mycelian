@@ -1,368 +1,375 @@
-<p class="hx-lead">Spore Studio is Mycelian's visual editor for <a href="help:templates_intro">browser source overlays</a>. You drag blocks onto a canvas, style them, wire them to live events, and click <strong>Save</strong>. Mycelian then writes the overlay HTML, its JSON config, and an editor file that Spore Studio reopens later.</p>
+<p class="hx-lead">Spore Studio is Mycelian's visual editor for <a href="help:templates_intro">browser source overlays</a>. You put blocks on a canvas, style them, tell them how to react to your stream, and click <strong>Save</strong>. Mycelian writes the overlay, and you add its address to OBS as a browser source.</p>
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Main window</span><span>Spore Studio</span></span></span>
   <span>{{icon:dns}} Needs the overlay server (starts with the alert system)</span>
+  <span>{{icon:keyboard}} Press <kbd>F1</kbd> in the editor to open this page</span>
 </div>
 
-<h2>The editor at a glance</h2>
+<h2>Templates and Scenes</h2>
 
-<p>Spore Studio runs inside the <strong>Spore Studio</strong> tab. Click the inspector tabs on the right of this picture to see what each one holds. Most toolbar and tab buttons are icons; hover one in the real editor to see its name.</p>
-
-<figure class="hx-figure">
-  <div class="hm hm-ss">
-    <div class="hm-ss-hostbar">
-      <span class="hm-ss-hostbtn"><span class="hx-mi">refresh</span>Reload editor</span>
-      <span class="hm-ss-hostbtn"><span class="hx-mi">open_in_new</span>Open externally</span>
-    </div>
-    <div class="hm-ss-toolbar">
-      <span class="hm-ss-mode"><span class="is-active"><span class="hx-mi">layers</span>Templates</span><span><span class="hx-mi">dashboard</span>Containers</span></span>
-      <span class="hm-ss-tsep"></span>
-      <span class="hm-ss-select"><span class="hx-mi">description</span><b>my_follow_alert</b></span>
-      <span class="hm-ss-btn"><span class="hx-mi">add</span>New</span>
-      <span class="hm-ss-btn hm-ss-icon hm-ss-danger" title="Delete template"><span class="hx-mi">delete</span></span>
-      <span class="hm-ss-tsep"></span>
-      <span class="hm-ss-btnpair"><span class="hm-ss-btn hm-ss-icon" title="Undo"><span class="hx-mi">undo</span></span><span class="hm-ss-btn hm-ss-icon" title="Redo"><span class="hx-mi">redo</span></span></span>
-      <span class="hm-marker" data-n="1"></span>
-      <span class="hm-ss-spacer"></span>
-      <span class="hm-ss-dirty">Unsaved changes</span>
-      <span class="hm-ss-btn hm-ss-icon hm-ss-ghost" title="Tour"><span class="hx-mi">explore</span></span>
-      <span class="hm-ss-btn hm-ss-icon hm-ss-ghost" title="Reload editor"><span class="hx-mi">refresh</span></span>
-      <span class="hm-ss-btn hm-ss-icon hm-ss-ghost" title="Open externally"><span class="hx-mi">open_in_new</span></span>
-      <span class="hm-ss-tsep"></span>
-      <span class="hm-ss-btn"><span class="hx-mi">play_arrow</span>Preview</span>
-      <span class="hm-ss-btn hm-ss-primary"><span class="hx-mi">check</span>Save<span class="hm-ss-kbd">Ctrl S</span></span>
-    </div>
-    <div class="hm-ss-body">
-      <div class="hm-ss-left">
-        <div class="hm-ss-section">
-          <div class="hm-ss-h"><span class="hx-mi">dashboard_customize</span>Blocks <span class="hm-marker" data-n="2"></span><span class="hm-ss-count">22</span></div>
-          <div class="hm-ss-search">Search blocks</div>
-          <div class="hm-ss-group is-collapsed"><div class="hm-ss-group-title">Data<span class="hm-ss-count">5</span></div></div>
-          <div class="hm-ss-group is-collapsed"><div class="hm-ss-group-title">Layout<span class="hm-ss-count">4</span></div></div>
-          <div class="hm-ss-group">
-            <div class="hm-ss-group-title">Media<span class="hm-ss-count">5</span></div>
-            <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">volume_up</span></span>Audio</div>
-            <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">language</span></span>Embed</div>
-            <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">image</span></span>Image</div>
-            <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">qr_code_2</span></span>QR code</div>
-            <div class="hm-ss-block"><span class="hm-ss-block-icon"><span class="hx-mi">movie</span></span>Video</div>
-          </div>
-          <div class="hm-ss-group is-collapsed"><div class="hm-ss-group-title">Text<span class="hm-ss-count">1</span></div></div>
-          <div class="hm-ss-group is-collapsed"><div class="hm-ss-group-title">Widgets<span class="hm-ss-count">7</span></div></div>
-        </div>
-        <div class="hm-ss-section">
-          <div class="hm-ss-h"><span class="hx-mi">account_tree</span>Outline<span class="hm-ss-count">3</span></div>
-          <div class="hm-ss-outline-head">alert_box</div>
-          <div class="hm-ss-outline-row"><span class="hm-ss-oicon"><span class="hx-mi">check_box_outline_blank</span></span><span class="hm-ss-oid">box</span><span class="hm-ss-otype">container</span></div>
-          <div class="hm-ss-outline-row hm-ss-nest is-selected"><span class="hm-ss-oicon"><span class="hx-mi">title</span></span><span class="hm-ss-oid">who</span><span class="hm-ss-otype">text</span></div>
-          <div class="hm-ss-outline-row hm-ss-nest"><span class="hm-ss-oicon"><span class="hx-mi">image</span></span><span class="hm-ss-oid">art</span><span class="hm-ss-otype">image</span></div>
-        </div>
-        <div class="hm-ss-section">
-          <div class="hm-ss-h"><span class="hx-mi">folder</span>Assets<span class="hm-ss-count">2</span></div>
-          <div class="hm-ss-assettools"><span class="hm-ss-btn hm-ss-sm"><span class="hx-mi">upload</span>Upload</span><span class="hm-ss-btn hm-ss-sm"><span class="hx-mi">folder</span>Reveal folder</span></div>
-          <div class="hm-ss-assets">
-            <div class="hm-ss-asset"><span class="hm-ss-asset-thumb"><span class="hx-mi">image</span></span><span class="hm-ss-asset-name">alert.gif</span><span class="hm-ss-asset-kind">image</span></div>
-            <div class="hm-ss-asset"><span class="hm-ss-asset-thumb"><span class="hx-mi">volume_up</span></span><span class="hm-ss-asset-name">sfx.mp3</span><span class="hm-ss-asset-kind">audio</span><span class="hm-ss-asset-del"><span class="hx-mi">delete</span></span></div>
-          </div>
-        </div>
-      </div>
-      <div class="hm-ss-canvas">
-        <span class="hm-ss-dims">800 × 200</span>
-        <div class="hm-ss-stage">
-          <div class="hm-ss-el hm-ss-container" style="left:6%;top:12%;width:66%;height:76%">box</div>
-          <div class="hm-ss-el hm-ss-media" style="left:9%;top:22%;width:14%;height:56%">art</div>
-          <div class="hm-ss-el hm-ss-text is-selected" style="left:27%;top:34%;width:40%;height:30%">CoolViewer<span class="hm-ss-anim">anim</span></div>
-          <span class="hm-marker hm-pin" data-n="3" style="top:6%;left:80%"></span>
-        </div>
-      </div>
-      <div class="hm-ss-right" data-tabs>
-        <div class="hm-ss-tabs">
-          <span class="hm-ss-tab is-active" data-tab="props" title="Properties"><span class="hx-mi">tune</span><b>Properties</b></span>
-          <span class="hm-ss-tab" data-tab="bind" title="Bindings"><span class="hx-mi">bolt</span><b>Bindings</b></span>
-          <span class="hm-ss-tab" data-tab="sd" title="Stream Deck"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span>
-          <span class="hm-ss-tab" data-tab="sc" title="Source Controls"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span>
-          <span class="hm-ss-tab" data-tab="js" title="Advanced JS"><span class="hx-mi">code</span><b>Advanced JS</b></span>
-          <span class="hm-ss-tab" data-tab="canvas" title="Canvas"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span>
-          <span class="hm-marker" data-n="4"></span>
-        </div>
-        <div class="hm-ss-pane" data-panel="props">
-          <div class="hm-ss-elhead"><span class="hm-ss-elhead-icon"><span class="hx-mi">title</span></span><span class="hm-ss-elhead-text"><b>who</b><span>in <b>box</b></span></span><span class="hm-ss-chip">Text</span></div>
-          <div class="hm-expansion hm-ss-collapse is-open">
-            <div class="hm-expansion-head"><span class="hx-mi">sell</span>Element<span class="hm-ss-sum">alert_box</span></div>
-            <div class="hm-expansion-body">
-              <div class="hm-ss-row"><span class="hm-ss-label">ID</span><span class="hm-ss-input">who</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Category</span><span class="hm-ss-input">alert_box</span></div>
-              <span class="hm-ss-btn hm-ss-sm" style="align-self:flex-start"><span class="hx-mi">open_with</span>Move to canvas</span>
-            </div>
-          </div>
-          <div class="hm-expansion hm-ss-collapse"><div class="hm-expansion-head"><span class="hx-mi">open_with</span>Layout<span class="hm-ss-sum">96, 44 · 300×60</span></div><div class="hm-expansion-body"><div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">X</span><span class="hm-ss-input">96</span></div><div class="hm-ss-row"><span class="hm-ss-label">Y</span><span class="hm-ss-input">44</span></div></div></div></div>
-          <div class="hm-expansion hm-ss-collapse"><div class="hm-expansion-head"><span class="hx-mi">visibility</span>Visibility<span class="hm-ss-sum">Starts hidden</span></div><div class="hm-expansion-body"><span class="hm-check is-on"><i></i>Start hidden until shown</span></div></div>
-          <div class="hm-expansion hm-ss-collapse"><div class="hm-expansion-head"><span class="hx-mi">rotate_right</span>Transformations<span class="hm-ss-sum">None</span></div><div class="hm-expansion-body"><span class="hm-ss-empty">No transform yet.</span></div></div>
-          <div class="hm-expansion hm-ss-collapse"><div class="hm-expansion-head"><span class="hx-mi">rss_feed</span>Data feed<span class="hm-ss-sum">No feed</span></div><div class="hm-expansion-body"><span class="hm-ss-btn hm-ss-sm" style="align-self:flex-start">+ Add feed</span></div></div>
-          <div class="hm-expansion hm-ss-collapse"><div class="hm-expansion-head"><span class="hx-mi">palette</span>Appearance<span class="hm-ss-sum">Arial · 32px</span></div><div class="hm-expansion-body"><div class="hm-ss-row"><span class="hm-ss-label">Text<span class="hm-ss-expose is-on"></span></span><span class="hm-ss-input">Hello</span></div></div></div>
-          <div class="hm-expansion hm-ss-collapse"><div class="hm-expansion-head"><span class="hx-mi">auto_awesome</span>Animations<span class="hm-ss-sum">fade / fade</span></div><div class="hm-expansion-body"><div class="hm-ss-row"><span class="hm-ss-label">Entrance</span><span class="hm-ss-input hm-ss-sel">fade</span></div></div></div>
-        </div>
-        <div class="hm-ss-pane" data-panel="bind">
-          <span class="hm-ss-btn hm-ss-primary hm-ss-wide"><span class="hx-mi">add</span>Add binding</span>
-          <div class="hm-ss-card">
-            <div class="hm-ss-card-head">Binding #1<span class="hm-ss-x">×</span></div>
-            <div class="hm-ss-flow">
-              <div class="hm-ss-flow-head"><span class="hm-ss-badge">1</span>When</div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Trigger</span><span class="hm-ss-input hm-ss-sel">Registry event</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Event</span><span class="hm-ss-input hm-ss-sel">Alert (queue)</span></div>
-            </div>
-            <div class="hm-ss-flow">
-              <div class="hm-ss-flow-head"><span class="hm-ss-badge">2</span>Do this</div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Action</span><span class="hm-ss-input hm-ss-sel">Set text content</span></div>
-            </div>
-          </div>
-        </div>
-        <div class="hm-ss-pane" data-panel="sd">
-          <div class="hm-ss-callout">Actions this template offers to the Stream Deck plugin: id, name, socket event, and default data.</div>
-          <div class="hm-ss-emptycard"><span class="hx-mi">grid_on</span><b>No Stream Deck actions yet</b></div>
-          <span class="hm-ss-btn hm-ss-primary hm-ss-wide"><span class="hx-mi">add</span>Add Stream Deck action</span>
-        </div>
-        <div class="hm-ss-pane" data-panel="sc">
-          <div class="hm-ss-emptycard"><span class="hx-mi">toggle_on</span><b>No source controls yet</b>Buttons, toggles and inputs that appear on Mycelian's Source Controls tab for this template.</div>
-          <span class="hm-ss-btn hm-ss-primary hm-ss-wide"><span class="hx-mi">add</span>Add control</span>
-        </div>
-        <div class="hm-ss-pane" data-panel="js">
-          <div class="hm-ss-panecard">
-            <div class="hm-ss-ph"><span class="hx-mi">code</span>Advanced JS</div>
-            <div class="hm-ss-callout">Hand-written JavaScript inserted between the SPORE_STUDIO:user-begin / SPORE_STUDIO:user-end markers in the saved HTML. Persists across saves.</div>
-            <span class="hm-ss-btn hm-ss-wide"><span class="hx-mi">open_in_new</span>Expand editor</span>
-            <div class="hm-ss-input hm-ss-area is-placeholder">// Place advanced custom JavaScript here.</div>
-          </div>
-        </div>
-        <div class="hm-ss-pane" data-panel="canvas">
-          <div class="hm-ss-panecard">
-            <div class="hm-ss-ph"><span class="hx-mi">grid_3x3</span>Canvas</div>
-            <div class="hm-ss-pair"><div class="hm-ss-row"><span class="hm-ss-label">Width (px)</span><span class="hm-ss-input">800</span></div><div class="hm-ss-row"><span class="hm-ss-label">Height (px)</span><span class="hm-ss-input">200</span></div></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Alert system</span><span class="hm-ss-input hm-ss-sel">Queue (next_alert; emit alert_complete…)</span></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Duration (seconds)</span><span class="hm-ss-input">5</span></div>
-            <span class="hm-ss-hint">Minimum from layout: 5.0s</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <figcaption>Spore Studio in <strong>Templates</strong> mode. The inspector tabs are clickable in this picture; nothing here saves.</figcaption>
-</figure>
-
-<ol class="hx-annotations">
-  <li data-n="1"><strong>Toolbar.</strong> Switch between <strong>Templates</strong> and <a href="help:spore_studio_containers">Containers</a>, pick the active template, create one ({{icon:add}} <strong>New</strong>) or delete it ({{icon:delete}}, <em>Delete template</em>), and undo or redo ({{icon:undo}} {{icon:redo}}).</li>
-  <li data-n="2"><strong>Left column.</strong> <strong>Blocks</strong>, <strong>Outline</strong> and <strong>Assets</strong> are cards, each with a count. <strong>Blocks</strong> is the palette, grouped as Data, Layout, Media, Text and Widgets, with a <em>Search blocks</em> box on top. Groups start collapsed; click a header to open it, and Spore Studio remembers your choice. Typing in the search box shows only the matching blocks. <strong>Outline</strong> lists every element under its category. <strong>Assets</strong> holds this template's files.</li>
-  <li data-n="3"><strong>Canvas.</strong> The design surface, shown at your template's size. The checkerboard marks transparency, so the overlay composites cleanly in OBS. Elements with an entrance or exit animation show an <strong>anim</strong> badge.</li>
-  <li data-n="4"><strong>Inspector tabs.</strong> Each tab is an icon. Only the open tab shows its name; hover the others to see theirs.</li>
-</ol>
+<p>Spore Studio makes two kinds of things:</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Inspector tab</th><th>What it holds</th><th>Read more</th></tr></thead>
-<tbody>
-<tr><td>{{icon:tune}} <strong>Properties</strong></td><td>The selected element: a header card with its ID, where it sits and its block type, then Element, Layout, Visibility, block settings, Transformations, Data feed, Outputs, Appearance, Animations</td><td><a href="help:spore_studio_design">Designing templates</a>, <a href="help:spore_studio_widgets">Widget reference</a></td></tr>
-<tr><td>{{icon:bolt}} <strong>Bindings</strong></td><td>Event or Stream Deck triggers and the actions they run on this element</td><td><a href="help:spore_studio_bindings">Event bindings</a></td></tr>
-<tr><td>{{icon:grid_on}} <strong>Stream Deck</strong></td><td>Actions this template exposes to the Stream Deck plugin</td><td><a href="help:spore_studio_streamdeck">Stream Deck actions</a></td></tr>
-<tr><td>{{icon:toggle_on}} <strong>Source Controls</strong></td><td>Live controls shown on the Source Controls tab</td><td><a href="help:spore_studio_dynamic_controls">Dynamic controls</a></td></tr>
-<tr><td>{{icon:code}} <strong>Advanced JS</strong></td><td>Your own script, kept across saves</td><td><a href="help:spore_studio_advanced_js">Advanced JS reference</a></td></tr>
-<tr><td>{{icon:grid_3x3}} <strong>Canvas</strong></td><td>Template settings: size, alert system, title, duration, Queued, canvas transformations</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
-</tbody>
+  <thead><tr><th>What</th><th>What it is</th><th>Where</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Template</strong></td><td>One overlay: an alert, a lower third, a goal bar, a poll, a whole "Starting soon" screen. It has its own canvas size, its own blocks and its own address, like <code>/my_alert</code>.</td><td>Everything on this page</td></tr>
+    <tr><td><strong>Scene</strong></td><td>Several templates placed together on one page, so OBS needs only one browser source for all of them.</td><td><strong>Scenes</strong> in the left rail. See <a href="help:spore_studio_containers">Scenes</a>.</td></tr>
+  </tbody>
 </table></div>
 
-<p>The <strong>Unsaved changes</strong> pill in the toolbar appears as soon as you edit. Next to it a second pill shows what is loading, such as <em>Loading my_alert…</em> or <em>Legacy template (advanced mode)</em>. There is no separate status bar. Results such as <em>Created “my_alert”</em> and any errors appear as Mycelian pop-ups and in the notification centre (see <a href="help:notifications">Notifications</a>); when Spore Studio is open in an external browser, they show as a short message at the bottom of the editor instead.</p>
+<p>Each template's blocks are things like Text, Counter, Image, Progress bar, Poll or Confetti. Every block can have a look (<strong>Design</strong>), rules for what it does when something happens on stream (<strong>Behavior</strong>) and animations (<strong>Motion</strong>).</p>
 
-<h2>Before you start</h2>
+<h2>Open Spore Studio</h2>
+
+<p>Click the <strong>Spore Studio</strong> tab in Mycelian's main window. The editor opens the template you used last. The first time, it shows the home screen.</p>
 
 <ul class="hx-checklist" data-checklist="spore_studio_overview_prereqs">
-  <li>The overlay server is running. It starts with the alert system. If you open the tab too early you see <em>Waiting for the overlay server to start…</em> and a <strong>Retry</strong> button. The tab also retries on its own for about a minute.</li>
-  <li><a href="help:obs_setup">OBS</a> or another app that can show a browser source, to put the finished overlay on stream.</li>
-  <li>Optional: you know how <a href="help:templates_intro">templates</a> and <a href="help:alerts_overview">alerts</a> work in Mycelian.</li>
+  <li>The overlay server is running. It starts with the alert system. If you open the tab too early you see <strong>Waiting for the overlay server to start…</strong> and a <strong>Retry</strong> button. The tab also retries on its own for about a minute.</li>
+  <li>OBS or another app that can show a browser source, to put the finished overlay on stream.</li>
+  <li>Optional: you know how <a href="help:templates_intro">templates</a> and alerts work in Mycelian.</li>
 </ul>
 
-<figure class="hx-figure hx-static">
-  <div class="hm hm-ss">
-    <div class="hm-ss-hostbar">
-      <span class="hm-ss-hostbtn"><span class="hx-mi">refresh</span>Reload editor</span>
-      <span class="hm-ss-hostbtn"><span class="hx-mi">open_in_new</span>Open externally</span>
-    </div>
-    <div class="hm-ss-wait">
-      <span class="hx-mi">hourglass_empty</span>
-      <span class="hm-sm">Waiting for the overlay server to start…</span>
-      <span class="hm-xs hm-muted">Spore Studio runs in-browser inside an iframe served by Mycelian's web engine. The server starts with the alert system.</span>
-      <span class="hm-btn hm-dense"><span class="hx-mi">refresh</span>Retry</span>
-    </div>
-  </div>
-  <figcaption>What the tab shows until the overlay server is up.</figcaption>
-</figure>
+<p>If the editor doesn't load (for example the overlay server stopped or restarted), the tab says <strong>Spore Studio didn't load</strong> with a <strong>Retry</strong> button. Check the overlay server in the footer, then click Retry.</p>
 
-<h3>Buttons above the editor</h3>
+<p>Results such as <strong>Saved “my_alert”</strong> and any errors appear as Mycelian pop-ups and in the notification centre (see <a href="help:notifications">Notifications</a>). When the editor is open in an external browser, they show as a short message at the bottom of the editor instead.</p>
+
+<h2>The home screen</h2>
+
+<p>Click <strong>All templates</strong> at the top left to see the home screen. It is also where Spore Studio starts when no template is open.</p>
+
+{{shot:spore_overview_home|The home screen: starters on top, your templates below}}
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Button</th><th>Where</th><th>What it does</th></tr></thead>
-<tbody>
-<tr><td><strong>Reload editor</strong></td><td>Bar above the editor, and {{icon:refresh}} in the editor toolbar</td><td>Loads a fresh copy of the editor. Use it after the overlay server restarts or the page looks stale.</td></tr>
-<tr><td><strong>Open externally</strong></td><td>Bar above the editor, and {{icon:open_in_new}} in the editor toolbar</td><td>Opens the editor at <code>http://127.0.0.1:{port}/_spore_studio_editor</code> in your default browser</td></tr>
-<tr><td><strong>Tour</strong></td><td>{{icon:explore}} in the editor toolbar</td><td>Starts a spotlight walkthrough of the editor. It is offered once the first time you open Spore Studio.</td></tr>
-</tbody>
+  <thead><tr><th>Part</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Start something new</strong></td><td>Five starters. Each opens the New template dialog with a size and a few blocks ready:
+      <ul>
+        <li><strong>Alert</strong> (800 × 200): an image, two lines of text and a sound. Waits its turn behind other alerts.</li>
+        <li><strong>Lower third</strong> (1280 × 200): a banner with your name and a tagline.</li>
+        <li><strong>Widget</strong> (440 × 620): a panel with a title, for a poll, queue or list.</li>
+        <li><strong>Full scene</strong> (1920 × 1080): a background and a big "Starting soon" title.</li>
+        <li><strong>Blank</strong> (800 × 200): nothing on the canvas.</li>
+      </ul></td></tr>
+    <tr><td><strong>Scenes: combine overlays</strong></td><td>Switches to Scenes. See <a href="help:spore_studio_containers">Scenes</a>.</td></tr>
+    <tr><td><strong>Your templates</strong></td><td>Every template, A to Z, with a small picture of each one, its kind (Alert, Overlay or Legacy), size and number of blocks. The open one says <strong>Open now</strong> (<strong>Open · unsaved</strong> with unsaved changes). Type in <strong>Filter templates</strong> to find one by name; arrow keys move between cards.</td></tr>
+    <tr><td>Card {{icon:more_horiz}}</td><td><strong>Open</strong>, <strong>Duplicate…</strong> and <strong>Delete…</strong>. Legacy templates can't be copied or deleted here.</td></tr>
+    <tr><td><strong>Back to editor</strong></td><td>Returns to the open template (top left and top right). <kbd>Esc</kbd> does the same. Esc in the filter box clears it first.</td></tr>
+  </tbody>
 </table></div>
 
-<h3>Editor toolbar</h3>
+<h3>New template and Duplicate</h3>
+
+<p>Clicking a starter, <strong>New template</strong> in the {{icon:more_horiz}} menu, or <strong>Duplicate</strong> opens this dialog. A starter's title says what you are making, such as <strong>New alert</strong>.</p>
+
+{{shot:spore_overview_new_dialog|The dialog after clicking the Alert starter}}
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Control</th><th>What it does</th></tr></thead>
-<tbody>
-<tr><td><strong>Templates</strong> / <strong>Containers</strong></td><td>Switch between editing one overlay and combining several on one route. See <a href="help:spore_studio_containers">Overlay containers</a>.</td></tr>
-<tr><td>Template dropdown</td><td>The active template. Hand-written templates are listed under <strong>Legacy (advanced mode)</strong>. Switching with unsaved edits asks <em>Discard unsaved changes?</em>: <strong>Keep editing</strong> stays on the current template, <strong>Discard changes</strong> opens the other one.</td></tr>
-<tr><td>{{icon:add}} <strong>New</strong></td><td>Opens the <strong>New template</strong> dialog</td></tr>
-<tr><td>{{icon:delete}} (<em>Delete template</em>)</td><td>Deletes the open Spore template after you confirm. Disabled for legacy templates.</td></tr>
-<tr><td>{{icon:undo}} {{icon:redo}}</td><td>Undo and redo</td></tr>
-<tr><td>{{icon:play_arrow}} <strong>Preview</strong></td><td>Opens the <a href="help:spore_studio_advanced">live preview</a> window with your unsaved changes</td></tr>
-<tr><td>{{icon:check}} <strong>Save</strong></td><td>Writes the overlay files (below). The button shows its shortcut: <kbd>⌘S</kbd> on a Mac, <kbd>Ctrl</kbd> <kbd>S</kbd> elsewhere.</td></tr>
-</tbody>
+  <thead><tr><th>Field</th><th>Details</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Name</strong></td><td>Becomes the overlay's address, like <code>/my_alert</code>, and its file name. Letters, numbers, <code>_</code> and <code>-</code>, with single spaces between words. It can't start with <code>_</code>. <code>static</code>, <code>assets</code>, <code>api</code>, <code>debug</code> and <code>default_assets</code> are reserved, and so is the web address of any scene. Press <kbd>Enter</kbd> to create.</td></tr>
+    <tr><td><strong>When an alert is already playing</strong></td><td><strong>Wait its turn</strong>: shows each alert when its turn comes, after the one before it finishes. Best for most alerts (technical name <code>next_alert</code>).<br><strong>Play right away</strong>: shows each alert the moment it arrives, even while another is on screen. Good for counters and bars (<code>instant_alert</code>).<br>You can change this later in Template settings.</td></tr>
+    <tr><td><strong>Start from</strong></td><td><strong>Blank template</strong> or one of your Spore templates to copy. Copies keep the source's alert system and size, so those fields are locked. Starters hide this field.</td></tr>
+    <tr><td><strong>Canvas size (px)</strong></td><td>Width × height, 50 to 7680 by 50 to 4320. Click a preset to fill both: Alert 800×200, Lower third 1280×200, Widget 440×620, 720p 1280×720, 1080p 1920×1080.</td></tr>
+  </tbody>
 </table></div>
 
-<p>Every Spore Studio dialog has a title, a short line under it and a {{icon:close}} button. Press <kbd>Esc</kbd> or click outside a dialog to close it without changes. Deleting a template or a file, and leaving unsaved edits, ask first in the same kind of dialog.</p>
+<p>If the name is taken or not allowed, the reason shows above the buttons. <strong>Duplicate template</strong> (in the {{icon:more_horiz}} menu, the ⌘K palette or Template settings → Share &amp; export) opens the same dialog as <strong>Duplicate “name”</strong> with a free name filled in. If the open template has unsaved changes, the button reads <strong>Save and duplicate</strong>: your changes are saved first, so the copy has them too.</p>
 
-<h2>Create your first template</h2>
+<h3>Delete a template</h3>
 
-<section class="hx-guide" data-guide="spore_studio_overview_first" data-title="First Spore template">
+<p>Use <strong>Delete…</strong> on a home card, <strong>Delete template</strong> in the {{icon:more_horiz}} menu, or <strong>Delete template</strong> at the bottom of Template settings. Spore Studio asks <strong>Delete “name”?</strong> first. Deleting removes the overlay, its settings and its media folder, and it can't be undone. Deleting the open template takes you to the home screen.</p>
+
+<h2>A tour of the editor</h2>
+
+<p>With a template open, the editor looks like this. The numbers match the list below.</p>
+
+{{shot:spore_overview_editor|The editor with a text block selected}}
+
+<ol>
+  <li><strong>Top bar.</strong> All templates, the template switcher, Undo and Redo, the search box, the save state, the {{icon:more_horiz}} menu, <strong>Preview</strong> and <strong>Save</strong>.</li>
+  <li><strong>Rail.</strong> <strong>Add</strong>, <strong>Layers</strong>, <strong>Media</strong>, <strong>Settings</strong> and <strong>Scenes</strong>. <strong>Help</strong> is at the bottom.</li>
+  <li><strong>Side panel.</strong> Shows the Add, Layers or Media panel, one at a time.</li>
+  <li><strong>Canvas.</strong> Your template at its real size. The checkerboard means transparent: OBS shows your scene through it.</li>
+  <li><strong>Floating toolbar.</strong> Appears above the selected block.</li>
+  <li><strong>Zoom bar.</strong> Pointer position, Hand tool, Outlines, Snap and zoom.</li>
+  <li><strong>Inspector.</strong> <strong>Design</strong>, <strong>Behavior</strong> and <strong>Motion</strong> for the selected block.</li>
+</ol>
+
+<h3>Top bar</h3>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>All templates</strong></td><td>Opens the home screen.</td></tr>
+    <tr><td>Template switcher</td><td>Shows the open template's name, kind and size (for example <em>my_alert · Alert · 800×200</em>). Click it to open another template. Hand-written templates are listed under <strong>Legacy (advanced mode)</strong>. With unsaved changes it asks <strong>Discard unsaved changes?</strong>: <strong>Keep editing</strong> stays, <strong>Discard changes</strong> opens the other one.</td></tr>
+    <tr><td>{{icon:undo}} {{icon:redo}}</td><td>Undo and Redo.</td></tr>
+    <tr><td>{{icon:search}} <strong>Search or jump to…</strong></td><td>Opens the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>⌘</kbd><kbd>K</kbd>). See Search and jump below.</td></tr>
+    <tr><td>Save state</td><td><strong>Saved</strong> with a green dot, or <strong>Unsaved changes</strong> as soon as you edit. Undoing back to the saved state shows <strong>Saved</strong> again.</td></tr>
+    <tr><td>{{icon:refresh}} <strong>Reload</strong></td><td>Loads a fresh copy of the editor and the open template from the saved files. Use it after the overlay server restarts or when the page looks stale. If you have unsaved changes it asks first.</td></tr>
+    <tr><td>{{icon:open_in_new}} <strong>Open in browser</strong></td><td>Opens the editor at <code>http://127.0.0.1:{port}/_spore_studio_editor</code> in your default browser, with the same template (or scene) open. The browser shows the saved version, so save first. If your browser can't be opened, a notification offers <strong>Copy address</strong>. This button only shows inside the app.</td></tr>
+    <tr><td>{{icon:more_horiz}} More</td><td>New template, Duplicate template, Template settings, Take the tour, Delete template.</td></tr>
+    <tr><td>{{icon:play_arrow}} <strong>Preview</strong></td><td>Opens the live preview window. Click again to close it.</td></tr>
+    <tr><td>{{icon:check}} <strong>Save</strong></td><td>Saves the template. The button shows its shortcut: <kbd>Ctrl</kbd> <kbd>S</kbd>, or <kbd>⌘</kbd><kbd>S</kbd> on a Mac.</td></tr>
+  </tbody>
+</table></div>
+
+{{shot:spore_overview_topbar_menu|The More menu next to Preview and Save}}
+
+<p>In narrower windows, Reload and Open in browser shrink to their icons. Hover one to see its name.</p>
+
+<h3>Rail and side panels</h3>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Rail item</th><th>What it opens</th></tr></thead>
+  <tbody>
+    <tr><td>{{icon:add}} <strong>Add</strong></td><td>The <strong>Add to template</strong> panel: every block as a card with a picture and one line about it, in groups such as Text &amp; numbers, Alerts &amp; effects, Goals &amp; meters, Media, Chat games and Layout. Click a card to put the block in the middle of the canvas, or drag it where you want it. The search box finds blocks by what they do: “goal”, “timer”, “vote”. See <a href="help:spore_studio_widgets">Widget reference</a>.</td></tr>
+    <tr><td>{{icon:layers}} <strong>Layers</strong></td><td>Every block in the template. Drag a row to change what sits in front, double-click (or <kbd>F2</kbd>) to rename, and use the eye or the lock while you work (they only affect the editor, not your overlay). Right-click for more. See <a href="help:spore_studio_design">Designing templates</a>.</td></tr>
+    <tr><td>{{icon:folder}} <strong>Media</strong></td><td>This template's images, sounds and videos. <strong>Upload</strong> adds files and <strong>Reveal folder</strong> opens <code>assets/{name}/</code>. Drag a file onto the canvas to make a block from it. Double-click a file (or press <kbd>Enter</kbd> on it) to use it in the selected block of the same kind, or to add it in the middle of the canvas.</td></tr>
+    <tr><td>{{icon:settings}} <strong>Settings</strong></td><td>The Template settings sheet (see below).</td></tr>
+    <tr><td>{{icon:dashboard}} <strong>Scenes</strong></td><td>Switches to Scenes. Add, Layers or Media brings you back to your template (asking first if the scene has unsaved changes).</td></tr>
+    <tr><td>{{icon:help_outline}} <strong>Help</strong></td><td>Opens this help (<kbd>F1</kbd>). In Scenes it opens the Scenes page.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Click the open rail item again, or the {{icon:chevron_left}} in the panel's header, to close the panel and give the canvas more room. Spore Studio remembers which panel was open. On a window narrower than 1366 pixels the panel opens over the edge of the canvas and closes when you click outside it, press <kbd>Esc</kbd> or finish dragging a block in.</p>
+
+<h3>Canvas and zoom bar</h3>
+
+<ul>
+  <li><strong>Select</strong> a block by clicking it. Drag to move it; pull one of its eight handles to resize it. Hold <kbd>Shift</kbd> while resizing to keep its shape.</li>
+  <li><strong>Pink guides</strong> snap blocks to the canvas edges and center and to other blocks. Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) while dragging or resizing to place freely for a moment.</li>
+  <li><strong>Blocks inside a Container block</strong> move with it. To take one out, drag it out past the container's edge, or click <strong>Move to canvas</strong> in its Element info.</li>
+  <li><strong>Right-click</strong> a block for Duplicate, Bring forward, Send backward, Bring to front, Send to back, Hide in editor, Lock, Rename… and Delete.</li>
+  <li>Blocks that start hidden show faintly so you can still click and edit them. Preview shows the overlay as it really plays.</li>
+</ul>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Zoom bar</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>Position</td><td>Where the pointer is on the canvas, in pixels from the top-left corner.</td></tr>
+    <tr><td>Hand tool</td><td>While it is on, dragging anywhere moves the view and never picks a block. Handy when you are zoomed in and blocks cover the whole view. <kbd>H</kbd> turns it on and off; <kbd>Esc</kbd> turns it off. You can also hold <kbd>Space</kbd> and drag, drag with the middle mouse button, or drag on empty canvas.</td></tr>
+    <tr><td><strong>Outlines</strong></td><td>Shows block outlines, animation badges and the stand-ins for sound and effect blocks (confetti, emote rain). Turn it off for a cleaner view.</td></tr>
+    <tr><td><strong>Snap</strong></td><td>Turns the pink snap guides on or off. Spore Studio remembers your choice.</td></tr>
+    <tr><td>− 100% +</td><td>Zoom out, back to 100%, zoom in.</td></tr>
+    <tr><td><strong>Fit</strong></td><td>Fits the whole canvas in the window.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Floating toolbar</h3>
+
+<p>When you select a block, a small bar appears above it (below it if there is no room). For text blocks it has the font, size, color, bold, italic and alignment. Every block gets <strong>Animate</strong> (opens Motion), <strong>React to…</strong> (opens Behavior), Duplicate and a {{icon:more_horiz}} menu with the same actions as right-click. The bar hides while you drag or resize.</p>
+
+<h3>Inspector</h3>
+
+<p>With nothing selected, the inspector shows a summary of the template: its name, kind and number of elements, then <strong>Canvas size</strong>, <strong>When it plays</strong>, <strong>Stream Deck</strong>, <strong>Source Controls</strong> and <strong>Custom code</strong>. Each row opens that part of Template settings; <strong>Open all template settings</strong> opens the whole sheet.</p>
+
+{{shot:spore_overview_summary|The inspector with nothing selected}}
+
+<p>Select a block and the inspector shows three tabs:</p>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Tab</th><th>What it holds</th><th>Read more</th></tr></thead>
+  <tbody>
+    <tr><td>{{icon:palette}} <strong>Design</strong></td><td>How the block looks. A header with its name and type, then <strong>Content</strong> (its text, value, image, poll words…), <strong>Style</strong>, <strong>Position</strong> and <strong>Visibility</strong>. Under <strong>Advanced</strong>: <strong>Transformations</strong>, <strong>Outputs</strong> and <strong>Element info</strong> (its ID and Layer group).</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
+    <tr><td>{{icon:bolt}} <strong>Behavior</strong></td><td>The block's <strong>Rules</strong>: what it does when something happens on stream. Each rule is a card with four numbered lines (Source, Filter, Value, Action), such as <em>Alert · Follow</em>, <em>Follow only</em>, <em>Not needed</em>, <em>Show for 5 s</em>. <strong>New rule</strong> starts one; <strong>Start from a recipe</strong> offers ready-made rules for the block. Rules were called bindings in older versions, and what used to be <em>Live data</em> on the Design tab is now a rule here too. Older templates are upgraded when you open them and behave the same on stream.</td><td><a href="help:spore_studio_bindings">Rules</a>, <a href="help:spore_studio_data_feed">Rules in depth</a></td></tr>
+    <tr><td>{{icon:auto_awesome}} <strong>Motion</strong></td><td>How the block comes in, what it does while on screen, and how it leaves. Show rules use these entrance and exit animations.</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Your first overlay in 5 steps</h2>
+
+<p>This builds a follow alert from the <strong>Alert</strong> starter. It takes about five minutes.</p>
+
+<section class="hx-guide" data-guide="spore_studio_overview_first" data-title="First Spore Studio overlay">
 
   <div class="hx-step">
-    <h3>Create the template</h3>
-    <p>Click {{icon:add}} <strong>New</strong>. Type a name, pick the alert system, set the size, and click <strong>Create template</strong>.</p>
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ss">
-        <div class="hm-ss-scrim">
-          <div class="hm-ss-dialog">
-            <div class="hm-ss-dlg-head">
-              <span class="hm-ss-dlg-icon"><span class="hx-mi">description</span></span>
-              <div class="hm-ss-dlg-titles"><div class="hm-ss-dialog-title">New template</div><div class="hm-ss-dlg-sub">Start a blank overlay, or copy one you already have.</div></div>
-              <span class="hm-ss-dlg-x"><span class="hx-mi">close</span></span>
-            </div>
-            <div class="hm-ss-dlg-body">
-              <div class="hm-ss-row"><span class="hm-ss-label">Name</span><span class="hm-ss-input is-focused">my_first_overlay</span><span class="hm-ss-help">Letters, numbers, _ and -. It becomes the overlay's address, like <b>/my_alert</b>.</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Alert system</span>
-                <div class="hm-ss-radiocards">
-                  <div class="hm-ss-radiocard is-on"><b><span class="hx-mi">low_priority</span>Queued</b><small>Waits its turn behind other alerts (next_alert). Emit alert_complete in Advanced JS if you use the queue.</small></div>
-                  <div class="hm-ss-radiocard"><b><span class="hx-mi">bolt</span>Instant</b><small>Plays the moment the event arrives (instant_alert).</small></div>
-                </div>
-              </div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Start from</span><span class="hm-ss-input hm-ss-sel">Blank template</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Canvas size (px)</span>
-                <div class="hm-ss-wh"><span class="hm-ss-input">800</span>×<span class="hm-ss-input">200</span></div>
-                <div class="hm-ss-presets"><span class="is-on">Alert · 800×200</span><span>Lower third · 1280×200</span><span>Widget · 440×620</span><span>720p · 1280×720</span><span>1080p · 1920×1080</span></div>
-              </div>
-            </div>
-            <div class="hm-ss-dialog-actions"><span class="hm-ss-btn">Cancel</span><span class="hm-ss-btn hm-ss-primary"><span class="hx-mi">add</span>Create template</span></div>
-          </div>
-        </div>
-      </div>
-      <figcaption>The New template dialog with its defaults.</figcaption>
-    </figure>
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Field</th><th>Details</th></tr></thead>
-    <tbody>
-    <tr><td><strong>Name</strong></td><td>Becomes the file name and URL. Letters, numbers, <code>_</code> and <code>-</code> only, and it cannot start with <code>_</code>. <code>static</code>, <code>assets</code>, <code>api</code> and <code>debug</code> are reserved, and so is any container route. Press <kbd>Enter</kbd> in this box to create the template.</td></tr>
-    <tr><td><strong>Alert system</strong></td><td>Click a card: <strong>Queued</strong> (<code>next_alert</code>) or <strong>Instant</strong> (<code>instant_alert</code>). See <a href="help:spore_studio_design">Queue vs Instant</a>.</td></tr>
-    <tr><td><strong>Start from</strong></td><td><strong>Blank template</strong>, or a Spore template to copy (for example <code>bitcounter</code>)</td></tr>
-    <tr><td><strong>Canvas size (px)</strong></td><td>Width × height. Default 800 × 200. Click a preset to fill both: <strong>Alert</strong> 800×200, <strong>Lower third</strong> 1280×200, <strong>Widget</strong> 440×620, <strong>720p</strong> 1280×720, <strong>1080p</strong> 1920×1080. You can change the size later on the <strong>Canvas</strong> tab.</td></tr>
-    </tbody>
-    </table></div>
-    <p>If the name is taken or not allowed, the reason shows in the dialog above the buttons.</p>
+    <h3>Pick a starter</h3>
+    <p>Click <strong>All templates</strong>, then <strong>Alert</strong> under <strong>Start something new</strong>. Keep the suggested name or type your own, leave <strong>Wait its turn</strong> chosen, and click <strong>Create template</strong>. The new template opens with an image, two lines of text and a sound already on the canvas, and is saved right away.</p>
   </div>
 
   <div class="hx-step">
-    <h3>Add a block</h3>
-    <p>Open a group in <strong>Blocks</strong> (or type in <em>Search blocks</em>) and drag a block, such as <strong>Text</strong>, onto the canvas. The <strong>Which category is it in?</strong> dialog opens: click a category chip or type a new one, then click <strong>Add element</strong>. Style the block in <strong>Properties</strong>.</p>
+    <h3>Edit the text</h3>
+    <p>Click <strong>Thanks for the follow!</strong> on the canvas. Change the words in <strong>Content → Text</strong> on the Design tab. Use the floating toolbar for the font, size and color. To put your own picture in the image block, upload it in <strong>Media</strong>, select the image block and double-click the file.</p>
+
+{{shot:spore_overview_first_text|The selected text with its floating toolbar}}
   </div>
 
   <div class="hx-step">
-    <h3>Add media (optional)</h3>
-    <p>Click <strong>Upload</strong> under <strong>Assets</strong>, or copy files into <code>assets/my_first_overlay/</code>. Drag a file onto the canvas to create an element, or double-click it to set the selected element's source.</p>
+    <h3>Make it react to an alert</h3>
+    <p>With the text still selected, open the <strong>Behavior</strong> tab (or click <strong>React to…</strong>). Under <strong>Start from a recipe</strong>, click <strong>Name of whoever triggered any alert</strong>. The rule window opens with the rule filled in; click <strong>Save rule</strong>. The text now shows the name from each alert. To make a block appear only for a follow, select it and pick the <strong>Show on follow</strong> recipe, then <strong>Save rule</strong> (once a block has rules, the recipes are under <strong>Start from a recipe…</strong> next to <strong>New rule</strong>). A rule works on its own block, so add one to every block you want to pop up.</p>
+
+{{shot:spore_overview_rules|The Behavior tab of a text block with no rules yet}}
   </div>
 
   <div class="hx-step">
-    <h3>Make it react</h3>
-    <p>Use the <strong>Bindings</strong> tab to show, hide or change the block when an event arrives, or the block's <strong>Data feed</strong> section to drive it from live values. See <a href="help:spore_studio_bindings">Event bindings</a> and <a href="help:spore_studio_data_feed">Data feeds</a>.</p>
-  </div>
-
-  <div class="hx-step">
-    <h3>Test it</h3>
-    <p>Click <strong>Preview</strong> and use the mock buttons to fire test alerts. You do not need to save first.</p>
+    <h3>Preview it</h3>
+    <p>Click <strong>Preview</strong>. In the preview window, click <strong>Follow</strong> under <strong>Alerts</strong> to send a test follow. You don't need to save first: the preview shows your latest edits.</p>
   </div>
 
   <div class="hx-step">
     <h3>Save and add it to OBS</h3>
-    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>). In OBS, add a <strong>Browser Source</strong> with this URL and set its width and height to your canvas size:</p>
-    <p><span class="hx-copy" data-copy="http://127.0.0.1:{port}/my_first_overlay">http://127.0.0.1:{port}/my_first_overlay</span></p>
-    <p>Replace <code>{port}</code> with the port your overlay server uses. <span class="hx-path"><span>Settings</span><span>About</span></span> lists the URL for every template under <strong>Browser source URLs</strong>; see <a href="help:obs_setup">Setting Up Browser Sources in OBS</a>. Turn on <strong>Shutdown source when not visible</strong> in OBS if the overlay does not need to run while hidden.</p>
+    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>⌘</kbd><kbd>S</kbd>). Open <strong>Settings</strong> → <strong>Share &amp; export</strong> and click <strong>Copy</strong> next to the overlay address. In OBS, add a <strong>Browser Source</strong>, paste the address and set its width and height to your canvas size (800 × 200 here). The address looks like this:</p>
+    <pre>http://127.0.0.1:{port}/my_alert</pre>
+    <p><span class="hx-path"><span>Settings</span><span>About</span></span> also lists the address of every template under <strong>Browser source URLs</strong>. See <a href="help:obs_setup">Setting Up Browser Sources in OBS</a>. Turn on <strong>Shutdown source when not visible</strong> in OBS if the overlay doesn't need to run while hidden.</p>
   </div>
 
 </section>
 
-<div class="hx-callout hx-note"><p>Spore Studio does not control OBS. You add the saved URL as a normal browser source, the same way as the built-in templates.</p></div>
+<div class="hx-callout hx-note"><p>Spore Studio does not control OBS. You add the saved address as a normal browser source, the same way as the built-in templates. OBS shows the last saved version, so save after every change you want on stream.</p></div>
 
-<h2>What Save writes</h2>
+<h2>Search and jump (⌘K)</h2>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>File</th><th>Purpose</th></tr></thead>
-<tbody>
-<tr><td><code>templates/{name}.html</code></td><td>The overlay OBS loads. Rebuilt on every save.</td></tr>
-<tr><td><code>templates/template_configs/{name}.json</code></td><td><a href="help:template_configuration">Source Settings</a> values, Stream Deck actions, and preview mocks. Values you already tuned are kept.</td></tr>
-<tr><td><code>templates/_spore/{name}.spore.json</code></td><td>The editor model. Spore Studio opens this, not the HTML.</td></tr>
-<tr><td><code>assets/{name}/</code></td><td>Images, video, audio and fonts for this template</td></tr>
-</tbody>
-</table></div>
+<p>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (Windows, Linux) or <kbd>⌘</kbd><kbd>K</kbd> (macOS), or click <strong>Search or jump to…</strong> in the top bar. It works even while you are typing in a field, and over Template settings.</p>
 
-<p>Saved overlays also send their JavaScript errors and warnings to <code>mycelian.log</code>, tagged with the template name. Check the log when an overlay misbehaves in OBS.</p>
+{{shot:spore_overview_palette|Typing “text” finds the Text block to add and the text on the canvas}}
 
-<h2>Template lifecycle</h2>
+<p>Type a few letters to search everything at once. Results come in groups:</p>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Action</th><th>How</th><th>Result</th></tr></thead>
-<tbody>
-<tr><td><strong>New</strong></td><td>{{icon:add}} <strong>New</strong> → <strong>Create template</strong></td><td>Creates the editor file, the assets folder, and starter HTML and JSON from the Queue or Instant boilerplate</td></tr>
-<tr><td><strong>Copy</strong></td><td><strong>Start from</strong> in the New template dialog</td><td>Clones an existing Spore template's editor model</td></tr>
-<tr><td><strong>Open</strong></td><td>Template dropdown</td><td>Loads <code>templates/_spore/{name}.spore.json</code></td></tr>
-<tr><td><strong>Save</strong></td><td><strong>Save</strong> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd></td><td>Rebuilds the HTML, merges the JSON config, updates the editor file</td></tr>
-<tr><td><strong>Delete</strong></td><td>{{icon:delete}}, then <strong>Delete template</strong> in the <em>Delete “name”?</em> dialog</td><td>Removes the HTML, JSON config, editor file and <code>assets/{name}/</code>. It can't be undone.</td></tr>
-</tbody>
-</table></div>
+<ul>
+  <li><strong>Recent</strong>: what you ran last (with an empty search).</li>
+  <li><strong>Actions</strong>: Save, Preview, Undo, Redo, Show or hide outlines, Zoom to fit, Zoom to 100%, Turn snapping on or off, Hand tool, Template settings, New template, Duplicate template, All templates, Reload from disk, Take the tour, Open help, Switch to Scenes, show a panel, Delete template. With a block selected also Animate, <em>Rules: make “…” react to events</em>, <strong>New rule…</strong>, Duplicate and Delete for that block. With no block selected, <em>Rules: pick a block first</em> says that rules belong to a block and opens Layers (or Add, when the template has no blocks yet).</li>
+  <li><strong>Elements on canvas</strong>: pick one to select it.</li>
+  <li><strong>Add a block</strong>: pick one to add it to the middle of the canvas.</li>
+  <li><strong>Rule recipes</strong>: ready-made rules for the selected block. Picking one opens it in the rule window on the Behavior tab.</li>
+  <li><strong>Settings</strong>: sections of the selected block's Design and Motion tabs, Template settings sections, and fields such as Canvas size, How long it stays on screen, When an alert is already playing and Overlay address for OBS.</li>
+  <li><strong>Templates</strong>: open another template.</li>
+</ul>
 
-<h3>Protected and legacy templates</h3>
-
-<p><code>activity_feed</code> and <code>source_controls</code> are built-in overlays. They are left out of the template list, so they cannot be opened or deleted here.</p>
-
-<p>Templates under <strong>Legacy (advanced mode)</strong> are hand-written HTML without a <code>.spore.json</code> file. They open in a limited mode; see <a href="help:spore_studio_advanced">Preview and legacy templates</a>.</p>
+<p>Use <kbd>↑</kbd> <kbd>↓</kbd> (or <kbd>Tab</kbd>) to move, <kbd>Enter</kbd> to run and <kbd>Esc</kbd> to close. Things you can't use right now are greyed out; picking one says why. In Scenes the palette lists scene actions, the boxes in the scene and your scenes instead.</p>
 
 <h2>Keyboard shortcuts</h2>
 
+<p>Shortcuts don't fire while you type in a field (except Save and the palette), or while a dialog or menu is open.</p>
+
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
-<tbody>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Y</kbd></td><td>Redo</td></tr>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd></td><td>Save</td></tr>
-<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd></td><td>Duplicate the selected element</td></tr>
-<tr><td>Arrow keys</td><td>Move the selected element 1 px. Hold <kbd>Shift</kbd> for 10 px.</td></tr>
-<tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selected element and anything nested in it (ignored while typing in a field)</td></tr>
-<tr><td><kbd>Alt</kbd> while dropping</td><td>Place on the canvas root instead of nesting in a container</td></tr>
-</tbody>
+  <thead><tr><th>Windows and Linux</th><th>macOS</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td><kbd>⌘</kbd><kbd>S</kbd></td><td>Save (also while Template settings is open; in Scenes it saves the scene)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td><kbd>⌘</kbd><kbd>K</kbd></td><td>Open or close the command palette</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td><kbd>⌘</kbd><kbd>Z</kbd></td><td>Undo</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> or <kbd>⌘</kbd><kbd>Y</kbd></td><td>Redo</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><kbd>⌘</kbd><kbd>D</kbd></td><td>Duplicate the selected block</td></tr>
+    <tr><td><kbd>Delete</kbd> or <kbd>Backspace</kbd></td><td><kbd>Delete</kbd> (<kbd>⌫</kbd>)</td><td>Delete the selected block and anything inside it</td></tr>
+    <tr><td>Arrow keys</td><td>Arrow keys</td><td>Move the selected block 1 px; with <kbd>Shift</kbd>, 10 px</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td><td>Cancel a drag or resize in progress; otherwise deselect. Also closes dialogs, menus, the palette and the home screen.</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌘</kbd><kbd>[</kbd></td><td>Bring forward / send backward</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>[</kbd></td><td>Bring to front / send to back</td></tr>
+    <tr><td><kbd>F2</kbd></td><td><kbd>F2</kbd></td><td>Rename the selected block</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key</td><td><kbd>Shift</kbd>+<kbd>F10</kbd></td><td>Open the selected block's menu (same as right-click)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+click</td><td><kbd>⌘</kbd>-click</td><td>Select the block underneath the one you clicked</td></tr>
+    <tr><td><kbd>H</kbd></td><td><kbd>H</kbd></td><td>Hand tool on or off</td></tr>
+    <tr><td><kbd>Space</kbd>+drag, middle-drag</td><td><kbd>Space</kbd>+drag</td><td>Move the view around the canvas</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td><kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>-</kbd></td><td>Zoom in / out</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+scroll</td><td><kbd>⌘</kbd>+scroll or pinch</td><td>Zoom at the pointer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd> or <kbd>Shift</kbd>+<kbd>0</kbd></td><td><kbd>⌘</kbd><kbd>0</kbd> or <kbd>Shift</kbd>+<kbd>0</kbd></td><td>Zoom to 100%</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>1</kbd></td><td><kbd>Shift</kbd>+<kbd>1</kbd></td><td>Fit the canvas in the window</td></tr>
+    <tr><td><kbd>Shift</kbd> while resizing</td><td><kbd>Shift</kbd> while resizing</td><td>Keep the block's shape</td></tr>
+    <tr><td><kbd>Alt</kbd> while dragging</td><td><kbd>Option</kbd> while dragging</td><td>Place freely, without snapping</td></tr>
+    <tr><td><kbd>F1</kbd></td><td><kbd>F1</kbd></td><td>Open help</td></tr>
+  </tbody>
 </table></div>
 
-<h2>Next steps</h2>
+<p>On a focused Layers row, <kbd>Delete</kbd> and <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>D</kbd> work on that row. Undo and Redo also work while Template settings is open. Menus and the Spore Studio tooltips show <kbd>⌘</kbd> names on a Mac and <kbd>Ctrl</kbd> names elsewhere. The Scenes editor has its own keys; see <a href="help:spore_studio_containers">Scenes</a>.</p>
+
+<h2>The guided tour</h2>
+
+<p>The first time you open Spore Studio it asks <em>New here?</em> with <strong>Start tour</strong> and <strong>Not now</strong>. The tour has 12 short steps, each with a spotlight on that part of the editor:</p>
+
+<ol>
+  <li>Welcome to Spore Studio (the rail)</li>
+  <li>Add blocks</li>
+  <li>Arrange on the canvas</li>
+  <li>Quick edits (the floating toolbar)</li>
+  <li>Design</li>
+  <li>Behavior</li>
+  <li>Motion</li>
+  <li>Layers</li>
+  <li>Template settings</li>
+  <li>Preview and save</li>
+  <li>Search and help</li>
+  <li>Scenes</li>
+</ol>
+
+{{shot:spore_overview_tour|Step 5 of the tour points at the Design tab}}
+
+<p>Use <strong>Next</strong> and <strong>Back</strong> (or <kbd>→</kbd> and <kbd>←</kbd>), <strong>Skip</strong> to stop, and <strong>Done</strong> on the last step. If the template is empty, the tour adds a sample Text block for the steps that need one and takes it out again at the end. With no template open, the steps tell you where each part appears once you open one.</p>
+
+<p><strong>To take the tour again</strong>, choose <strong>Take the tour</strong> in the {{icon:more_horiz}} menu or in the ⌘K palette. Finishing, <strong>Skip</strong> and <strong>Not now</strong> stop the first-run offer; closing the tour with <kbd>Esc</kbd> doesn't, so you are asked again next time.</p>
+
+<h2>Template settings</h2>
+
+<p><strong>Settings</strong> in the rail (or <strong>Template settings</strong> in the {{icon:more_horiz}} menu) opens settings for the whole template. Changes apply right away; save the template to keep them. <strong>Save</strong> in the footer saves without closing the sheet, and <strong>Done</strong> closes it.</p>
+
+{{shot:spore_overview_settings|Template settings, General section}}
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Section</th><th>What it holds</th><th>Read more</th></tr></thead>
+  <tbody>
+    <tr><td><strong>General</strong></td><td><strong>Name</strong> and its overlay address (to rename, use the pencil in Source Settings), <strong>Page title</strong>, <strong>Canvas size</strong> (Alert, Lower third, Widget, 720p, 1080p or Custom, plus W and H), <strong>How long it stays on screen</strong>, <strong>When an alert is already playing</strong> (Wait its turn or Play right away), the channel point reward switch, and transformations for the whole canvas.</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
+    <tr><td><strong>Stream Deck</strong></td><td>Keys this template offers to the Stream Deck plugin.</td><td><a href="help:spore_studio_streamdeck">Stream Deck actions</a></td></tr>
+    <tr><td><strong>Source Controls</strong></td><td>Buttons, switches and inputs that appear on Mycelian's Source Controls tab for this template.</td><td><a href="help:spore_studio_dynamic_controls">Dynamic controls</a></td></tr>
+    <tr><td><strong>Custom code</strong></td><td>Your own JavaScript (Advanced JS), with <strong>Expand editor</strong> for a larger editor.</td><td><a href="help:spore_studio_advanced_js">Advanced JS reference</a></td></tr>
+    <tr><td><strong>Share &amp; export</strong></td><td>The overlay address with <strong>Copy</strong>, <strong>Make a copy</strong>, and how to share the template as a <code>.mycelian</code> file from Source Settings.</td><td><a href="help:template_configuration">Source Settings</a></td></tr>
+  </tbody>
+</table></div>
+
+<p><strong>Delete template</strong> sits at the bottom of the section list.</p>
+
+<h2>Preview window</h2>
+
+<p>Click <strong>Preview</strong> to open a floating window that plays the template the way OBS will, with your unsaved edits. It updates as you edit. Drag its title bar to move it and its corner to resize it.</p>
+
+{{shot:spore_overview_preview|The preview window with test buttons for a new alert}}
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Alerts:</strong> buttons</td><td>Send a test alert (Follow, Sub, Raid, Bits…) to the preview.</td></tr>
+    <tr><td><strong>Other:</strong> buttons</td><td>Send test data for the other events your template listens to, such as a poll update or a chat message.</td></tr>
+    <tr><td><strong>Stream Deck:</strong> buttons</td><td>Press one of the template's Stream Deck keys, with its sample data.</td></tr>
+    <tr><td><strong>Size</strong></td><td>The preview's width and height. It matches the browser source in OBS when OBS has this overlay; otherwise it follows the canvas. <strong>Reset size</strong> forgets a size you typed.</td></tr>
+    <tr><td><strong>Zoom</strong>, <strong>Fit</strong>, <strong>100%</strong></td><td>Zoom the preview, fit it in the window, or show it at full size.</td></tr>
+    <tr><td>{{icon:refresh}} / {{icon:close}}</td><td>Reload the preview / close it.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Legacy templates show buttons for every event Mycelian knows. More about preview and legacy templates: <a href="help:spore_studio_advanced">Advanced JS, Preview &amp; Legacy Templates</a>.</p>
+
+<h2>Saving and where files go</h2>
+
+<p>Click <strong>Save</strong> or press <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>⌘</kbd><kbd>S</kbd>. A new template is saved as soon as you create it; after that, nothing reaches OBS until you save. Save writes:</p>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>templates/{name}.html</code></td><td>The overlay OBS loads. Rebuilt on every save.</td></tr>
+    <tr><td><code>templates/template_configs/{name}.json</code></td><td>Source Settings values, Stream Deck keys and preview test buttons. Values you changed in Source Settings are kept: the editor reads them in when it opens the template.</td></tr>
+    <tr><td><code>templates/_spore/{name}.spore.json</code></td><td>The editor's own file. Spore Studio opens this, not the HTML.</td></tr>
+    <tr><td><code>assets/{name}/</code></td><td>Images, video, audio and fonts for this template (the Media panel).</td></tr>
+  </tbody>
+</table></div>
+
+<p>Saved overlays send their JavaScript errors and warnings to <code>mycelian.log</code>, tagged with the template name. Check the log when an overlay misbehaves in OBS.</p>
+
+<details class="hx-details"><summary>Built-in and legacy templates</summary>
+<p><code>activity_feed</code>, <code>source_controls</code>, <code>stream_health</code>, <code>queue_dock</code> and <code>ads_dock</code> are Mycelian's own overlays. They are left out of Spore Studio, so they can't be opened or deleted here.</p>
+<p>Templates under <strong>Legacy (advanced mode)</strong> are hand-written HTML without a <code>.spore.json</code> file. They open in a limited mode: their blocks come from their own HTML, so you can't add, duplicate or delete blocks, and saving only updates their Source Settings values. See <a href="help:spore_studio_advanced">Advanced JS, Preview &amp; Legacy Templates</a>.</p>
+</details>
+
+<h2>All Spore Studio help</h2>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_design">{{icon:design_services}}<span><strong>Designing templates</strong><span class="hx-card-text">Canvas, categories, assets, Canvas tab</span></span></a>
+  <a class="hx-card" href="help:spore_studio_design">{{icon:design_services}}<span><strong>Designing templates</strong><span class="hx-card-text">Canvas, Layers, Media, Design and Motion tabs</span></span></a>
   <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Widget reference</strong><span class="hx-card-text">Every block and its settings</span></span></a>
-  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Event bindings</strong><span class="hx-card-text">Triggers, filters and actions</span></span></a>
-  <a class="hx-card" href="help:spore_studio_counters">{{icon:pin}}<span><strong>Counters</strong><span class="hx-card-text">Totals, rules and progressive goals</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Data feeds</strong><span class="hx-card-text">Drive any block from live data</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">The Behavior tab: rules, recipes and actions</span></span></a>
+  <a class="hx-card" href="help:spore_studio_counters">{{icon:pin}}<span><strong>Counters</strong><span class="hx-card-text">Totals, goals and counter rules</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Source, Filter and Value in detail</span></span></a>
   <a class="hx-card" href="help:spore_studio_data_sources">{{icon:query_stats}}<span><strong>Data sources</strong><span class="hx-card-text">Live values and data displays</span></span></a>
   <a class="hx-card" href="help:spore_studio_streamdeck">{{icon:keyboard}}<span><strong>Stream Deck actions</strong><span class="hx-card-text">Map hardware keys to a template</span></span></a>
   <a class="hx-card" href="help:spore_studio_dynamic_controls">{{icon:tune}}<span><strong>Dynamic controls</strong><span class="hx-card-text">Live buttons on Source Controls</span></span></a>
-  <a class="hx-card" href="help:spore_studio_advanced">{{icon:preview}}<span><strong>Preview and legacy</strong><span class="hx-card-text">Live preview and older templates</span></span></a>
-  <a class="hx-card" href="help:spore_studio_advanced_js">{{icon:code}}<span><strong>Advanced JS</strong><span class="hx-card-text">Helpers and custom script</span></span></a>
-  <a class="hx-card" href="help:spore_studio_containers">{{icon:dashboard}}<span><strong>Overlay containers</strong><span class="hx-card-text">Several templates on one URL</span></span></a>
+  <a class="hx-card" href="help:spore_studio_containers">{{icon:dashboard}}<span><strong>Scenes</strong><span class="hx-card-text">Several templates on one browser source</span></span></a>
+  <a class="hx-card" href="help:spore_studio_advanced">{{icon:preview}}<span><strong>Preview and legacy</strong><span class="hx-card-text">Live preview, custom code and older templates</span></span></a>
+  <a class="hx-card" href="help:spore_studio_advanced_js">{{icon:code}}<span><strong>Advanced JS reference</strong><span class="hx-card-text">Helpers for your own script</span></span></a>
   <a class="hx-card" href="help:spore_studio_examples">{{icon:menu_book}}<span><strong>Examples and recipes</strong><span class="hx-card-text">Step-by-step builds</span></span></a>
 </div>

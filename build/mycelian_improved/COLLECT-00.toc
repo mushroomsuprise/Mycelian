@@ -967,8 +967,763 @@
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\assets\\css\\20_mock_templates.css',
    'DATA'),
+  ('modules\\help_system\\assets\\css\\30_shots.css',
+   'P:\\Python Apps\\Mycelian\\modules\\help_system\\assets\\css\\30_shots.css',
+   'DATA'),
   ('modules\\help_system\\assets\\help.js',
    'P:\\Python Apps\\Mycelian\\modules\\help_system\\assets\\help.js',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_alert.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_alert.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_alert.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_alert.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_general.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_general.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_general.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_general.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_preview.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_preview.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_preview.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_preview.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_share.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_share.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_share.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_share.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_summary.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_summary.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_summary.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_summary.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_transforms.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_transforms.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advanced_transforms.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advanced_transforms.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advjs_editor.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advjs_editor.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advjs_editor.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advjs_editor.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advjs_section.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advjs_section.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_advjs_section.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_advjs_section.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_controls_sheet.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_controls_sheet.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_controls_sheet.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_controls_sheet.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_controls_summary.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_controls_summary.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_controls_summary.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_controls_summary.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_controls_tech.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_controls_tech.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_controls_tech.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_controls_tech.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_action.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_action.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_action.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_action.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_change_counter.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_change_counter.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_change_counter.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_change_counter.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_content.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_content.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_content.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_content.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_image_ranges.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_image_ranges.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_image_ranges.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_image_ranges.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_rules.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_rules.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_counters_rules.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_counters_rules.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_datasrc_amount.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_datasrc_amount.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_datasrc_amount.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_datasrc_amount.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_datasrc_live_value.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_datasrc_live_value.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_datasrc_live_value.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_datasrc_live_value.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_add_panel.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_add_panel.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_add_panel.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_add_panel.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_add_search.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_add_search.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_add_search.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_add_search.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_container_drop.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_container_drop.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_container_drop.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_container_drop.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_ghosts.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_ghosts.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_ghosts.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_ghosts.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_layer_menu.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_layer_menu.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_layer_menu.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_layer_menu.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_layers.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_layers.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_layers.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_layers.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_layers_grouped.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_layers_grouped.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_layers_grouped.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_layers_grouped.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_overview.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_overview.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_overview.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_overview.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_sections.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_sections.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_sections.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_sections.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_select.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_select.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_select.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_select.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_snap.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_snap.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_snap.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_snap.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_style.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_style.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_style.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_style.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_underneath.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_underneath.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_underneath.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_underneath.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_zoom_bar.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_zoom_bar.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_design_zoom_bar.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_design_zoom_bar.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_confetti_rule.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_confetti_rule.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_confetti_rule.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_confetti_rule.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_count_subs.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_count_subs.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_count_subs.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_count_subs.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_countdown.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_countdown.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_countdown.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_countdown.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_countdown_control.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_countdown_control.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_countdown_control.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_countdown_control.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_create.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_create.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_create.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_create.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_follow_alert.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_follow_alert.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_follow_alert.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_follow_alert.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_giveaway.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_giveaway.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_giveaway.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_giveaway.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_home.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_home.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_home.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_home.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_poll.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_poll.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_poll.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_poll.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_progress_source.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_progress_source.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_examples_progress_source.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_examples_progress_source.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_editor.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_editor.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_editor.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_editor.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_first_text.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_first_text.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_first_text.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_first_text.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_home.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_home.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_home.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_home.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_new_dialog.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_new_dialog.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_new_dialog.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_new_dialog.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_palette.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_palette.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_palette.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_palette.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_preview.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_preview.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_preview.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_preview.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_rules.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_rules.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_rules.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_rules.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_settings.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_settings.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_settings.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_settings.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_summary.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_summary.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_summary.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_summary.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_topbar_menu.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_topbar_menu.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_topbar_menu.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_topbar_menu.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_tour.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_tour.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_overview_tour.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_overview_tour.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_alert_miss.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_alert_miss.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_alert_miss.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_alert_miss.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_filter.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_filter.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_filter.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_filter.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_outputs.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_outputs.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_outputs.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_outputs.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_problems.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_problems.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_problems.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_problems.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_events.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_events.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_events.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_events.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_streamdeck.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_streamdeck.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_streamdeck.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_streamdeck.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_template.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_template.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_template.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_template.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_twitch.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_twitch.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_twitch.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_twitch.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_value.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_value.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_source_value.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_source_value.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_test.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_test.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_test.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_test.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_value_number.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_value_number.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_value_number.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_value_number.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_value_skip.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_value_skip.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_value_skip.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_value_skip.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_value_text.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_value_text.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_ruledepth_value_text.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_ruledepth_value_text.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_action_step.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_action_step.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_action_step.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_action_step.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_add_action.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_add_action.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_add_action.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_add_action.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_alert_warning.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_alert_warning.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_alert_warning.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_alert_warning.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_empty.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_empty.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_empty.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_empty.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_motion_tab.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_motion_tab.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_motion_tab.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_motion_tab.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_overview.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_overview.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_overview.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_overview.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_preview_mocks.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_preview_mocks.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_preview_mocks.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_preview_mocks.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_recipe_menu.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_recipe_menu.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_recipe_menu.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_recipe_menu.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_recipe_switch_off.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_recipe_switch_off.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_recipe_switch_off.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_recipe_switch_off.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_switched_off.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_switched_off.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_switched_off.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_switched_off.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_visibility.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_visibility.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_visibility.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_visibility.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_window.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_window.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_rules_window.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_rules_window.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_bottombar.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_bottombar.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_bottombar.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_bottombar.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_new.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_new.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_new.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_new.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_overview.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_overview.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_overview.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_overview.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_palette.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_palette.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_palette.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_palette.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_settings.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_settings.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_settings.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_settings.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_sizing.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_sizing.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_sizing.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_sizing.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_space_full.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_space_full.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_space_full.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_space_full.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_space_live.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_space_live.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_scenes_space_live.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_scenes_space_live.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_streamdeck_json.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_streamdeck_json.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_streamdeck_json.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_streamdeck_json.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_streamdeck_rule.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_streamdeck_rule.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_streamdeck_rule.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_streamdeck_rule.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_streamdeck_sheet.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_streamdeck_sheet.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_streamdeck_sheet.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_streamdeck_sheet.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_add_panel.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_add_panel.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_add_panel.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_add_panel.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_design_tab.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_design_tab.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_design_tab.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_design_tab.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_recipes.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_recipes.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_recipes.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_recipes.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_search.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_search.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_search.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_search.light.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_starting_rule.dark.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_starting_rule.dark.webp',
+   'DATA'),
+  ('modules\\help_system\\assets\\shots\\spore_widgets_starting_rule.light.webp',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\assets\\shots\\spore_widgets_starting_rule.light.webp',
    'DATA'),
   ('modules\\help_system\\content\\activity_feed.html',
    'P:\\Python '
@@ -989,6 +1744,9 @@
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\alerts_overview.html',
    'DATA'),
+  ('modules\\help_system\\content\\chatbot_ads.html',
+   'P:\\Python Apps\\Mycelian\\modules\\help_system\\content\\chatbot_ads.html',
+   'DATA'),
   ('modules\\help_system\\content\\chatbot_commands.html',
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_commands.html',
@@ -996,6 +1754,10 @@
   ('modules\\help_system\\content\\chatbot_events.html',
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_events.html',
+   'DATA'),
+  ('modules\\help_system\\content\\chatbot_games.html',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_games.html',
    'DATA'),
   ('modules\\help_system\\content\\chatbot_giveaways.html',
    'P:\\Python '
@@ -1005,6 +1767,10 @@
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_greetings.html',
    'DATA'),
+  ('modules\\help_system\\content\\chatbot_moderation.html',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_moderation.html',
+   'DATA'),
   ('modules\\help_system\\content\\chatbot_polls.html',
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_polls.html',
@@ -1013,9 +1779,20 @@
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_predictions.html',
    'DATA'),
+  ('modules\\help_system\\content\\chatbot_qa.html',
+   'P:\\Python Apps\\Mycelian\\modules\\help_system\\content\\chatbot_qa.html',
+   'DATA'),
+  ('modules\\help_system\\content\\chatbot_queue.html',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_queue.html',
+   'DATA'),
   ('modules\\help_system\\content\\chatbot_quotes.html',
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_quotes.html',
+   'DATA'),
+  ('modules\\help_system\\content\\chatbot_songs.html',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\content\\chatbot_songs.html',
    'DATA'),
   ('modules\\help_system\\content\\chatbot_variables.html',
    'P:\\Python '
@@ -1097,9 +1874,16 @@
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\guide_youtube.html',
    'DATA'),
+  ('modules\\help_system\\content\\heart_rate.html',
+   'P:\\Python Apps\\Mycelian\\modules\\help_system\\content\\heart_rate.html',
+   'DATA'),
   ('modules\\help_system\\content\\integrations_discord.html',
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\integrations_discord.html',
+   'DATA'),
+  ('modules\\help_system\\content\\integrations_kick.html',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\content\\integrations_kick.html',
    'DATA'),
   ('modules\\help_system\\content\\integrations_psn.html',
    'P:\\Python '
@@ -1139,6 +1923,10 @@
   ('modules\\help_system\\content\\obs_websocket.html',
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\obs_websocket.html',
+   'DATA'),
+  ('modules\\help_system\\content\\phone_remote.html',
+   'P:\\Python '
+   'Apps\\Mycelian\\modules\\help_system\\content\\phone_remote.html',
    'DATA'),
   ('modules\\help_system\\content\\settings_overview.html',
    'P:\\Python '

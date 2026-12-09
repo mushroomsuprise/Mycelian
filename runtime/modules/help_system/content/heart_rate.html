@@ -1,0 +1,18 @@
+<p>Mycelian can read your live heart rate from <strong>Pulsoid</strong> or <strong>HypeRate</strong>, show it on stream and react to it. Set it up in <span class="hx-path"><span>Settings</span><span>Heart Rate</span></span>.</p>
+
+<h2>Connect</h2>
+<ol>
+<li>Pair your watch or chest strap with the Pulsoid or HypeRate app and start sending.</li>
+<li><strong>Pulsoid</strong>: on pulsoid.net open your account's tokens page and create a token that can read heart rate. <strong>HypeRate</strong>: you need an API key from HypeRate's developer program and the session ID the HypeRate app shows.</li>
+<li>Pick the service, paste the values, turn on <strong>Read my heart rate</strong> and click <strong>Save</strong>. The card shows <em>Live · 82 BPM</em> once readings arrive.</li>
+</ol>
+<p>Mycelian reconnects on its own when the connection drops. A reading older than 15 seconds counts as none, so overlays don't show a stale number.</p>
+
+<h2>Show it on stream</h2>
+<p>Overlays get the <code>heart_rate_update</code> event with every reading: <code>bpm</code> (empty when there is no fresh reading), <code>min</code>, <code>max</code> and <code>avg</code> for this session, and <code>connected</code>. In <a href="help:spore_studio_data_feed">Spore Studio</a>, give a <strong>Text</strong> or <strong>Data display</strong> block a rule on <em>Heart rate update</em> and use <code>{bpm}</code> as its text. Add an animation chain such as <em>pulse</em> for a beating heart.</p>
+
+<h2>Variables</h2>
+<p>Chat commands and connector text can use <code>{heart_rate.bpm}</code>, <code>{heart_rate.min}</code>, <code>{heart_rate.max}</code> and <code>{heart_rate.avg}</code>, for example a <code>!heart</code> command that replies <code>My heart rate: {heart_rate.bpm} BPM</code>. They are empty while there is no reading.</p>
+
+<h2>Connector trigger</h2>
+<p><strong>Heart rate crosses a value</strong> (group <em>Heart rate</em>) fires once when your BPM goes above, or drops below, the value you set, for example above 140 to play a sound or switch a scene. It doesn't fire again until the BPM has crossed back. Its variables are <code>{bpm}</code> and <code>{previous_bpm}</code>, plus the session <code>{min}</code>, <code>{max}</code> and <code>{avg}</code>.</p>

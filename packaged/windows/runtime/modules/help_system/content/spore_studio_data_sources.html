@@ -1,194 +1,215 @@
-<p class="hx-lead">Data sources are named live values: bits in the last cheer, the chat message, session totals, another counter, a Source Settings field. You pick them from one list in three places.</p>
+<p class="hx-lead">Data sources are named live values: the bits in the last cheer, the chat message, this stream's totals, another counter, a Source Settings value. You pick them from one grouped list wherever Spore Studio asks for <strong>A live value</strong>.</p>
+
+<div class="hx-meta">
+  <span>{{icon:schedule}} About 4 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Behavior</span><span>Rules</span></span></span>
+</div>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Where</th><th>What it does with the value</th></tr></thead>
 <tbody>
-<tr><td>A block's <strong>Data feed</strong> → <strong>Run when: A live value (a data source)</strong></td><td>Shows it, or passes it to the block's target. See <a href="help:spore_studio_data_feed">Data feeds</a>.</td></tr>
-<tr><td>A counter delta with <strong>Delta kind</strong> <code>data_source</code></td><td>Adds, subtracts or sets by that amount. See <a href="help:spore_studio_counters">Counters</a>.</td></tr>
-<tr><td>A block's or the canvas's <strong>Transformations</strong></td><td>Maps the value to size, position, rotation or skew</td></tr>
+<tr><td>A rule's <strong>Source</strong> step, tab <strong>A live value</strong></td><td>Reads it whenever you say and passes it to the rule as <em>Value</em> (<code>{value}</code>) for its actions, for example to show this stream's bits on a Stat card. See <a href="help:spore_studio_data_feed">Rules in depth</a>.</td></tr>
+<tr><td>A rule's <strong>Change a counter</strong> action, <strong>Amount</strong> <strong>A live value</strong></td><td>Adds, takes away or sets the counter by that number. See <a href="help:spore_studio_counters">Counters</a>.</td></tr>
+<tr><td>A <strong>Button</strong> in <span class="hx-path"><span>Template settings</span><span>Source Controls</span></span> with the action <strong>Adjust counter</strong>, and older rule actions that use the older amount setup</td><td>The same, through an <strong>Amount</strong> box: <strong>A set number</strong>, <strong>A random whole number</strong>, <strong>A random number with decimals</strong> or <strong>A live value</strong>, then <strong>Source</strong>, its details and <strong>Fallback</strong>. See <a href="help:spore_studio_dynamic_controls">Dynamic controls</a>.</td></tr>
 </tbody>
 </table></div>
 
-<h2>The source picker</h2>
+<h2>A rule that reads a live value</h2>
+
+{{shot:spore_datasrc_live_value|A Stat card's starting rule reads the live value “A total from this stream”, Total bits, every second and on every alert.}}
+
+<p>In the rule window's <strong>Source</strong> step, open the <strong>A live value</strong> tab and pick from <strong>Live value</strong> (it reads <em>Choose a live value…</em> until you do). Some sources add a field under it, listed below. Then decide when the value is read again:</p>
+
+<ul>
+  <li><strong>Re-read every</strong>: a number of seconds. 0 reads it only when one of the events below happens.</li>
+  <li><strong>Re-read on events</strong>: click <strong>Change</strong> and tick the events, such as <strong>Alert (instant)</strong>, <strong>Alert (queue)</strong> or <strong>Pause status update</strong>.</li>
+</ul>
+
+<p><strong>This source gives you:</strong> then shows <strong>Value</strong>, which the Value and Action steps use. A live value rule updates by itself in Preview, so <strong>Send to preview</strong> has no event to send.</p>
+
+<p>Two blocks start with a live value rule: a <strong>Stat card</strong> (<em>Show the statistic</em>: <em>A total from this stream</em>, Total bits) and a <strong>Data display</strong> (<em>Latest alert's name</em>: <em>Username</em>, read again on every alert).</p>
+
+<h3>The groups in the list</h3>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Group</th><th>Sources</th></tr></thead>
+<tbody>
+<tr><td><strong>From the alert</strong></td><td>Values of the last alert: Amount, Bits cheered, Username… (full list below)</td></tr>
+<tr><td><strong>Alerts</strong></td><td>Alerts paused</td></tr>
+<tr><td><strong>Chat</strong></td><td>Chat username, Chat message, Chat message length, Chat user ID, Chat badges, Chat color</td></tr>
+<tr><td><strong>Chat added by Connectors</strong></td><td>Message text (added by a connector)</td></tr>
+<tr><td><strong>Saved data</strong></td><td>A value saved in the Database</td></tr>
+<tr><td><strong>This stream's totals</strong></td><td>A total from this stream</td></tr>
+<tr><td><strong>Subscriptions</strong></td><td>New sub (+1), Resub (+1), Gift sub (+quantity): counter amounts only</td></tr>
+<tr><td><strong>This template</strong></td><td>Another counter in this template, A Source Settings value</td></tr>
+<tr><td><strong>Twitch API</strong></td><td>Part of a Twitch API answer</td></tr>
+</tbody>
+</table></div>
+
+<h3>Fields some sources add</h3>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Source</th><th>Extra fields</th></tr></thead>
+<tbody>
+<tr><td>Values from the alert</td><td><strong>Alert type</strong>, listing only the types that carry that value (<em>Any alert type</em> lets all through; hidden when only one type has it). Sub values also get a <strong>Tier filter</strong>: <strong>Any tier</strong>, <strong>Tier 1</strong>, <strong>Tier 2</strong>, <strong>Tier 3</strong>. For a text value with an alert type picked, the block shows its own text (its Default text) until the first matching alert.</td></tr>
+<tr><td>Subscriptions</td><td><strong>Tier filter</strong></td></tr>
+<tr><td>A total from this stream</td><td><strong>Which total</strong>: Total gift subs, Total bits, Follows, Subs, Raids, Cheers</td></tr>
+<tr><td>Another counter in this template</td><td><strong>Counter</strong></td></tr>
+<tr><td>A Source Settings value</td><td><strong>Setting</strong> (a list of this template's settings, such as each block's text), or <strong>Or type its name</strong> for a setting that isn't listed</td></tr>
+<tr><td>A value saved in the Database</td><td><strong>Database path</strong>, <strong>Database key</strong></td></tr>
+<tr><td>Part of a Twitch API answer</td><td><strong>Twitch API rule</strong> (a rule on this template whose Source is a Twitch API request) and <strong>Response path</strong>, a dot path such as <code>data.0.login</code></td></tr>
+</tbody>
+</table></div>
+
+<h2>A live value as a counter amount</h2>
 
 <div class="hx-split">
-  <div>
-    <figure class="hx-figure hx-static">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-insp">
-          <div class="hm-ssb-body">
-            <div class="hm-ssb-fr"><label>Data source</label><span class="hm-ssb-in hm-ssb-sel is-focused">Session statistic</span></div>
-            <div class="hm-list">
-              <div class="hm-list-item hm-xs hm-muted">Alert payload</div>
-              <div class="hm-list-item hm-sm">Donation amount · Bits cheered · Raider count …</div>
-              <div class="hm-list-item hm-xs hm-muted">Chat</div>
-              <div class="hm-list-item hm-sm">Chat username · Chat message · Chat message length …</div>
-              <div class="hm-list-item hm-xs hm-muted">Session stats</div>
-              <div class="hm-list-item hm-sm is-selected">Session statistic</div>
-              <div class="hm-list-item hm-xs hm-muted">Template</div>
-              <div class="hm-list-item hm-sm">Another counter in this template · Source Settings field</div>
-            </div>
-            <div class="hm-ssb-fr"><label>Statistic <span class="hm-marker" data-n="1"></span></label><span class="hm-ssb-in hm-ssb-sel">Total bits</span></div>
-          </div>
-        </div>
-      </div>
-      <figcaption>The list is grouped by category. Some sources ask for one more field.</figcaption>
-    </figure>
-  </div>
-  <div>
-    <ol class="hx-annotations">
-      <li data-n="1">Picking a source can add fields under it:</li>
-    </ol>
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Source</th><th>Extra fields</th></tr></thead>
-    <tbody>
-    <tr><td>Alert payload</td><td><strong>Alert type</strong>, listing only the types that carry that field (hidden when only one does). Sub fields also get a <strong>Tier filter</strong>.</td></tr>
-    <tr><td>Subscriptions</td><td><strong>Tier filter</strong></td></tr>
-    <tr><td>Session statistic</td><td><strong>Statistic</strong></td></tr>
-    <tr><td>Another counter</td><td><strong>Counter</strong></td></tr>
-    <tr><td>Source Settings field</td><td><strong>Config field</strong>, or type a <strong>Field id</strong></td></tr>
-    <tr><td>Runtime database field</td><td><strong>Database path</strong>, <strong>Database key</strong></td></tr>
-    <tr><td>Twitch API response field</td><td><strong>Binding</strong> (request id), <strong>Response path</strong></td></tr>
-    </tbody>
-    </table></div>
-  </div>
+<div>
+
+{{shot:spore_datasrc_amount|Change a counter with Amount “A live value”: each cheer adds its Bits cheered to Counter1; a missing value adds 0.}}
+
+</div>
+<div>
+<p>In a <strong>Change a counter</strong> action, set <strong>Amount</strong> to <strong>A live value</strong> and pick the <strong>Live value</strong>. The list shows numbers only, including the <strong>Subscriptions</strong> sources. <strong>If it's missing</strong> is used when the value has nothing (0 leaves the counter as it is).</p>
+<p>Here only <strong>Another counter in this template</strong> (<strong>Counter to read</strong>) and <strong>A total from this stream</strong> (<strong>Which total</strong>) ask which one. <strong>A Source Settings value</strong>, <strong>A value saved in the Database</strong> and <strong>Part of a Twitch API answer</strong> have no field to say which here, and there is no Alert type or Tier filter: use the rule's Filter step for those checks, or the <strong>Amount</strong> box of a Source Controls button, where all the fields appear.</p>
+</div>
 </div>
 
 <h2>Which sources appear where</h2>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Kind</th><th>Examples</th><th>Data feed</th><th>Counter delta</th></tr></thead>
+<thead><tr><th>Kind</th><th>Examples</th><th>Source step</th><th>Counter amounts</th></tr></thead>
 <tbody>
-<tr><td><strong>Numbers</strong></td><td>Bits cheered, session stats, another counter</td><td>yes</td><td>yes</td></tr>
-<tr><td><strong>Text and true/false</strong></td><td>Username, message, alert type, Alerts paused</td><td>yes</td><td>hidden</td></tr>
-<tr><td><strong>Delta-only</strong></td><td>New sub (+1), Resub (+1), Gift sub (+quantity)</td><td>hidden</td><td>yes</td></tr>
+<tr><td><strong>Numbers</strong></td><td>Bits cheered, Raider count, A total from this stream, another counter</td><td>yes</td><td>yes</td></tr>
+<tr><td><strong>Text and true/false</strong></td><td>Username, Message, Alert type, Alerts paused</td><td>yes</td><td>hidden</td></tr>
+<tr><td><strong>Count-only</strong></td><td>New sub (+1), Resub (+1), Gift sub (+quantity)</td><td>hidden</td><td>yes</td></tr>
 </tbody>
 </table></div>
 
-<p><code>fixed</code>, <code>random_int</code> and <code>random_float</code> are delta kinds, not sources. They are chosen in the <strong>Delta kind</strong> dropdown.</p>
+<p><strong>A Source Settings value</strong>, <strong>A value saved in the Database</strong> and <strong>Part of a Twitch API answer</strong> appear in both lists; in a counter amount they must hold a number. Alert-system details such as the queue sequence are left out of the lists.</p>
 
-<div class="hx-callout hx-tip"><p>For counters, a feed's <strong>Alert type</strong> filter and a source's <strong>Alert type</strong> differ. The filter stops the feed for other alerts. The source's alert type lets the feed run but uses the <strong>Fallback</strong> (usually <code>0</code>) for other alerts, which leaves the counter unchanged.</p></div>
+<div class="hx-callout hx-tip"><p>A rule's alert kinds (Filter step) and a source's <strong>Alert type</strong> work differently. The Filter stops the rule for other alerts. In a Source Controls amount, the source's alert type lets the action run but uses the <strong>Fallback</strong> (usually <code>0</code>) for other alerts, which leaves the counter unchanged.</p></div>
 
 <h2>Source catalog</h2>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
-    <button data-tab="alert" class="is-active">Alert payload</button>
+    <button data-tab="alert" class="is-active">From the alert</button>
     <button data-tab="subs">Subscriptions</button>
     <button data-tab="chat">Chat</button>
-    <button data-tab="stats">Session stats</button>
+    <button data-tab="stats">This stream's totals</button>
     <button data-tab="other">Template and more</button>
   </div>
 
   <div class="hx-tab-panel" data-panel="alert">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Id</th><th>Label</th><th>Type</th><th>Alert types</th></tr></thead>
+    <thead><tr><th>Label</th><th>Type</th><th>Alert types</th></tr></thead>
     <tbody>
-    <tr><td><code>alert.amount</code></td><td>Donation amount</td><td>number</td><td>donation</td></tr>
-    <tr><td><code>alert.quantity</code></td><td>Alert quantity</td><td>number</td><td>all</td></tr>
-    <tr><td><code>alert.gift_qty</code></td><td>Gift sub quantity</td><td>number</td><td>giftsub</td></tr>
-    <tr><td><code>alert.amt_cheered</code></td><td>Bits cheered</td><td>number</td><td>bit</td></tr>
-    <tr><td><code>alert.cumulative_months</code></td><td>Cumulative months</td><td>number</td><td>resub</td></tr>
-    <tr><td><code>alert.raider_count</code></td><td>Raider count</td><td>number</td><td>raid</td></tr>
-    <tr><td><code>alert.streak_count</code></td><td>Watch streak</td><td>number</td><td>streak</td></tr>
-    <tr><td><code>alert.channel_points_awarded</code></td><td>Channel points awarded</td><td>number</td><td>streak</td></tr>
-    <tr><td><code>alert.level</code></td><td>Hype train level</td><td>number</td><td>hype_train</td></tr>
-    <tr><td><code>alert.total</code></td><td>Hype train total</td><td>number</td><td>hype_train</td></tr>
-    <tr><td><code>alert.duration</code></td><td>Alert duration (seconds)</td><td>number</td><td>all</td></tr>
-    <tr><td><code>alert.timestamp</code></td><td>Alert timestamp</td><td>number</td><td>all</td></tr>
-    <tr><td><code>alert.queue_seq</code></td><td>Queue sequence</td><td>number</td><td>all</td></tr>
-    <tr><td><code>alert.tier</code></td><td>Sub tier</td><td>text</td><td>sub, resub, giftsub</td></tr>
-    <tr><td><code>alert.username</code></td><td>Username</td><td>text</td><td>all</td></tr>
-    <tr><td><code>alert.message</code></td><td>Message</td><td>text</td><td>all</td></tr>
-    <tr><td><code>alert.alert_type</code></td><td>Alert type</td><td>text</td><td>all</td></tr>
-    <tr><td><code>alert.alert_name</code></td><td>Point reward name</td><td>text</td><td>point</td></tr>
-    <tr><td><code>alert.recipient</code></td><td>Gift recipient</td><td>text</td><td>giftsub</td></tr>
-    <tr><td><code>alert.currency</code></td><td>Currency</td><td>text</td><td>donation</td></tr>
+    <tr><td>Amount</td><td>number</td><td>donation (the amount of a donation or tip)</td></tr>
+    <tr><td>Quantity</td><td>number</td><td>all (how many, on alerts that have a count)</td></tr>
+    <tr><td>Gift sub quantity</td><td>number</td><td>giftsub</td></tr>
+    <tr><td>Bits cheered</td><td>number</td><td>bit</td></tr>
+    <tr><td>Cumulative months</td><td>number</td><td>resub</td></tr>
+    <tr><td>Raider count</td><td>number</td><td>raid</td></tr>
+    <tr><td>Watch streak</td><td>number</td><td>streak</td></tr>
+    <tr><td>Channel points awarded</td><td>number</td><td>streak</td></tr>
+    <tr><td>Hype train level</td><td>number</td><td>hype_train</td></tr>
+    <tr><td>Hype train total</td><td>number</td><td>hype_train</td></tr>
+    <tr><td>Alert duration (seconds)</td><td>number</td><td>all</td></tr>
+    <tr><td>Alert timestamp</td><td>number</td><td>all</td></tr>
+    <tr><td>Sub tier</td><td>text</td><td>sub, resub, giftsub</td></tr>
+    <tr><td>Username</td><td>text</td><td>all</td></tr>
+    <tr><td>Message</td><td>text</td><td>all</td></tr>
+    <tr><td>Alert type</td><td>text</td><td>all</td></tr>
+    <tr><td>Point reward name</td><td>text</td><td>point</td></tr>
+    <tr><td>Gift recipient</td><td>text</td><td>giftsub</td></tr>
+    <tr><td>Currency</td><td>text</td><td>donation</td></tr>
     </tbody>
     </table></div>
-    <p>Alert types in the <strong>Alert type</strong> dropdown: Follow, New sub, Resub, Gift sub, Bits, Donation, Raid, Hype train, Channel points, Streak.</p>
+    <p>Alert types in the <strong>Alert type</strong> list: Follow, New sub, Resub, Gift sub, Bits, Donation, Raid, Hype train, Channel points, Streak.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="subs">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Id</th><th>Label</th><th>Returns</th></tr></thead>
+    <thead><tr><th>Label</th><th>Returns</th></tr></thead>
     <tbody>
-    <tr><td><code>sub.new_sub</code></td><td>New sub (+1)</td><td>1 for a new sub alert, else the fallback</td></tr>
-    <tr><td><code>sub.resub</code></td><td>Resub (+1)</td><td>1 for a resub alert, else the fallback</td></tr>
-    <tr><td><code>sub.gift_sub</code></td><td>Gift sub (+quantity)</td><td>The gifted quantity for a gift-sub alert, else the fallback</td></tr>
+    <tr><td>New sub (+1)</td><td>1 for a new sub alert, else the fallback</td></tr>
+    <tr><td>Resub (+1)</td><td>1 for a resub alert, else the fallback</td></tr>
+    <tr><td>Gift sub (+quantity)</td><td>The gifted quantity for a gift-sub alert, else the fallback</td></tr>
     </tbody>
     </table></div>
-    <p>Counter deltas only. Add a <strong>Tier filter</strong> to count one tier.</p>
+    <p>These only count, so they appear in counter amounts (a rule's <strong>Change a counter</strong>, Source Controls and older rule actions), not in a rule's Source step. In a Source Controls amount, add a <strong>Tier filter</strong> to count one tier. In a rule, use a formula instead, such as <code>if({alert_type} = "giftsub", {gift_qty}, 1)</code> (see <a href="help:spore_studio_counters">Counters</a>).</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="chat">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Id</th><th>Label</th><th>Type</th></tr></thead>
+    <thead><tr><th>Label</th><th>Type</th></tr></thead>
     <tbody>
-    <tr><td><code>chat.username</code></td><td>Chat username</td><td>text</td></tr>
-    <tr><td><code>chat.message</code></td><td>Chat message</td><td>text</td></tr>
-    <tr><td><code>chat.message_length</code></td><td>Chat message length</td><td>number</td></tr>
-    <tr><td><code>chat.userid</code></td><td>Chat user ID</td><td>text</td></tr>
-    <tr><td><code>chat.badges</code></td><td>Chat badges</td><td>text</td></tr>
-    <tr><td><code>chat.color</code></td><td>Chat color</td><td>text</td></tr>
-    <tr><td><code>chat.message_text</code></td><td>Connector message text</td><td>text</td></tr>
+    <tr><td>Chat username</td><td>text</td></tr>
+    <tr><td>Chat message</td><td>text</td></tr>
+    <tr><td>Chat message length</td><td>number</td></tr>
+    <tr><td>Chat user ID</td><td>text</td></tr>
+    <tr><td>Chat badges</td><td>text</td></tr>
+    <tr><td>Chat color</td><td>text</td></tr>
+    <tr><td>Message text (added by a connector)</td><td>text</td></tr>
     </tbody>
     </table></div>
-    <p>The <code>chat.*</code> sources read Twitch chat (<strong>Chat message (Twitch)</strong>). <strong>Connector message text</strong>, in its own <strong>Connector chat</strong> group, reads <code>message_text</code> from <strong>Chat message (connector)</strong>.</p>
+    <p>The <strong>Chat</strong> sources read Twitch chat. <strong>Message text (added by a connector)</strong>, in its own <strong>Chat added by Connectors</strong> group, reads the text of the last message that a connector, bot or Stream Deck key posted into the chat overlay (not Twitch chat).</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="stats">
-    <p>Pick <strong>Session statistic</strong>, then a <strong>Statistic</strong>:</p>
+    <p>Pick <strong>A total from this stream</strong>, then <strong>Which total</strong>:</p>
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Key</th><th>Label</th></tr></thead>
+    <thead><tr><th>Which total</th></tr></thead>
     <tbody>
-    <tr><td><code>total_gift_subs</code></td><td>Total gift subs</td></tr>
-    <tr><td><code>total_bits</code></td><td>Total bits</td></tr>
-    <tr><td><code>follows</code></td><td>Follows</td></tr>
-    <tr><td><code>subs</code></td><td>Subs</td></tr>
-    <tr><td><code>raids</code></td><td>Raids</td></tr>
-    <tr><td><code>cheers</code></td><td>Cheers</td></tr>
+    <tr><td>Total gift subs</td></tr>
+    <tr><td>Total bits</td></tr>
+    <tr><td>Follows</td></tr>
+    <tr><td>Subs</td></tr>
+    <tr><td>Raids</td></tr>
+    <tr><td>Cheers</td></tr>
     </tbody>
     </table></div>
-    <p>Older templates that stored <code>stats.total_bits</code> directly still work.</p>
+    <p>Older templates that stored a total directly (such as <code>stats.total_bits</code>) still work.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="other">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Group</th><th>Label</th><th>Id</th><th>Type</th></tr></thead>
+    <thead><tr><th>Group</th><th>Label</th><th>Type</th></tr></thead>
     <tbody>
-    <tr><td>Alert system</td><td>Alerts paused</td><td><code>alerts.paused</code></td><td>true/false</td></tr>
-    <tr><td>Template</td><td>Another counter in this template</td><td><code>counter</code></td><td>number</td></tr>
-    <tr><td>Template</td><td>Source Settings field</td><td><code>config</code></td><td>text</td></tr>
-    <tr><td>Runtime database</td><td>Runtime database field</td><td><code>runtime</code></td><td>text</td></tr>
-    <tr><td>Twitch API</td><td>Twitch API response field</td><td><code>twitch</code></td><td>text</td></tr>
+    <tr><td>Alerts</td><td>Alerts paused</td><td>true/false</td></tr>
+    <tr><td>This template</td><td>Another counter in this template</td><td>number</td></tr>
+    <tr><td>This template</td><td>A Source Settings value</td><td>text</td></tr>
+    <tr><td>Saved data</td><td>A value saved in the Database</td><td>text</td></tr>
+    <tr><td>Twitch API</td><td>Part of a Twitch API answer</td><td>text</td></tr>
     </tbody>
     </table></div>
-    <p><strong>Source Settings field</strong> reads a field you exposed in Source Settings. See <a href="help:template_configuration">Configuring Template Settings</a>.</p>
-    <p><strong>Twitch API response field</strong> reads a dot path from the last <code>twitch-api-response</code> of a binding. Set up the Helix call on a binding first. See <a href="help:spore_studio_bindings">Event Bindings &amp; Actions</a>.</p>
+    <p><strong>A Source Settings value</strong> reads a setting shown in Source Settings (the lit {{icon:tune}} chip). See <a href="help:template_configuration">Configuring Template Settings</a>.</p>
+    <p><strong>A value saved in the Database</strong> reads the value at a path and key in Mycelian's <a href="help:database">Database</a>.</p>
+    <p><strong>Part of a Twitch API answer</strong> reads a dot path, such as <code>data.0.display_name</code>, from the last answer to a Twitch API request. Make the request first: a rule whose Source is the <strong>Twitch API</strong> tab. Then pick that rule in <strong>Twitch API rule</strong>. See <a href="help:spore_studio_data_feed">Rules in depth</a>.</p>
   </div>
 </div>
 
 <h2>Showing a value with a Data display</h2>
 
-<p>A <strong>Data display</strong> block (in the <strong>Data</strong> group) shows a value and never changes anything else.</p>
+<p>A <strong>Data display</strong> block (in <strong>Text &amp; numbers</strong> under <strong>Add</strong>) shows a value and never changes anything else.</p>
 
 <section class="hx-guide" data-guide="spore_studio_data_sources_display" data-title="Data display">
   <div class="hx-step">
     <h3>Add the block and set its text</h3>
-    <p>Drag in a <strong>Data display</strong>. In its <strong>Data display</strong> section set <strong>Format (use {value})</strong>, for example <code>Cheered: {value} bits</code>, and <strong>Default text</strong>, shown before the first value arrives (default <code>—</code>).</p>
+    <p>Drag in a <strong>Data display</strong>. In its <strong>Content</strong> section on the Design tab set <strong>Format (use {value})</strong>, for example <code>Cheered: {value} bits</code>, and <strong>Default text</strong>, shown before the first value arrives.</p>
   </div>
   <div class="hx-step">
-    <h3>Add a feed</h3>
-    <p>Under <strong>Data feed</strong>, click <strong>+ Add feed</strong>. Its target is <strong>Show this value</strong>. Choose how the value arrives:</p>
+    <h3>Set up its rule</h3>
+    <p>A new Data display already has the rule <em>Latest alert's name</em> on its <strong>Behavior</strong> tab; click its card to edit it, pick a recipe such as <em>Latest follower</em> or <em>Latest cheer</em>, or click <strong>+ New rule</strong>. Its action is <strong>Show this value</strong>. In the Source step, choose how the value arrives:</p>
     <ul>
-      <li>From the event itself: keep <strong>Run when</strong> on an event and pick the <strong>Main text field</strong> or <strong>Number field</strong>.</li>
-      <li>From a stored value: set <strong>Run when</strong> to <strong>A live value (a data source)</strong>, pick the source, and choose <strong>Re-read on events</strong> or <strong>Re-read every (ms)</strong>.</li>
+      <li>From the event itself: on the <strong>Events</strong> tab, pick the event. In the Value step, write a <strong>Number</strong> formula such as <code>{amt_cheered}</code>, or a <strong>Text</strong> such as <code>{username}</code>.</li>
+      <li>From a stored value: on the <strong>A live value</strong> tab, pick the source, then <strong>Re-read on events</strong> or <strong>Re-read every</strong>.</li>
     </ul>
   </div>
   <div class="hx-step">
     <h3>Save and test</h3>
-    <p>Click <strong>Save</strong>, then use the mocks in <strong>Preview</strong>.</p>
+    <p>Click <strong>Save rule</strong>, then <strong>Save</strong>, and use the test buttons in <strong>Preview</strong>.</p>
   </div>
 </section>
 
@@ -197,18 +218,18 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Goal</th><th>Setup</th></tr></thead>
 <tbody>
-<tr><td>Last cheerer's name</td><td>Data display. Feed: event <strong>Alert (instant)</strong>, Alert type <strong>Bits</strong>, Main text field <code>username</code>.</td></tr>
-<tr><td>Last cheer amount</td><td>Same feed, Number field <code>amt_cheered</code>, Format <code>{value} bits</code>.</td></tr>
-<tr><td>Running cheer total</td><td>Counter, not a display: <strong>Add to this counter</strong>, delta <code>data_source</code> → <strong>Bits cheered</strong>.</td></tr>
-<tr><td>Session bits</td><td>Data display. Feed: <strong>A live value</strong> → <strong>Session statistic</strong> → <strong>Total bits</strong>, re-read on <strong>Alert (instant)</strong> and <strong>Refresh alerts</strong>.</td></tr>
-<tr><td>Session subs</td><td>As above with <strong>Subs</strong>.</td></tr>
-<tr><td>"Alerts paused" indicator</td><td>Data display. Feed: <strong>A live value</strong> → <strong>Alerts paused</strong>, re-read on <strong>Pause status update</strong>.</td></tr>
-<tr><td>A Source Settings value</td><td>Data display. Feed: <strong>A live value</strong> → <strong>Source Settings field</strong> → your field.</td></tr>
+<tr><td>Last cheerer's name</td><td>Data display with the <strong>Latest cheer</strong> recipe, or a rule: Source <strong>Events</strong> → <strong>Alerts</strong> → <strong>Bits</strong>, Value <strong>Text</strong> <code>{username}</code>. A Text block has the same recipe.</td></tr>
+<tr><td>Last cheer amount</td><td>Same rule, Value <strong>Number</strong> <code>{amt_cheered}</code>, Format <code>{value} bits</code>.</td></tr>
+<tr><td>Running cheer total</td><td>A Counter, not a display: the <strong>Add up bits</strong> recipe.</td></tr>
+<tr><td>This stream's bits</td><td>A Stat card (it starts that way), or a Data display rule: <strong>A live value</strong> → <strong>A total from this stream</strong> → <strong>Total bits</strong>, re-read on <strong>Alert (instant)</strong>, <strong>Alert (queue)</strong> and <strong>Refresh alerts</strong>.</td></tr>
+<tr><td>This stream's subs</td><td>As above with <strong>Subs</strong>.</td></tr>
+<tr><td>"Alerts paused" indicator</td><td>Data display rule: <strong>A live value</strong> → <strong>Alerts paused</strong>, re-read on <strong>Pause status update</strong>.</td></tr>
+<tr><td>A Source Settings value</td><td>Data display rule: <strong>A live value</strong> → <strong>A Source Settings value</strong> → your setting.</td></tr>
 </tbody>
 </table></div>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Data feeds</strong><span class="hx-card-text">Events, filters, formatting and targets</span></span></a>
-  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Using sources as deltas</span></span></a>
-  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Event Bindings</strong><span class="hx-card-text">Twitch API bindings for response fields</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Rules in depth</strong><span class="hx-card-text">Sources, checks, formulas and template outputs</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">The rule window, recipes and every action</span></span></a>
+  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Counting with formulas and rules</span></span></a>
 </div>

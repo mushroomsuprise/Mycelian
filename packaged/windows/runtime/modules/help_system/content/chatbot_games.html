@@ -1,0 +1,49 @@
+<p class="hx-lead">Run chat mini-games from <strong>Chatbot → Games</strong>: <strong>Trivia</strong>, a <strong>Marble race</strong>, a <strong>Bits race</strong> and <strong>Plinko</strong>. One game runs at a time; each one ends with results announced in chat (and, if you like, on the chat banner). Settings save as you change them.</p>
+
+<div class="hx-meta">
+  <span>{{icon:schedule}} About 3 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Chatbot</span><span>Games</span></span></span>
+</div>
+
+<h2>Starting and running a game</h2>
+
+<p><strong>Now playing</strong> has a start button for each game. While one runs it shows the stage and time left, with <strong>Skip ahead</strong> (start the race now, reveal the answer, next question, end the bits race, stop Plinko drops) and <strong>Stop</strong> (end without results). The same start, skip and stop actions are in <a href="help:spore_studio_dynamic_controls">Source Controls</a> and on the Stream Deck.</p>
+
+<h2>Trivia</h2>
+
+<p>Questions come from a <strong>question set</strong> in random order. Viewers answer in chat with the letter (<code>A</code>–<code>D</code>) or the answer text; only their first answer to each question counts. The first right answer scores <strong>Points for first right</strong> (3), every other right answer <strong>Points for other right</strong> (1). After each question the answer shows for a few seconds; the highest score wins.</p>
+
+<p>Leave enough <strong>Seconds per question</strong> (default 20) for stream delay: viewers see each question a few seconds after you do. <strong>Edit questions</strong> opens the sets. Write one question per block with a blank line between:</p>
+
+<pre><code>Q: Which planet is known as the Red Planet?
+- Venus
+* Mars
+- Jupiter</code></pre>
+
+<p>Start the question with <code>Q:</code>, give 2 to 4 answers starting with <code>-</code>, and mark the right one with <code>*</code>. Mycelian comes with a short <em>General</em> set.</p>
+
+<h2>Marble race</h2>
+
+<p>Viewers type <code>!join</code> (the <strong>Join command</strong>) during <strong>Join time</strong>. Cheering bits or redeeming channel points while the race is open also joins and gives <strong>boosts</strong>: every <strong>Bits per boost</strong> or <strong>Channel points per boost</strong> makes that marble <strong>Speed per boost</strong> percent faster, up to <strong>Most boosts per marble</strong>. Then the marbles race down a track that is different every time; luck still plays a part, so boosted marbles can lose.</p>
+
+<h2>Bits race</h2>
+
+<p>Bars fill for <strong>Length</strong> seconds from bits, channel points, subs and donations, using the per-unit values you set (a sub counts once per gifted sub).</p>
+<ul>
+<li><strong>Teams</strong>: viewers pick a team with <code>!team red</code>. Anyone who gives without picking joins the smallest team.</li>
+<li><strong>Viewers</strong>: every viewer gets their own bar; the overlay shows the top ones.</li>
+</ul>
+
+<h2>Plinko</h2>
+
+<p>Viewers type <code>!drop</code> (the <strong>Drop command</strong>) to drop a ball down a board of pegs. It bounces left or right at every row and lands in a slot worth points; the edge slots are the hardest to hit and pay the most. Each viewer gets <strong>Balls per viewer</strong> (0 for no limit), with <strong>Seconds between drops</strong> between them. Cheering <strong>Bits per bonus ball</strong> or redeeming <strong>Channel points per bonus ball</strong> drops extra balls straight away (up to 10 at once); these don't use up the viewer's own balls.</p>
+<ul>
+<li><strong>Rows of pegs</strong> (6 to 16) sets the board size; there is one more slot than rows.</li>
+<li><strong>Slot points</strong> lists each slot's points from left to right, separated by commas. If the count doesn't match, Mycelian uses a standard set where the edges pay the most; <em>In use</em> shows the values the game will use.</li>
+<li><strong>Fall time</strong> is how long a ball takes to reach the bottom. Points count when the ball lands, so the scores never spoil a fall.</li>
+<li>When <strong>Length</strong> runs out no more balls can drop; the game waits for the last ones to land, then the highest score wins. <strong>Shout out top-slot hits in chat</strong> names anyone who lands in the best slot.</li>
+</ul>
+
+<h2>On stream</h2>
+
+<p>Add a <strong>Trivia</strong>, <strong>Marble race</strong>, <strong>Bits race</strong> or <strong>Plinko</strong> block to an overlay in <a href="help:spore_studio_widgets">Spore Studio</a>. Each shows its game while it runs and hides otherwise. Each block's <code>minigame_finished</code> output (with the winners) can start a connector.</p>

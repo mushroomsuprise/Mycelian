@@ -1,0 +1,97 @@
+/* ---- Screenshots: {{shot:name|Caption}} (help_render.expand_shot) -------
+ *
+ * Each figure carries a dark and a light image. Quasar puts body--dark or
+ * body--light on <body>; the matching one shows. With no theme class the dark
+ * image shows. A single-variant shot has no theme class and always shows.
+ */
+
+.help-doc figure.hx-shot {
+    margin: 0 0 1.25rem;
+    max-width: 100%;
+}
+
+.help-doc figure.hx-shot .hx-shot-zoom {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--color-bg-surface);
+    cursor: zoom-in;
+    font: inherit;
+    line-height: 0;
+    transition: border-color 0.15s ease;
+}
+
+.help-doc figure.hx-shot .hx-shot-zoom:hover { border-color: var(--color-border-accent); }
+
+.help-doc figure.hx-shot .hx-shot-zoom:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+}
+
+.help-doc figure.hx-shot img.hx-shot-img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+}
+
+.help-doc figure.hx-shot img.hx-shot-light { display: none; }
+body.body--light .help-doc figure.hx-shot img.hx-shot-dark { display: none; }
+body.body--light .help-doc figure.hx-shot img.hx-shot-light { display: block; }
+
+.help-doc figure.hx-shot > figcaption {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    margin-top: 6px;
+    display: block;
+}
+
+.help-doc figure.hx-shot .hx-shot-placeholder {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 28px 18px;
+    border: 1px dashed var(--color-warning);
+    border-radius: 10px;
+    background: var(--color-bg-surface);
+    color: var(--color-warning);
+    font-size: 0.85rem;
+}
+
+.help-doc figure.hx-shot .hx-shot-placeholder .hx-mi {
+    color: inherit;
+    font-size: 20px;
+}
+
+/* Click-to-enlarge overlay (help.js appends it to <body>, outside .help-doc). */
+.hx-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--color-bg-overlay);
+    backdrop-filter: blur(2px);
+    cursor: zoom-out;
+}
+
+.hx-lightbox img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    border: 1px solid var(--color-border-default);
+    border-radius: 10px;
+    background: var(--color-bg-surface);
+    box-shadow: 0 12px 48px var(--color-bg-overlay);
+}

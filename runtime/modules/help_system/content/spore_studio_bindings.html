@@ -1,298 +1,532 @@
-<p class="hx-lead">A binding makes an element react to something: a Mycelian <a href="help:template_websocket">websocket event</a> such as an alert, or a Stream Deck key. Each binding card has two steps: <strong>1 When</strong> (a trigger and optional filters) and <strong>2 Do this</strong> (one action and up to 15 chained steps).</p>
+<p class="hx-lead">Rules make a block react to your stream. Show a banner when someone follows, write a raider's name, play a sound on a cheer, add to a counter, or start a timer from a Stream Deck key. Every rule answers four questions: what starts it, which ones count, what number or text comes out, and what the block does.</p>
 
 <div class="hx-meta">
-  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Bindings</span></span></span>
+  <span>{{icon:schedule}} About 8 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Behavior</span><span>Rules</span></span></span>
 </div>
 
-<p>For canvas and property basics, see <a href="help:spore_studio_design">Designing templates</a>. To drive a block continuously from live values, a <a href="help:spore_studio_data_feed">Data feed</a> is often simpler than a binding.</p>
+<p>Rules live on the <strong>Behavior</strong> tab of the inspector, next to <strong>Design</strong> and <strong>Motion</strong>. Older versions had two separate things here: rules (called bindings before that) and <em>Live data</em> on the Design tab. They are now one list called <strong>Rules</strong>, and every rule opens in the same window. Templates made before the change are upgraded for you when you open them (see <a href="#hx-older-templates">Older templates</a>).</p>
 
-<h2>Add a binding</h2>
-
-<section class="hx-guide" data-guide="spore_studio_bindings_add" data-title="Add a binding">
-  <div class="hx-step">
-    <h3>Select the element</h3>
-    <p>Click the element on the canvas or in the <strong>Outline</strong>, then open the {{icon:bolt}} <strong>Bindings</strong> tab. With nothing selected the tab says <em>Select an element to attach event bindings.</em> An element without bindings shows <em>No bindings yet</em>.</p>
-  </div>
-  <div class="hx-step">
-    <h3>Click Add binding and pick a trigger</h3>
-    <p>Click {{icon:add}} <strong>Add binding</strong>. Under <strong>1 When</strong>, <strong>Trigger</strong> is <strong>Registry event</strong> (listens to Mycelian) or <strong>Stream Deck action</strong> (listens to a hardware key). Then pick the <strong>Event</strong>, or the Stream Deck action.</p>
-  </div>
-  <div class="hx-step">
-    <h3>Narrow it with filters (optional)</h3>
-    <p>Under <strong>Only when…</strong>, a new binding says <em>any event</em>. Pick a field in <strong>+ Add a filter…</strong> to add a filter row, then type a value: the binding fires only when that field equals it. A row left blank matches anything. Click × on a row to remove that filter.</p>
-  </div>
-  <div class="hx-step">
-    <h3>Choose the action</h3>
-    <p>Under <strong>2 Do this</strong>, pick the <strong>Action</strong> and fill in its fields. Add <strong>Chained actions</strong> if more should happen after it.</p>
-  </div>
-  <div class="hx-step">
-    <h3>Test in Preview</h3>
-    <p>Click <strong>Preview</strong> and fire mock events. Bindings work in the preview before you save. See <a href="help:spore_studio_advanced">Live preview</a>.</p>
-  </div>
-</section>
-
-<h2>The binding card</h2>
+<p>This page covers the list, recipes, the rule window and every action. <a href="help:spore_studio_data_feed">Rules in depth</a> explains the Source, Filter and Value steps in detail: every source, every check, formulas and text with fields.</p>
 
 <div class="hx-split">
   <div>
 
-<figure class="hx-figure">
-  <div class="hm hm-ss">
-    <div class="hm-ss-body hm-ss-inspector-only">
-      <div class="hm-ss-right">
-        <div class="hm-ss-tabs"><span class="hm-ss-tab"><span class="hx-mi">tune</span><b>Properties</b></span><span class="hm-ss-tab is-active"><span class="hx-mi">bolt</span><b>Bindings</b></span><span class="hm-ss-tab"><span class="hx-mi">grid_on</span><b>Stream Deck</b></span><span class="hm-ss-tab"><span class="hx-mi">toggle_on</span><b>Source Controls</b></span><span class="hm-ss-tab"><span class="hx-mi">code</span><b>Advanced JS</b></span><span class="hm-ss-tab"><span class="hx-mi">grid_3x3</span><b>Canvas</b></span></div>
-        <span class="hm-ss-btn hm-ss-primary hm-ss-wide"><span class="hx-mi">add</span>Add binding</span>
-        <div class="hm-ss-card">
-          <div class="hm-ss-card-head">Binding #1<span class="hm-ss-x">×</span></div>
-          <div class="hm-ss-flow">
-            <div class="hm-ss-flow-head"><span class="hm-ss-badge">1</span>When</div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Trigger <span class="hm-marker" data-n="1"></span></span><span class="hm-ss-input hm-ss-sel">Registry event</span></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Event</span><span class="hm-ss-input hm-ss-sel">Alert (instant)</span></div>
-            <span class="hm-ss-hint">Fired by the alert processor for non-blocking alerts that do not participate in the queue handshake.</span>
-            <div class="hm-ss-filters">
-              <div class="hm-ss-filters-head"><span class="hx-mi">tune</span>Only when… <span class="hm-marker" data-n="2"></span><span class="hm-ss-count">1 filter</span></div>
-              <div class="hm-ss-filter"><b>Alert type</b><span class="hm-ss-input">follow</span><span class="hm-ss-x">×</span></div>
-              <span class="hm-ss-addfilter">+ Add a filter…</span>
-            </div>
-          </div>
-          <div class="hm-ss-flow">
-            <div class="hm-ss-flow-head"><span class="hm-ss-badge">2</span>Do this</div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Action <span class="hm-marker" data-n="3"></span></span><span class="hm-ss-input hm-ss-sel">Show for N seconds</span></div>
-            <div class="hm-ss-pair">
-              <div class="hm-ss-row"><span class="hm-ss-label">Seconds</span><span class="hm-ss-input">5</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Entrance animation</span><span class="hm-ss-input hm-ss-sel">fade</span></div>
-            </div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Exit animation</span><span class="hm-ss-input hm-ss-sel">fade</span></div>
-            <div class="hm-ss-sub">Chained actions <span class="hm-marker" data-n="4"></span></div>
-            <span class="hm-ss-hint">Each step waits delay (ms) after the previous step returns, then runs. show_for still uses its own internal timers.</span>
-            <div class="hm-ss-step">
-              <div class="hm-ss-card-head">Then, step 1<span class="hm-ss-x">×</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Delay before this step (ms)</span><span class="hm-ss-input">200</span></div>
-              <div class="hm-ss-row"><span class="hm-ss-label">Action</span><span class="hm-ss-input hm-ss-sel">Play CSS class animation</span></div>
-              <div class="hm-ss-pair">
-                <div class="hm-ss-row"><span class="hm-ss-label">Class name</span><span class="hm-ss-input">sporeShake</span></div>
-                <div class="hm-ss-row"><span class="hm-ss-label">Hold (ms)</span><span class="hm-ss-input">420</span></div>
-              </div>
-            </div>
-            <span class="hm-ss-btn hm-ss-sm hm-ss-dashed"><span class="hx-mi">add</span>Add chained step</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <figcaption>A binding that shows the element for 5 seconds on every follow, then shakes it.</figcaption>
-</figure>
+{{shot:spore_rules_overview|The Behavior tab of a follow banner with four rules. The last one is off.}}
+
   </div>
   <div>
-
-<ol class="hx-annotations">
-  <li data-n="1">Step <strong>1 When</strong>: <strong>Trigger</strong> and <strong>Event</strong>. The event's description appears under the dropdown; a long one is cut short with a <strong>Show more</strong> link.</li>
-  <li data-n="2"><strong>Only when…</strong> lists the filters in use (here <em>1 filter</em>; with none it says <em>any event</em>). Each row has the field name, a value box and × to remove it. <strong>+ Add a filter…</strong> lists the other fields the event carries. The value box shows example values when the event has them.</li>
-  <li data-n="3">Step <strong>2 Do this</strong>: <strong>Action</strong> and its fields. The action's description appears under it.</li>
-  <li data-n="4"><strong>Chained actions</strong> run after the main action, in order, each after its own delay. Each one is titled <em>Then, step 1</em>, <em>Then, step 2</em>…</li>
-</ol>
+    <ol>
+      <li><strong>The switch</strong> turns a rule on or off without deleting it.</li>
+      <li><strong>▶ Test this rule</strong> opens the rule and plays a test event in Preview.</li>
+      <li><strong>Edit this rule</strong> opens the rule window. Clicking anywhere else on the card does the same.</li>
+      <li><strong>⋯</strong> has <strong>Edit</strong>, <strong>Test</strong>, <strong>Duplicate</strong> and <strong>Delete</strong>.</li>
+      <li>The four numbered lines say what the rule does: <strong>1</strong> what starts it, <strong>2</strong> which ones count, <strong>3</strong> the number or text it makes, <strong>4</strong> what the block does.</li>
+      <li><strong>+ New rule</strong> starts an empty rule. <strong>Start from a recipe…</strong> starts a ready-made one.</li>
+    </ol>
+    <p>The header counts the rules, for example <em>4 rules · 1 off</em>. With nothing selected the tab says <em>Select a block to see its rules.</em></p>
   </div>
 </div>
 
-<h2>Triggers</h2>
+<h2>Add your first rule</h2>
+
+<section class="hx-guide" data-guide="spore_studio_rules_add" data-title="Add a rule">
+  <div class="hx-step">
+    <h3>Select the block</h3>
+    <p>Click the block on the canvas or in <strong>Layers</strong>, then open the <strong>Behavior</strong> tab. The <strong>React to…</strong> button on the floating toolbar above a selected block jumps there too, and so does <strong>New rule…</strong> in the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd> on Windows and Linux, <kbd>⌘</kbd>+<kbd>K</kbd> on macOS).</p>
+  </div>
+  <div class="hx-step">
+    <h3>Pick a recipe, or start empty</h3>
+    <p>A block without rules shows <em>No rules yet</em> and a <strong>Start from a recipe</strong> list. Click one, such as <strong>Show on follow</strong>, and the rule window opens already filled in. Or click <strong>+ New rule</strong> to start from scratch.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Source: what starts it</h3>
+    <p>On the <strong>Source</strong> step, pick an event. For alerts, open <strong>Alerts</strong> and click the kinds you want, such as <strong>Follow</strong>. Other tabs start a rule from a live value, another template, a Stream Deck key or the Twitch API.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Filter and Value (often nothing to do)</h3>
+    <p><strong>Filter</strong> narrows which events count. Leave it alone to use every event. <strong>Value</strong> makes the number or text the actions use, such as <code>Thanks for the follow, {username}!</code>. When no action needs one it says <em>None of this rule's actions use a value. You can skip this step.</em></p>
+  </div>
+  <div class="hx-step">
+    <h3>Action: what the block does</h3>
+    <p>On the <strong>Action</strong> step, click an action to add it, such as <strong>Show for a few seconds</strong>, and fill in its settings. Add more with <strong>+ Add an action</strong>; they run in order.</p>
+  </div>
+  <div class="hx-step">
+    <h3>Test, then save</h3>
+    <p>Watch <strong>What happens</strong> on the right, or click <strong>Send to preview</strong> to play it in the Live preview. Then click <strong>Save rule</strong>, and save the template (<kbd>Ctrl</kbd>+<kbd>S</kbd> on Windows and Linux, <kbd>⌘</kbd>+<kbd>S</kbd> on macOS). In the rule window that shortcut saves the rule and then the template.</p>
+  </div>
+</section>
+
+<h2>Start from a recipe</h2>
+
+<div class="hx-split">
+  <div>
+
+{{shot:spore_rules_empty|A text block with no rules yet: its recipes and + New rule.}}
+
+  </div>
+  <div>
+    <p>Recipes are ready-made rules for the kind of block you selected, so a Counter offers counting and a Confetti block offers bursts. A block with no rules lists them under <strong>Start from a recipe</strong>. Once it has rules, they are in the <strong>Start from a recipe…</strong> menu next to <strong>+ New rule</strong>, and as chips at the top of the rule window's Source step.</p>
+    <p>A recipe opens in the rule window, filled in. Nothing is added until you click <strong>Save rule</strong>, so you can change it first.</p>
+    <p>Alert recipes listen to the alert whichever way this overlay gets alerts (see <a href="#hx-alerts-and-the-alert-system">Alerts and the alert system</a>), so they work without changes.</p>
+
+{{shot:spore_rules_recipe_menu|Start from a recipe… on a text block that already has rules.}}
+
+  </div>
+</div>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Block</th><th>Recipes</th></tr></thead>
+<tbody>
+<tr><td>Text</td><td><strong>Latest follower</strong>, <strong>Latest cheer</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong>, <strong>Name of whoever triggered any alert</strong></td></tr>
+<tr><td>Data display</td><td><strong>Latest follower</strong>, <strong>Latest sub</strong>, <strong>Latest cheer</strong>, <strong>Latest raid</strong>, then the same as Text</td></tr>
+<tr><td>Marquee</td><td><strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong>, <strong>Name of whoever triggered any alert</strong></td></tr>
+<tr><td>Counter</td><td><strong>Count follows</strong>, <strong>Count subs (gifts count each)</strong>, <strong>Add up bits</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Timer</td><td><strong>Start on follow</strong>, <strong>Restart on raid</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Subathon timer</td><td><strong>Gift subs add time</strong>, <strong>Bits add time</strong>, <strong>Any sub adds a minute (gifts count each)</strong>, <strong>New subs add time</strong>, <strong>Tips add time</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Wheel</td><td><strong>Spin on cheer</strong>, <strong>Spin on channel points</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>List</td><td><strong>Recent followers</strong>, <strong>Recent cheers</strong>, <strong>Recent chat</strong>, <strong>Add each sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Confetti</td><td><strong>Confetti on raids</strong>, <strong>Confetti for giveaway winners</strong>, <strong>Confetti on follow</strong>, <strong>Confetti on sub</strong>, <strong>Confetti on cheer</strong></td></tr>
+<tr><td>Audio, Video</td><td><strong>Play on follow</strong>, <strong>Play on cheer</strong>, <strong>Play on raid</strong></td></tr>
+<tr><td>Progress bar</td><td><strong>Follow a Twitch goal</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Train meter</td><td><strong>Sub train</strong>, <strong>Follow train</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Live chart</td><td><strong>Plot my heart rate</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Image, Shape, Container, Stat card, Cam frame and most other blocks</td><td><strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Blocks that draw themselves (Poll, Prediction, Emote rain, Leaderboard…)</td><td><strong>Shake on cheer</strong>. These blocks show their own updates, so <strong>Show on follow</strong> and <strong>Show on sub</strong> aren't offered.</td></tr>
+<tr><td>Any block, once the template has Stream Deck keys</td><td><strong>Show or hide with a Stream Deck key</strong> (Confetti: <strong>Burst confetti with a Stream Deck key</strong>; Audio and Video: <strong>Play with a Stream Deck key</strong>)</td></tr>
+</tbody>
+</table></div>
+
+<p>Many blocks also arrive with a starting rule, such as a List's <em>Every alert adds a row</em>, a Data display's <em>Latest alert's name</em> or a Subathon timer's <em>Subs add time</em>. It is a normal rule: change it, turn it off or delete it.</p>
+
+<h3>When a recipe would double up</h3>
+
+<div class="hx-split">
+  <div>
+
+{{shot:spore_rules_recipe_switch_off|The block already shows itself on follows, so Spore Studio asks before a second rule does it too.}}
+
+  </div>
+  <div>
+    <p>If another rule of the block already does the same thing on the same events, both would run and you would get it twice (for example, two rows for every follow). Spore Studio asks first: <strong>Switch it off</strong> turns the other rule off when you save the recipe; <strong>Keep both</strong> leaves it on. With several such rules the buttons are <strong>Switch them off</strong> and <strong>Keep all</strong>. You can turn a rule back on with its switch.</p>
+    <p>Inside the rule window, a recipe chip on a rule you already changed asks <em>Replace this rule's setup with “…”?</em> first. <strong>Replace</strong> swaps in the recipe's source, checks, value and actions; <strong>Keep my rule</strong> changes nothing. A name you typed stays.</p>
+  </div>
+</div>
+
+<h2>Reading a rule card</h2>
+
+<p>Each card reads top to bottom, one line per step:</p>
+
+<ol>
+  <li><strong>Source</strong>: what starts it, such as <em>Alert · Follow</em> or <em>Stream Deck key “Say hi”</em>. The small line says when: <em>As soon as an alert arrives</em>, <em>When an alert plays (its turn in the queue)</em>, <em>When the key is pressed</em>, <em>When Twitch answers</em>, <em>Live value</em> or <em>Another template's output</em>.</li>
+  <li><strong>Filter</strong>: which events count, such as <em>Follow only</em>, or <em>Everything gets through</em>.</li>
+  <li><strong>Value</strong>: the number or text the rule makes, with an example. <em>Not needed</em> means no action uses one.</li>
+  <li><strong>Action</strong>: one line per action, in order. An action that waits reads <em>Then after 0.5 s: Play the Pop animation</em>. <em>Waits 2 s first</em> under them is the rule's <strong>Wait before acting</strong>.</li>
+</ol>
+
+<p>A rule nobody named is called after its place (<em>Rule 2</em>). A name cut short with “…” shows in full when you hover it. A line starting with ⚠ under a card says what can't work yet, such as <em>Nothing happens until an action is picked on the Action step.</em> or <em>Its Stream Deck key was removed — pick another key.</em></p>
+
+<p>When a rule shows the block, the tab adds: <em>A rule shows this block, so it starts hidden on the overlay. To change that, use Visibility on the Design tab.</em> See <a href="#hx-starts-hidden-visibility">Starts hidden</a>.</p>
+
+<h2>The rule window</h2>
+
+{{shot:spore_rules_window|A rule open on its Source step: it reacts to follows.}}
+
+<ol>
+  <li><strong>Name</strong> (<em>Name this rule, like “Gift subs add time”</em>) and the <strong>On</strong> switch.</li>
+  <li><strong>The step rail</strong>: <strong>Source</strong>, <strong>Filter</strong>, <strong>Value</strong>, <strong>Action</strong>. Each step shows a short summary and ✓ when it's ready or ⚠ when something is missing. Click a step to go to it.</li>
+  <li><strong>Start from a recipe:</strong> chips fill in every step at once.</li>
+  <li><strong>Source tabs</strong>: <strong>Events</strong>, <strong>A live value</strong>, <strong>Another template</strong>, <strong>Stream Deck key</strong> and <strong>Twitch API</strong>.</li>
+  <li><strong>Test event</strong>: sample data for testing. <strong>Reset sample</strong> puts the sample back; <strong>Send to preview</strong> plays it in the Live preview.</li>
+  <li><strong>What happens</strong>: what this rule would do with the test event, line by line.</li>
+  <li><strong>Delete rule</strong> and <strong>Duplicate</strong> (existing rules only), <strong>Cancel</strong>, <strong>‹ Back</strong> and <strong>Next: …</strong> to move between steps, and <strong>Save rule</strong>.</li>
+</ol>
+
+<p>The window's title says which block the rule belongs to (<em>Rule · for Text “follow_banner”</em>). You can save from any step. <strong>Cancel</strong>, <kbd>Esc</kbd>, ✕ or a click outside the window ask <em>Discard changes to this rule?</em> when you changed something: <strong>Discard</strong> throws the changes away, <strong>Keep editing</strong> goes back. Each save, delete, duplicate and switch is one Undo step (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd>). If you save a rule that still has a problem, a notice says <em>Rule saved with problems</em> and lists them.</p>
+
+<h3>Source, Filter and Value at a glance</h3>
 
 <div class="hx-tabs">
-  <div class="hx-tab-list"><button data-tab="reg" class="is-active">Registry event</button><button data-tab="sd">Stream Deck action</button></div>
-  <div class="hx-tab-panel" data-panel="reg">
-    <p>A curated list of Mycelian socket events that are useful to overlays. Internal plumbing is left out. Outputs from other templates, such as a wheel's <code>wheel_result</code>, are added to the list automatically with the template name in the label.</p>
+  <div class="hx-tab-list"><button data-tab="src" class="is-active">Source</button><button data-tab="flt">Filter</button><button data-tab="val">Value</button></div>
+  <div class="hx-tab-panel" data-panel="src">
+    <p><strong>What starts this rule?</strong> The <strong>Events</strong> tab lists events in groups (<strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong>, <strong>Other events</strong>) with a <strong>Search events</strong> box. A rule can listen to several events; <strong>Listening to:</strong> shows them, and ✕ on a chip removes one. Under <strong>Alerts</strong> you click the alert kinds (<strong>Any alert</strong>, <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>, <strong>Bits</strong>, <strong>Raid</strong>, <strong>Donation</strong>, <strong>Channel points</strong>, <strong>Hype train</strong>, <strong>Watch streak</strong>) and choose <strong>React when</strong>.</p>
+    <p><strong>Stream Deck key</strong> runs the rule when one of this template's keys is pressed: click the key, or <strong>Add a Stream Deck key…</strong> to make one in <span class="hx-path"><span>Template settings</span><span>Stream Deck</span></span>. Give each key its own rule. <em>This source gives you:</em> lists the details the source sends, which the Value and Action steps can use.</p>
   </div>
-  <div class="hx-tab-panel" data-panel="sd">
-    <p>Runs when a Stream Deck key mapped to one of this template's actions is pressed. Add actions on the <strong>Stream Deck</strong> tab first; until then the binding says <em>Add Stream Deck actions in the Stream Deck tab first.</em> New bindings default to the first action not already used. The card shows the <em>Socket event</em> that action sends. See <a href="help:spore_studio_streamdeck">Stream Deck actions</a>.</p>
+  <div class="hx-tab-panel" data-panel="flt">
+    <p><strong>Which ones should count?</strong> Only events that pass every check run the rule. Leave it alone to use every event. Here you can narrow alert kinds and sub tier, add checks such as <em>Raider count is at least 10</em>, list users under <strong>Only these users</strong> or <strong>Ignore these users</strong>, and set a <strong>Cooldown</strong> or <strong>Max per minute</strong>.</p>
+    <p>Alert kind and tier checks only apply to alerts. A rule that listens to alerts <em>and</em> another event (say a chat message) lets that other event through them.</p>
+  </div>
+  <div class="hx-tab-panel" data-panel="val">
+    <p><strong>What number (or text) should come out?</strong> A formula makes a number (for example <em>Gift sub quantity × 60</em>) and a text can mix your words with details of the event, like <code>Thanks for the follow, {username}!</code>. Actions that add, set or write use it.</p>
+    <p>When none of the rule's actions use a value, the step says so and is already ✓. <strong>Set up a value anyway</strong> shows the editors, for example to use the number in an action's <strong>Only if</strong>.</p>
   </div>
 </div>
 
-<h2>Filters</h2>
+<p>All the details, with every source, check and formula: <a href="help:spore_studio_data_feed">Rules in depth: Source, Filter &amp; Value</a>.</p>
 
-<p>Add a filter with <strong>+ Add a filter…</strong> under <strong>Only when…</strong>. A filter row compares the payload field with what you typed, exactly. Leave it blank to match anything, or click × to remove it. With no filters the binding fires for every event of that kind (<em>any event</em>).</p>
+<h2>The Action step: what the block does</h2>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Event</th><th>Filter (field = value)</th><th>Fires for</th></tr></thead>
-<tbody>
-<tr><td>Alert (queue) / Alert (instant)</td><td>Alert type = <code>follow</code></td><td>Follows only. Other types: <code>sub</code>, <code>resub</code>, <code>giftsub</code>, <code>bit</code>, <code>donation</code>, <code>raid</code>, <code>hype_train</code>, <code>point</code>, <code>streak</code>.</td></tr>
-<tr><td>Alert (queue) / Alert (instant)</td><td>Sub tier = <code>3000</code></td><td>Tier 3 subs</td></tr>
-<tr><td>Chat message (Twitch)</td><td>Message type = <code>action</code></td><td><code>/me</code> messages. Also <code>text</code>, <code>highlight</code>.</td></tr>
-<tr><td>Chat message (Twitch)</td><td>Username = <code>StreamerName</code></td><td>One user, exact spelling</td></tr>
-<tr><td>Chat moderation event</td><td>Action = <code>timeout</code></td><td>Timeouts. Also <code>delete</code>, <code>ban</code>.</td></tr>
-</tbody>
-</table></div>
+{{shot:spore_rules_action_step|Three actions: write the text, show the banner for 6 seconds, and half a second later play the Pop animation.}}
 
-<div class="hx-callout hx-warning"><p>Event filters compare as text. They work on text fields such as alert type, tier, username, message type and action. A value typed for a number or true/false field (for example <strong>Paused</strong> or <strong>Amount</strong>) does not match. For those, use a <a href="help:spore_studio_data_feed">Data feed</a> filter or <a href="help:spore_studio_advanced_js">Advanced JS</a>. Twitch API response filters are different: their values are read as JSON, so <code>true</code> works there.</p></div>
+<ol>
+  <li><strong>Wait before acting</strong>: seconds after the rule fires before the first action starts.</li>
+  <li><strong>The action</strong>. Pick another one here to change what this card does.</li>
+  <li><strong>↑</strong> and <strong>↓</strong> move the action earlier or later; <strong>✕</strong> removes it.</li>
+  <li><strong>Start after</strong>: how long this action waits. The first action counts from when the rule fires; every later one counts from when the action before it <em>starts</em>. 0 starts it together with the one before.</li>
+  <li><strong>Text</strong>, on actions that write text: <strong>Use the Value step's text</strong>, <strong>Its own text</strong>, or (where it makes sense) <strong>No text (clears it)</strong>.</li>
+  <li><strong>Only if (optional)</strong>: a check this one action needs, such as <code>{value} &gt;= 300</code> to run it only when the number is 300 or more. <em>Empty: always runs.</em></li>
+  <li><strong>+ Add an action</strong> opens the list of actions to add.</li>
+  <li><strong>What happens</strong> lists each action with the time it starts: <em>At 0 s</em>, <em>At 0.5 s</em>.</li>
+</ol>
 
-<h2>Event reference</h2>
+<h3>Adding actions</h3>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Label</th><th>Event</th><th>When it fires</th><th>Main fields</th></tr></thead>
-<tbody>
-<tr><td>Alert (queue)</td><td><code>next_alert</code></td><td>Queued alerts: follows, subs, raids, bits, donations…</td><td><code>queue_seq</code>, <code>queue_holders</code>, <code>alert_type</code>, <code>username</code>, <code>message</code>, <code>amount</code>, <code>currency</code>, <code>tier</code>, <code>cumulative_months</code>, <code>raider_count</code>, <code>amt_cheered</code>, <code>quantity</code>, <code>gift_qty</code>, <code>recipient</code>, <code>alert_name</code>, <code>streak_count</code>, <code>level</code>, <code>total</code>, <code>gif_name</code>, <code>duration</code></td></tr>
-<tr><td>Alert (instant)</td><td><code>instant_alert</code></td><td>Non-blocking alerts for bars, counters, HUDs</td><td>Same alert fields, without the queue fields</td></tr>
-<tr><td>Giveaway started</td><td><code>giveaway_start</code></td><td>Entries open (Start giveaway or Reopen entries)</td><td><code>keyword</code></td></tr>
-<tr><td>Giveaway entry</td><td><code>giveaway_entry</code></td><td>A chat user joins the giveaway pool</td><td><code>username</code>, <code>pool_size</code>, <code>pool_entries</code> (newest first)</td></tr>
-<tr><td>Giveaway entries closed</td><td><code>giveaway_stop</code></td><td>Entries close. The pool stays.</td><td>(none)</td></tr>
-<tr><td>Giveaway cleared</td><td><code>giveaway_clear</code></td><td>New giveaway empties the pool and keyword</td><td>(none)</td></tr>
-<tr><td>Giveaway state</td><td><code>giveaway_sync</code></td><td>An overlay loads or refreshes, or an entrant is removed in Mycelian</td><td><code>keyword</code>, <code>accepting</code>, <code>pool_size</code>, <code>pool_entries</code></td></tr>
-<tr><td>Giveaway winner</td><td><code>giveaway_winner</code></td><td>Winners are drawn</td><td><code>winners</code>, <code>pool_size</code>, <code>pool_entries</code></td></tr>
-<tr><td>Poll update</td><td><code>poll_state</code></td><td>A poll starts, gets a vote, or changes</td><td><code>template</code>, <code>status</code>, <code>total_votes</code>, <code>options</code>, <code>winners</code>, <code>remaining_seconds</code></td></tr>
-<tr><td>Poll ended</td><td><code>poll_ended</code></td><td>A poll is stopped or runs out</td><td><code>template</code>, <code>status</code>, <code>total_votes</code>, <code>options</code>, <code>winners</code></td></tr>
-<tr><td>Now playing (Spotify)</td><td><code>spotify_data_update</code></td><td>The track or playback position changes</td><td><code>track_name</code>, <code>artist_name</code>, <code>album_image_url</code>, <code>progress_percentage</code></td></tr>
-<tr><td>Refresh alerts</td><td><code>refresh-alerts</code></td><td>Alert settings change</td><td>(none)</td></tr>
-<tr><td>Alerts paused</td><td><code>alerts_paused</code></td><td>You pause alerts</td><td><code>paused</code></td></tr>
-<tr><td>Alerts resumed</td><td><code>alerts_resumed</code></td><td>You resume alerts</td><td><code>paused</code></td></tr>
-<tr><td>Pause status update</td><td><code>pause_status_update</code></td><td>Every pause or resume, and at startup</td><td><code>paused</code></td></tr>
-<tr><td>Chat message (Twitch)</td><td><code>new-message</code></td><td>Every Twitch chat message</td><td><code>username</code>, <code>message</code>, <code>color</code>, <code>badges</code>, <code>emotes</code>, <code>message_type</code>, <code>userid</code>, <code>timestamp</code></td></tr>
-<tr><td>Chat banner</td><td><code>chat_display_banner</code></td><td>A banner is sent to the chat overlay</td><td><code>message</code>, <code>duration</code>, <code>permanent</code>, <code>source</code>, <code>style.*</code></td></tr>
-<tr><td>Chat message (connector)</td><td><code>chat_add_message</code></td><td>A connector's "Add message" action</td><td><code>username</code>, <code>message_text</code>, <code>is_moderator</code></td></tr>
-<tr><td>Chat moderation event</td><td><code>message_moderation</code></td><td>A message is deleted, or a user timed out or banned</td><td><code>action</code>, <code>user_id</code>, <code>message_id</code></td></tr>
-<tr><td>Twitch API call (response)</td><td><code>twitch-api-response</code></td><td>The answer to a Helix request this binding sends</td><td>Whatever Twitch returns (see below)</td></tr>
-</tbody>
-</table></div>
+<div class="hx-split">
+  <div>
 
-<div class="hx-callout hx-note"><p>A Queue template answers the alert queue on its own: it holds each <code>next_alert</code> for the template's Duration and while media plays, then reports it done. Only overlays listed in the alert's <code>queue_holders</code> (usually <code>alerts</code>, plus a matching Queued point-reward template) take part; other overlays just watch. See <a href="help:spore_studio_advanced_js">Advanced JS</a>.</p></div>
+{{shot:spore_rules_add_action|A new rule on a text block: the actions you can add.}}
 
-<h2>Action reference</h2>
+  </div>
+  <div>
+    <p>A new rule starts with no action. Its Action step says <em>Pick what this rule does</em> and shows every action this block can do, each with a short description. Click one to add it. Once a rule has actions, the list folds behind <strong>+ Add an action</strong> (<strong>− Hide the actions to add</strong> closes it). An action that is already in the rule says <em>✓ Added · click to add another</em>.</p>
+    <p>A rule can have up to 16 actions; then the button is off and the step says <em>A rule can have up to 16 actions. Remove one to add another.</em> A wait (Wait before acting or Start after) can be up to 10 minutes (600 seconds).</p>
+    <p>The list only offers what works on the selected block: <strong>Replace this text</strong> on a Text block, <strong>Burst confetti</strong> on Confetti, <strong>Spin the wheel</strong> on a Wheel. An action that doesn't fit (copied from another block) says <em>“…” isn't an action this block has.</em> Pick another action on that card.</p>
+  </div>
+</div>
+
+<h3>Actions every block has</h3>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
-    <button data-tab="vis" class="is-active">Visibility</button>
-    <button data-tab="content">Content and media</button>
-    <button data-tab="motion">Motion</button>
-    <button data-tab="widgets">Counters and widgets</button>
+    <button data-tab="vis" class="is-active">Show and hide</button>
+    <button data-tab="move">Animation and movement</button>
+    <button data-tab="more">Style and counters</button>
   </div>
   <div class="hx-tab-panel" data-panel="vis">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Action</th><th>Fields</th></tr></thead>
+    <thead><tr><th>Action</th><th>Settings</th></tr></thead>
     <tbody>
-    <tr><td><strong>Show element</strong></td><td>none</td></tr>
-    <tr><td><strong>Hide element</strong></td><td>none</td></tr>
-    <tr><td><strong>Toggle visibility</strong></td><td>none</td></tr>
-    <tr><td><strong>Show for N seconds</strong></td><td><strong>Seconds</strong> (0.1–600, default 5), <strong>Entrance animation</strong> (<code>none</code>, <code>fade</code>, <code>slideIn</code>, <code>scaleIn</code>), <strong>Exit animation</strong> (<code>none</code>, <code>fade</code>, <code>slideOut</code>, <code>scaleOut</code>). Both default to <code>fade</code>.</td></tr>
+    <tr><td><strong>Show this block</strong></td><td>None. Plays the block's entrance from the Motion tab.</td></tr>
+    <tr><td><strong>Hide this block</strong></td><td>None. Plays the block's exit from the Motion tab.</td></tr>
+    <tr><td><strong>Toggle visibility</strong></td><td>None. Shows the block if it's hidden, hides it if it's showing.</td></tr>
+    <tr><td><strong>Show for a few seconds</strong></td><td><strong>Seconds</strong>, 0.1 to 600, default 5. <strong>Entrance</strong> and <strong>Exit</strong>: <strong>Same as Motion tab</strong> (the default; the choice says which, like <em>Same as Motion tab (Slide in)</em>), <strong>None</strong>, or an animation for this rule only: Fade, Slide in / Slide out, Scale in / Scale out, Bounce, Typewriter, Flip, Zoom, Spring, Blur.</td></tr>
     </tbody>
     </table></div>
   </div>
-  <div class="hx-tab-panel" data-panel="content">
+  <div class="hx-tab-panel" data-panel="move">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Action</th><th>Fields</th></tr></thead>
+    <thead><tr><th>Action</th><th>Settings</th></tr></thead>
     <tbody>
-    <tr><td><strong>Set text content</strong></td><td><strong>Payload field</strong> (for example <code>username</code>), or <strong>Literal text</strong> when the payload field is blank</td></tr>
-    <tr><td><strong>Set image source</strong></td><td><strong>Payload field</strong> or <strong>Literal URL</strong></td></tr>
-    <tr><td><strong>Set visual source (GIF/video)</strong></td><td><strong>Payload field</strong> or <strong>Literal URL</strong>, for a Video block</td></tr>
-    <tr><td><strong>Play audio element</strong></td><td><strong>Volume override (0–1)</strong> and <strong>Fade-in override (ms)</strong>. Blank uses the element's own settings.</td></tr>
+    <tr><td><strong>Play an animation</strong></td><td><strong>Animation</strong>: <strong>Pop</strong> (default), <strong>Shake</strong>, or <strong>Other (type its name)</strong> for an animation from your <a href="help:spore_studio_advanced_js">Custom code</a>. <strong>How long (seconds)</strong>, default 0.42.</td></tr>
+    <tr><td><strong>Jump to a random spot</strong></td><td><strong>Left edge from (px)</strong>, <strong>Left edge up to (px)</strong>, <strong>Top edge from (px)</strong>, <strong>Top edge up to (px)</strong>. <code>-1</code> means as far as the canvas allows while the whole block stays on it.</td></tr>
+    <tr><td><strong>Move, turn or resize</strong></td><td><strong>Move right (px)</strong>, <strong>Move down (px)</strong> (a minus number moves left or up), <strong>Turn (degrees)</strong>, <strong>Size (1 = normal)</strong>. Blank fields are skipped; fill in at least one.</td></tr>
+    <tr><td><strong>Wiggle at random</strong></td><td><strong>Turn up to (degrees)</strong> (default 8), <strong>Move up to (px)</strong> (default 10), <strong>Smallest size (1 = normal)</strong> and <strong>Largest size (1 = normal)</strong> (blank keeps the size), <strong>Wiggles for (seconds)</strong> (default 0.6, then it settles back; 0 moves it once and leaves it there).</td></tr>
     </tbody>
     </table></div>
   </div>
-  <div class="hx-tab-panel" data-panel="motion">
+  <div class="hx-tab-panel" data-panel="more">
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Action</th><th>Fields</th></tr></thead>
+    <thead><tr><th>Action</th><th>Settings</th></tr></thead>
     <tbody>
-    <tr><td><strong>Randomize position within bounds</strong></td><td><strong>X min (px)</strong>, <strong>X max (px, -1=canvas)</strong>, <strong>Y min (px)</strong>, <strong>Y max (px, -1=canvas)</strong>. -1 means the canvas edge minus the element's size.</td></tr>
-    <tr><td><strong>Set CSS transform</strong></td><td><strong>Translate X (px)</strong>, <strong>Translate Y (px)</strong>, <strong>Rotate (degrees)</strong>, <strong>Scale (uniform)</strong>. Blank fields are skipped.</td></tr>
-    <tr><td><strong>Random transform jitter</strong></td><td><strong>Rotate range (degrees)</strong>, <strong>Translate range (px)</strong>, <strong>Scale min</strong>, <strong>Scale max</strong></td></tr>
-    <tr><td><strong>Play CSS class animation</strong></td><td><strong>Class name</strong> (default <code>sporeShake</code>; try <code>sporePop</code>) and <strong>Hold (ms)</strong> (default 420)</td></tr>
-    </tbody>
-    </table></div>
-  </div>
-  <div class="hx-tab-panel" data-panel="widgets">
-    <div class="hx-table-wrap"><table>
-    <thead><tr><th>Action</th><th>Fields</th></tr></thead>
-    <tbody>
-    <tr><td><strong>Adjust counter</strong></td><td><strong>Counter id</strong>, <strong>Operation</strong> (<code>increment</code>, <code>decrement</code>, <code>set</code>, <code>reset</code>), <strong>Delta kind</strong> (<code>fixed</code>, <code>random_int</code>, <code>random_float</code>, <code>data_source</code>), <strong>Fixed delta / fallback</strong> (1), <strong>Data source id</strong>, <strong>Random min</strong> (1), <strong>Random max</strong> (5)</td></tr>
-    <tr><td><strong>Start timer</strong> / <strong>Pause timer</strong> / <strong>Reset timer</strong></td><td>none. Reset returns to the start and applies Auto start.</td></tr>
-    <tr><td><strong>Add list row</strong></td><td><strong>Literal text</strong>, used when the payload has no row text</td></tr>
-    <tr><td><strong>Clear list</strong></td><td>none</td></tr>
-    <tr><td><strong>Spin wheel</strong></td><td>none. The winner is stored in <code>window.__sporeLastPayload.wheel</code> and sent as <code>wheel_result</code>.</td></tr>
+    <tr><td><strong>Change a style property</strong></td><td><strong>Property</strong>: Background color, Text color, Border color, Opacity or Text size. <strong>Fixed value</strong>: leave it blank to use this rule's value.</td></tr>
+    <tr><td><strong>Change a counter</strong></td><td>Changes any counter in this template (made with Counter blocks). <strong>Counter</strong>; <strong>What to do</strong>: <strong>Add</strong>, <strong>Take away</strong>, <strong>Set to</strong> or <strong>Reset to its start</strong>; <strong>Amount</strong>: <strong>Value from the formula</strong>, <strong>A fixed amount</strong>, <strong>A random whole number</strong> or <strong>A random number</strong> (<strong>From</strong>, <strong>To</strong>, and <strong>Decimals</strong> for a random number), or <strong>A live value</strong> (<strong>Live value</strong>, and <strong>If it's missing</strong>: used when the live value has nothing, 0 leaves the counter as it is). See <a href="help:spore_studio_counters">Counters</a>.</td></tr>
     </tbody>
     </table></div>
   </div>
 </div>
 
-<h3>Examples</h3>
+<h3>Actions of one kind of block</h3>
+
+<p>These appear before the shared ones, only on their own kind of block. Actions that add, set or write use the Value step's number or text (or their own, see below). More about each block: <a href="help:spore_studio_widgets">Blocks reference</a>.</p>
 
 <details class="hx-details">
-  <summary>Show a follow alert for 5 seconds with a fade</summary>
-  <p>Event <strong>Alert (queue)</strong>, <strong>Only when…</strong> → <strong>Add a filter</strong> → Alert type = <code>follow</code>. Action <strong>Show for N seconds</strong>: Seconds <code>5</code>, Entrance <code>fade</code>, Exit <code>fade</code>. Turn on <strong>Start hidden until shown</strong> on the element so it does not flash on load.</p>
+  <summary>Every block's own actions</summary>
+  <div class="hx-table-wrap"><table>
+  <thead><tr><th>Block</th><th>Actions</th></tr></thead>
+  <tbody>
+  <tr><td>Text</td><td><strong>Replace this text</strong></td></tr>
+  <tr><td>Marquee</td><td><strong>Replace this scrolling text</strong></td></tr>
+  <tr><td>Data display</td><td><strong>Show this value</strong></td></tr>
+  <tr><td>QR code</td><td><strong>Set the QR text</strong></td></tr>
+  <tr><td>Embed</td><td><strong>Set the page URL</strong></td></tr>
+  <tr><td>Image</td><td><strong>Set the image</strong></td></tr>
+  <tr><td>Video</td><td><strong>Set the video / GIF</strong>, <strong>Play the video's sound</strong> (<strong>Volume (0 to 1)</strong>, <strong>Fade in (seconds)</strong>; blank uses the block's own)</td></tr>
+  <tr><td>Audio</td><td><strong>Set the audio file</strong>, <strong>Play the audio</strong> (<strong>Volume (0 to 1)</strong>, <strong>Fade in (seconds)</strong>)</td></tr>
+  <tr><td>Counter</td><td><strong>Add to this counter</strong>, <strong>Subtract from this counter</strong> (1 when there is no amount), <strong>Set this counter</strong>, <strong>Reset this counter</strong></td></tr>
+  <tr><td>Stat card</td><td><strong>Set the card value</strong></td></tr>
+  <tr><td>Progress bar</td><td><strong>Set the current value</strong>, <strong>Set the goal (max)</strong></td></tr>
+  <tr><td>Live chart</td><td><strong>Add a point</strong>, <strong>Clear the chart</strong></td></tr>
+  <tr><td>Timer</td><td><strong>Start the timer</strong>, <strong>Pause the timer</strong>, <strong>Reset the timer</strong>, <strong>Set the timer</strong> (with a <strong>Unit</strong>)</td></tr>
+  <tr><td>Subathon timer</td><td><strong>Add time</strong> (with a <strong>Unit</strong>), <strong>Start the timer</strong> (also resumes it), <strong>Pause the timer</strong> (added time still adds)</td></tr>
+  <tr><td>List</td><td><strong>Add a row</strong> (<strong>Row text</strong>: the Value step's text, its own text, or <strong>The list's row template</strong> with <strong>If the event has no name</strong>), <strong>Clear the list</strong>, <strong>Replace all rows</strong> (<strong>List field</strong>)</td></tr>
+  <tr><td>Wheel</td><td><strong>Spin the wheel</strong> (<strong>Slice names come from</strong>, <strong>Winning slice comes from</strong>; blank keeps the slices and lands at random), <strong>Add a slice</strong> (<strong>Slice color</strong>)</td></tr>
+  <tr><td>Confetti</td><td><strong>Burst confetti</strong>: one burst with the block's own count, duration, spread and colors</td></tr>
+  <tr><td>Emote rain</td><td><strong>Rain the message's emotes</strong>, <strong>Burst of emotes</strong></td></tr>
+  <tr><td>Train meter</td><td><strong>Follow the Twitch hype train</strong>, <strong>Add to the train</strong>, <strong>End the train</strong></td></tr>
+  <tr><td>Cam frame</td><td><strong>Pulse the frame</strong> (<strong>Flash color</strong>, <strong>Length (seconds)</strong>), <strong>Start glowing</strong>, <strong>Stop glowing</strong>, <strong>Beat with a heart rate</strong>, <strong>Change the frame color</strong></td></tr>
+  <tr><td>Shoutout card</td><td><strong>Show the shoutout</strong> (<strong>Show for</strong>: <strong>Raids only</strong> or <strong>Every event</strong>), <strong>Hide the shoutout</strong></td></tr>
+  <tr><td>Leaderboard</td><td><strong>Refresh the leaderboard</strong></td></tr>
+  <tr><td>Credits roll</td><td><strong>Roll the credits</strong></td></tr>
+  <tr><td>Instant replay</td><td><strong>Play the replay</strong>, <strong>Stop the replay</strong></td></tr>
+  <tr><td>Poll, Prediction, Now playing, Game panel, Q&amp;A card, Song requests, Viewer queue, Ad countdown, Trivia, Marble race, Bits race, Plinko</td><td>One action that draws the block from its updates: <strong>Show the poll</strong>, <strong>Show the prediction</strong>, <strong>Show the song playing</strong>, <strong>Show the game</strong>, <strong>Show the Q&amp;A question</strong>, <strong>Show the song requests</strong>, <strong>Show the viewer queue</strong>, <strong>Show the ad countdown</strong>, <strong>Show the trivia game</strong>, <strong>Show the marble race</strong>, <strong>Show the bits race</strong>, <strong>Show the Plinko board</strong></td></tr>
+  </tbody>
+  </table></div>
+</details>
+
+<h3>Amounts and text on an action</h3>
+
+<ul>
+  <li><strong>Amount</strong> (actions that add or set a number): <strong>Value from the formula</strong> (the choice shows the result for the test event) or <strong>A fixed amount</strong>, typed in <strong>Fixed amount</strong>. <strong>Unit</strong> (timers): <strong>As it is</strong>, seconds, minutes or hours.</li>
+  <li><strong>Text</strong> (actions that write): <strong>Use the Value step's text</strong>, or <strong>Its own text</strong> to give this one action different words. Type it, or click a field chip (<em>The formula result</em>, <em>Username</em>…) to add <code>{username}</code>; <em>Looks like:</em> shows it filled in with the test event. Add a format after a pipe, like <code>{amount|number}</code>. <strong>No text (clears it)</strong> writes nothing, which empties the block.</li>
+  <li><strong>Picture</strong>, <strong>Video or GIF</strong>, <strong>Sound file</strong> (set the image, video or audio): <strong>A file or address</strong> (a file name from this template's assets or an <code>https://</code> address) or <strong>Use the Value step's text</strong>.</li>
+</ul>
+
+<details class="hx-details">
+  <summary>“This action uses an older amount setup”</summary>
+  <p>Some counter actions from older templates keep their own amount (for example a random number). The card says <em>This action uses an older amount setup (…). It still works and decides the amount, so Amount and Unit are off.</em> It keeps working. <strong>Use the formula instead</strong> switches it to the Value step's number.</p>
+</details>
+
+<h2>How actions follow each other</h2>
+
+<p>Actions run top to bottom. Each one starts its <strong>Start after</strong> seconds after the one before it <em>starts</em>, not after it finishes. So in the rule above, the text is written and the banner appears at 0 s, and the Pop plays at 0.5 s while the banner is still on screen. <strong>What happens</strong> shows those times.</p>
+
+<ul>
+  <li><strong>Show for a few seconds</strong> keeps its own hide timer. A later action's <strong>Start after</strong> doesn't stretch or shorten it. If the rule fires again while the block is still showing, the timer starts over, so the block stays up for the full time again.</li>
+  <li><strong>Wait before acting</strong> delays the whole rule; <strong>Start after</strong> delays one action.</li>
+  <li>To do something after the block has gone, add up the waits: <strong>Show this block</strong>, then <strong>Hide this block</strong> with Start after <code>5</code>, then another action with Start after <code>0.5</code>.</li>
+</ul>
+
+<h2>Test a rule</h2>
+
+<p>You don't have to go live to see a rule work:</p>
+
+<ul>
+  <li><strong>What happens</strong> (in the rule window) updates as you change the rule. It shows the source, each check passing (✓) or failing, the number or text made, and each action with its start time. A line with ⚠ says what is missing, such as an empty text.</li>
+  <li><strong>Test event</strong> is the sample data it uses. Edit it to try another case, such as <code>"alert_type": "raid"</code>; <strong>Reset sample</strong> puts it back. A Stream Deck key rule uses that key's sample data, and a Twitch API rule a sample answer.</li>
+  <li><strong>Send to preview</strong> plays the test event in the Live preview with the rule <em>as it is in the window</em>, saved or not, even a brand-new rule or one that is switched off. Preview opens if it's closed and docks at the right so it doesn't cover the window. The line under the button says what happened, like <em>Sent to Preview at 14:05.</em> A greyed-out button says why under it, for example a live value rule: <em>A live value rule updates by itself in Preview, so there is no event to send.</em></li>
+  <li><strong>▶</strong> on a card does the same for a saved rule: it opens the rule on its Action step and plays its test event in Preview.</li>
+</ul>
+
+<h3>The Live preview's test buttons</h3>
+
+{{shot:spore_rules_preview_mocks|The Live preview after pressing Follow: the follow banner slides in with the follower's name.}}
+
+<p>Click <strong>Preview</strong> at the top right. The <strong>Live preview</strong> window shows the overlay as OBS will, with your unsaved changes, and has a button for each test event:</p>
+
+<ul>
+  <li><strong>Alerts:</strong> a random alert (<em>Random instant alert</em> or <em>Random queue alert</em>, matching the overlay), then one button per alert kind (Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak, Hype train). They send the alert this overlay gets.</li>
+  <li><strong>Other:</strong> other test events for this template, such as the events its blocks and rules use (a poll update, a song change…).</li>
+  <li><strong>Stream Deck:</strong> one button per key in <span class="hx-path"><span>Template settings</span><span>Stream Deck</span></span>, sent with the key's sample data.</li>
+</ul>
+
+<p>Hover a button to see what it sends. When there are many, the button rows scroll. <strong>Size</strong> sets the preview size (matched from OBS when OBS has this overlay; <strong>Reset size</strong> goes back to that), <strong>Zoom</strong>, <strong>Fit</strong> and <strong>100%</strong> scale it, {{icon:refresh}} reloads it, and × or <kbd>Esc</kbd> closes it. Drag the title bar to move the window and its corner to resize it.</p>
+
+<p>If a button says <em>Couldn't send the test event</em>, wait for the preview to finish loading (or reload it) and try again. More in <a href="help:spore_studio_advanced">Live preview</a>.</p>
+
+<h2>Turn off, duplicate or delete a rule</h2>
+
+<ul>
+  <li><strong>Off</strong>: flip the switch on the card (or <strong>On</strong> in the rule window). The card fades and its name gets an <em>Off</em> tag. An off rule stays in the template but never runs on the overlay, and it doesn't count as a Show rule for <a href="#hx-starts-hidden-visibility">Visibility</a>. Turn it back on the same way.</li>
+  <li><strong>Duplicate</strong> (<span class="hx-path"><span>⋯</span><span>Duplicate</span></span>, or <strong>Duplicate</strong> in the window) adds a copy right after it, named <em>Copy of</em> and the rule's name. From the window it saves the rule first, then opens the copy.</li>
+  <li><strong>Delete</strong> asks <em>Delete “…”?</em> (<em>This block stops reacting to it. Undo brings it back.</em>). Click <strong>Delete rule</strong>. Undo (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd>) brings it back.</li>
+</ul>
+
+<h2>Alerts and the alert system</h2>
+
+<p>Every overlay gets alerts in one of two ways, set in <span class="hx-path"><span>Template settings</span><span>General</span></span> under <strong>When an alert is already playing</strong>:</p>
+
+<ul>
+  <li><strong>Wait its turn</strong>: alerts come one at a time from the alert queue (<code>next_alert</code>). Best for most alerts.</li>
+  <li><strong>Play right away</strong>: alerts arrive at once, even while another plays (<code>instant_alert</code>). Best for counters, bars and HUDs.</li>
+</ul>
+
+<p>An alert rule's <strong>React when</strong> (Source step, under Alerts) has three choices: <strong>Automatic (whichever this overlay receives)</strong>, which recipes and new rules use; <strong>The alert plays on stream (queued)</strong>; and <strong>As soon as it arrives</strong>.</p>
+
+<div class="hx-split">
+  <div>
+
+{{shot:spore_rules_alert_warning|A rule set to the queued alert on an overlay that plays alerts right away.}}
+
+  </div>
+  <div>
+    <p>An overlay only gets one of the two. The other choice is marked <em>(this overlay doesn't get it)</em>, and picking it shows <em>⚠ This rule never runs. This overlay is set to “Play right away” in Template settings, so it never gets alerts when they play (queued). Pick another “React when”, or change the alert system.</em> A card with such a rule says so too.</p>
+    <p>When you change <strong>When an alert is already playing</strong>, alert rules move to the new one for you, and a notice says <em>Alert rules updated</em> (for example <em>2 rules now react to alerts that play right away.</em>). This is part of the same Undo step. Rules on <strong>Automatic</strong> already get the right alert and stay as they are.</p>
+  </div>
+</div>
+
+<details class="hx-details">
+  <summary>Which overlays hold the alert queue?</summary>
+  <p>An overlay set to <strong>Wait its turn</strong> answers the alert queue on its own: it holds each alert for the template's duration and while its media plays, then reports it done. Only overlays named in the alert's <code>queue_holders</code> (usually <code>alerts</code>, plus a matching queued channel point template) take part; other overlays just watch. See <a href="help:spore_studio_advanced_js">Custom code</a>.</p>
+</details>
+
+<h2>Show rules and the Motion tab</h2>
+
+<p><strong>Show this block</strong>, <strong>Hide this block</strong>, <strong>Toggle visibility</strong> and <strong>Show for a few seconds</strong> play the entrance and exit set on the block's <strong>Motion</strong> tab. Set the animation once there and every Show rule uses it. In <strong>Show for a few seconds</strong>, <strong>Same as Motion tab</strong> names the one it will use, such as <em>Same as Motion tab (Slide in)</em>.</p>
+
+<p>To play something different for one rule, change that action's <strong>Entrance</strong> or <strong>Exit</strong> to another animation, or to <strong>None</strong> for no animation. The card then says so, like <em>Show for 8 s (enters with bounce)</em>.</p>
+
+<div class="hx-callout hx-important"><p>Older templates: a Show rule saved without its own animation follows the Motion tab too. If such a block used to fade in and now appears at once, set <strong>Entrance</strong> and <strong>Exit</strong> on its Motion tab (for example <strong>Fade</strong>).</p></div>
+
+<h3>The Motion tab</h3>
+
+<div class="hx-split">
+  <div>
+
+{{shot:spore_rules_motion_tab|The Motion tab: slide in, fade out, then a pulse once the entrance finishes.}}
+
+  </div>
+  <div>
+    <p>Open it from the inspector tabs, or with <strong>Animate</strong> on the floating toolbar. Its <strong>Animations</strong> section has:</p>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Entrance</strong></td><td>How the block comes in when a rule shows it: None, Fade, Slide in, Scale in, Bounce, Typewriter, Flip, Zoom, Spring or Blur</td></tr>
+    <tr><td><strong>Exit</strong></td><td>How it leaves when a rule hides it: None, Fade, Slide out, Scale out and the same others</td></tr>
+    <tr><td><strong>Entrance duration (ms)</strong> / <strong>Exit duration (ms)</strong></td><td>How long each takes. Default 300 (1000 ms is 1 second).</td></tr>
+    <tr><td><strong>Delay before entrance (ms)</strong></td><td>Waits this long after Show before the entrance starts</td></tr>
+    <tr><td><strong>Easing</strong></td><td>How the movement speeds up and slows down: <strong>Smooth</strong>, <strong>Slow start</strong>, <strong>Slow finish</strong>, <strong>Slow start and finish</strong> or <strong>Steady</strong> (the same speed all the way)</td></tr>
+    <tr><td><strong>Then play</strong></td><td>Effects that play one after another once the entrance finishes (or when the overlay loads, if the block starts visible). <strong>+ Add effect</strong> adds Bounce, Pulse, Shake, Wobble, Ta-da, Flip, Spring or Glow, each with a length in ms (default 600). Up to 8.</td></tr>
+    <tr><td><strong>Repeat while shown</strong></td><td>Keeps playing the effects until the block hides, with <strong>Pause between repeats (ms)</strong> in between (default 2000)</td></tr>
+    <tr><td><strong>▶ Preview</strong></td><td>Plays the entrance, the effects and the exit on the canvas. With nothing set it says <em>Nothing to preview yet: choose an Entrance or Exit above, or add an effect.</em></td></tr>
+    </tbody>
+    </table></div>
+  </div>
+</div>
+
+<h2>Starts hidden (Visibility)</h2>
+
+<div class="hx-split">
+  <div>
+
+{{shot:spore_rules_visibility|Design tab, Visibility: Auto keeps this block hidden until a Show rule runs.}}
+
+  </div>
+  <div>
+    <p>A block that a rule shows should not sit on screen before the rule runs. <span class="hx-path"><span>Design</span><span>Visibility</span><span>On overlay load</span></span> decides:</p>
+    <ul>
+      <li><strong>Auto</strong> (the default): hidden while the block has a rule that is on with <strong>Show this block</strong> or <strong>Show for a few seconds</strong> (<em>Auto: hidden until a Show rule runs</em>), visible otherwise (<em>Auto: visible (no Show rule turned on)</em>).</li>
+      <li><strong>Start hidden until shown</strong> or <strong>Start visible</strong>: you choose.</li>
+    </ul>
+    <p>The Behavior tab reminds you: <em>A rule shows this block, so it starts hidden on the overlay.</em> On the canvas, a block that starts hidden is drawn faded so you can still click and edit it.</p>
+  </div>
+</div>
+
+<h2>How rules behave on stream</h2>
+
+<ul>
+  <li>Every rule that is on runs on its own; several rules can react to the same event.</li>
+  <li><strong>Replays</strong>: when you replay an alert from the Activity Feed, rules play their visuals again (show, animations, sounds), but they never add list rows again or count again, so totals stay right.</li>
+  <li><strong>Show for a few seconds</strong> that fires again while the block is showing starts its timer over.</li>
+  <li>Alert kind and tier checks only apply to alerts; other events in the same rule pass them.</li>
+  <li>A rule whose Stream Deck key was removed keeps the key source with no key and never moves to another key by itself. Its card says <em>Its Stream Deck key was removed — pick another key.</em> Removing a key warns first, for example <em>1 rule uses this key. It stays, but won't run until you pick another key.</em> See <a href="help:spore_studio_streamdeck">Stream Deck keys</a>.</li>
+</ul>
+
+<h2>Examples</h2>
+
+<details class="hx-details">
+  <summary>Show a follow banner for 5 seconds with a fade</summary>
+  <p>Easiest: the <strong>Show on follow</strong> recipe. By hand: <strong>+ New rule</strong>. Source: <strong>Events</strong> › <strong>Alerts</strong> › <strong>Follow</strong> (React when <strong>Automatic</strong>). Action: <strong>Show for a few seconds</strong>, <strong>Seconds</strong> <code>5</code>. Then on the <strong>Motion</strong> tab set <strong>Entrance</strong> and <strong>Exit</strong> to <strong>Fade</strong>. Visibility <strong>Auto</strong> keeps the banner hidden until then.</p>
 </details>
 
 <details class="hx-details">
-  <summary>Write the alert's username into a text block</summary>
-  <p>Action <strong>Set text content</strong>, Payload field <code>username</code>. To show a fixed message instead, leave Payload field blank and type it in Literal text, such as <code>Welcome to the stream!</code></p>
-</details>
-
-<details class="hx-details">
-  <summary>Pop up somewhere random in the lower part of the canvas</summary>
-  <p>Action <strong>Randomize position within bounds</strong>: X min <code>0</code>, X max <code>-1</code>, Y min <code>400</code>, Y max <code>-1</code>.</p>
-</details>
-
-<details class="hx-details">
-  <summary>Add bits to a counter</summary>
-  <p>Event <strong>Alert (instant)</strong>, <strong>Only when…</strong> → <strong>Add a filter</strong> → Alert type = <code>bit</code>. Action <strong>Adjust counter</strong>: Counter id <code>bit_count</code>, Operation <code>increment</code>, Delta kind <code>data_source</code>, Data source id <code>alert.amt_cheered</code>.</p>
-  <p>For "add this field on this alert", a Counter block's <a href="help:spore_studio_counters">Data feed</a> is usually simpler. Use <strong>Adjust counter</strong> when the change is part of a chain or comes from another trigger, such as a Stream Deck key.</p>
+  <summary>Thank the follower by name</summary>
+  <p>On a Text block: Source <strong>Alerts</strong> › <strong>Follow</strong>. Value: on the text tab type <code>Thanks for the follow, </code>, click the <strong>Username</strong> chip and type <code>!</code>. Action: <strong>Replace this text</strong> (<strong>Text</strong>: <strong>Use the Value step's text</strong>), then <strong>Show for a few seconds</strong>. For just the name, the <strong>Latest follower</strong> or <strong>Name of whoever triggered any alert</strong> recipe does it.</p>
 </details>
 
 <details class="hx-details">
   <summary>Show, shake, then hide</summary>
-  <p>Action <strong>Show element</strong>. <em>Then, step 1</em>: delay <code>200</code>, <strong>Play CSS class animation</strong> <code>sporeShake</code>. <em>Then, step 2</em>: delay <code>3000</code>, <strong>Hide element</strong>.</p>
+  <p>Actions: <strong>Show this block</strong>; <strong>Play an animation</strong>, <strong>Animation</strong> <strong>Shake</strong>, Start after <code>0.2</code>; <strong>Hide this block</strong>, Start after <code>3</code>. The hide comes 3 seconds after the shake starts.</p>
 </details>
 
-<h2>Chained actions</h2>
+<details class="hx-details">
+  <summary>Pop up somewhere random in the lower part of the canvas</summary>
+  <p>Actions: <strong>Jump to a random spot</strong> with Left edge from <code>0</code>, Left edge up to <code>-1</code>, Top edge from <code>400</code>, Top edge up to <code>-1</code>; then <strong>Show this block</strong> (Start after <code>0</code>).</p>
+</details>
 
-<p>Click {{icon:add}} <strong>Add chained step</strong> at the bottom of <strong>2 Do this</strong> to run more actions after the main one, up to 15 steps. Each step is titled <em>Then, step N</em> and has <strong>Delay before this step (ms)</strong> and its own <strong>Action</strong>.</p>
+<details class="hx-details">
+  <summary>Add bits to a counter from another block</summary>
+  <p>On a Counter block, the <strong>Add up bits</strong> recipe does it. From any other block: Source <strong>Alerts</strong> › <strong>Bits</strong>. Value: the formula <code>{amt_cheered}</code> (click <strong>Bits cheered</strong>). Action: <strong>Change a counter</strong>, pick the <strong>Counter</strong>, <strong>What to do</strong> <strong>Add</strong>, <strong>Amount</strong> <strong>Value from the formula</strong>. See <a href="help:spore_studio_counters">Counters</a>.</p>
+</details>
 
-<div class="hx-callout hx-note"><p>The delay counts from when the previous step starts, not from when its animation ends. A <strong>Show for N seconds</strong> step runs its own hide timer, separate from the chain delays.</p></div>
+<details class="hx-details">
+  <summary>Show or hide a block with a Stream Deck key</summary>
+  <p>Make a key in <span class="hx-path"><span>Template settings</span><span>Stream Deck</span></span> (or click <strong>Add a Stream Deck key…</strong> in the rule). Then use the <strong>Show or hide with a Stream Deck key</strong> recipe, or: Source tab <strong>Stream Deck key</strong>, click the key; Action <strong>Toggle visibility</strong>. Test it with the key's button in the Live preview.</p>
+</details>
 
-<h2>Twitch API bindings</h2>
+<h2>Twitch API rules</h2>
 
-<p>Pick <strong>Twitch API call (response)</strong> as the event in <strong>1 When</strong> to have the overlay call the Twitch Helix API once after it connects, then run the action when the answer matches.</p>
+<p>For advanced setups: the <strong>Twitch API</strong> source tab makes the overlay ask Twitch for something once, right after it connects, and runs the rule when Twitch answers. You need to know the Twitch Helix address you want.</p>
 
-<figure class="hx-figure hx-static">
-  <div class="hm hm-ss hm-ss-narrow">
-    <div class="hm-ss-body hm-ss-inspector-only">
-      <div class="hm-ss-right">
-        <div class="hm-ss-section">
-          <div class="hm-ss-card">
-            <div class="hm-ss-flow">
-            <div class="hm-ss-flow-head"><span class="hm-ss-badge">1</span>When</div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Event</span><span class="hm-ss-input hm-ss-sel">Twitch API call (response)</span></div>
-            <div class="hm-ss-sub">Twitch API request</div>
-            <span class="hm-ss-hint">Emitted once after the socket connects (same pattern as standalone templates). URL must start with https://api.twitch.tv/. requestId is fixed for this binding and applied to response filters automatically.</span>
-            <div class="hm-ss-row"><span class="hm-ss-label">Endpoint</span><span class="hm-ss-input">https://api.twitch.tv/helix/users</span></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">Method</span><span class="hm-ss-input hm-ss-sel">GET</span></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">JSON parameters (query)</span><span class="hm-ss-input hm-ss-area">{"login":"someone"}</span></div>
-            <div class="hm-ss-row"><span class="hm-ss-label">JSON body</span><span class="hm-ss-input hm-ss-area is-placeholder">Optional JSON object body for POST / PUT / PATCH</span></div>
-            <div class="hm-ss-sub">Response filters</div>
-            <div class="hm-ss-pair"><span class="hm-ss-input">success</span><span class="hm-ss-input">true</span></div>
-            <span class="hm-ss-btn hm-ss-sm" style="align-self:flex-start">+ Add filter</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+<ul>
+  <li><strong>Endpoint</strong> (must start with <code>https://api.twitch.tv/</code>, for example <code>https://api.twitch.tv/helix/users</code>), <strong>Method</strong> (<code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code>), and optional <strong>JSON parameters (query)</strong> and <strong>JSON body</strong>, such as <code>{"login":"someone"}</code>.</li>
+  <li>Check the answer on the <strong>Filter</strong> step, for example <em>Worked is yes</em>.</li>
+  <li>Use part of the answer by its path in a text or formula, like <code>{data.data.0.display_name}</code> for the first user's display name. A Data display can show it too with the live value <strong>Twitch API response field</strong>.</li>
+</ul>
+
+<p>Each such rule asks with its own fixed request id (shown in the tooltip on the Source step), so it only reacts to its own answer. Details: <a href="help:spore_studio_data_feed">Rules in depth</a>. For calls outside rules, see <a href="help:spore_studio_advanced_js">Custom code</a>.</p>
+
+<h2>Older templates</h2>
+
+<p>Templates made before rules and Live data were merged are upgraded when you open them. They keep working the same on stream:</p>
+
+<ul>
+  <li>Old rules (bindings) and Live data both become rules in this list. Old rules come first and get a name from what they do, such as <em>On follow: show for a few seconds, play an animation</em> or <em>With a Stream Deck key: toggle visibility</em>. Rename them in the rule window.</li>
+  <li>Old rules' later steps and waits become actions with <strong>Start after</strong>; a Stream Deck key or Twitch API rule keeps its key or request.</li>
+  <li>Blocks keep showing or hiding when the overlay loads as they did before. Where the new <strong>Auto</strong> would change that, the old choice is kept as <strong>Start hidden until shown</strong> or <strong>Start visible</strong>.</li>
+  <li>Show rules use the Motion tab's entrance and exit (see the note in <a href="#hx-show-rules-and-the-motion-tab">Show rules and the Motion tab</a>).</li>
+</ul>
+
+<div class="hx-split">
+  <div>
+
+{{shot:spore_rules_switched_off|An old rule that listened to the queued alert on an overlay that plays alerts right away: switched off, with the reason.}}
+
   </div>
-  <figcaption>The request and response filter fields for a Twitch API binding.</figcaption>
-</figure>
+  <div>
+    <p>An old rule that listened to the alert this overlay never gets (a <strong>Wait its turn</strong> alert on a <strong>Play right away</strong> overlay, or the other way round) never ran. It is switched off on upgrade and says <em>Switched off because this overlay doesn't get this alert. Pick the other alert under Source, or change the alert system, then turn it on.</em> Open it, set <strong>React when</strong> to <strong>Automatic (whichever this overlay receives)</strong>, save, and turn it on.</p>
+  </div>
+</div>
 
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Field</th><th>Purpose</th></tr></thead>
-<tbody>
-<tr><td><strong>Endpoint</strong></td><td>Full Helix URL. Must start with <code>https://api.twitch.tv/</code>.</td></tr>
-<tr><td><strong>Method</strong></td><td><code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code></td></tr>
-<tr><td><strong>JSON parameters (query)</strong></td><td>Optional JSON object added to the URL as query parameters</td></tr>
-<tr><td><strong>JSON body</strong></td><td>Optional JSON body for POST, PUT and PATCH</td></tr>
-<tr><td><strong>Response filters</strong></td><td>Rows of payload field and value. Values are read as JSON (<code>true</code>, <code>false</code>, numbers). Leave a key empty to ignore the row, or a value empty to match any.</td></tr>
-</tbody>
-</table></div>
+<h2>Event reference</h2>
 
-<p>Spore Studio gives each binding a fixed <code>requestId</code> (like <code>spore_tw_elementId_0</code>) and adds it to the filters, so the binding only reacts to its own answer. For calls outside bindings, see <a href="help:spore_studio_advanced_js">Advanced JS</a>.</p>
+<details class="hx-details">
+  <summary>Every event on the Events tab, with its technical name and main details</summary>
+  <div class="hx-table-wrap"><table>
+  <thead><tr><th>Group</th><th>On the Events tab</th><th>Technical name</th><th>Runs when</th><th>Main details</th></tr></thead>
+  <tbody>
+  <tr><td>Alerts</td><td>Any alert, Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Channel points, Hype train, Watch streak</td><td><code>next_alert</code> (queued) / <code>instant_alert</code> (right away)</td><td>An alert takes its turn in the queue / arrives</td><td>Alert type, Username, Message, Amount, Currency, Sub tier, Cumulative months, Raider count, Bits cheered, Quantity, Gift sub quantity, Gift recipient, Point reward name, Watch streak, Hype train level, Hype train total</td></tr>
+  <tr><td>Twitch</td><td>Hype train update</td><td><code>hype_train_active</code></td><td>A Twitch hype train starts, goes up a level or ends</td><td>Stage, Running, Level, Progress toward the next level, Conductor</td></tr>
+  <tr><td>Twitch</td><td>Twitch goal started / progress / ended, Twitch goal (current state)</td><td><code>twitch_goal_begin</code>, <code>twitch_goal_progress</code>, <code>twitch_goal_end</code>, <code>twitch_goal_sync</code></td><td>Your Twitch goal changes</td><td>Goal type, Description, Current amount, Target amount, Percent of target, Achieved</td></tr>
+  <tr><td>Twitch</td><td>Poll update / Poll ended</td><td><code>poll_state</code> / <code>poll_ended</code></td><td>A chat poll starts, gets a vote or changes / is stopped or runs out</td><td>Status, Total votes, Options, Winners</td></tr>
+  <tr><td>Twitch</td><td>Prediction update / Prediction ended</td><td><code>prediction_state</code> / <code>prediction_ended</code></td><td>A prediction starts, gets channel points, locks or ends / is paid out or refunded</td><td>Status, Question, Outcomes, Total points, Winning outcome id</td></tr>
+  <tr><td>Twitch</td><td>Ad schedule update</td><td><code>ad_schedule_update</code></td><td>Every few seconds while the ad manager is on</td><td>State, Seconds to the next ad, Ad length (seconds), Seconds left in the break</td></tr>
+  <tr><td>Chat</td><td>Chat message (Twitch)</td><td><code>new-message</code></td><td>Someone writes in your Twitch chat</td><td>Username, Message text, Username color, Badges, Emotes, Message type, User ID</td></tr>
+  <tr><td>Chat</td><td>Chat message (connector)</td><td><code>chat_add_message</code></td><td>A connector, bot or Stream Deck key posts into the chat overlay</td><td>Username, Message text, Moderator</td></tr>
+  <tr><td>Chat</td><td>Chat moderation event</td><td><code>message_moderation</code></td><td>A moderator deletes a message or times someone out</td><td>Action, User ID, Message ID</td></tr>
+  <tr><td>Chat</td><td>Chat banner</td><td><code>chat_display_banner</code></td><td>A banner shows on the chat overlay</td><td>Message, Duration, Permanent, Source</td></tr>
+  <tr><td>Spotify &amp; songs</td><td>Now playing (Spotify)</td><td><code>spotify_data_update</code></td><td>The Spotify song changes</td><td>Track name, Artist, Album art URL, Progress (percent)</td></tr>
+  <tr><td>Spotify &amp; songs</td><td>Song requests update</td><td><code>song_requests_update</code></td><td>A request is added, starts, is skipped or removed</td><td>Song, Artist, Requested by, Requests waiting</td></tr>
+  <tr><td>Heart rate</td><td>Heart rate update</td><td><code>heart_rate_update</code></td><td>About once a second</td><td>Heart rate (BPM), Lowest this session, Highest this session, Average this session</td></tr>
+  <tr><td>Chatbot games &amp; Q&amp;A</td><td>Mini-game update, Q&amp;A update, Viewer queue update</td><td><code>minigame_update</code>, <code>qa_update</code>, <code>viewer_queue_update</code></td><td>A chat game, the Q&amp;A queue or the viewer queue changes</td><td>Game, Stage, Players, Winners / Question, Asked by / People waiting, Playing now</td></tr>
+  <tr><td>Chatbot games &amp; Q&amp;A</td><td>Giveaway started, Giveaway entry, Giveaway entries closed, Giveaway cleared, Giveaway state, Giveaway winner</td><td><code>giveaway_start</code>, <code>giveaway_entry</code>, <code>giveaway_stop</code>, <code>giveaway_clear</code>, <code>giveaway_sync</code>, <code>giveaway_winner</code></td><td>Entries open, a viewer joins, entries close, a new giveaway clears them, the overlay loads (or someone is removed), winners are drawn</td><td>Keyword, Username, Pool size, Pool entries (newest first), Winners</td></tr>
+  <tr><td>Games tracker &amp; Steam</td><td>Games Tracker change, Games Tracker game, Games Tracker games (reply), Games Tracker totals</td><td><code>game_tracker_event</code>, <code>game_tracker_game</code>, <code>game_tracker_games</code>, <code>game_tracker_update</code></td><td>The Games Tracker finds a change or syncs</td><td>What happened, Game, Platform, Completion (percent)</td></tr>
+  <tr><td>Games tracker &amp; Steam</td><td>Steam game &amp; achievements / Steam achievement unlocked</td><td><code>steam_data_update</code> / <code>steam_achievement_unlocked</code></td><td>Your Steam info updates / an achievement unlocks</td><td>Game name, Achievements unlocked / Achievement name, Description</td></tr>
+  <tr><td>Stream &amp; alerts system</td><td>Instant replay</td><td><code>instant_replay</code></td><td>Instant replay saves a clip from OBS</td><td>Video address, File name</td></tr>
+  <tr><td>Stream &amp; alerts system</td><td>Alerts paused, Alerts resumed, Pause status update</td><td><code>alerts_paused</code>, <code>alerts_resumed</code>, <code>pause_status_update</code></td><td>You pause or resume alerts (the last one also when Mycelian starts)</td><td>Paused</td></tr>
+  <tr><td>Stream &amp; alerts system</td><td>Refresh alerts</td><td><code>refresh-alerts</code></td><td>Your alert settings change</td><td>(none)</td></tr>
+  <tr><td>Other events</td><td>Timer finished, Counter changed, Goal reached, and results of your other templates, such as <em>Poll – Result (Poll1)</em></td><td><code>timer_finished</code>, <code>counter_changed</code>, <code>goal_reached</code>, <code>poll_result</code>, <code>prediction_result</code>, <code>roulette_result</code>…</td><td>Another template's block finishes, changes or has a result</td><td>Template name, Block id, and the output's own details (Value, Winners…)</td></tr>
+  </tbody>
+  </table></div>
+  <p>To react to one particular template's result, the <strong>Another template</strong> source tab is easier: it lists each template's outputs by name. Save the other template first so its outputs are listed. See <a href="help:spore_studio_data_feed">Template outputs</a>.</p>
+</details>
 
 <h2>Legacy templates</h2>
 
-<p>Hand-written templates manage their own websocket code. Their Bindings tab says <em>Legacy templates manage their own websocket bindings inside the hand-authored HTML — bindings are not editable here.</em> See <a href="help:spore_studio_advanced">Legacy templates</a>.</p>
+<p>Hand-written templates manage their own events. Their Behavior tab says <em>This is a legacy template: what its blocks react to is written in the template's own HTML file, so its rules can't be edited here.</em> See <a href="help:spore_studio_advanced">Legacy templates</a>.</p>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_examples">{{icon:menu_book}}<span><strong>Examples and recipes</strong><span class="hx-card-text">Complete binding walkthroughs</span></span></a>
-  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:rss_feed}}<span><strong>Data feeds</strong><span class="hx-card-text">Drive blocks from live data</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_feed">{{icon:tune}}<span><strong>Rules in depth</strong><span class="hx-card-text">Source, Filter and Value in detail</span></span></a>
+  <a class="hx-card" href="help:spore_studio_examples">{{icon:menu_book}}<span><strong>Examples and recipes</strong><span class="hx-card-text">Complete overlays, step by step</span></span></a>
+  <a class="hx-card" href="help:spore_studio_streamdeck">{{icon:grid_view}}<span><strong>Stream Deck keys</strong><span class="hx-card-text">Keys that run rules</span></span></a>
   <a class="hx-card" href="help:connector_examples">{{icon:cable}}<span><strong>Connector examples</strong><span class="hx-card-text">Send chat_add_message and more</span></span></a>
 </div>

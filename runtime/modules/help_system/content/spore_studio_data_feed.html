@@ -1,184 +1,294 @@
-<p class="hx-lead">Every block in Spore Studio gets live data the same way: through its <strong>Data feed</strong> section. A feed listens for something, keeps the items you want, shapes the text, and tells the block what to do with each one. Only the last step differs between a list, a wheel, a counter or a timer.</p>
+<p class="hx-lead">Every rule on a block's <strong>Behavior</strong> tab opens in the same window with four steps: <strong>Source</strong> (what starts it), <strong>Filter</strong> (which ones count), <strong>Value</strong> (the number or text it makes) and <strong>Action</strong> (what the block does). This page explains the first three steps in depth, plus the test panel, the ⚠ messages and template outputs.</p>
 
 <div class="hx-meta">
-  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Properties</span><span>Data feed</span></span></span>
+  <span>{{icon:schedule}} About 10 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Behavior</span><span>Rules</span></span></span>
 </div>
 
-<figure class="hx-figure hx-static">
-  <div class="hm hm-ssb">
-    <div class="hm-ssb-timeline">
-      <span><b>1. When it runs</b><small>Event, live value or another template's output</small></span>
-      <span><b>2. Which ones to keep</b><small>Alert type, field rules, users, rate limits</small></span>
-      <span><b>3. What it says</b><small>Fields, token template, prefix, decimals</small></span>
-      <span><b>4. Timing</b><small>Delay before the block updates</small></span>
-      <span><b>5. Update this block</b><small>Add a row, spin, add to counter, show…</small></span>
-    </div>
-  </div>
-  <figcaption>The five parts of a feed card, in the order they run.</figcaption>
-</figure>
+<p>New to rules? Start with <a href="help:spore_studio_bindings">Rules</a>: it covers the Rules list, adding a rule, recipes, the Action step and every action. Older versions had two systems, rules on the Behavior tab and <em>Live data</em> feeds on the Design tab. They are now one list called <strong>Rules</strong>, and older templates are upgraded when they open (see <a href="#hx-older-templates-are-upgraded-for-you">Older templates are upgraded for you</a>).</p>
 
-<p>A block can have several feeds. Add one with <strong>+ Add feed</strong>. A new feed listens to <strong>Alert (instant)</strong> and <strong>Alert (queue)</strong>, except on a Poll (<strong>Poll update</strong>, <strong>Poll ended</strong>), Now playing (<strong>Now playing (Spotify)</strong>) and Confetti (<strong>Giveaway winner</strong>). Nothing is sent to other blocks; each feed only changes its own block.</p>
+<h2>The rule window at a glance</h2>
 
-<h2>A feed card</h2>
+{{shot:spore_ruledepth_source_events|The rule window on the Source step: a Counter's rule that adds up bits.}}
 
-<div class="hx-split">
-  <div>
-    <figure class="hx-figure">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-card">
-          <div class="hm-ssb-card-head">
-            <span class="hm-switch is-on"><i></i></span><span class="hm-marker" data-n="1"></span>
-            <span class="hm-ssb-in hm-ssb-title is-ph">Feed 1</span>
-            <span class="hm-ssb-btn is-sm">Copy</span><span class="hm-ssb-btn is-sm">Remove</span>
-          </div>
-          <span class="hm-ssb-summary">Alert (instant), Alert (queue)  →  Add a row</span>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">1. When it runs</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Run when</label><span class="hm-ssb-in hm-ssb-sel">An event (alert, chat, giveaway...)</span></div>
-              <div class="hm-ssb-fr"><label>Events</label>
-                <div class="hm-ssb-checks">
-                  <span class="hm-switch is-on"><i></i>Alert (queue)</span>
-                  <span class="hm-switch is-on"><i></i>Alert (instant)</span>
-                  <span class="hm-switch"><i></i>Giveaway entry</span>
-                  <span class="hm-switch"><i></i>Chat message (Twitch)</span>
-                  <span class="hm-ssb-hint">… every registry event</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">2. Which ones to keep</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Alert type</label><span class="hm-ssb-in hm-ssb-sel">Bits</span></div>
-              <div class="hm-ssb-fr"><label>Sub tier</label><span class="hm-ssb-in hm-ssb-sel">Any</span></div>
-              <div class="hm-ssb-fr"><label>More filters</label>
-                <div class="hm-ssb-rule"><span class="hm-ssb-in hm-ssb-sel">amt_cheered</span><span class="hm-ssb-in hm-ssb-sel">is at least</span><span class="hm-ssb-in">100</span><span class="hm-ssb-btn is-sm">Remove</span></div>
-              </div>
-              <span class="hm-ssb-btn is-sm">+ Add filter</span>
-              <div class="hm-ssb-fr"><label>Only these users</label><span class="hm-ssb-in is-ph"></span></div>
-              <div class="hm-ssb-fr"><label>Ignore these users</label><span class="hm-ssb-in">nightbot, streamelements</span></div>
-              <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Cooldown (ms)</label><span class="hm-ssb-in">0</span></div>
-                <div class="hm-ssb-fr"><label>Max per minute</label><span class="hm-ssb-in">0</span></div>
-              </div>
-              <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Ignore repeats for (ms)</label><span class="hm-ssb-in">0</span></div>
-                <div class="hm-ssb-fr"><label>Skip the first</label><span class="hm-ssb-in">0</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="hm-expansion hm-ssb-part is-open">
-            <div class="hm-expansion-head">3. What it says</div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Main text field</label><span class="hm-ssb-in hm-ssb-sel">username</span></div>
-              <div class="hm-ssb-fr"><label>Number field</label><span class="hm-ssb-in hm-ssb-sel">amt_cheered</span></div>
-              <div class="hm-ssb-fr"><label>Template <span class="hm-marker" data-n="2"></span></label>
-                <span class="hm-ssb-in">{username} - {value|number} bits</span>
-                <div class="hm-ssb-pair"><span class="hm-ssb-in hm-ssb-sel is-ph">Insert a field...</span><span class="hm-ssb-in hm-ssb-sel is-ph">Insert a format...</span></div>
-              </div>
-              <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Prefix</label><span class="hm-ssb-in is-ph"></span></div>
-                <div class="hm-ssb-fr"><label>Suffix</label><span class="hm-ssb-in is-ph"></span></div>
-              </div>
-              <div class="hm-ssb-pair">
-                <div class="hm-ssb-fr"><label>Decimals</label><span class="hm-ssb-in is-ph"></span></div>
-                <div class="hm-ssb-fr"><label>If a field is missing</label><span class="hm-ssb-in is-ph"></span></div>
-              </div>
-              <span class="hm-ssb-preview">Looks like: sample - 42 bits</span>
-            </div>
-          </div>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">4. Timing</div>
-            <div class="hm-expansion-body"><div class="hm-ssb-fr"><label>Delay (ms)</label><span class="hm-ssb-in">0</span></div></div>
-          </div>
-          <div class="hm-expansion hm-ssb-part">
-            <div class="hm-expansion-head">5. Update this block <span class="hm-marker" data-n="3"></span></div>
-            <div class="hm-expansion-body">
-              <div class="hm-ssb-fr"><label>Update this block</label><span class="hm-ssb-in hm-ssb-sel">Add a row</span></div>
-              <span class="hm-ssb-hint">Adds one row for every matching item. Placement, row limit, lifetime and animations are set in the List section.</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>A List block's feed. Click the numbered parts to open them.</figcaption>
-    </figure>
-  </div>
-  <div>
-    <ol class="hx-annotations">
-      <li data-n="1">The switch turns the feed off without deleting it. The name box is optional. <strong>Copy</strong> duplicates the feed below itself.</li>
-      <li data-n="2">The template is built from payload fields. Empty uses the main text field. The <strong>Looks like</strong> line fills it with sample values.</li>
-      <li data-n="3">The only part that changes per block. See <strong>Targets</strong> below.</li>
-    </ol>
-    <p>The one-line summary under the name shows the source and the target, so you can read a block's feeds without opening them.</p>
-    <p>Fields in parts 2 and 3 follow the events you turned on in part 1. <strong>Alert type</strong> and <strong>Sub tier</strong> appear only for alert events. <strong>Split into rows</strong> appears only when a chosen event carries a list, such as giveaway winners.</p>
-  </div>
-</div>
+<ol>
+  <li>The Source tabs: <strong>Events</strong>, <strong>A live value</strong>, <strong>Another template</strong>, <strong>Stream Deck key</strong> and <strong>Twitch API</strong>.</li>
+  <li>Event groups, with <strong>Search events</strong> on top. <em>Alerts (on)</em> means alerts are picked.</li>
+  <li><strong>React when</strong>: when an alert starts the rule.</li>
+  <li><strong>Listening to:</strong> what the rule hears. Click ✕ on a chip to stop listening to it.</li>
+</ol>
 
-<h2>1. When it runs</h2>
+<p>The window is titled <strong>Rule</strong>, <em>for Counter “bit_counter”</em>. The step rail under the name shows each step with a short summary, ✓ when it's ready and ⚠ when something is missing. Click a step, or use <strong>Next: …</strong> and <strong>‹ Back</strong>. The <strong>Test event</strong> and <strong>What happens</strong> panels stay on the right on every step. Nothing changes until you press <strong>Save rule</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>⌘</kbd>+<kbd>S</kbd> on macOS). The name box, the <strong>On</strong> switch, <strong>Duplicate</strong>, <strong>Delete rule</strong> and <strong>Cancel</strong> are explained in <a href="help:spore_studio_bindings">Rules</a>.</p>
+
+<h2>1. Source: what starts the rule</h2>
+
+<p>The Source step asks <strong>What starts this rule?</strong> A rule can listen to several events and runs once for each one. Make another rule when you want a different setup. <strong>Start from a recipe:</strong> chips at the top fill in every step; if the rule already has a setup, Spore Studio asks first (<em>Replace this rule's setup with “…”?</em>).</p>
+
+<p>A new rule starts with the block's usual source: any alert on most blocks, giveaway winners on Confetti, poll events on a Poll, the Spotify song on Now playing, heart rate on a Live chart, and so on. Switching tabs doesn't change anything until you pick something in the new tab.</p>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
-    <button data-tab="ev" class="is-active">An event</button>
+    <button data-tab="ev" class="is-active">Events</button>
     <button data-tab="val">A live value</button>
-    <button data-tab="out">Another template's output</button>
+    <button data-tab="out">Another template</button>
+    <button data-tab="sd">Stream Deck key</button>
+    <button data-tab="tw">Twitch API</button>
   </div>
   <div class="hx-tab-panel" data-panel="ev">
-    <p><strong>Run when: An event (alert, chat, giveaway...)</strong>. Tick one or more events. The feed runs once per event. Events include <strong>Alert (queue)</strong>, <strong>Alert (instant)</strong>, <strong>Giveaway started</strong>, <strong>Giveaway entry</strong>, <strong>Giveaway entries closed</strong>, <strong>Giveaway cleared</strong>, <strong>Giveaway state</strong>, <strong>Giveaway winner</strong>, <strong>Poll update</strong>, <strong>Poll ended</strong>, <strong>Now playing (Spotify)</strong>, <strong>Refresh alerts</strong>, <strong>Alerts paused</strong>, <strong>Alerts resumed</strong>, <strong>Pause status update</strong>, <strong>Chat message (Twitch)</strong>, <strong>Chat banner</strong>, <strong>Chat message (connector)</strong>, <strong>Chat moderation event</strong> and <strong>Twitch API call (response)</strong>.</p>
-    <p>Feeds only hear events as they happen, with two exceptions so a refreshed overlay is not blank. A template whose feeds listen to any giveaway event asks for <strong>Giveaway state</strong> when it loads and after it reconnects. A Poll asks for the current poll the same way.</p>
-    <p>In <a href="help:spore_studio_advanced">Preview</a>, the <strong>Poll update</strong> and <strong>Poll ended</strong> mock buttons send a sample four-option poll, and <strong>Giveaway state</strong> sends a pool of demo names, so you can style a poll or giveaway without running one.</p>
+    <p>Events are grouped on the left: <strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong> and <strong>Other events</strong>. A group with picked events shows how many, such as <em>Chat (1)</em>. <strong>Search events</strong> looks through all of them. Click an event card to listen to it; click it again to stop.</p>
+    <p><strong>Alerts</strong> shows alert kinds as cards: <strong>Any alert</strong>, <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>, <strong>Bits</strong>, <strong>Raid</strong>, <strong>Donation</strong>, <strong>Channel points</strong>, <strong>Hype train</strong> and <strong>Watch streak</strong>. Pick one or several; <strong>Any alert</strong> lets every kind through. <strong>React when</strong> then appears (see <a href="#hx-alerts-and-react-when">Alerts and “React when”</a>).</p>
+    <p>Results your other templates send also appear here, under <strong>Other events</strong>, named like <em>Bitcounter – Counter changed (Bit counter)</em>. The <strong>Another template</strong> tab picks them more precisely.</p>
   </div>
   <div class="hx-tab-panel" data-panel="val">
-    <p><strong>Run when: A live value (a data source)</strong>. Pick a <strong>Data source</strong> such as a session statistic or another counter, then:</p>
+
+{{shot:spore_ruledepth_source_value|A live value: the stream's total bits, read again on every alert.}}
+
+    <p>Reads a value instead of waiting for an event. Pick it under <strong>Live value</strong> (<em>Choose a live value…</em>). The list is grouped: <strong>From the alert</strong> (Amount, Bits cheered, Username…), <strong>Alerts</strong>, <strong>Chat</strong>, <strong>Chat added by Connectors</strong>, <strong>Saved data</strong> (<em>A value saved in the Database</em>), <strong>This stream's totals</strong> (<em>A total from this stream</em>), <strong>This template</strong> (<em>Another counter in this template</em>, <em>A Source Settings value</em>) and <strong>Twitch API</strong> (<em>Part of a Twitch API answer</em>). Some ask one more thing, such as <strong>Which total</strong>.</p>
+    <p>Then choose when to read it:</p>
     <ul>
-      <li><strong>Re-read every (ms)</strong>: poll the value. <code>0</code> reads only when a checked event fires.</li>
-      <li><strong>Re-read on events</strong>: read again whenever a checked event fires.</li>
+      <li><strong>Re-read every</strong> … seconds: on a timer. <code>0</code> reads it only on the events below.</li>
+      <li><strong>Re-read on events</strong>: <strong>Choose events</strong> opens a list to tick, such as <strong>Alert (instant)</strong>; <strong>Done</strong> closes it and <strong>Change</strong> opens it again.</li>
     </ul>
-    <p>The sources are listed in <a href="help:spore_studio_data_sources">Data Sources</a>.</p>
+    <p>The value arrives as <code>{value}</code>. A live value rule only uses the Filter step's checks; alert kinds, tier, users and limits don't apply. Every live value is listed in <a href="help:spore_studio_data_sources">Data sources</a>.</p>
   </div>
   <div class="hx-tab-panel" data-panel="out">
-    <p><strong>Run when: The output of another template</strong>. Pick from <strong>Template output</strong> (for example a roulette or wheel result). Save the other template first so it is listed. You can also type a <strong>Template name</strong> and <strong>Output event</strong>. <strong>Only when</strong> limits it to one field value, for example one wheel in that template.</p>
+
+{{shot:spore_ruledepth_source_template|Another template: confetti when the Poll template's poll ends.}}
+
+    <p>Reacts to a result another template sends, such as a poll's winner, a finished timer or a counter reaching its goal. Pick it under <strong>Template and result</strong> (<em>Choose a template's result…</em>); the list reads <em>Template – Result</em>, for example <em>Poll – Result (Poll1)</em>. Save the other template first so it is listed.</p>
+    <ul>
+      <li><strong>Or type a template name</strong> and <strong>Result name</strong>: for a template or result that isn't in the list. The result name is the one the other template's Outputs list shows.</li>
+      <li><strong>Only when</strong>: optional. A field and the value it must equal, for example one block in that template. Picking from the list fills it in.</li>
+    </ul>
+    <p>See <a href="#hx-template-outputs">Template outputs</a> for what each block sends.</p>
+  </div>
+  <div class="hx-tab-panel" data-panel="sd">
+
+{{shot:spore_ruledepth_source_streamdeck|Stream Deck key: the rule runs when “Add 100 bits” is pressed.}}
+
+    <p>Runs when a key is pressed on your Stream Deck. Each of the template's keys is a card with its name and what it sends (<em>Sends amount</em>, or <em>Sends no extra data</em>). Give each key its own rule.</p>
+    <p><strong>Add a Stream Deck key…</strong> opens <span class="hx-path"><span>Template settings</span><span>Stream Deck</span></span>; the rule waits for you. With no keys yet the tab says <em>This template has no Stream Deck keys yet. Add one in Template settings, then pick it here.</em> Removing a key never moves its rules to another key: they show <em>Its Stream Deck key was removed — pick another key.</em> See <a href="help:spore_studio_streamdeck">Stream Deck</a>.</p>
+  </div>
+  <div class="hx-tab-panel" data-panel="tw">
+
+{{shot:spore_ruledepth_source_twitch|Twitch API: ask Twitch for the follower count and write it into a Text block.}}
+
+    <p>For power users. The overlay asks Twitch once when it connects, and Twitch's answer starts the rule.</p>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Endpoint</strong></td><td>The Twitch Helix address. It must start with <code>https://api.twitch.tv/</code>.</td></tr>
+    <tr><td><strong>Method</strong></td><td><strong>GET</strong>, <strong>POST</strong>, <strong>PUT</strong>, <strong>PATCH</strong> or <strong>DELETE</strong>. Most reads use GET.</td></tr>
+    <tr><td><strong>JSON parameters (query)</strong></td><td>Optional, written like <code>{"login": "name"}</code>. Added to the address.</td></tr>
+    <tr><td><strong>JSON body</strong></td><td>Optional, for POST, PUT and PATCH, written like <code>{"title": "My stream"}</code>.</td></tr>
+    </tbody>
+    </table></div>
+    <p>The answer gives you <strong>Worked</strong> (yes or no), <strong>Answer</strong> and <strong>Error message</strong>. Check <em>Worked is yes</em> on the Filter step. To show part of the answer, write its path in a text or formula: <code>{data.total}</code> for a total, <code>{data.data.0.display_name}</code> for the first user's display name. A Data display can show it too, through the live value <em>Part of a Twitch API answer</em>.</p>
   </div>
 </div>
 
-<h2>2. Filters</h2>
+<h3>Alerts and “React when”</h3>
 
-<p>Besides alert type and tier, events with fixed values (such as chat <strong>Message type</strong>) get their own dropdown. <strong>+ Add filter</strong> adds a field rule. With two or more rules, <strong>Rules must match</strong> chooses <strong>All rules</strong> or <strong>Any rule</strong>.</p>
+<p>Once alert kinds are picked, <strong>React when</strong> decides when the rule runs:</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Text operators</th><th>Number operators</th><th>List and empty</th></tr></thead>
+<thead><tr><th>Choice</th><th>When the rule runs</th></tr></thead>
 <tbody>
-<tr><td>equals<br>does not equal<br>contains<br>does not contain<br>starts with<br>ends with<br>matches regex</td>
-<td>is greater than<br>is at least<br>is less than<br>is at most<br>is between (min,max)</td>
-<td>is one of (comma list)<br>is not one of (comma list)<br>is empty<br>is not empty</td></tr>
+<tr><td><strong>Automatic (whichever this overlay receives)</strong></td><td>Follows <strong>When an alert is already playing</strong> in Template settings: <strong>Wait its turn</strong> overlays run it when the alert plays, <strong>Play right away</strong> overlays as soon as it arrives. Each alert runs the rule once. Best for most rules.</td></tr>
+<tr><td><strong>The alert plays on stream (queued)</strong></td><td>When the alert takes its turn in the alert queue</td></tr>
+<tr><td><strong>As soon as it arrives</strong></td><td>Right away, without waiting for the queue</td></tr>
 </tbody>
 </table></div>
+
+<p>An overlay only gets one of the two. The choice it never gets is marked <em>(this overlay doesn't get it)</em>, and picking it shows a warning, because the rule would never run:</p>
+
+{{shot:spore_ruledepth_alert_miss|Picking the alert this overlay never gets: the rule would never run.}}
+
+<p>Alerts replayed from the Activity Feed run a rule's visuals again (showing, animations, sounds), but never add list rows again or count again.</p>
+
+<h3>Alerts from every platform</h3>
+
+<p>Alerts are matched by kind, whatever platform sent them:</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Arrives as</th><th>Counts as</th></tr></thead>
+<tbody>
+<tr><td>Twitch cheers, Twitch Power-ups, Kick Kicks</td><td><strong>Bits</strong></td></tr>
+<tr><td>Channel point redeems</td><td><strong>Channel points</strong></td></tr>
+<tr><td>Tips (Streamlabs, StreamElements)</td><td><strong>Donation</strong></td></tr>
+<tr><td>Hype train start, progress and end</td><td><strong>Hype train</strong></td></tr>
+</tbody>
+</table></div>
+
+<p>Formulas and checks see the same name, so <code>{alert_type} = "bit"</code> is true for all of them, and a sub tier reads as 1, 2 or 3 even when the platform sends <code>1000</code> or <code>prime</code>. In a <strong>Text</strong>, <code>{alert_type}</code> and <code>{tier}</code> show what the platform sent.</p>
+
+<h3>What the source sends</h3>
+
+<p><strong>This source gives you:</strong> under the picker lists the details the source sends, such as <strong>Username</strong>, <strong>Gift sub quantity</strong> or <strong>Bits cheered</strong>. You use them in the Filter, Value and Action steps; a formula or text writes them as <code>{username}</code>, <code>{gift_qty}</code> or <code>{amt_cheered}</code>. Internal details of the alert system (queue numbers, file paths) are left out.</p>
+
+<p>Rules only hear events as they happen, with a few exceptions so a refreshed overlay isn't blank: rules that listen to giveaway, Steam or Twitch goal events ask for the current state when the overlay loads and after it reconnects. Poll and Prediction blocks ask for the current poll or prediction the same way.</p>
+
+<h2>2. Filter: which ones count</h2>
+
+{{shot:spore_ruledepth_filter|Filter step: Bits only, at least 100 bits, and two bots ignored. The test panel shows each check passing.}}
+
+<ol>
+  <li><strong>Alert kinds</strong>, the same cards as the Source step.</li>
+  <li>A check: a field, a test and a value.</li>
+  <li><strong>What happens</strong> shows each check with the test event: ✓ passes, ✗ stops the rule.</li>
+</ol>
+
+<p>The Filter step asks <strong>Which ones should count?</strong> Only events that pass every check run the rule. Leave it alone to use every event; the rail then reads <em>Everything gets through</em>. Otherwise it sums up the checks, such as <em>Bits only · Bits cheered is at least 100</em>.</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Field</th><th>Effect</th></tr></thead>
 <tbody>
+<tr><td><strong>Alert kinds</strong></td><td>Shown for alert sources. Pick one or more; <strong>Any alert</strong> lets every kind through.</td></tr>
+<tr><td><strong>Sub tier</strong></td><td><strong>Any tier</strong>, <strong>Tier 1</strong>, <strong>Tier 2</strong> or <strong>Tier 3</strong>. Shown when the events send a tier.</td></tr>
+<tr><td>Choice fields</td><td>Fields with a few set values get their own dropdown with <strong>Any</strong>, such as a giveaway's <em>Accepting entries</em> (<strong>Yes</strong> / <strong>No</strong>).</td></tr>
+<tr><td><strong>Checks</strong></td><td><strong>+ Add a check</strong> adds a row: a field (<em>Pick a field…</em>), a test and a value. <strong>Remove</strong> deletes it.</td></tr>
+<tr><td><strong>Match</strong></td><td>With two or more checks: <strong>All checks</strong> or <strong>Any check</strong>.</td></tr>
 <tr><td><strong>Only these users</strong></td><td>Comma-separated names. Empty allows everyone.</td></tr>
-<tr><td><strong>Ignore these users</strong></td><td>Comma-separated names, such as bots</td></tr>
-<tr><td><strong>Cooldown (ms)</strong></td><td>Ignore events sooner than this after the last accepted one</td></tr>
-<tr><td><strong>Max per minute</strong></td><td>Stop accepting past this many per minute. <code>0</code> means no limit.</td></tr>
-<tr><td><strong>Ignore repeats for (ms)</strong></td><td>Drop an identical payload seen again within this time</td></tr>
-<tr><td><strong>Skip the first</strong></td><td>Ignore this many events before reacting</td></tr>
+<tr><td><strong>Ignore these users</strong></td><td>Comma-separated names, such as bots.</td></tr>
+<tr><td><strong>Cooldown</strong></td><td>Seconds. Ignore events sooner than this after the last one that counted. <code>0</code> means no cooldown.</td></tr>
+<tr><td><strong>Max per minute</strong></td><td>Stop accepting events past this many per minute. <code>0</code> means no limit.</td></tr>
+<tr><td><strong>Ignore repeats for</strong></td><td>Seconds. Ignore an event exactly the same as one that came in within this time.</td></tr>
+<tr><td><strong>Skip the first</strong></td><td>Ignore this many events before reacting.</td></tr>
 </tbody>
 </table></div>
 
-<h2>3. Token formatting</h2>
+<ul>
+  <li><strong>Alert kinds and Sub tier only apply to alerts.</strong> A rule that listens to alerts and, say, <em>Giveaway winner</em> checks the kind on the alerts; the giveaway events pass.</li>
+  <li>A Stream Deck key or a Twitch answer sends no user name, so those rules don't show the user fields.</li>
+  <li>A live value rule only uses the checks.</li>
+  <li>Cooldown, max per minute, repeats and skip apply live, not in the test panel.</li>
+</ul>
 
-<p>In <strong>Template</strong>, write <code>{field}</code> or <code>{field|modifier}</code>. Chain modifiers with <code>|</code>. <code>{value}</code> is the <strong>Number field</strong>. <strong>Insert a format...</strong> adds these for you.</p>
+<h3>Check tests</h3>
+
+<p>The test dropdown reads the same words the summaries use. Text is compared without caring about upper or lower case; when both sides are numbers they are compared as numbers.</p>
 
 <div class="hx-table-wrap"><table>
-<thead><tr><th>Modifier</th><th>Example</th><th>Result</th></tr></thead>
+<thead><tr><th>Test</th><th>Passes when the field…</th><th>Value to type</th></tr></thead>
+<tbody>
+<tr><td><strong>is</strong> / <strong>is not</strong></td><td>equals / doesn't equal the value</td><td>Text or a number</td></tr>
+<tr><td><strong>contains</strong> / <strong>does not contain</strong></td><td>has / doesn't have the value in it (for a list: as one of its items)</td><td>Text</td></tr>
+<tr><td><strong>starts with</strong> / <strong>ends with</strong></td><td>begins / ends with the value</td><td>Text</td></tr>
+<tr><td><strong>matches the pattern</strong></td><td>matches a regular expression</td><td>A pattern, like <code>^!join</code></td></tr>
+<tr><td><strong>is greater than</strong>, <strong>is at least</strong>, <strong>is less than</strong>, <strong>is at most</strong></td><td>compares as a number</td><td>A number</td></tr>
+<tr><td><strong>is between</strong></td><td>is a number from the lowest to the highest, both included</td><td>Lowest, highest (like <code>5, 10</code>)</td></tr>
+<tr><td><strong>is one of</strong> / <strong>is not one of</strong></td><td>is / isn't one of the values</td><td>Values, like <code>follow, sub</code></td></tr>
+<tr><td><strong>is empty</strong> / <strong>is not empty</strong></td><td>has nothing / has something</td><td>Nothing</td></tr>
+</tbody>
+</table></div>
+
+<p>A check that can't work as typed shows a ⚠ line under it, such as <em>Check 1: type a number.</em>, <em>pick a field.</em>, or <em>this pattern can't be read</em>. A check with no field yet is skipped, not counted as passing.</p>
+
+<h2>3. Value: the number and text</h2>
+
+<p>The Value step asks <strong>What number (or text) should come out?</strong> It makes the number and the text the actions use. It has two tabs, <strong>Number</strong> and <strong>Text</strong>.</p>
+
+<p>When none of the rule's actions use a number or text (show, hide, confetti…), the step says so and the rail reads <em>Not needed</em>. <strong>Set up a value anyway</strong> opens the editors, for example to use <code>{value}</code> in an action's <strong>Only if</strong>.</p>
+
+{{shot:spore_ruledepth_value_skip|A rule whose actions need no value can skip the Value step.}}
+
+<h3>Number: the formula</h3>
+
+{{shot:spore_ruledepth_value_number|Number tab: the bits formula gives 500 for the test event.}}
+
+<ol>
+  <li>The formula, with each part as a coloured chip under it.</li>
+  <li><em>With the test event = …</em>: the result for the test event, with each step of the math.</li>
+  <li>Chips that add to the formula: <strong>Fields</strong> from the source, <strong>Math</strong> and <strong>Functions</strong>.</li>
+  <li><strong>Keep the result sensible (optional)</strong>.</li>
+</ol>
+
+<p>Type a formula, such as <code>{gift_qty} * 60</code>, or click chips to build it. Hover a field chip to see the name it adds. With no formula the box says <em>No formula: the action gets the event's own number (amount, quantity…).</em> A mistake shows <em>Problem at character …</em> instead of a result.</p>
+
+<ul>
+  <li><strong>Round to</strong>: <strong>As it is</strong>, <strong>Whole numbers</strong>, <strong>1 decimal</strong>, <strong>2 decimals</strong> or <strong>3 decimals</strong>.</li>
+  <li><strong>Never less than</strong> / <strong>Never more than</strong>: the lowest and highest result allowed.</li>
+</ul>
+
+<p>A ⚠ under the result warns when a <code>{field}</code> isn't one the source sends (it reads as blank; check the spelling), when the result is yes or no (use it in an action's <strong>Only if</strong>, or wrap it in <code>if(…, 1, 0)</code>), or when the result is text, which number actions can't count.</p>
+
+<details class="hx-details">
+  <summary>Formula language</summary>
+  <div class="hx-table-wrap"><table>
+  <thead><tr><th>Write</th><th>Meaning</th></tr></thead>
+  <tbody>
+  <tr><td><code>{gift_qty}</code>, <code>{user.name}</code></td><td>A field from the event. Dots reach inside a field, such as <code>{data.total}</code> in a Twitch answer.</td></tr>
+  <tr><td><code>60</code>, <code>1.5</code>, <code>"giftsub"</code></td><td>A number, or text in quotes</td></tr>
+  <tr><td><code>+ - * / %</code> and <code>( )</code></td><td>Math. You can also type × and ÷. <code>%</code> is the remainder.</td></tr>
+  <tr><td><code>= != &gt; &gt;= &lt; &lt;=</code></td><td>Comparisons (<code>==</code> and <code>&lt;&gt;</code> work too). Text compares without caring about upper or lower case.</td></tr>
+  <tr><td><code>and</code>, <code>or</code>, <code>not</code>, <code>true</code>, <code>false</code></td><td>Combine checks</td></tr>
+  </tbody>
+  </table></div>
+  <p>A missing field counts as <code>0</code> in math and as empty text. Dividing by zero gives <code>0</code>, so a formula never breaks the overlay. A formula that is just one field, such as <code>{bpm}</code>, gives no value when the event doesn't have that field.</p>
+</details>
+
+<details class="hx-details">
+  <summary>Functions</summary>
+  <div class="hx-table-wrap"><table>
+  <thead><tr><th>Function (chip)</th><th>What it gives</th></tr></thead>
+  <tbody>
+  <tr><td><code>round(x, d)</code> (round)</td><td>x rounded to d decimals (0 when left out)</td></tr>
+  <tr><td><code>floor(x)</code> / <code>ceil(x)</code></td><td>x rounded down / up</td></tr>
+  <tr><td><code>abs(x)</code></td><td>x without the minus sign</td></tr>
+  <tr><td><code>min(a, b)</code> / <code>max(a, b)</code> (min / max)</td><td>The smaller / larger value. Takes any number of values.</td></tr>
+  <tr><td><code>clamp(x, lo, hi)</code> (limit between)</td><td>x kept between lo and hi</td></tr>
+  <tr><td><code>pick(x, 1:10, 2:20, else:0)</code> (pick by value)</td><td>Chooses by x: 10 when x is 1, 20 when x is 2, otherwise 0</td></tr>
+  <tr><td><code>if(check, a, b)</code> (if … then … else)</td><td>a when the check is true, otherwise b</td></tr>
+  <tr><td><code>random(a, b)</code> (random between)</td><td>A whole number from a to b</td></tr>
+  <tr><td><code>randomf(a, b)</code></td><td>A decimal number between a and b (no chip; type it)</td></tr>
+  <tr><td><code>number(x, fallback)</code></td><td>x as a number, or the fallback when it isn't one</td></tr>
+  <tr><td><code>len(x)</code></td><td>How many items or letters x has</td></tr>
+  </tbody>
+  </table></div>
+</details>
+
+<h3>Worked examples</h3>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Goal</th><th>Setup</th></tr></thead>
+<tbody>
+<tr><td>Gift subs add a minute each to a subathon (recipe <em>Gift subs add time</em>)</td><td>Alert kind <strong>Gift sub</strong>. Formula <code>{gift_qty} * 60</code>. Action <strong>Add time</strong>, unit seconds. 5 gifts add 5:00.</td></tr>
+<tr><td>New subs add 5, 10 or 25 minutes by tier (recipe <em>New subs add time</em>)</td><td>Alert kinds <strong>Sub</strong>, <strong>Resub</strong>. Formula <code>pick({tier}, 1:300, 2:600, 3:1500, else:300)</code>, unit seconds.</td></tr>
+<tr><td>Bits add 30 seconds per 100 bits (recipe <em>Bits add time</em>)</td><td>Alert kind <strong>Bits</strong>. Formula <code>floor(max({amt_cheered}, {amount}) / 100) * 30</code>. 250 bits add 60 seconds; 99 bits add nothing. <code>max(…)</code> counts platforms that send <code>amount</code> instead of <code>amt_cheered</code>.</td></tr>
+<tr><td>Count subs, with each gift counting (recipe <em>Count subs (gifts count each)</em>)</td><td>Alert kinds <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>. Formula <code>if({alert_type} = "giftsub", {gift_qty}, 1)</code>. Action <strong>Add to this counter</strong>.</td></tr>
+<tr><td>Tips add a minute per unit of currency (recipe <em>Tips add time</em>)</td><td>Alert kind <strong>Donation</strong>. Formula <code>{amount} * 60</code>, unit seconds.</td></tr>
+<tr><td>Only show big cheers</td><td>Alert kind <strong>Bits</strong>. Formula <code>{amt_cheered}</code>, Text <code>{username} cheered {value|number}</code>. Action <strong>Replace this text</strong> with <strong>Only if</strong> <code>{value} &gt;= 1000</code>, or a check <em>Bits cheered is at least 1000</em>.</td></tr>
+<tr><td>Raids add 10 seconds per raider, 1 to 10 minutes</td><td>Alert kind <strong>Raid</strong>. Formula <code>clamp({raider_count} * 10, 60, 600)</code>. Action <strong>Add time</strong>, unit seconds.</td></tr>
+</tbody>
+</table></div>
+
+<h3>Text</h3>
+
+{{shot:spore_ruledepth_value_text|Text tab: the Giveaway entry counter writes “25 entries”.}}
+
+<p><strong>Text</strong> is built from the event, such as <code>{username} gave {value|number}</code>. <code>{value}</code> is the formula result. Add a format after a pipe (see <a href="#hx-text-formats">Text formats</a>). <strong>Insert a field…</strong> (with <em>The formula result</em> first) and <strong>Insert a format…</strong> add them at the cursor. Empty text shows the name, or the number.</p>
+
+<ul>
+  <li><strong>Split into rows</strong> appears when the source sends a list, such as giveaway winners. Each entry runs the actions on its own, for example one list row per winner. <em>(keep as one item)</em> turns it off.</li>
+  <li><strong>If it comes out empty</strong>: text used when the event has nothing to show.</li>
+  <li><strong>Looks like:</strong> previews the text with the test event.</li>
+</ul>
+
+<p>An action can also write its own text instead of this one; that is set on the Action step (see <a href="help:spore_studio_bindings">Rules</a>). The Value step then says which actions write their own text. In an action's text, <code>{nothing}</code> writes nothing, which blanks a text block.</p>
+
+<h3>Text formats</h3>
+
+<p>In a text, write <code>{field}</code> or <code>{field|format}</code>. Chain formats with <code>|</code>.</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Format</th><th>Example</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td><code>number</code></td><td><code>{amount|number}</code></td><td>1,234</td></tr>
 <tr><td><code>compact</code></td><td><code>{total|compact}</code></td><td>1.2K</td></tr>
 <tr><td><code>int</code></td><td><code>{amount|int}</code></td><td>12</td></tr>
 <tr><td><code>decimals:N</code></td><td><code>{amount|decimals:2}</code></td><td>12.00</td></tr>
 <tr><td><code>percent</code></td><td><code>{ratio|percent}</code></td><td>50%</td></tr>
-<tr><td><code>duration</code></td><td><code>{duration|duration}</code></td><td>1:05 (seconds as m:ss)</td></tr>
+<tr><td><code>duration</code></td><td><code>{duration|duration}</code></td><td>1:05 (seconds as m:ss, or h:mm:ss from an hour)</td></tr>
 <tr><td><code>ordinal</code></td><td><code>{index|ordinal}</code></td><td>1st</td></tr>
 <tr><td><code>upper</code> / <code>lower</code> / <code>title</code></td><td><code>{username|upper}</code></td><td>CASEY</td></tr>
 <tr><td><code>trim</code></td><td><code>{message|trim}</code></td><td>Spaces removed from the ends</td></tr>
@@ -190,87 +300,140 @@
 </tbody>
 </table></div>
 
-<p>A list of names without a modifier reads <em>a, b, c</em>. Wrap part of a template in <code>[[double brackets]]</code> to highlight it in a Text block, for example <code>Type [[{keyword}]] to enter!</code> (see <a href="help:spore_studio_widgets">Text</a>).</p>
+<p>A list of names without a format reads <em>a, b, c</em>. Wrap part of the text in <code>[[double brackets]]</code> to highlight it in a Text block, for example <code>Type [[{keyword}]] to enter!</code> (see <a href="help:spore_studio_widgets">Text</a>).</p>
 
-<p><strong>Prefix</strong> and <strong>Suffix</strong> wrap the result. <strong>Decimals</strong> rounds numbers (0–10, empty keeps the value). <strong>If a field is missing</strong> is the text used when the payload has no value.</p>
+<h2>4. Action</h2>
 
-<h2>Targets</h2>
+<p>The Action step asks what the block should do: add to a counter, replace a text, show for a few seconds, play a sound, start a timer and more, each with its own options, <strong>Start after</strong> and <strong>Only if</strong>. Every action and its options are explained in <a href="help:spore_studio_bindings">Rules</a>.</p>
 
-<p><strong>Update this block</strong> lists the block's own targets, then the shared ones.</p>
-
-<div class="hx-table-wrap"><table>
-<thead><tr><th>Block</th><th>Its own targets (default first)</th></tr></thead>
-<tbody>
-<tr><td>List</td><td>Add a row · Clear the list · Replace all rows (<strong>List field</strong>, default <code>pool_entries</code>: rebuilds the list from a list in the data, first entry newest, without add animations)</td></tr>
-<tr><td>Wheel</td><td>Spin the wheel (optional <strong>Fill slices from field</strong>, <strong>Land on field</strong>) · Add a slice</td></tr>
-<tr><td>Counter</td><td>Add to this counter · Subtract from this counter · Set this counter · Reset this counter</td></tr>
-<tr><td>Progress bar</td><td>Set the current value · Set the goal (max)</td></tr>
-<tr><td>Stat card</td><td>Set the card value</td></tr>
-<tr><td>Text / Marquee</td><td>Replace this text / Replace this scrolling text</td></tr>
-<tr><td>Data display</td><td>Show this value</td></tr>
-<tr><td>Timer</td><td>Start the timer · Pause the timer · Reset the timer · Set the timer (seconds)</td></tr>
-<tr><td>Image</td><td>Set the image</td></tr>
-<tr><td>Video</td><td>Set the video / GIF · Play the audio</td></tr>
-<tr><td>Audio</td><td>Play the audio (default) · Set the audio file</td></tr>
-<tr><td>QR code</td><td>Set the QR text</td></tr>
-<tr><td>Embed</td><td>Set the page URL</td></tr>
-<tr><td>Poll / Now playing</td><td>Paint from the data</td></tr>
-<tr><td>Confetti</td><td>Burst confetti</td></tr>
-</tbody>
-</table></div>
-
-<p>Shared targets on every block: <strong>Show this block</strong>, <strong>Hide this block</strong>, <strong>Toggle visibility</strong>, <strong>Show for a few seconds</strong> (<strong>Seconds</strong>, default 5), <strong>Play a CSS animation class</strong> (<strong>Class name</strong>, default <code>sporePop</code>; <strong>Hold (ms)</strong>, default 420) and <strong>Change a style property</strong> (background color, color, border color, opacity or font size, from the mapped value or a <strong>Fixed value</strong>).</p>
-
-<h2>Template outputs</h2>
-
-<p>Blocks can announce results that other overlays listen to. Spore Studio writes them into the template's JSON when you save. Each block with outputs has an <strong>Outputs</strong> section to switch one off or rename it.</p>
+<h2>Test event and What happens</h2>
 
 <div class="hx-split">
   <div>
-    <figure class="hx-figure">
-      <div class="hm hm-ssb">
-        <div class="hm-ssb-insp">
-          <div class="hm-ssb-body">
-            <span class="hm-ssb-hint">These results are written into the template's JSON when you save. Other templates can use them as a feed source under "The output of another template".</span>
-            <div class="hm-ssb-card">
-              <div class="hm-ssb-card-head"><span class="hm-switch is-on"><i></i></span><span class="hm-ssb-summary">counter changed  (counter_changed)</span></div>
-              <div class="hm-ssb-fr"><label>Label</label><span class="hm-ssb-in is-ph">counter changed</span></div>
-              <span class="hm-ssb-hint">Sends: Template name, Block id, Counter id, Value, Change</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>Outputs section of a Counter block.</figcaption>
-    </figure>
-  </div>
-  <div>
+    <p><strong>Test event</strong> is a made-up event for the chosen source. It is made to pass the rule's own checks where it can, so <strong>What happens</strong> gets to the actions. Edit it to try other values, such as a bigger <code>gift_qty</code>; the formula result and the summaries follow. <strong>Reset sample</strong> puts it back. If it isn't valid JSON, a line under it says so.</p>
     <div class="hx-table-wrap"><table>
-    <thead><tr><th>Block</th><th>Event</th><th>When</th></tr></thead>
+    <thead><tr><th>Source</th><th>The test event is</th></tr></thead>
     <tbody>
-    <tr><td>Wheel</td><td><code>wheel_result</code></td><td>The wheel stops</td></tr>
-    <tr><td>Poll</td><td><code>poll_result</code></td><td>The poll ends</td></tr>
-    <tr><td>Timer</td><td><code>timer_finished</code></td><td>Limit or countdown reached (not on pause)</td></tr>
-    <tr><td>Counter</td><td><code>counter_changed</code></td><td>The value changes</td></tr>
-    <tr><td>Counter</td><td><code>goal_reached</code></td><td>A progressive goal is reached</td></tr>
-    <tr><td>Progress bar</td><td><code>goal_reached</code></td><td>The bar reaches its goal</td></tr>
-    <tr><td>List</td><td><code>list_row_added</code> / <code>list_cleared</code></td><td>Off by default</td></tr>
+    <tr><td>Events</td><td>A sample of the event, with readable words (<em>StreamFan42</em>, <em>Great stream!</em>)</td></tr>
+    <tr><td>A live value</td><td><code>{"value": …}</code>, a number or a word</td></tr>
+    <tr><td>Another template</td><td>The fields that output sends</td></tr>
+    <tr><td>Stream Deck key</td><td>The data that key sends</td></tr>
+    <tr><td>Twitch API</td><td>A sample answer: <code>success</code> (Worked), <code>data</code> (Answer) and the request id this rule sends</td></tr>
     </tbody>
     </table></div>
   </div>
+  <div>
+
+{{shot:spore_ruledepth_test|An edited test event fails both checks, so the rule stops before its action.}}
+
+  </div>
 </div>
 
-<p>Other templates are scanned too. Any <code>socket.emit('…')</code> in a template's HTML is listed automatically, and a template can describe its outputs in an <code>outputs</code> block of its config (the roulette template declares <code>roulette_result</code>). All of these appear under <strong>The output of another template</strong>.</p>
+<p><strong>What happens</strong> walks through the rule with the test event:</p>
 
-<p>The server relays every output to every overlay as <code>template_output</code> with <code>{template, event, data}</code>. Preview has a mock button for each one.</p>
+<ul>
+  <li>the source (<em>Source: Alert · Bits</em>), then each check with ✓ or ✗ and what the event had, such as <em>(got “0”)</em>. A failing check ends with <em>Stops here: this event doesn't pass the checks.</em></li>
+  <li>the number and text the actions get, with <em>How the number is worked out</em> folded under it</li>
+  <li>each action with its start time, such as <em>At 0 s: Add 500 to the counter</em></li>
+  <li>notes: <em>This rule is off. Turn it on to use it.</em>, <em>Limits (cooldown, per minute, repeats, skip) apply live, not in this test.</em>, <em>Splits into 3 rows; the first is shown.</em></li>
+</ul>
+
+<p><strong>Send to preview</strong> plays the test event in Preview with the rule as it is in the window, saved or not, and even when it is switched off. It opens Preview if it's closed; Preview then sits in a column to the right of the window. A status line says <em>Sent to Preview at 14:05.</em> A live value rule updates by itself in Preview, so it has nothing to send. The ▶ button on a rule's card opens the rule on its test and sends it right away.</p>
+
+<h2>Problems and ⚠ messages</h2>
+
+<div class="hx-split">
+  <div>
+    <p>A rule that can't work says why in a ⚠ line under its card, in the step rail (⚠ instead of ✓) and, when you save it anyway, in a <em>Rule saved with problems</em> notice. The rule is saved; fix it whenever you like.</p>
+  </div>
+  <div>
+
+{{shot:spore_ruledepth_problems|Rule cards with ⚠ lines: switched off for the wrong alert, a removed Stream Deck key, and an unfinished rule.}}
+
+  </div>
+</div>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Message</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td><em>No event is chosen.</em> / <em>No live value is chosen.</em> / <em>No template output is chosen.</em> / <em>No Stream Deck key is chosen.</em></td><td>Pick one on the Source step.</td></tr>
+<tr><td><em>Its Stream Deck key was removed — pick another key.</em></td><td>Pick another key on the Source step, or use <strong>Add a Stream Deck key…</strong> to add one.</td></tr>
+<tr><td><em>No Twitch API address is entered.</em> / <em>The Twitch API address must start with https://api.twitch.tv/.</em> / <em>Parameters must be written like {"login": "name"}.</em></td><td>Correct the Twitch API fields.</td></tr>
+<tr><td><em>Check 1: type a number.</em> (and other check messages)</td><td>Correct that check on the Filter step.</td></tr>
+<tr><td><em>Formula: …</em></td><td>Correct the formula on the Value step.</td></tr>
+<tr><td><em>Nothing happens until an action is picked on the Action step.</em></td><td>Pick an action.</td></tr>
+<tr><td><em>Switched off because this overlay doesn't get this alert. …</em></td><td>The rule listens to the alert this overlay never gets. Pick the other choice under <strong>React when</strong>, or change <strong>When an alert is already playing</strong> in Template settings, then turn the rule on.</td></tr>
+<tr><td><em>This overlay is set to “Wait its turn” in Template settings, so this rule never runs. …</em></td><td>The same problem on a rule that is on. Edit it and pick another <strong>React when</strong>.</td></tr>
+</tbody>
+</table></div>
+
+<p>Problems with a single action (a counter that isn't in the template, an animation with no name, a picture with no file) are described in <a href="help:spore_studio_bindings">Rules</a>.</p>
+
+<h2>Template outputs</h2>
+
+<div class="hx-split">
+  <div>
+    <p>Blocks can share results that other overlays react to. Spore Studio writes them into the template when you save. A block with outputs has an <strong>Outputs</strong> section on the Design tab, under <strong>Advanced</strong>: <em>Results this block shares when they happen, like a winner's name. Other templates can react to them: in their Rules, pick the "Another template" source.</em> Each output has a <strong>Share “…”</strong> switch, a <strong>Label</strong> (the name other templates see) and a <em>Sends:</em> line listing its fields. The small grey name is the technical name, for custom code.</p>
+  </div>
+  <div>
+
+{{shot:spore_ruledepth_outputs|A Counter's Outputs section: what it shares with other templates.}}
+
+  </div>
+</div>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Block</th><th>Output</th><th>When</th></tr></thead>
+<tbody>
+<tr><td>Wheel</td><td><code>wheel_result</code></td><td>The wheel stops</td></tr>
+<tr><td>Poll / Prediction</td><td><code>poll_result</code> / <code>prediction_result</code></td><td>It ends</td></tr>
+<tr><td>Timer</td><td><code>timer_finished</code></td><td>Limit or countdown reached (not on pause)</td></tr>
+<tr><td>Counter</td><td><code>counter_changed</code>, <code>goal_reached</code></td><td>The value changes / a progressive goal is reached</td></tr>
+<tr><td>Progress bar</td><td><code>goal_reached</code></td><td>The bar reaches its goal</td></tr>
+<tr><td>List</td><td><code>list_row_added</code> / <code>list_cleared</code></td><td>Off by default</td></tr>
+<tr><td>Subathon timer</td><td><code>subathon_time_added</code>, <code>subathon_ended</code></td><td>Time is added / it runs out</td></tr>
+<tr><td>Train meter</td><td><code>train_started</code>, <code>train_level_up</code>, <code>train_ended</code></td><td>The train starts, levels up or ends</td></tr>
+<tr><td>Trivia, Marble race, Bits race, Plinko</td><td><code>minigame_finished</code></td><td>The game ends</td></tr>
+<tr><td>Q&amp;A card</td><td><code>qa_question_shown</code></td><td>A question shows</td></tr>
+<tr><td>Instant replay</td><td><code>replay_started</code>, <code>replay_finished</code></td><td>A replay starts / ends</td></tr>
+<tr><td>Shoutout card</td><td><code>shoutout_shown</code></td><td>A shoutout shows</td></tr>
+<tr><td>Credits roll</td><td><code>credits_finished</code></td><td>The credits end (not when looping)</td></tr>
+</tbody>
+</table></div>
+
+<details class="hx-details">
+  <summary>Outputs from templates not made in Spore Studio</summary>
+  <p>Other templates are scanned too. Any <code>socket.emit('…')</code> in a template's HTML is listed automatically, and a template can describe its outputs in an <code>outputs</code> block of its config (the roulette template declares <code>roulette_result</code>). The server relays every output to every overlay as <code>template_output</code> with <code>{template, event, data}</code>, and under its own event name, which is why outputs also appear in the Events tab under <strong>Other events</strong>.</p>
+</details>
+
+<h2>Older templates are upgraded for you</h2>
+
+<p>Older Spore templates are brought up to date for you, so they behave the same as before:</p>
+
+<ul>
+  <li><strong>Old rules and Live data feeds</strong> become rules in the one Rules list when the template opens. A Stream Deck rule keeps its key, a Twitch API rule keeps its request, and a Data display that showed a Twitch answer keeps pointing at it.</li>
+  <li>An old rule that listened to the alert this overlay never gets is switched off with a ⚠ that says how to fix it (see <a href="#hx-problems-and-messages">Problems and ⚠ messages</a>).</li>
+  <li>When Mycelian starts, it converts old-style feeds, counter rules, and counters or data displays stored as a Text block. It backs up each template first (its Spore file, overlay HTML and Source Settings) to <code>templates/_spore/_backup/&lt;date-time&gt;/</code>, converts and saves it with your Source Settings values, and shows one notice listing the converted templates and any that need a look. Templates that are already current are left alone, so this happens once.</li>
+</ul>
+
+<details class="hx-details">
+  <summary>“This action uses an older amount setup”</summary>
+  <p>Some old counter rules read their amount in a way a formula can't, such as from a session statistic or another counter. They keep working as before, and <strong>Amount</strong> and <strong>Unit</strong> are turned off. The action shows the old amount settings (see <a href="help:spore_studio_data_sources">Data sources</a>) with a <strong>Use the formula instead</strong> button. Click it, then build the amount in the Value step. The Value step's rail reads <em>Set on the action (older amount setup)</em> until then.</p>
+</details>
 
 <details class="hx-details">
   <summary>My old list or stat card settings disappeared</summary>
-  <p>Before data feeds, lists, wheels, stat cards and data displays had their own source settings. Spore Studio converts them into an equivalent feed the first time you open the block, and the saved template uses the feed from then on.</p>
+  <p>Before rules, lists, wheels, stat cards and data displays had their own source settings. Spore Studio turns them into an equivalent rule, and the saved template uses the rule from then on.</p>
+</details>
+
+<details class="hx-details">
+  <summary>A converted template doesn't behave the same</summary>
+  <p>Open it in Spore Studio and check its rules; a ⚠ line on a card says what's wrong. The test panel shows what each rule does with a sample event. The notice names the backup folder, which holds the files from before the change.</p>
 </details>
 
 <div class="hx-cards">
-  <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data Sources</strong><span class="hx-card-text">Live values a feed can read</span></span></a>
-  <a class="hx-card" href="help:spore_studio_widgets">{{icon:widgets}}<span><strong>Widget reference</strong><span class="hx-card-text">Options that stay unique to each block</span></span></a>
-  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Deltas, goals and persistence</span></span></a>
-  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Event bindings</strong><span class="hx-card-text">Per-element actions and chains</span></span></a>
+  <a class="hx-card" href="help:spore_studio_bindings">{{icon:bolt}}<span><strong>Rules</strong><span class="hx-card-text">The Rules list, recipes, every action and the Motion tab</span></span></a>
+  <a class="hx-card" href="help:spore_studio_data_sources">{{icon:storage}}<span><strong>Data sources</strong><span class="hx-card-text">Live values a rule can read</span></span></a>
+  <a class="hx-card" href="help:spore_studio_counters">{{icon:exposure_plus_1}}<span><strong>Counters</strong><span class="hx-card-text">Counting, goals and remembering the value</span></span></a>
+  <a class="hx-card" href="help:spore_studio_streamdeck">{{icon:keyboard}}<span><strong>Stream Deck</strong><span class="hx-card-text">Keys that start rules</span></span></a>
 </div>

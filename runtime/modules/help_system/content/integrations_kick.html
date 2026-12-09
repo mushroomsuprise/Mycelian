@@ -1,0 +1,21 @@
+<p class="hx-lead">Bring your <strong>Kick</strong> channel into Mycelian: Kick chat on the chat overlay and in chatbot commands, and subs, gifted subs and hosts as alerts, in the Activity Feed (with a Kick mark) and as connector triggers. Set it up in <span class="hx-path"><span>Settings</span><span>Kick</span></span>.</p>
+
+<h2>Read your channel</h2>
+<ol>
+<li>Type your <strong>Channel name</strong> (as in kick.com/<em>yourname</em>), turn on <strong>Use Kick</strong> and click <strong>Save</strong>.</li>
+<li>Mycelian looks up your chatroom and connects to Kick's live chat feed. The status turns green when it's reading chat.</li>
+<li>If Kick blocks the automatic lookup, open <code>kick.com/api/v2/channels/yourname</code> in your browser, copy the number under <code>chatroom</code> → <code>id</code> into <strong>Chatroom ID</strong>, and save.</li>
+</ol>
+<p>Kick chat shows on the chat overlay only when <strong>Enable Kick Chat</strong> is on in <strong>Source Settings → chat</strong> (off by default). Turn off <strong>Kick alerts</strong> to keep Kick events in the feed and connectors without playing alerts.</p>
+<div class="hx-callout hx-note"><p>Kick only sends follows and Kicks gifts to apps with a public web address (webhooks), so they may not reach Mycelian. Subs, gifted subs, hosts and chat come through. Kicks gifts, when they arrive, play your Bits alert for that amount.</p></div>
+
+<h2>Send chat (optional)</h2>
+<ol>
+<li>On kick.com open <strong>Settings → Developer</strong> and create an app. Add the redirect URL <code>http://localhost:9976/callback</code> and the scopes <code>user:read</code>, <code>channel:read</code> and <code>chat:write</code>.</li>
+<li>Paste the app's <strong>Client ID</strong> and <strong>Client secret</strong> in Mycelian and click <strong>Save</strong>.</li>
+<li>Click <strong>Sign in</strong> and approve in your browser.</li>
+</ol>
+<p>Now chatbot commands can answer in Kick (pick <strong>Kick</strong> under <em>Send to</em> in a command or event), and connectors' <strong>Send chat message</strong> can post there. For replies from a separate account, click <strong>Sign in the bot account</strong> (sign in with the bot in a private window) and turn on <strong>Send chat as the bot account</strong>.</p>
+
+<h2>Connectors</h2>
+<p>Kick triggers: <strong>Chat message</strong>, <strong>New follower</strong>, <strong>Subscription</strong>, <strong>Gifted subs</strong>, <strong>Host / raid</strong>, <strong>Kicks gifted</strong>, <strong>Stream went live</strong> and <strong>Stream ended</strong>. Use conditions to narrow them, for example <em>Message contains !hug</em>. See <a href="help:connector_triggers">Connector triggers</a>.</p>

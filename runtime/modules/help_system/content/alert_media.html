@@ -153,6 +153,20 @@ Random sounds            off
 
 <p>Click play ({{icon:play_arrow}}) next to <strong>Speak</strong> to hear it with those settings. With <strong>Custom Message</strong> it reads your message exactly as the overlay will. With <strong>Alert Message</strong> the real text comes from the viewer, so the preview reads a sample message instead (<em>Love the stream, keep it up!</em>). The app uses your computer's speech voice; the browser source in OBS may pick a different one.</p>
 
+<h2>Voice settings</h2>
+
+<p>Click the voice button ({{icon:settings_voice}}) next to <strong>Speak this alert</strong> to open <strong>Voice settings</strong>. They apply to every spoken alert:</p>
+<ul>
+  <li><strong>Browser voice</strong> uses a voice installed where OBS runs. Type part of its name (for example <em>Zira</em> or <em>Samantha</em>); the list shows the voices on this computer.</li>
+  <li><strong>Microsoft neural voice</strong> uses natural-sounding voices from Microsoft's online speech service. It needs an internet connection; when the service can't be reached, the browser voice speaks instead.</li>
+  <li><strong>Only speak from this amount</strong> skips speech for smaller cheers, donations and so on (the alert still plays).</li>
+  <li><strong>Longest message</strong> cuts long messages at a word break, and <strong>Words not to say</strong> are spoken as “beep”.</li>
+</ul>
+
+<h2>Random images</h2>
+
+<p>Turn on <strong>Random image</strong> in the <strong>Visual</strong> section and pick a folder: each time the alert plays it shows a different GIF, PNG, JPG or WebP from that folder. If the folder is empty, the image above it is used.</p>
+
 <div class="hx-cards">
   <a class="hx-card" href="help:alert_testing">{{icon:play_circle}}<span><strong>Testing Your Alerts</strong><span class="hx-card-text">Hear the result before going live</span></span></a>
   <a class="hx-card" href="help:troubleshooting_audio">{{icon:volume_off}}<span><strong>Audio Troubleshooting</strong><span class="hx-card-text">No sound, wrong volume, crackling</span></span></a>

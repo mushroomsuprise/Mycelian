@@ -1,0 +1,37 @@
+<p class="hx-lead">Let viewers ask questions with <code>!ask</code> in chat, approve the good ones, and put them on stream one at a time from <strong>Chatbot → Q&amp;A</strong>. Settings save as you change them.</p>
+
+<div class="hx-meta">
+  <span>{{icon:schedule}} About 2 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Chatbot</span><span>Q&amp;A</span></span></span>
+</div>
+
+<h2>Turning it on</h2>
+
+<p>In <strong>Setup</strong>, switch on <strong>Let viewers ask with !ask</strong>. The command does nothing until it is on, so an existing custom <code>!ask</code> command keeps working while Q&amp;A is off (when Q&amp;A is on, it answers <code>!ask</code> first).</p>
+
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Approve questions first</strong></td><td>on</td><td>New questions wait in <strong>Waiting for a mod</strong>. Off: they go straight into the queue.</td></tr>
+<tr><td><strong>Command</strong></td><td><code>ask</code></td><td>The chat command, without the <code>!</code></td></tr>
+<tr><td><strong>Who can ask</strong></td><td>Everyone</td><td>Everyone, subscribers, VIPs or moderators (each also allows the ones above it)</td></tr>
+<tr><td><strong>Longest question</strong></td><td>300</td><td>Characters; longer questions are cut short</td></tr>
+<tr><td><strong>Waiting per viewer</strong></td><td>1</td><td>How many questions one viewer can have waiting (0 = no limit)</td></tr>
+<tr><td><strong>Cooldown per viewer (s)</strong></td><td>30</td><td>Seconds between one viewer's questions</td></tr>
+<tr><td><strong>Chat reply</strong></td><td>a thank-you</td><td><code>{username}</code>, <code>{position}</code> (place in the queue), <code>{question}</code>. Empty: no reply.</td></tr>
+</tbody>
+</table></div>
+
+<h2>Showing questions</h2>
+
+<ul>
+<li><strong>Waiting for a mod</strong>: approve, reject, or show a question at once. <strong>Approve all</strong> approves every one.</li>
+<li><strong>Queue</strong>: approved questions in the order they were asked. <strong>Show now</strong> jumps the line; <strong>Clear</strong> empties the queue.</li>
+<li><strong>On screen</strong>: <strong>Next question</strong> answers the one showing and shows the oldest in the queue; <strong>Hide</strong> takes it off screen.</li>
+</ul>
+
+<p>The queue is saved, so questions survive a restart. Answered and rejected questions are kept out of the lists.</p>
+
+<h2>On stream</h2>
+
+<p>Add a <strong>Q&amp;A card</strong> block to an overlay in <a href="help:spore_studio_widgets">Spore Studio</a>. It shows the question on screen and, optionally, how many are waiting. In <a href="help:spore_studio_dynamic_controls">Source Controls</a> (and on the Stream Deck), the actions <strong>Q&amp;A: show next question</strong>, <strong>Q&amp;A: hide question</strong> and <strong>Q&amp;A: approve oldest</strong> work the queue without opening Mycelian.</p>

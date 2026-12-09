@@ -1,0 +1,22 @@
+<p class="hx-lead">The ad manager warns chat before a Twitch ad, says when the break starts and ends, shows a countdown on stream, and lets you snooze or run ads from Mycelian, an OBS dock or the Stream Deck. Set it up in <span class="hx-path"><span>Chatbot</span><span>Ads</span></span>. It is off until you turn it on.</p>
+
+<div class="hx-callout hx-note"><p>Twitch only schedules ads for Affiliates and Partners while live. Reading and running ads needs a Twitch sign-in that allows it; if the next ad never shows, open <strong>Settings → Twitch</strong> and click <strong>Connect</strong> once more.</p></div>
+
+<h2>Settings</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Warn this many seconds before</strong></td><td>60</td><td>When the warning is posted, and when the Ad countdown block appears</td></tr>
+<tr><td><strong>Warning</strong></td><td>Ad break in {seconds} seconds!…</td><td>Posted once per ad. <code>{seconds}</code> or <code>{minutes}</code>. Empty: no warning.</td></tr>
+<tr><td><strong>When the break starts</strong></td><td>empty</td><td>Posted when the ads begin. Empty: nothing.</td></tr>
+<tr><td><strong>When the break ends</strong></td><td>Ads are over, welcome back!</td><td>Posted when the break is over. Empty: nothing.</td></tr>
+<tr><td><strong>Also show the warning on the chat banner</strong></td><td>off</td><td>Shows the warning as a chat banner too</td></tr>
+</tbody>
+</table></div>
+
+<h2>Snooze and run</h2>
+<p><strong>Snooze 5 minutes</strong> pushes the next scheduled ad back 5 minutes; Twitch gives a few snoozes and refills them over time. <strong>Run</strong> starts an ad right away (60 seconds, 90 seconds or 3 minutes); you must be live, and Twitch won't run one right after another.</p>
+<p>The schedule comes from Twitch every 30 seconds, so a change can take a moment to show.</p>
+
+<h2>On stream and in OBS</h2>
+<p>Add an <strong>Ad countdown</strong> block in <a href="help:spore_studio_widgets">Spore Studio</a>: it appears before the ad (<em>Ad break in 0:45</em>) and through the break (<em>Ads playing · back in 1:30</em>), and hides otherwise. Add the <strong>Ad manager</strong> dock in OBS (address in <strong>Settings → OBS → OBS docks</strong>) for the countdown with Snooze and Run buttons. Source Controls and the Stream Deck have <em>Ads: snooze the next ad</em> and <em>Ads: run an ad</em>.</p>

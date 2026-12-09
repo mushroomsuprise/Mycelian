@@ -1,0 +1,38 @@
+<p>Viewers can add songs to your Spotify queue from chat, and vote to skip. Set it up in <span class="hx-path"><span>Chatbot</span><span>Songs</span></span>. It is off until you turn it on.</p>
+
+<div class="hx-callout hx-note"><p>Song requests need <strong>Spotify Premium</strong>, Spotify playing on one of your devices, and a Spotify sign-in that allows control. If you connected Spotify before this version, open <strong>Settings → Spotify</strong> and click <strong>Connect</strong> once more; the Songs tab says so when it's needed.</p></div>
+
+<h2>In chat</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>!sr song name</code> or <code>!sr</code> + a Spotify track link</td><td>Adds the song (the best search match, or that exact track) to your Spotify queue and replies <em>@name added Song by Artist (#2 in line)</em></td></tr>
+<tr><td><code>!skip</code></td><td>Mods and you skip the song at once. Viewers vote; when <strong>Votes to skip</strong> is reached the song skips</td></tr>
+</tbody>
+</table></div>
+
+<h2>Limits</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Request command</strong> / <strong>Skip command</strong></td><td>sr / skip</td><td>Without the <code>!</code></td></tr>
+<tr><td><strong>Who can request</strong></td><td>Everyone</td><td>Subscriber, VIP or Moderator limits it</td></tr>
+<tr><td><strong>Waiting per viewer</strong></td><td>2</td><td>Songs one viewer can have waiting; 0 = no limit</td></tr>
+<tr><td><strong>Cooldown per viewer</strong></td><td>30 s</td><td>Requests inside the cooldown are ignored</td></tr>
+<tr><td><strong>Longest song</strong></td><td>600 s</td><td>0 = any length</td></tr>
+<tr><td><strong>Votes to skip</strong></td><td>3</td><td>0 = only mods can skip</td></tr>
+<tr><td><strong>Allow explicit songs</strong></td><td>on</td><td>Off refuses tracks Spotify marks explicit</td></tr>
+<tr><td><strong>Blocked words, artists or song links</strong></td><td>empty</td><td>One per line. A word or artist matches anywhere in the title or artist; a track link or ID blocks that song</td></tr>
+</tbody>
+</table></div>
+<p>A song already waiting can't be requested again. Replies use <code>{username}</code>, <code>{title}</code>, <code>{artist}</code>, <code>{position}</code> and <code>{url}</code>; an empty reply says nothing.</p>
+
+<h2>The list</h2>
+<p>The Songs tab shows the request playing and the requests waiting. A request counts as playing once Spotify reaches it in its queue (Mycelian checks a few times a minute). <strong>Remove</strong> only takes a song off Mycelian's list: Spotify can't remove songs from its own queue, so skip it when it comes up.</p>
+
+<h2>On stream and controls</h2>
+<ul>
+<li>A <strong>Song requests</strong> block in <a href="help:spore_studio_widgets">Spore Studio</a> shows the request playing and the next ones.</li>
+<li>Source Controls and the Stream Deck have <em>Spotify: play / pause</em>, <em>next song</em>, <em>previous song</em>, <em>Song requests: skip</em> and <em>clear the list</em> (<a href="help:spore_studio_dynamic_controls">action ids</a>).</li>
+<li>The connector action <strong>Control Spotify</strong> plays, pauses, skips, sets the volume or queues a song (see <a href="help:connector_actions">Connector Actions</a>).</li>
+</ul>
