@@ -78,25 +78,15 @@ def coerce_duration_seconds(value: Any, default: float = DEFAULT_DURATION_SEC) -
 def queue_holder_routes_for_alert(alert: Any) -> list[str]:
     """Routes allowed to join the handshake for this queued alert."""
     holders = [ALERTS_ROUTE]
-    hold_only = False
-    alert_name = ""
     if isinstance(alert, dict):
         hold_only = bool(alert.get("hold_queue_only"))
-        alert_name = str(alert.get("alert_name") or "")
+        route = str(alert.get("tied_template") or "").strip()
     else:
         hold_only = bool(getattr(alert, "hold_queue_only", False))
-        alert_name = str(getattr(alert, "alert_name", "") or "")
-    if hold_only and alert_name.strip():
-        try:
-            from .template_config_parser import (
-                find_matching_template_routes_for_reward_title,
-            )
-
-            for route in find_matching_template_routes_for_reward_title(alert_name):
-                if route and route not in holders:
-                    holders.append(route)
-        except Exception as exc:
-            logger.debug("Could not resolve dedicated queue holders: %s", exc)
+        route = str(getattr(alert, "tied_template", "") or "").strip()
+    # A tied template overlay shows the alert, so it holds the queue alongside /alerts.
+    if hold_only and route and route not in holders:
+        holders.append(route)
     return holders
 
 

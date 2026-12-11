@@ -23,7 +23,6 @@ from modules import (  # noqa: E402
     alertutils,
     chatbot,
     statistics_manager,
-    template_config_parser as tcp,
     twitch as tw,
 )
 from modules.uiwindows import activity_feed  # noqa: E402
@@ -59,8 +58,7 @@ def pipe(monkeypatch):
     monkeypatch.setattr(chatbot, "dispatch_process_event_result", lambda r: rec.dispatched.append(r))
     monkeypatch.setattr(chatbot, "send_chatbot_message", lambda m: rec.sent.append(m))
     monkeypatch.setattr(tw, "_notify_chatbot_event", lambda t, d: rec.events.append((t, d)))
-    monkeypatch.setattr(tw, "match_point_reward_dedicated_template", lambda name: None)
-    monkeypatch.setattr(tw, "dedicated_template_timing", lambda alert: None)
+    monkeypatch.setattr(tw.alert_template_ties, "autofill_entry_for_reward", lambda *a, **kw: False)
     return rec
 
 
@@ -286,26 +284,34 @@ def test_points_without_configured_alert(api, pipe, monkeypatch):
     assert event_type == tw.EventType.CHANNEL_POINT_REDEMPTION and payload["amount"] == 500
 
 
-def test_points_without_alert_dedicated_template_queues_hold(api, pipe, monkeypatch):
-    monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: None)
-    monkeypatch.setattr(tw, "match_point_reward_dedicated_template",
-                        lambda name: {"queued": True, "duration_seconds": 7})
+def test_points_without_alert_autofills_tied_entry(api, pipe, monkeypatch):
+    # A reward paired with a "Queued" template by name before gets an entry tied to it.
+    alert = _alert()
+    alert.enable_alert = True
+    entries = {}
+    calls = []
+
+    def autofill(reward_id, title, cost=0):
+        calls.append((reward_id, title, cost))
+        entries[reward_id] = alert
+        return True
+
+    monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: entries.get(rid))
+    monkeypatch.setattr(tw.alert_template_ties, "autofill_entry_for_reward", autofill)
     run(api.on_points(_points(cost=None)))
-    hold = pipe.queued[0]
-    assert hold.hold_queue_only is True and hold.duration == 7.0 and hold.enable_alert is False
-    pipe.engine.instant_alert.assert_not_called()
+    assert calls == [("rw1", "Hydrate", 0)]
+    assert pipe.queued == [alert]
 
 
 def test_points_without_alert_disabled_and_instant_error(api, pipe, monkeypatch):
     pipe.enabled = False
     monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: None)
-    monkeypatch.setattr(tw, "match_point_reward_dedicated_template",
-                        lambda name: {"queued": True, "duration_seconds": 7})
     run(api.on_points(_points()))
     assert pipe.stored == [] and pipe.queued == []
-    monkeypatch.setattr(tw, "match_point_reward_dedicated_template", lambda name: None)
+    pipe.enabled = True
     monkeypatch.setattr(tw, "_send_twitch_instant_alert", MagicMock(side_effect=RuntimeError("x")))
     run(api.on_points(_points()))
+    assert pipe.queued == []
 
 
 def test_points_configured_alert(api, pipe, monkeypatch):
@@ -320,45 +326,16 @@ def test_points_configured_alert(api, pipe, monkeypatch):
     assert pipe.events[0][1]["reward_title"] == "Hydrate"
 
 
-def _use_template(monkeypatch, queued=True, duration=4000):
-    """Real timing helper against one template config named after the reward."""
-    cfg = {"elements": [{"id": "Queued", "value": queued}, {"id": "Duration", "value": duration}]}
-    monkeypatch.setattr(tw, "dedicated_template_timing", tcp.dedicated_template_timing)
-    monkeypatch.setattr(tcp, "find_template_config_for_reward_title", lambda title: cfg)
-
-
-@pytest.mark.parametrize("queued", [True, False])
-def test_points_dedicated_template_without_media_holds_queue(api, pipe, monkeypatch, queued):
+def test_points_tied_alert_keeps_its_settings(api, pipe, monkeypatch):
+    # The tie is applied when the alert plays (alert_processor); on_points leaves it as set.
     alert = _alert()
     alert.enable_alert = True
-    alert.gif_dir = alert.gif_name = ""
-    alert.single_audio_dir = alert.single_audio_name = ""
-    alert.randomized = False
     alert.duration = 10.0
+    alert.tied_template = "boo game"
     monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: alert)
-    _use_template(monkeypatch, queued=queued)
     run(api.on_points(_points()))
-    # The template's Duration sets the queue time whether or not it is marked Queued.
-    assert alert.hold_queue_only is True and alert.duration == 4.0
-
-
-@pytest.mark.parametrize("media", ["gif", "audio", "randomized", "tts"])
-def test_points_dedicated_template_with_media_keeps_alert(api, pipe, monkeypatch, media):
-    alert = _alert()
-    alert.enable_alert = True
-    alert.duration = 10.0
-    if media == "gif":
-        alert.gif_dir, alert.gif_name = "d", "g.gif"
-    elif media == "audio":
-        alert.single_audio_dir, alert.single_audio_name = "d", "s.mp3"
-    elif media == "randomized":
-        alert.randomized = True
-    else:
-        alert.tts_enabled = True
-    monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: alert)
-    _use_template(monkeypatch)
-    run(api.on_points(_points(user_input="say this")))
-    assert alert.hold_queue_only is False and alert.duration == 10.0
+    assert pipe.queued == [alert]
+    assert alert.hold_queue_only is False and alert.duration == 10.0 and alert.tied_template == "boo game"
 
 
 def test_points_disabled_alert_stores_without_playing(api, pipe, monkeypatch):

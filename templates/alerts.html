@@ -1078,46 +1078,6 @@
                 .replace(/[^a-z0-9]/g, '');
         }
 
-        function findTemplateConfigForAlertName(alertData) {
-            var metaSource = window.templateQueueMetadata || window.allTemplateConfigs;
-            if (!metaSource) {
-                return null;
-            }
-            const want = normalizeTemplateMatchKey(alertData.alert_name);
-            if (!want) {
-                return null;
-            }
-            const keys = Object.keys(metaSource);
-            for (let i = 0; i < keys.length; i++) {
-                const k = keys[i];
-                if (normalizeTemplateMatchKey(k) === want) {
-                    return metaSource[k];
-                }
-                const entry = metaSource[k];
-                if (entry && entry.template_name &&
-                    normalizeTemplateMatchKey(entry.template_name) === want) {
-                    return entry;
-                }
-            }
-            return null;
-        }
-
-        var _templateConfigsLoadPromise = null;
-        function ensureAllTemplateConfigs() {
-            if (window.templateQueueMetadata !== undefined) {
-                return Promise.resolve();
-            }
-            if (_templateConfigsLoadPromise) {
-                return _templateConfigsLoadPromise;
-            }
-            _templateConfigsLoadPromise = loadQueueMetadata().then(function () {
-                _templateConfigsLoadPromise = null;
-            }).catch(function (e) {
-                _templateConfigsLoadPromise = null;
-            });
-            return _templateConfigsLoadPromise;
-        }
-
         async function loadQueueMetadata() {
             try {
                 const response = await fetch('/api/template-queue-metadata', { credentials: 'same-origin' });
@@ -1140,18 +1100,9 @@
             return d !== '' && n !== '';
         }
 
+        // The alert's own duration (from Alert Settings); a template overlay never sets it.
         function getSilentPointDurationMs(alertData) {
             const d = Number(alertData.duration);
-            if (d > 0) {
-                return d * 1000;
-            }
-            const matched = findTemplateConfigForAlertName(alertData);
-            if (matched) {
-                const raw = getConfigElementValue(matched, 'Duration');
-                if (raw !== undefined && raw !== null && raw !== '' && !isNaN(Number(raw))) {
-                    return Math.max(0, Number(raw));
-                }
-            }
             return (d > 0 ? d : 5) * 1000;
         }
 
@@ -1766,7 +1717,6 @@
             }
 
             if (pointAlertSilentNoMedia && alertData.alert_type === 'point') {
-                await ensureAllTemplateConfigs();
                 if (await shouldUseSilentEmptyPoint(alertData)) {
                     const holdToken = silentPointHoldId;
                     currentAlert = alertData;

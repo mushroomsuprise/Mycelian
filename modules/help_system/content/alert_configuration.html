@@ -148,6 +148,7 @@
     <thead><tr><th>Setting</th><th>What it does</th><th>Default</th></tr></thead>
     <tbody>
     <tr><td><strong>Duration</strong></td><td>How long the alert shows, in seconds. Minimum 0.1. The overlay also waits for the sound and speech to finish before the next alert.</td><td>3.0 sec</td></tr>
+    <tr><td><strong>Tied overlay</strong></td><td>A template overlay that shows this alert instead of the main <code>alerts</code> overlay. The main overlay then plays nothing for it and holds the alert queue for this alert's <strong>Duration</strong>. If that overlay is deleted, the main overlay plays the alert again.</td><td>None</td></tr>
     <tr><td><strong>Stackable</strong></td><td>Allow multiple alerts of this type to stack instead of waiting in line one after another.</td><td>Off</td></tr>
     <tr><td><strong>Audio only</strong> (Channel Points only)</td><td>Play only audio without any visual elements.</td><td>Off</td></tr>
     </tbody></table></div>

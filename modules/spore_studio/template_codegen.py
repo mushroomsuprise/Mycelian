@@ -2791,8 +2791,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
             "max": 600,
             "step": 0.1,
             "description": (
-                "Display/hold duration in seconds for alert queue integration "
-                "(point-reward templates matching this name)."
+                "Display duration in seconds. An alert tied to this overlay in "
+                "Alert Settings uses its own Duration instead."
             ),
         },
         {
@@ -2801,8 +2801,9 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
             "label": "Queued",
             "value": bool(model.get("queued")),
             "description": (
-                "When enabled, point redemptions whose reward title matches "
-                "this template name can hold the main alert queue."
+                "When enabled, a channel point reward whose title matches this "
+                "template name and has no alert in Alert Settings gets one tied "
+                "to this overlay, lasting the Duration above."
             ),
         },
     ]

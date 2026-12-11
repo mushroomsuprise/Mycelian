@@ -428,7 +428,7 @@ class ReplayTests(_PipelineCase):
         # Counting consumers listen to instant_alert: a replay never reaches them.
         self.assertEqual(self.engine.events("instant_alert"), [])
 
-    def test_point_replay_keeps_reward_title_and_dedicated_hold(self) -> None:
+    def test_point_replay_keeps_reward_title_and_tie(self) -> None:
         self.stored["Alert3"] = {
             "alert_id": "Alert3",
             "alert_type": "point",
@@ -438,37 +438,30 @@ class ReplayTests(_PipelineCase):
             "message": "boo!",
             "point_cost": 300,
         }
-        config = _alert("", "point", alert_name="Config title", enable_alert=True, duration=4.0)
-        with patch.object(alertutils, "fetch_point_alert", return_value=config), patch(
-            "modules.template_config_parser.find_template_config_for_reward_title",
-            return_value={"elements": [{"id": "Queued", "value": True}, {"id": "Duration", "value": 12000}]},
-        ):
+        config = _alert("", "point", alert_name="Config title", enable_alert=True, duration=4.0,
+                        tied_template="boo game")
+        with patch.object(alertutils, "fetch_point_alert", return_value=config):
             result = alertutils.replay_alert("Alert3")
         self.assertEqual(result["reason"], "queued")
         (replay,) = self.queued()
         self.assertEqual(replay.alert_name, "Boo Game")
-        self.assertTrue(replay.hold_queue_only)
-        self.assertEqual(replay.duration, 12.0)
+        # The processor applies the tie when it plays, with the alert's own duration.
+        self.assertFalse(replay.hold_queue_only)
+        self.assertEqual(replay.tied_template, "boo game")
+        self.assertEqual(replay.duration, 4.0)
         self.assertTrue(replay.enable_alert)
         self.assertEqual(replay.message, "boo!")
         mirror = self.engine.events(alertutils.REPLAY_INSTANT_EVENT)[0]
         self.assertEqual(mirror["type"], "points")
         self.assertEqual(mirror["alert_name"], "Boo Game")
 
-    def test_unconfigured_point_with_queued_template_holds_queue(self) -> None:
+    def test_unconfigured_point_is_instant_only(self) -> None:
         self.stored["Alert4"] = {"alert_id": "Alert4", "alert_type": "point",
                                  "username": "R", "alert_name": "Boo Game"}
-        with patch.object(alertutils, "fetch_point_alert", return_value=None), patch(
-            "modules.template_config_parser.match_point_reward_dedicated_template",
-            return_value={"queued": True, "duration_seconds": 9.0},
-        ):
+        with patch.object(alertutils, "fetch_point_alert", return_value=None):
             result = alertutils.replay_alert("Alert4")
-        self.assertEqual(result["reason"], "queued")
-        (hold,) = self.queued()
-        self.assertTrue(hold.hold_queue_only)
-        self.assertEqual(hold.duration, 9.0)
-        self.assertEqual(hold.alert_name, "Boo Game")
-        self.assertTrue(hold.is_replay)
+        self.assertEqual(result["reason"], "instant_only")
+        self.assertEqual(self.queued(), [])
 
     def test_errors(self) -> None:
         self.assertEqual(alertutils.replay_alert("")["reason"], "missing_id")

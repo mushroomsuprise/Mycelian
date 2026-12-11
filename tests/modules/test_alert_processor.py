@@ -451,76 +451,86 @@ def test_process_alert_exception_notifies(eng):
     assert kwargs["dedupe_key"] == "alert:process_failed"
 
 
-# ------------------------------------------------------------------ point alert template duration
+# ------------------------------------------------------------------ tied template overlays
 
 @pytest.fixture
-def point_tpl(monkeypatch):
-    state = {"cfg": {"route": "wheel"}, "lookups": []}
-    monkeypatch.setattr(tcp, "find_template_config_for_reward_title",
-                        lambda name: state["lookups"].append(name) or state["cfg"])
-    monkeypatch.setattr(tcp, "point_reward_template_duration_seconds", lambda cfg: 12.0)
-    return state
+def tied(monkeypatch):
+    from modules import alert_template_ties as ties
+
+    monkeypatch.setattr(ties, "template_exists", lambda route: route == "wheel")
+    monkeypatch.setattr(ties, "_warned_missing", set())
+    return ties
 
 
-def _run_point(eng, alert):
-    overlay = FakeOverlay(on_emit=lambda d: aps.get_session().force_finish("done"))
+def _run_point(eng, alert, before_finish=None, reason="done"):
+    def on_emit(_data):
+        session = aps.get_session()
+        if before_finish is not None:
+            before_finish(session)
+        session.force_finish(reason)
+
+    overlay = FakeOverlay(on_emit=on_emit)
     eng.web_engine_instance = overlay
     ap.process_alert(alert)
     return overlay.emitted[0]
 
 
-def test_point_without_media_uses_template_duration(eng, point_tpl):
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=10))
-    assert data["duration"] == 12.0 and data["hold_queue_only"] is True
-    assert point_tpl["lookups"] == ["Spin"]
+def test_tied_alert_holds_for_its_own_duration(eng, tied):
+    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=4,
+                                  tied_template="wheel", single_audio_dir="d", single_audio_name="a.mp3"))
+    assert data["hold_queue_only"] is True and data["duration"] == 4
+    assert data["tied_template"] == "wheel"
+    assert data["queue_holders"] == ["alerts", "wheel"]
 
 
-def test_point_without_media_ignores_silent_setting(eng, point_tpl, monkeypatch):
-    # The template sets the time whether or not "silent empty point alerts" is on.
-    monkeypatch.setattr(tcp, "point_alert_silent_no_media_enabled", lambda: False)
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=10))
-    assert data["duration"] == 12.0 and data["hold_queue_only"] is True
+def test_tie_works_for_any_alert_type(eng, tied):
+    data = _run_point(eng, _alert("S", alert_type="sub", duration=2, tied_template="wheel"))
+    assert data["hold_queue_only"] is True and data["queue_holders"] == ["alerts", "wheel"]
 
 
-def test_point_without_media_no_template(eng, point_tpl):
-    point_tpl["cfg"] = None
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="", duration=3))
-    assert data["duration"] == 3 and data["hold_queue_only"] is False
+def test_untied_point_alert_plays_in_main_overlay(eng, tied):
+    data = _run_point(eng, _alert("P", alert_type="point", alert_name="wheel", duration=3))
+    assert data["hold_queue_only"] is False and data["duration"] == 3
+    assert data["queue_holders"] == ["alerts"]
 
 
-def test_point_template_lookup_error_is_ignored(eng, monkeypatch, point_tpl):
-    monkeypatch.setattr(tcp, "find_template_config_for_reward_title",
-                        lambda name: (_ for _ in ()).throw(RuntimeError("x")))
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3))
-    assert data["duration"] == 3 and data["hold_queue_only"] is False
-
-
-@pytest.mark.parametrize("extra", [
-    {"gif_dir": "d", "gif_name": "g.gif"},
-    {"single_audio_dir": "d", "single_audio_name": "a.mp3"},
-    {"randomized": True},
-    {"tts_enabled": True, "message": "read me"},
-])
-def test_point_with_media_keeps_entry_duration(eng, point_tpl, extra, caplog):
-    with caplog.at_level("INFO", logger=ap.logger.name):
-        data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3, **extra))
-    assert data["duration"] == 3 and data["hold_queue_only"] is False
-    assert "entry's 3.0s duration sets the queue time" in caplog.text
-
-
-def test_point_hold_keeps_its_duration(eng, point_tpl, caplog):
-    with caplog.at_level("INFO", logger=ap.logger.name):
+def test_tie_to_missing_template_plays_in_main_overlay(eng, tied, caplog):
+    with caplog.at_level("WARNING", logger=tied.logger.name):
         data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3,
-                                      hold_queue_only=True))
-    assert data["duration"] == 3 and point_tpl["lookups"] == []
-    assert "queue time 3.0s from its template overlay" in caplog.text
-    assert "held the queue" in caplog.text and "(done)" in caplog.text
+                                      tied_template="gone"))
+        _run_point(eng, _alert("P2", alert_type="point", alert_name="Spin", duration=3,
+                               tied_template="gone"))
+    assert data["hold_queue_only"] is False and data["queue_holders"] == ["alerts"]
+    assert caplog.text.count("tied to the 'gone' overlay, which no longer exists") == 1
 
 
-def test_point_blank_gif_strings_count_as_missing(eng, point_tpl):
-    data = _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3,
-                                  gif_dir="  ", gif_name="g"))
-    assert data["duration"] == 12.0
+def _age(seconds):
+    def shift(session):
+        session.started_at -= seconds
+    return shift
+
+
+def test_quick_alert_logs_nothing(eng, tied, caplog):
+    with caplog.at_level("INFO", logger=ap.logger.name):
+        _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3,
+                               tied_template="wheel"), before_finish=_age(2.0))
+    assert "held the queue" not in caplog.text
+
+
+def test_slow_alert_warns(eng, tied, caplog):
+    with caplog.at_level("WARNING", logger=ap.logger.name):
+        _run_point(eng, _alert("P", alert_type="point", alert_name="Spin", duration=3,
+                               tied_template="wheel"), before_finish=_age(12.0))
+    assert "held the queue 12." in caplog.text
+    assert "expected about 3." in caplog.text
+    assert "(done, tied to 'wheel')" in caplog.text
+
+
+def test_skipped_slow_alert_is_not_reported(eng, tied, caplog):
+    with caplog.at_level("WARNING", logger=ap.logger.name):
+        _run_point(eng, _alert("P", alert_type="point", duration=3), before_finish=_age(30.0),
+                   reason="skip")
+    assert "held the queue" not in caplog.text
 
 
 # ------------------------------------------------------------------ queue error notices
@@ -762,7 +772,7 @@ def test_initialize_full(eng, init_env, tmp_path):
     assert inst.template_dir == str(tmp_path)
     assert inst.calls == ["prepare", "supervisor"]
     assert inst.server_thread is ap.web_thread
-    assert FakeThread.started == ["WebEngine", "AlertProcessor", "SporeSidecarMigrate"]
+    assert FakeThread.started == ["WebEngine", "AlertTemplateTies", "AlertProcessor", "SporeSidecarMigrate"]
     assert ap.alert_thread.target is ap.alert_queue
     assert init_env["loaded_missing"] == 1 and init_env["init_calls"] == 0
     assert init_env["prefetch"] == 1 and init_env["hooks"] == ["start"] and init_env["migrated"] == 1
@@ -770,6 +780,23 @@ def test_initialize_full(eng, init_env, tmp_path):
     # second call is a no-op
     ap.initialize()
     assert FakeThread.started.count("WebEngine") == 1
+
+
+def test_autofill_template_ties_runs_and_swallows_errors(monkeypatch, caplog):
+    from modules import alert_template_ties as ties
+
+    calls = []
+    monkeypatch.setattr(ties, "autofill_ties", lambda: calls.append(1) or 0)
+    ap._autofill_template_ties()
+    assert calls == [1]
+
+    def boom():
+        raise RuntimeError("db gone")
+
+    monkeypatch.setattr(ties, "autofill_ties", boom)
+    with caplog.at_level("WARNING", logger=ap.logger.name):
+        ap._autofill_template_ties()
+    assert "Could not carry over template pairings: db gone" in caplog.text
 
 
 @pytest.mark.parametrize("manager", [None, SimpleNamespace(_initialized=False, prefetch_alert_storage=lambda: None)])

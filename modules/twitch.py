@@ -74,10 +74,7 @@ from . import (
 )
 from .chatbot_core import EventType
 from .chatbot_manager import get_manager as get_chatbot_manager
-from .template_config_parser import (
-    dedicated_template_timing,
-    match_point_reward_dedicated_template,
-)
+from . import alert_template_ties
 from .text_safe import safe_console_str
 from .twitch_eventsub_patch import (
     ensure_channel_bits_use_custom_power_up_patch,
@@ -4524,55 +4521,33 @@ class Twitch_API:
             alert.alert_id, alert.__dict__
             )
 
-        dedicated = match_point_reward_dedicated_template(alert.alert_name)
-        send_instant = True
-        if dedicated and dedicated.get("queued"):
-            hold = alertutils.AlertObj()
-            hold.alert_type = "point"
-            hold.alert_name = alert.alert_name
-            hold.twitch_reward_id = alert.twitch_reward_id
-            hold.message = alert.message
-            hold.username = alert.username
-            hold.alert_id = alert.alert_id
-            hold.timestamp = alert.timestamp
-            hold.point_cost = int(data.event.reward.cost or 0)
-            hold.duration = float(dedicated["duration_seconds"])
-            hold.hold_queue_only = True
-            hold.enable_alert = False
-            if _twitch_alerts_enabled():
-                alert_processor.enqueue_alert(hold)
-            send_instant = False
-            logger.debug(
-                "Queued dedicated template point redemption (no DB alert): %s",
-                alert.alert_name,
-            )
-
-        if send_instant:
-            try:
-                if (
-                    hasattr(web_engine, "web_engine_instance")
-                    and web_engine.web_engine_instance
-                ):
-                    alert_data = {
-                        "type": "points",
-                        "username": alert.username,
-                        "alert_name": alert.alert_name,
-                        "message": alert.message,
-                        "twitch_reward_id": alert.twitch_reward_id,
-                        "alert_id": alert.alert_id,
-                        "timestamp": alert.timestamp,
-                        "point_cost": int(data.event.reward.cost or 0),
-                    }
-                    _send_twitch_instant_alert(alert_data)
-                    logger.debug(
-                        "Sent instant alert for unconfigured points redemption: %s",
-                        alert.username,
-                    )
-            except Exception as e:
-                logger.error(
-                    f"Error sending instant alert for unconfigured points redemption: {str(e)}",
-                    exc_info=True,
+        # No Alert Settings entry: nothing queues. (A template only shows a reward's alert
+        # when that alert is tied to it in Alert Settings.)
+        try:
+            if (
+                hasattr(web_engine, "web_engine_instance")
+                and web_engine.web_engine_instance
+            ):
+                alert_data = {
+                    "type": "points",
+                    "username": alert.username,
+                    "alert_name": alert.alert_name,
+                    "message": alert.message,
+                    "twitch_reward_id": alert.twitch_reward_id,
+                    "alert_id": alert.alert_id,
+                    "timestamp": alert.timestamp,
+                    "point_cost": int(data.event.reward.cost or 0),
+                }
+                _send_twitch_instant_alert(alert_data)
+                logger.debug(
+                    "Sent instant alert for unconfigured points redemption: %s",
+                    alert.username,
                 )
+        except Exception as e:
+            logger.error(
+                f"Error sending instant alert for unconfigured points redemption: {str(e)}",
+                exc_info=True,
+            )
 
         # Add to activity feed
         _add_twitch_alert_to_feed(
@@ -4595,6 +4570,11 @@ class Twitch_API:
             f"Channel points redemption by {data.event.user_name} for {data.event.reward.title}"
         )
         alert = alertutils.fetch_point_alert(data.event.reward.id)
+        if alert is None and alert_template_ties.autofill_entry_for_reward(
+            data.event.reward.id, data.event.reward.title, data.event.reward.cost or 0
+        ):
+            # Paired with a "Queued" template by name before: it has an alert now.
+            alert = alertutils.fetch_point_alert(data.event.reward.id)
         if alert is None:
             await self.no_point_reward_setup(data)
             return
@@ -4611,12 +4591,6 @@ class Twitch_API:
         status = getattr(data.event, "status", "")
         alert.redemption_status = str(getattr(status, "value", status) or "").lower()
         if alert.enable_alert:
-            # A matching template overlay shows an entry that plays nothing itself, so its
-            # Duration sets the queue time (Queued or not: this entry queues the alert anyway).
-            template_seconds = dedicated_template_timing(alert)
-            if template_seconds is not None:
-                alert.hold_queue_only = True
-                alert.duration = float(template_seconds)
             _queue_twitch_alert(alert)
         else:
             # Alert turned off: keep the record so history and replay still work.

@@ -545,14 +545,38 @@ _EXTRA_ALERT_FIELDS = {
     "gif_random_switch": ("gif_random", False),
     "gif_random_dir_input": ("gif_random_dir", ""),
     "message_template_input": ("message_template", ""),
+    "tied_template_select": ("tied_template", ""),
 }
+
+_NO_TIED_TEMPLATE_LABEL = "None (main alerts overlay)"
+
+
+def _tied_template_options(keep: str = "") -> dict:
+    """Select options: no tie, then every template overlay (plus ``keep`` if it's gone)."""
+    from ..alert_template_ties import template_choices
+
+    options = {"": _NO_TIED_TEMPLATE_LABEL}
+    for route in template_choices():
+        options[route] = route
+    if keep and keep not in options:
+        options[keep] = f"{keep} (missing)"
+    return options
+
+
+def _set_extra_field_value(el, default, value) -> None:
+    value = bool(value) if isinstance(default, bool) else ("" if value is None else str(value))
+    options = getattr(el, "options", None)
+    if isinstance(options, dict) and value not in options:
+        # A select only takes a listed value: list templates added since the page was built.
+        el.set_options(_tied_template_options(value))
+    el.value = value
 
 
 def _reset_extra_alert_fields(elements: dict) -> None:
     for key, (_field, default) in _EXTRA_ALERT_FIELDS.items():
         el = elements.get(key)
         if el is not None:
-            el.value = default
+            _set_extra_field_value(el, default, default)
 
 
 def _load_extra_alert_fields(elements: dict, alert_data: dict) -> None:
@@ -560,8 +584,7 @@ def _load_extra_alert_fields(elements: dict, alert_data: dict) -> None:
         el = elements.get(key)
         if el is None:
             continue
-        value = alert_data.get(name, default)
-        el.value = bool(value) if isinstance(default, bool) else ("" if value is None else str(value))
+        _set_extra_field_value(el, default, alert_data.get(name, default))
 
 
 def _collect_extra_alert_fields(elements: dict) -> dict:
@@ -1003,11 +1026,16 @@ def _build_playback_section(alert_type: str) -> None:
         with _row("Duration", "How long the alert stays on screen"):
             _number_field(alert_type, "duration_input", "How long the alert will display (seconds)", value=3.0, min=0.1, step=0.1)
             _unit("sec")
-        if alert_type == "points":
-            # Filled by _refresh_template_timing_hint when the reward has its own overlay.
-            note = ui.label("").classes("alr-note")
-            note.set_visibility(False)
-            _el(alert_type)["template_timing_hint"] = note
+        with _row("Tied overlay", "A template overlay that shows this alert instead of the main alerts "
+                  "overlay. The main overlay then plays nothing for it and holds the alert queue for the "
+                  "Duration above."):
+            _el(alert_type)["tied_template_select"] = form_select(
+                tooltip="Template overlay that shows this alert (None: the main alerts overlay shows it)",
+                options=_tied_template_options(),
+                value="",
+                classes="w-56",
+                on_change=_tracker(alert_type, "tied_template_select"),
+            )
         with _row("Stackable", "Allow multiple alerts of this type to stack"):
             _switch_field(alert_type, "stackable_switch")
         if alert_type == "points":
@@ -3571,7 +3599,6 @@ def handle_point_reward_selection(e, alert_type: str):
         if e.value == "new":
             set_default_values_for_new_point_reward(alert_type)
             store_original_values(alert_type)
-            _refresh_template_timing_hint(alert_type, None)
         elif e.value in POINTS_REWARD_SELECT_PLACEHOLDERS:
             pass
         else:
@@ -3579,7 +3606,6 @@ def handle_point_reward_selection(e, alert_type: str):
             if len(e.value) > 5:  # Basic validation - real reward IDs are much longer
                 # Load selected point reward settings
                 load_point_reward_settings(alert_type, e.value)
-                _refresh_template_timing_hint(alert_type, e.value)
             else:
                 logger.warning(f"Invalid reward ID format: {e.value}")
 
@@ -3589,55 +3615,6 @@ def handle_point_reward_selection(e, alert_type: str):
     except Exception as e:
         logger.error(f"Error handling point reward selection: {str(e)}", exc_info=True)
         _notify_reward_load_failed(e)
-
-
-_MEDIA_REASON_TEXT = {
-    "has gif": "has a GIF",
-    "has random gif": "has a GIF folder",
-    "has audio": "has a sound",
-    "randomized audio": "plays random sounds",
-    "tts": "uses text to speech",
-}
-
-
-def template_timing_hint_text(title: str, alert_data: dict | None) -> str:
-    """Which Duration sets a reward's alert length when a template overlay is named after it."""
-    from ..template_config_parser import (
-        find_template_config_for_reward_title,
-        point_alert_media_reason,
-        point_reward_template_duration_seconds,
-    )
-
-    cfg = find_template_config_for_reward_title(title or "")
-    if not cfg:
-        return ""
-    name = str(cfg.get("template_name") or title).strip()
-    seconds = point_reward_template_duration_seconds(cfg)
-    # The redemption's message isn't known here: assume there is one for text to speech.
-    entry = {**(alert_data or {}), "alert_type": "point", "message": "message"}
-    reason = point_alert_media_reason(entry)
-    if reason:
-        return (f"The \u201c{name}\u201d overlay is named after this reward, but this alert "
-                f"{_MEDIA_REASON_TEXT.get(reason, 'plays media')}, so the Duration above sets how long it lasts.")
-    return (f"The \u201c{name}\u201d overlay shows this reward, so its Duration ({seconds:g} sec) sets how long "
-            "the alert lasts. Adding a GIF, sound or text to speech here makes the Duration above apply instead.")
-
-
-def _refresh_template_timing_hint(alert_type: str, reward_id) -> None:
-    note = _el(alert_type).get("template_timing_hint")
-    if note is None:
-        return
-    text = ""
-    try:
-        if reward_id:
-            title = getattr(_el(alert_type).get("twitch_title_input"), "value", "") or ""
-            data = alertutils.alert_state_manager.get_alert_by_id(alert_type, reward_id)
-            text = template_timing_hint_text(title, data if isinstance(data, dict) else None)
-    except Exception:
-        logger.debug("Template timing hint failed", exc_info=True)
-        text = ""
-    note.set_text(text)
-    note.set_visibility(bool(text))
 
 
 def _notify_reward_load_failed(exc: Exception) -> None:
@@ -4430,9 +4407,12 @@ def save_point_alert(on_complete=None):
         reward_title = (elements["twitch_title_input"].value or "").strip()
         point_cost = elements["twitch_cost_input"].value
         captured_reward_id = selected
+        # Read now: Twitch may answer after the form has moved on to another reward.
+        extra_fields = _collect_extra_alert_fields(elements)
 
         def _persist_local(selected_reward_id) -> None:
             alert_data = {
+                **extra_fields,
                 "alert_type": alert_type,
                 "enable_alert": enable_alert,
                 "complete_redemption": complete_redemption,

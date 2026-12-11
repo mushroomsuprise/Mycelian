@@ -368,18 +368,53 @@ def test_update_delete_button_visibility(env):
     al.update_delete_button_visibility("bits")  # logged
 
 
-# ------------------------------------------------------------------ template timing hint
+# ------------------------------------------------------------------ tied overlay
 
-def test_template_timing_hint_text(monkeypatch):
-    from modules import template_config_parser as tcp
+class _FakeSelect:
+    def __init__(self, options):
+        self.options = dict(options)
+        self.value = ""
 
-    cfg = {"template_name": "solid didnt like that", "elements": [{"id": "Duration", "value": 3000}]}
-    monkeypatch.setattr(tcp, "find_template_config_for_reward_title",
-                        lambda title: cfg if title == "Solid Didnt Like That" else None)
-    assert al.template_timing_hint_text("Other", {}) == ""
-    text = al.template_timing_hint_text("Solid Didnt Like That", None)
-    assert "“solid didnt like that” overlay shows this reward" in text and "(3 sec)" in text
-    text = al.template_timing_hint_text("Solid Didnt Like That",
-                                        {"single_audio_dir": "d", "single_audio_name": "s.mp3"})
-    assert "this alert has a sound" in text and "Duration above sets" in text
-    assert "uses text to speech" in al.template_timing_hint_text("Solid Didnt Like That", {"tts_enabled": True})
+    def set_options(self, options):
+        self.options = dict(options)
+
+    @property
+    def value(self):
+        return self._value
+
+    @value.setter
+    def value(self, v):
+        if v not in self.options:
+            raise ValueError(f"Invalid value: {v}")
+        self._value = v
+
+
+def test_tied_template_options(monkeypatch):
+    from modules import alert_template_ties as ties
+
+    monkeypatch.setattr(ties, "template_choices", lambda: ["boo game", "wheel"])
+    opts = al._tied_template_options()
+    assert list(opts) == ["", "boo game", "wheel"]
+    assert opts[""] == al._NO_TIED_TEMPLATE_LABEL
+    assert al._tied_template_options("gone")["gone"] == "gone (missing)"
+
+
+def test_tied_template_select_load_save_reset(monkeypatch):
+    from modules import alert_template_ties as ties
+
+    choices = ["boo game"]
+    monkeypatch.setattr(ties, "template_choices", lambda: list(choices))
+    select = _FakeSelect(al._tied_template_options())
+    elements = {"tied_template_select": select}
+    # A template added after the page was built is listed when an alert tied to it loads.
+    choices.append("wheel")
+    al._load_extra_alert_fields(elements, {"tied_template": "wheel"})
+    assert select.value == "wheel" and "wheel" in select.options
+    assert al._collect_extra_alert_fields(elements)["tied_template"] == "wheel"
+    # A tie to a deleted template still shows, marked missing.
+    al._load_extra_alert_fields(elements, {"tied_template": "gone"})
+    assert select.options["gone"] == "gone (missing)"
+    al._load_extra_alert_fields(elements, {})
+    assert select.value == ""
+    al._reset_extra_alert_fields(elements)
+    assert al._collect_extra_alert_fields(elements)["tied_template"] == ""

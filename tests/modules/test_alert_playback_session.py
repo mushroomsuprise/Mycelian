@@ -70,35 +70,25 @@ def test_queue_holder_routes_dict_without_hold():
     assert aps.queue_holder_routes_for_alert({"alert_name": "x"}) == ["alerts"]
 
 
-def test_queue_holder_routes_dict_hold_only(monkeypatch):
-    monkeypatch.setattr(tcp, "find_matching_template_routes_for_reward_title",
-                        lambda name: ["wheel", "", "alerts", "wheel2"])
-    assert aps.queue_holder_routes_for_alert({"hold_queue_only": True, "alert_name": "Spin"}) == \
-        ["alerts", "wheel", "wheel2"]
+def test_queue_holder_routes_dict_tied():
+    alert = {"hold_queue_only": True, "tied_template": " boo game ", "alert_name": "Spin"}
+    assert aps.queue_holder_routes_for_alert(alert) == ["alerts", "boo game"]
 
 
-def test_queue_holder_routes_object(monkeypatch):
-    seen = []
-    monkeypatch.setattr(tcp, "find_matching_template_routes_for_reward_title",
-                        lambda name: seen.append(name) or ["r1"])
-    alert = SimpleNamespace(hold_queue_only=True, alert_name="Reward")
-    assert aps.queue_holder_routes_for_alert(alert) == ["alerts", "r1"]
-    assert seen == ["Reward"]
+def test_queue_holder_routes_object_tied():
+    alert = SimpleNamespace(hold_queue_only=True, tied_template="wheel", alert_name="Reward")
+    assert aps.queue_holder_routes_for_alert(alert) == ["alerts", "wheel"]
 
 
-def test_queue_holder_routes_hold_only_blank_name(monkeypatch):
-    monkeypatch.setattr(tcp, "find_matching_template_routes_for_reward_title",
-                        lambda name: pytest.fail("should not look up"))
-    assert aps.queue_holder_routes_for_alert(SimpleNamespace(hold_queue_only=True, alert_name="  ")) == ["alerts"]
+def test_queue_holder_routes_tie_needs_hold_only():
+    # apply_tie sets hold_queue_only; a tie the processor dropped (missing template) doesn't hold.
+    assert aps.queue_holder_routes_for_alert({"tied_template": "wheel"}) == ["alerts"]
+
+
+def test_queue_holder_routes_hold_only_without_tie():
+    assert aps.queue_holder_routes_for_alert(SimpleNamespace(hold_queue_only=True, alert_name="x")) == ["alerts"]
+    assert aps.queue_holder_routes_for_alert({"hold_queue_only": True, "tied_template": "alerts"}) == ["alerts"]
     assert aps.queue_holder_routes_for_alert(object()) == ["alerts"]
-
-
-def test_queue_holder_routes_lookup_error(monkeypatch):
-    def boom(name):
-        raise RuntimeError("bad templates")
-
-    monkeypatch.setattr(tcp, "find_matching_template_routes_for_reward_title", boom)
-    assert aps.queue_holder_routes_for_alert({"hold_queue_only": True, "alert_name": "x"}) == ["alerts"]
 
 
 def test_delay_between_alerts(monkeypatch):

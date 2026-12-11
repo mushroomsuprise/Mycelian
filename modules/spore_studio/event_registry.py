@@ -44,8 +44,8 @@ _EVENTS: List[Dict[str, Any]] = [
         "label": "Alert (queue)",
         "alert_system": "queue",
         # Alert queue: only overlays named in the alert's queue_holders may answer with
-        # alert_playing / alert_complete (the main alerts overlay plus a matching queued
-        # point-reward template); bars and counters only watch.
+        # alert_playing / alert_complete (the main alerts overlay plus the template overlay
+        # the alert is tied to in Alert Settings); bars and counters only watch.
         "description": (
             "Every alert (follows, subs, raids, tips and more) when its turn comes in the "
             "alert queue, one after another. Use it for alerts that show on screen."

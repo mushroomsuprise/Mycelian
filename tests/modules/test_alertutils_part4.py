@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _alertutils_fakes as fakes  # noqa: E402
-from modules import alert_processor, template_config_parser as tcp, web_engine  # noqa: E402
+from modules import alert_processor, web_engine  # noqa: E402
 from modules import alertutils as au  # noqa: E402
 
 
@@ -196,78 +196,6 @@ def test_is_point_type(value, expected):
     assert au._is_point_type(value) is expected
 
 
-@pytest.fixture
-def dedicated(monkeypatch):
-    state = {"value": {"queued": True, "duration_seconds": "7"}, "calls": []}
-
-    def match(title):
-        state["calls"].append(title)
-        v = state["value"]
-        if isinstance(v, Exception):
-            raise v
-        return v
-
-    monkeypatch.setattr(tcp, "match_point_reward_dedicated_template", match)
-    return state
-
-
-@pytest.fixture
-def timing(monkeypatch):
-    """Patch the shared "does a template overlay set this point alert's length" helper."""
-    state = {"value": 7.0, "calls": []}
-
-    def fake(alert):
-        state["calls"].append(alert.alert_name)
-        v = state["value"]
-        if isinstance(v, Exception):
-            raise v
-        return v
-
-    monkeypatch.setattr(tcp, "dedicated_template_timing", fake)
-    return state
-
-
-def test_apply_point_dedicated_hold_sets_hold(timing):
-    r = au.AlertObj(alert_name="Spin", duration=2)
-    au._apply_point_dedicated_hold(r)
-    assert r.hold_queue_only is True and r.duration == 7.0
-    assert timing["calls"] == ["Spin"]
-
-
-def test_apply_point_dedicated_hold_bad_duration(timing):
-    timing["value"] = "abc"
-    r = au.AlertObj(duration=2)
-    au._apply_point_dedicated_hold(r)
-    assert r.hold_queue_only is True and r.duration == 2
-
-
-@pytest.mark.parametrize("value", [None, RuntimeError("x")])
-def test_apply_point_dedicated_hold_no_template(timing, value):
-    timing["value"] = value
-    r = au.AlertObj()
-    au._apply_point_dedicated_hold(r)
-    assert r.hold_queue_only is False
-
-
-@pytest.mark.parametrize("queued", [True, False])
-def test_apply_point_dedicated_hold_ignores_queued_flag(monkeypatch, queued):
-    cfg = {"elements": [{"id": "Queued", "value": queued}, {"id": "Duration", "value": 4000}]}
-    monkeypatch.setattr(tcp, "find_template_config_for_reward_title", lambda title: cfg)
-    r = au.AlertObj(alert_type="point", alert_name="Spin", duration=10)
-    au._apply_point_dedicated_hold(r)
-    assert r.hold_queue_only is True and r.duration == 4.0
-
-
-@pytest.mark.parametrize("media", [{"gif_dir": "d", "gif_name": "g"}, {"single_audio_dir": "d", "single_audio_name": "a"},
-                                   {"randomized": True}, {"tts_enabled": True, "message": "hi"}])
-def test_apply_point_dedicated_hold_with_media(monkeypatch, media):
-    cfg = {"elements": [{"id": "Duration", "value": 4000}]}
-    monkeypatch.setattr(tcp, "find_template_config_for_reward_title", lambda title: cfg)
-    r = au.AlertObj(alert_type="point", alert_name="Spin", **media)
-    au._apply_point_dedicated_hold(r)
-    assert r.hold_queue_only is False
-
-
 def test_build_replay_alert_uses_config_and_stored_fields(env, monkeypatch):
     monkeypatch.setattr(au.time, "time", lambda: 50.0)
     config = au.AlertObj(alert_type="raid", duration=9, gif_dir="/new", username="placeholder", played=True,
@@ -296,30 +224,19 @@ def test_build_replay_alert_non_dict(env, monkeypatch):
     assert r.alert_type == "" and r.is_replay
 
 
-def test_build_replay_alert_point_keeps_title_and_holds(env, timing):
-    config = au.AlertObj(alert_type="point", alert_name="Config Name", hold_queue_only=True)
+def test_build_replay_alert_point_keeps_title_and_tie(env):
+    config = au.AlertObj(alert_type="point", alert_name="Config Name", hold_queue_only=True,
+                         tied_template="boo game", duration=4)
     r = au.build_replay_alert({"alert_type": "point", "alert_name": "Hydrate"}, config)
     assert r.alert_name == "Hydrate"
-    assert r.hold_queue_only is True and r.duration == 7.0  # no media -> dedicated hold
+    # The processor applies the tie when the replay plays, as it does live.
+    assert r.hold_queue_only is False and r.tied_template == "boo game" and r.duration == 4
 
 
-def test_build_replay_alert_point_without_config_skips_hold(env, timing, monkeypatch):
+def test_build_replay_alert_point_without_config(env, monkeypatch):
+    monkeypatch.setattr(au, "fetch_alert_config_for_stored", lambda s: None)
     r = au.build_replay_alert({"alert_type": "points"}, None)
-    assert r.hold_queue_only is False and timing["calls"] == []
-
-
-def test_replay_point_hold(env, dedicated, monkeypatch):
-    monkeypatch.setattr(au.time, "time", lambda: 9.0)
-    assert au._replay_point_hold({}) is None
-    hold = au._replay_point_hold({"alert_name": "Spin", "username": "U", "message": None})
-    assert hold.alert_type == "point" and hold.alert_name == "Spin" and hold.username == "U"
-    assert hold.duration == 7.0 and hold.hold_queue_only and not hold.enable_alert
-    assert hold.is_replay and hold.stackable and hold.timestamp == 9.0
-    dedicated["value"] = {"queued": True, "duration_seconds": None}
-    assert au._replay_point_hold({"alert_name": "Spin"}).duration == 0.0
-    for v in (None, {"queued": False}, RuntimeError("x")):
-        dedicated["value"] = v
-        assert au._replay_point_hold({"alert_name": "Spin"}) is None
+    assert r.hold_queue_only is False and r.tied_template == ""
 
 
 def test_build_replay_instant_payload(monkeypatch):
@@ -413,24 +330,21 @@ def test_replay_alert_queued(replay_env):
     assert replay_env.emitted[0]["gif_name"] == "Follow.gif"
 
 
-def test_replay_alert_point_paths(replay_env, dedicated):
+def test_replay_alert_point_paths(replay_env):
     mgr = replay_env.mgr
-    # unconfigured reward with a queued dedicated template -> hold queued
+    # unconfigured reward -> instant only, as live
     mgr._alert_storage["P1"] = {"alert_type": "point", "twitch_reward_id": "rw", "alert_name": "Spin"}
     r = au.replay_alert("P1")
-    assert r["reason"] == "queued" and replay_env.queued[-1].hold_queue_only
-    # unconfigured, no template -> instant only
-    dedicated["value"] = None
-    r = au.replay_alert("P1")
-    assert r["reason"] == "instant_only" and len(replay_env.queued) == 1
+    assert r["reason"] == "instant_only" and replay_env.queued == []
     # configured but alert disabled -> instant only
     mgr._alert_state["points"] = {"rw": _cfg("Spin", enable_alert=False)}
     r = au.replay_alert("P1")
-    assert r["reason"] == "instant_only" and len(replay_env.queued) == 1
-    # configured and enabled -> queued
-    mgr._alert_state["points"] = {"rw": _cfg("Spin", enable_alert=True)}
+    assert r["reason"] == "instant_only" and replay_env.queued == []
+    # configured and enabled -> queued, keeping its tie
+    mgr._alert_state["points"] = {"rw": _cfg("Spin", enable_alert=True, tied_template="wheel")}
     r = au.replay_alert("P1")
-    assert r["reason"] == "queued" and len(replay_env.queued) == 2
+    assert r["reason"] == "queued" and len(replay_env.queued) == 1
+    assert replay_env.queued[0].tied_template == "wheel"
 
 
 # ======================================================================= chat media

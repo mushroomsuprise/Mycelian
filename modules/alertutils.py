@@ -2777,6 +2777,9 @@ class AlertObj:
     is_test: bool = False
     # True: main alerts overlay only holds queue timing; dedicated browser sources show visuals
     hold_queue_only: bool = False
+    # Template overlay (its route, e.g. "boo game") that shows this alert instead of the main
+    # alerts overlay. Set in Alert Settings; see modules/alert_template_ties.py.
+    tied_template: str = ""
 
     # Twitch data:
     username: str = ""
@@ -3437,24 +3440,6 @@ def _is_point_type(alert_type: Any) -> bool:
     return str(alert_type or "").strip().lower() in ("point", "points")
 
 
-def _apply_point_dedicated_hold(replay: AlertObj) -> None:
-    """Same dedicated-template queue hold the live point handler applies."""
-    try:
-        from .template_config_parser import dedicated_template_timing
-
-        seconds = dedicated_template_timing(replay)
-    except Exception as exc:
-        logger.debug("Replay dedicated template lookup failed: %s", exc)
-        return
-    if seconds is None:
-        return
-    replay.hold_queue_only = True
-    try:
-        replay.duration = float(seconds)
-    except (TypeError, ValueError):
-        pass
-
-
 def build_replay_alert(stored: dict, config: Any = _MISSING) -> AlertObj:
     """Build a replay AlertObj: current config presentation + stored event identity.
 
@@ -3484,9 +3469,8 @@ def build_replay_alert(stored: dict, config: Any = _MISSING) -> AlertObj:
         # The live handler names point alerts after the reward title.
         if stored.get("alert_name"):
             replay.alert_name = stored["alert_name"]
+        # A tied template is applied when the alert plays (alert_processor), as live.
         replay.hold_queue_only = False
-        if config is not None:
-            _apply_point_dedicated_hold(replay)
 
     replay.alert_id = new_alert_id("Replay")
     replay.timestamp = time.time()
@@ -3497,39 +3481,6 @@ def build_replay_alert(stored: dict, config: Any = _MISSING) -> AlertObj:
     replay.is_test = False
     replay.stackable = True
     return replay
-
-
-def _replay_point_hold(stored: dict) -> Optional[AlertObj]:
-    """Queue hold for an unconfigured point reward with a queued dedicated template."""
-    title = str(stored.get("alert_name") or "")
-    if not title:
-        return None
-    try:
-        from .template_config_parser import match_point_reward_dedicated_template
-
-        dedicated = match_point_reward_dedicated_template(title)
-    except Exception as exc:
-        logger.debug("Replay dedicated template lookup failed: %s", exc)
-        return None
-    if not dedicated or not dedicated.get("queued"):
-        return None
-    hold = AlertObj()
-    for field_name in _REPLAY_EVENT_FIELDS:
-        if field_name in stored and stored[field_name] is not None:
-            setattr(hold, field_name, stored[field_name])
-    hold.alert_type = "point"
-    hold.alert_name = title
-    try:
-        hold.duration = float(dedicated["duration_seconds"])
-    except (KeyError, TypeError, ValueError):
-        hold.duration = 0.0
-    hold.hold_queue_only = True
-    hold.enable_alert = False
-    hold.alert_id = new_alert_id("Replay")
-    hold.timestamp = time.time()
-    hold.is_replay = True
-    hold.stackable = True
-    return hold
 
 
 def build_replay_instant_payload(
@@ -3632,13 +3583,7 @@ def replay_alert(alert_id: Any) -> Dict[str, Any]:
 
     if _is_point_type(alert_type):
         if config is None:
-            # Live: unconfigured rewards hold the queue for a queued dedicated
-            # template, otherwise they only send instant_alert.
-            hold = _replay_point_hold(stored)
-            if hold is not None:
-                alert_processor.enqueue_alert(hold)
-                result.update(ok=True, reason="queued", new_alert_id=hold.alert_id)
-                return result
+            # Live: rewards without an Alert Settings entry only send instant_alert.
             new_id = new_alert_id("Replay")
             _emit_replay_instant(build_replay_instant_payload(stored, new_id))
             result.update(ok=True, reason="instant_only", new_alert_id=new_id)

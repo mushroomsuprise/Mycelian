@@ -29,6 +29,7 @@ import time
 from collections import deque
 from types import SimpleNamespace
 
+from . import alert_template_ties
 from .alertutils import AlertObj, initialize_alert_state
 from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
@@ -470,64 +471,39 @@ def _drop_missing_alert_audio(alert_data: dict) -> None:
         logger.debug("Missing alert audio notice failed", exc_info=True)
 
 
-def _apply_dedicated_template_timing(alert: AlertObj) -> None:
-    """Let a matching template overlay set a point alert's queue time, and log who set it.
-
-    An Alert Settings entry that plays nothing itself (no gif, sound or TTS) is shown by the
-    template overlay named after the reward, so the template's Duration holds the queue.
-    """
-    if str(getattr(alert, "alert_type", "") or "") != "point":
-        return
-    title = str(getattr(alert, "alert_name", "") or "")
-    try:
-        from .template_config_parser import (
-            dedicated_template_timing,
-            find_template_config_for_reward_title,
-            point_alert_media_reason,
-        )
-
-        if alert.hold_queue_only:
-            logger.info(
-                "Point alert '%s': queue time %.1fs from its template overlay",
-                title, float(alert.duration or 0),
-            )
-            return
-        seconds = dedicated_template_timing(alert)
-        if seconds is not None:
-            alert.hold_queue_only = True
-            alert.duration = float(seconds)
-            logger.info(
-                "Point alert '%s': queue time %.1fs from its template overlay",
-                title, alert.duration,
-            )
-            return
-        if find_template_config_for_reward_title(title):
-            logger.info(
-                "Point alert '%s' matches a template overlay, but its Alert Settings entry "
-                "plays its own media (%s), so the entry's %.1fs duration sets the queue time",
-                title, point_alert_media_reason(alert) or "unknown", float(alert.duration or 0),
-            )
-    except Exception as exc:
-        logger.debug("Could not resolve point alert duration from template: %s", exc)
+# Extra seconds an alert may hold the queue past its duration and the delay between alerts
+# (overlay exit animations, network) before the log calls it out.
+_HOLD_SLACK_SEC = 3.0
 
 
 def _log_queue_hold(alert: AlertObj, session, queue_seq: int) -> None:
-    """One line per alert: how long it held the queue and why it ended."""
+    """Warn when an alert held the queue much longer than its duration and the delay after it."""
     if session is None or session.seq != queue_seq:
         return
-    logger.info(
-        "Alert seq=%s (%s '%s') held the queue %.1fs (%s)",
+    reason = session.finish_reason or "unknown"
+    if reason == "skip":
+        return
+    elapsed = time.monotonic() - session.started_at
+    expected = float(session.duration_sec or 0) + float(session.delay_between_sec or 0)
+    if elapsed <= expected + _HOLD_SLACK_SEC:
+        return
+    tied = str(getattr(alert, "tied_template", "") or "")
+    logger.warning(
+        "Alert seq=%s (%s '%s') held the queue %.1fs, expected about %.1fs (%s%s)",
         queue_seq,
         getattr(alert, "alert_type", ""),
         getattr(alert, "alert_name", "") or getattr(alert, "username", ""),
-        time.monotonic() - session.started_at,
-        session.finish_reason or "unknown",
+        elapsed,
+        expected,
+        reason,
+        f", tied to '{tied}'" if tied and getattr(alert, "hold_queue_only", False) else "",
     )
 
 
 def _process_alert(alert: AlertObj):
     try:
-        _apply_dedicated_template_timing(alert)
+        # Tied to a template overlay: that overlay shows it, the main one only holds the queue.
+        alert_template_ties.apply_tie(alert)
 
         # Copy for JSON serialization; the AlertObj itself stays unchanged.
         alert_data = dict(vars(alert))
@@ -766,6 +742,13 @@ def alert_queue():
             time.sleep(1.0)  # Sleep longer on error
 
 
+def _autofill_template_ties() -> None:
+    try:
+        alert_template_ties.autofill_ties()
+    except Exception as e:
+        logger.warning("Could not carry over template pairings: %s", e)
+
+
 def initialize():
     """Initialize the alert processor and web engine"""
     global \
@@ -849,6 +832,11 @@ def initialize():
         web_engine_instance.start_supervisor()
     except Exception as e:
         logger.warning("Could not start WebEngine supervisor: %s", e)
+
+    # Older versions paired point rewards with templates by name; tie those entries once.
+    threading.Thread(
+        target=_autofill_template_ties, daemon=True, name="AlertTemplateTies"
+    ).start()
 
     # Start alert queue processor
     logger.info("Starting alert queue processor")

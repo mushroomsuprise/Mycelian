@@ -8,7 +8,6 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -48,19 +47,13 @@ class QueueHolderRoutesTests(unittest.TestCase):
         alert.alert_type = "sub"
         self.assertEqual(queue_holder_routes_for_alert(alert), ["alerts"])
 
-    def test_hold_queue_only_includes_matched_stem(self) -> None:
+    def test_hold_queue_only_includes_tied_template(self) -> None:
         alert = AlertObj()
         alert.alert_type = "point"
         alert.alert_name = "Boo Game"
+        alert.tied_template = "boo game"
         alert.hold_queue_only = True
-        with patch(
-            "modules.template_config_parser.find_matching_template_routes_for_reward_title",
-            return_value=["boo game", "Boo Game"],
-        ):
-            self.assertEqual(
-                queue_holder_routes_for_alert(alert),
-                ["alerts", "boo game", "Boo Game"],
-            )
+        self.assertEqual(queue_holder_routes_for_alert(alert), ["alerts", "boo game"])
 
 
 class AlertPlaybackSessionTests(unittest.TestCase):
