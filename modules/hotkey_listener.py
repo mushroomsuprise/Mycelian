@@ -23,7 +23,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-import asyncio
 import logging
 import os
 import sys
@@ -669,18 +668,14 @@ class HotkeyListener:
             # own combination, so shared combos must not be sent once per connector.
             event_data = build_hotkey_event(combo)
             try:
-                from .connector_integration import get_integration
+                from .connector_integration import publish_connector_event
                 from .connector_manager import get_connector_loop
 
-                integration = get_integration()
                 loop = get_connector_loop()
                 if loop is None or not loop.is_running() or loop.is_closed():
                     logger.warning("Connector loop not ready, dropping hotkey event")
                     return
-                asyncio.run_coroutine_threadsafe(
-                    integration.manager.add_event(event_data),
-                    loop,
-                )
+                publish_connector_event("hotkey", event_data)
             except Exception as e:
                 logger.error(
                     f"Error sending hotkey event for {combo} "

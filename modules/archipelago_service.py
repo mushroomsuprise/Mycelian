@@ -465,8 +465,19 @@ class ArchipelagoService:
                 return None
             self._next_id += 1
             self.backlog.append(msg)
-        self._emit("archipelago_message", msg)
+        self._publish_message(msg)
         return msg
+
+    @staticmethod
+    def _publish_message(msg: Dict[str, Any]) -> None:
+        """One server message is one event: the overlay gets it with its ``event_id``."""
+        try:
+            from .events import Event, publish
+
+            publish(Event(platform="archipelago", kind="message", message=str(msg.get("text") or ""),
+                          payloads={"socket": [("archipelago_message", msg)]}))
+        except Exception:
+            logger.debug("archipelago_message emit failed", exc_info=True)
 
     @staticmethod
     def _emit(event: str, payload: Any) -> None:

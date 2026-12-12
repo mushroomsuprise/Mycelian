@@ -18,7 +18,7 @@ import pytest  # noqa: E402
 import modules.chatbot_core as cc  # noqa: E402
 import modules.chatbot_variables as cv  # noqa: E402
 from modules.chatbot_core import ChatEvent, EventType  # noqa: E402
-from modules.game_tracker.models import GameEvent  # noqa: E402
+from modules.game_tracker.models import GameEvent, TrackerSettings  # noqa: E402
 
 GAME_TYPES = ("game_unlock", "game_completed", "game_started", "game_milestone")
 
@@ -186,5 +186,6 @@ def test_dispatch_to_chatbot_uses_the_event_types(monkeypatch):
                         lambda: SimpleNamespace(process_event=lambda et, data: seen.append((et, data)) or "result"))
     monkeypatch.setattr(chatbot, "dispatch_process_event_result", lambda result, default_targets=None: seen.append(result))
     for kind in ("unlock", "completed", "started", "milestone"):
-        gd._to_chatbot(GameEvent(kind=kind, platform="psn", game_id="G", game_title="T"))
+        gd.dispatch([GameEvent(kind=kind, platform="psn", game_id="G", game_title="T")],
+                    TrackerSettings(record_stats=False))
     assert [s[0] for s in seen if isinstance(s, tuple)] == [EventType(v) for v in GAME_TYPES]

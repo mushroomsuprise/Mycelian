@@ -165,5 +165,7 @@ def test_dispatch_reaches_the_recorder(monkeypatch):
 
     seen = []
     monkeypatch.setattr(sm, "get_statistics_manager", lambda: SimpleNamespace(record_game_event=seen.append))
-    gd._to_statistics(_evt("started"))
+    from modules.game_tracker.models import TrackerSettings
+
+    gd.dispatch([_evt("started")], TrackerSettings(send_events=False))
     assert seen and seen[0].kind == "started"

@@ -1237,12 +1237,9 @@ class ObsServiceImpl:
         loop = self._connector_loop
         if loop is None or not loop.is_running():
             return
-        try:
-            from .connector_integration import get_integration
+        from .connector_integration import publish_connector_event
 
-            asyncio.run_coroutine_threadsafe(get_integration().manager.add_event(event_data), loop)
-        except Exception as e:
-            logger.debug("OBS enqueue connector failed: %s", e)
+        publish_connector_event("obs", event_data)
 
     def _register_callbacks(self) -> None:
         cb = getattr(self._ev_client, "callback", None)

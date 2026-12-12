@@ -485,34 +485,21 @@ def test_alerts_enabled(client):
     assert client._alerts_enabled() is False
 
 
-def test_schedule_connector_event(client, monkeypatch):
-    from modules import connector_manager
-
-    scheduled = []
-    mgr = SimpleNamespace(is_running=True, _schedule_event_on_connector_loop=scheduled.append)
-    monkeypatch.setattr(connector_manager, "get_manager", lambda: mgr)
-    client._schedule_connector_event({"e": 1})
-    mgr.is_running = False
-    client._schedule_connector_event({"e": 2})
-    monkeypatch.setattr(connector_manager, "get_manager", lambda: None)
-    client._schedule_connector_event({"e": 3})
-    monkeypatch.setattr(connector_manager, "get_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")))
-    client._schedule_connector_event({"e": 4})
-    assert scheduled == [{"e": 1}]
+def test_chatbot_payload_keeps_youtube_reply_defaults(client):
+    assert client._chatbot_payload([("evt", {"x": 1})]) == {
+        "events": [("evt", {"x": 1})], "origin": "youtube", "add_origin": False, "default_targets": ["youtube"]}
 
 
-def test_process_chatbot_event(client, monkeypatch):
+def test_youtube_chatbot_replies_default_to_youtube(client, monkeypatch):
     from modules import chatbot, chatbot_manager
 
     seen = []
     monkeypatch.setattr(chatbot_manager, "get_manager",
-                        lambda: SimpleNamespace(process_event=lambda t, d: ("result", t, d)))
+                        lambda: SimpleNamespace(process_event=lambda t, d: ("result", ["twitch"])))
     monkeypatch.setattr(chatbot, "dispatch_process_event_result",
                         lambda r, default_targets=None: seen.append((r, default_targets)))
-    client._process_chatbot_event("evt", {"x": 1})
-    assert seen == [(("result", "evt", {"x": 1}), ["youtube"])]
-    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")))
-    client._process_chatbot_event("evt", {})  # logged
+    client._emit_membership_sub_alert("Fan", {})
+    assert seen == [(("result", ["twitch"]), ["youtube"])]  # configured targets are kept as they are
 
 
 @pytest.fixture
@@ -529,17 +516,14 @@ def alert_sinks(monkeypatch):
     return sinks
 
 
-def test_enqueue_alert(client, alert_sinks):
+def test_alert_payload_only_with_alerts_on(client):
     a = alertutils.AlertObj()
     a.alert_id = "X1"
     a.username = "u"
-    client._enqueue_alert(a)
-    (aid, stored), = alert_sinks["stored"]
-    assert aid == "X1" and stored["source"] == "youtube" and stored["username"] == "u"
-    assert alert_sinks["queued"] == [a]
+    payload = client._alert_payload(a, {"type": "sub"}, {"alert_type": "Membership"})
+    assert payload["obj"] is a and payload["stored"]["source"] == "youtube" and payload["stored"]["username"] == "u"
     client.youtube_data.alerts_enabled = False
-    client._enqueue_alert(a)
-    assert len(alert_sinks["queued"]) == 1
+    assert client._alert_payload(a, {}, {}) is None
 
 
 # --------------------------------------------------------------------------- sending chat
@@ -572,9 +556,15 @@ def test_send_live_chat_message(client, http, monkeypatch):
 
 @pytest.fixture
 def collab(client, monkeypatch):
+    """What reaches connectors and chatbot events (through the event bus)."""
+    from modules import chatbot, chatbot_manager, connector_manager
+
     rec = {"connector": [], "chatbot": []}
-    monkeypatch.setattr(client, "_schedule_connector_event", lambda e: rec["connector"].append(e))
-    monkeypatch.setattr(client, "_process_chatbot_event", lambda t, d: rec["chatbot"].append((t, d)))
+    monkeypatch.setattr(connector_manager, "get_manager", lambda: SimpleNamespace(
+        is_running=True, _schedule_event_on_connector_loop=lambda e: rec["connector"].append(e) or True))
+    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: SimpleNamespace(
+        process_event=lambda t, d: rec["chatbot"].append((t, d)), process_chat_message=lambda m: None))
+    monkeypatch.setattr(chatbot, "dispatch_process_event_result", lambda r, default_targets=None: None)
     return rec
 
 
@@ -648,8 +638,10 @@ def test_emit_chat_message_overlay_disabled_or_missing(client, collab, polls, mo
 
 @pytest.fixture
 def instant(client, monkeypatch):
+    from modules import web_engine
+
     sent = []
-    monkeypatch.setattr(client, "_send_instant_alert", sent.append)
+    monkeypatch.setattr(web_engine, "web_engine_instance", SimpleNamespace(instant_alert=sent.append), raising=False)
     return sent
 
 
@@ -785,7 +777,8 @@ def donations(monkeypatch):
     from modules import donation_alerts
 
     calls = []
-    monkeypatch.setattr(donation_alerts, "emit_donation_alert", lambda **kw: calls.append(kw))
+    monkeypatch.setattr(donation_alerts, "build_donation",
+                        lambda **kw: calls.append(kw) or (alertutils.AlertObj(), {}))
     return calls
 
 
@@ -825,21 +818,6 @@ def test_supersticker_without_meta_and_fan_funding(client, collab, donations):
                                           "fanFundingEvent")
     assert donations[1]["amount"] == 0.0 and donations[1]["message"] == "thanks"
     assert collab["connector"][1]["display_amount"] == "0.00"
-
-
-def test_send_instant_alert(client, monkeypatch):
-    from modules import web_engine
-
-    sent = []
-    monkeypatch.setattr(web_engine, "web_engine_instance", SimpleNamespace(instant_alert=sent.append), raising=False)
-    client._send_instant_alert({"a": 1})
-    assert sent == [{"a": 1}]
-    monkeypatch.setattr(web_engine, "web_engine_instance", None, raising=False)
-    client._send_instant_alert({"a": 2})
-    monkeypatch.setattr(web_engine, "web_engine_instance",
-                        SimpleNamespace(instant_alert=lambda d: (_ for _ in ()).throw(RuntimeError("x"))), raising=False)
-    client._send_instant_alert({"a": 3})
-    assert sent == [{"a": 1}]
 
 
 # --------------------------------------------------------------------------- module-level functions
@@ -1132,3 +1110,37 @@ def test_attempt_auto_reconnect(mod, monkeypatch):
     monkeypatch.setattr(cm, "is_internet_available", lambda: (_ for _ in ()).throw(RuntimeError("x")))
     assert yt.attempt_auto_reconnect() is False
     assert c.calls.count(("authenticate",)) == 1
+
+
+def test_chat_commands_follow_the_setting_and_map_badges(client, monkeypatch):
+    published = []
+    monkeypatch.setattr(client, "_publish", lambda kind, eid, user, payloads, **f: published.append((eid, payloads)))
+    monkeypatch.setattr(yt, "_is_youtube_chat_overlay_enabled", lambda: False)
+    item = {"id": "M9", "snippet": {"displayMessage": "!so friend"},
+            "authorDetails": {"isChatOwner": True, "isChatModerator": True, "isChatSponsor": True}}
+    client._emit_youtube_chat_message(item, "Owner", "UCo")
+    eid, payloads = published[-1]
+    assert eid == "M9" and "chat_command" not in payloads and "overlay_chat" not in payloads
+    client.youtube_data.chat_commands_enabled = True
+    client._emit_youtube_chat_message(item, "Owner", "UCo")
+    cmd = published[-1][1]["chat_command"]
+    assert cmd["origin"] == "youtube"
+    msg = cmd["msg"]
+    assert msg["badges"] == "broadcaster/1,moderator/1,subscriber/1"
+    assert msg["user_id"] == msg["userid"] == "UCo" and msg["user_login"] == "owner" and msg["source"] == "youtube"
+    from modules.chatbot_core import user_permission_level
+
+    assert user_permission_level(msg) == "broadcaster"
+
+
+def test_youtube_command_replies_go_to_youtube_too(client, monkeypatch):
+    from modules import chatbot, chatbot_manager
+
+    sent = []
+    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: SimpleNamespace(
+        process_chat_message=lambda m: ("Hi!", "hi", ["twitch"]), process_event=lambda t, d: None))
+    monkeypatch.setattr(chatbot, "deliver_chatbot_output", lambda r, t, **kw: sent.append((r, list(t))))
+    monkeypatch.setattr(yt, "_is_youtube_chat_overlay_enabled", lambda: False)
+    client.youtube_data.chat_commands_enabled = True
+    client._emit_youtube_chat_message({"id": "M10", "snippet": {"displayMessage": "!hi"}}, "V", "UCv")
+    assert sent == [("Hi!", ["twitch", "youtube"])]

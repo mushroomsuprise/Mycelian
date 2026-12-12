@@ -10,9 +10,10 @@
   streamer creates an app at kick.com → Settings → Developer and pastes its client ID and
   secret). An optional second sign-in (the bot account) posts chat replies.
 
-Events go through :mod:`modules.live_platforms` to the chat overlay (``EnableKickChat`` in
-the chat template, off by default), chatbot commands, alerts, the Activity Feed and the
-``kick_*`` connector triggers. Kick sends follows and Kicks gifts to its official webhooks
+Each event becomes one :class:`modules.events.Event` on the event bus, which sends it to the
+chat overlay (``EnableKickChat`` in the chat template, off by default), the chat moderation
+filters (caught messages are hidden; nothing is enforced on Kick), chatbot commands and
+events, alerts, the Activity Feed, Statistics and the ``kick_*`` connector triggers. Kick sends follows and Kicks gifts to its official webhooks
 only, so those can be missing on the websocket; subs, gifted subs and hosts arrive.
 
 Settings are saved under ``Kick/settings`` (tokens and the client secret encrypted).
@@ -33,6 +34,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from . import live_platforms as lp
+from .events import Event
+from .events import publish as publish_event
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
@@ -80,6 +83,8 @@ class KickSettings:
     bot_name: str = ""
     send_as_bot: bool = False
     alerts_enabled: bool = True
+    chat_commands_enabled: bool = True     # Kick chat runs chatbot commands (as it always has)
+    chatbot_events_enabled: bool = False   # Kick events fire the Kick chatbot events
 
     def can_read(self) -> bool:
         return bool(self.enabled and (self.chatroom_id or self.channel_slug))
@@ -428,62 +433,100 @@ class KickService:
     # -- events -> Mycelian ------------------------------------------------------------
 
     def handle(self, kind: str, info: Dict[str, Any]) -> None:
-        alerts = self.settings.alerts_enabled
+        if kind in ("online", "offline"):
+            self.live = kind == "online"
+        ev = self.build_event(kind, info)
+        if ev is not None:
+            publish_event(ev)
+
+    def build_event(self, kind: str, info: Dict[str, Any]) -> Optional[Event]:
+        """One parsed realtime event as an :class:`Event` with every destination's payload."""
+        from .chatbot_core import EventType
+
+        s = self.settings
+        alerts = s.alerts_enabled
         user = info.get("username") or "Someone"
+        payloads: Dict[str, Any] = {}
+        chatbot_events: List[Tuple[Any, Dict[str, Any]]] = []
+        ev = Event(PLATFORM, kind, username=user, payloads=payloads)
+
+        def connector(event_type: str, fields: Dict[str, Any], **opts: Any) -> None:
+            payloads["connector"] = dict(opts, events=[lp.connector_payload(event_type, fields, PLATFORM)])
+
+        def alert(alert_type: str, **kw: Any) -> None:
+            _, payloads["alert"] = lp.build_alert(PLATFORM, alert_type, user, alerts_on=alerts, **kw)
+
         if kind == "chat":
             msg = lp.chat_message(PLATFORM, msg_id=info["id"], username=user, user_id=info["user_id"],
                                   message=info["message"], color=info.get("color", ""), badges=info.get("badges", ""))
-            lp.show_chat(msg, CHAT_FLAG)
-            lp.record_stat("chat_message", user)
             text = info["message"].strip()
-            if not self.is_own_echo(text):
-                lp.emit_connector("kick_chat_message", {
+            ev.source_id, ev.user_id, ev.message = info["id"], str(info["user_id"]), text
+            payloads["gate"] = {"msg": msg, "mode": "check"}
+            payloads["overlay_chat"] = {"msg": msg, "flag": CHAT_FLAG}
+            payloads["stats"] = [lp.stat_call("chat_message", user)]
+            own = self.is_own_echo(text)
+            if not own:
+                # Connectors still see messages the filters hide (with blocked: true), like Twitch.
+                connector("kick_chat_message", {
                     "username": user, "user_id": info["user_id"], "message": text, "badges": info.get("badges", ""),
                     "is_command": text.startswith("!"),
                     # Original case, like Twitch chat (conditions choose case-sensitivity).
                     "command": text[1:].split()[0] if text.startswith("!") and len(text) > 1 else "",
-                    "message_id": info["id"]}, PLATFORM)
-            lp.run_chat(msg, PLATFORM)
+                    "message_id": info["id"]}, fire_when_blocked=True)
+                chatbot_events.append((EventType.KICK_CHAT_MESSAGE, {
+                    "username": user, "user_login": str(user).lower(), "user_id": info["user_id"],
+                    "message": text, "badges": info.get("badges", ""), "message_id": info["id"]}))
+            if s.chat_commands_enabled:
+                payloads["chat_command"] = {"msg": msg, "origin": PLATFORM}
         elif kind == "sub":
             months = int(info.get("months") or 1)
             resub = months > 1
-            lp.emit_alert(PLATFORM, "resub" if resub else "sub", user, months=months, alerts_on=alerts,
-                          feed_label="Resub" if resub else "Sub", badge_type="resub" if resub else "sub",
-                          feed_message=f"{user} subscribed on Kick" + (f" for {months} months!" if resub else "!"))
-            lp.record_stat("resub" if resub else "sub", user)
-            lp.emit_connector("kick_subscription", {"username": user, "months": months}, PLATFORM)
+            alert("resub" if resub else "sub", months=months,
+                  feed_label="Resub" if resub else "Sub", badge_type="resub" if resub else "sub",
+                  feed_message=f"{user} subscribed on Kick" + (f" for {months} months!" if resub else "!"))
+            payloads["stats"] = [lp.stat_call("resub" if resub else "sub", user)]
+            connector("kick_subscription", {"username": user, "months": months})
+            chatbot_events.append((EventType.KICK_SUBSCRIPTION, {"username": user, "months": months}))
         elif kind == "gift":
             count = int(info.get("count") or 1)
-            lp.emit_alert(PLATFORM, "giftsub", user, amount=count, alerts_on=alerts, feed_label="Gift",
-                          badge_type="giftsub", gift_qty=count,
-                          feed_message=f"{user} gifted {count} sub{'s' if count != 1 else ''} on Kick!")
-            lp.record_stat("giftsub", user, count)
-            lp.emit_connector("kick_gift_subscription", {
-                "username": user, "count": count, "recipients": ", ".join(info.get("gifted") or [])}, PLATFORM)
+            recipients = ", ".join(info.get("gifted") or [])
+            alert("giftsub", amount=count, feed_label="Gift", badge_type="giftsub", gift_qty=count,
+                  feed_message=f"{user} gifted {count} sub{'s' if count != 1 else ''} on Kick!")
+            payloads["stats"] = [lp.stat_call("giftsub", user, count)]
+            connector("kick_gift_subscription", {"username": user, "count": count, "recipients": recipients})
+            chatbot_events.append((EventType.KICK_GIFT_SUBSCRIPTION,
+                                   {"username": user, "count": count, "amount": count, "recipients": recipients}))
         elif kind == "host":
             viewers = int(info.get("viewers") or 0)
-            lp.emit_alert(PLATFORM, "raid", user, amount=max(1, viewers), message=info.get("message", ""),
-                          alerts_on=alerts, feed_label="Raid", badge_type="raid", raider_count=viewers,
-                          feed_message=f"{user} hosted with {viewers} viewers on Kick!")
-            lp.record_stat("raid", user, viewers)
-            lp.emit_connector("kick_host", {"username": user, "viewers": viewers,
-                                            "message": info.get("message", "")}, PLATFORM)
+            alert("raid", amount=max(1, viewers), message=info.get("message", ""), feed_label="Raid",
+                  badge_type="raid", raider_count=viewers,
+                  feed_message=f"{user} hosted with {viewers} viewers on Kick!")
+            payloads["stats"] = [lp.stat_call("raid", user, viewers)]
+            connector("kick_host", {"username": user, "viewers": viewers, "message": info.get("message", "")})
+            chatbot_events.append((EventType.KICK_HOST,
+                                   {"username": user, "viewers": viewers, "message": info.get("message", "")}))
         elif kind == "follow":
-            lp.emit_alert(PLATFORM, "follow", user, alerts_on=alerts, feed_label="Follow", badge_type="follow",
-                          feed_message=f"{user} followed on Kick!")
-            lp.record_stat("follow", user)
-            lp.emit_connector("kick_follow", {"username": user}, PLATFORM)
+            alert("follow", feed_label="Follow", badge_type="follow", feed_message=f"{user} followed on Kick!")
+            payloads["stats"] = [lp.stat_call("follow", user)]
+            connector("kick_follow", {"username": user})
+            chatbot_events.append((EventType.KICK_FOLLOW, {"username": user}))
         elif kind == "kicks":
             amount = int(info.get("amount") or 0)
-            lp.emit_alert(PLATFORM, "bits", user, amount=max(1, amount), message=info.get("message", ""),
-                          alerts_on=alerts, feed_label="Kicks", badge_type="bits", amt_cheered=amount,
-                          feed_message=f"{user} sent {amount} Kicks!")
-            lp.emit_connector("kick_kicks_gifted", {"username": user, "amount": amount,
-                                                     "gift_name": info.get("gift_name", ""),
-                                                     "message": info.get("message", "")}, PLATFORM)
+            ev.amount = float(amount)
+            alert("bits", amount=max(1, amount), message=info.get("message", ""), feed_label="Kicks",
+                  badge_type="bits", amt_cheered=amount, feed_message=f"{user} sent {amount} Kicks!")
+            fields_ = {"username": user, "amount": amount, "gift_name": info.get("gift_name", ""),
+                       "message": info.get("message", "")}
+            connector("kick_kicks_gifted", fields_)
+            chatbot_events.append((EventType.KICK_KICKS, dict(fields_)))
         elif kind in ("online", "offline"):
-            self.live = kind == "online"
-            lp.emit_connector("kick_stream_online" if self.live else "kick_stream_offline", dict(info), PLATFORM)
+            ev.kind = "stream_online" if kind == "online" else "stream_offline"
+            connector("kick_stream_online" if kind == "online" else "kick_stream_offline", dict(info))
+        else:
+            return None
+        if chatbot_events and s.chatbot_events_enabled:
+            payloads["chatbot_events"] = {"events": chatbot_events, "origin": PLATFORM}
+        return ev
 
     # -- OAuth --------------------------------------------------------------------------
 

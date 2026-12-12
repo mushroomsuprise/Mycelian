@@ -1103,14 +1103,12 @@ def test_enqueue_connector_event_dispatches(monkeypatch):
     from modules import connector_integration
 
     added = []
-    manager = SimpleNamespace(add_event=lambda ev: ("coro", ev))
-    monkeypatch.setattr(connector_integration, "get_integration", lambda: SimpleNamespace(manager=manager))
-    monkeypatch.setattr(obs.asyncio, "run_coroutine_threadsafe", lambda coro, loop: added.append((coro, loop)))
+    monkeypatch.setattr(connector_integration, "publish_connector_event",
+                        lambda platform, event: added.append((platform, event)) or "id")
     svc = obs.ObsServiceImpl()
-    loop = SimpleNamespace(is_running=lambda: True)
-    svc._connector_loop = loop
+    svc._connector_loop = SimpleNamespace(is_running=lambda: True)
     svc._enqueue_connector_event({"event_type": "x"})
-    assert added == [(("coro", {"event_type": "x"}), loop)]
+    assert added == [("obs", {"event_type": "x"})]
 
 
 def test_enqueue_connector_event_swallows_errors(monkeypatch):

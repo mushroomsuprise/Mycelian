@@ -23,18 +23,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-import asyncio
-import contextlib
 import hmac
+import inspect
 import logging
-import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .connector_core import EventData
 from .connector_manager import get_manager
 from .hub_safe_lock import HubSafeLock
-from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
+from .notification_engine import nav_actions_main_tab, notify_critical
 
 logger = logging.getLogger(__name__)
 
@@ -45,388 +43,29 @@ class ConnectorIntegration:
     def __init__(self):
         self.manager = get_manager()
         self._twitch_integration_setup = False
-        self._twitch_retry_thread = None
 
     def setup_twitch_integration(self):
-        """Set up integration with Twitch events"""
-        if self._twitch_integration_setup:
-            return
+        """Mark the Twitch integration ready.
 
-        try:
-            # Import here to avoid circular imports
-            from . import twitch
-
-            # Store original event handlers
-            self._original_twitch_handlers = {}
-
-            # Wrap existing event handlers to also send to connector system
-            if hasattr(twitch, "twitch_api") and twitch.twitch_api:
-                self._wrap_twitch_handler(
-                    twitch.twitch_api, "on_bits_use", self._handle_twitch_bits
-                )
-                # Subs and resubs are not wrapped: twitch.py emits twitch_sub only
-                # for a confirmed new sub and twitch_resub only for a resub it
-                # alerted, after its own de-duplication (see
-                # twitch._emit_connector_new_sub / _emit_connector_resub).
-                self._wrap_twitch_handler(
-                    twitch.twitch_api, "on_sub_gift", self._handle_twitch_giftsub
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api, "on_follow", self._handle_twitch_follow
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api, "on_raid", self._handle_twitch_raid
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api, "on_points", self._handle_twitch_points
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api, "on_chat_message", self._handle_twitch_chat
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api,
-                    "on_hype_train_start",
-                    self._handle_twitch_hype_train_start,
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api,
-                    "on_hype_train_end",
-                    self._handle_twitch_hype_train_end,
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api,
-                    "on_stream_online",
-                    self._handle_twitch_stream_online,
-                )
-                self._wrap_twitch_handler(
-                    twitch.twitch_api,
-                    "on_stream_offline",
-                    self._handle_twitch_stream_offline,
-                )
-
-                logger.info("Twitch integration set up for connector system")
-                self._twitch_integration_setup = True
-            else:
-                logger.warning(
-                    "Twitch API not available for connector integration; "
-                    "will retry when it becomes ready"
-                )
-                self._schedule_twitch_integration_retry()
-
-        except Exception as e:
-            logger.error(f"Error setting up Twitch integration: {e}", exc_info=True)
-
-    def _schedule_twitch_integration_retry(self) -> None:
-        """Retry Twitch handler wiring once the Twitch API finishes initializing.
-
-        Connector deferred init can run before Twitch finishes connecting; without
-        this, Twitch events would never trigger connectors until an app restart.
+        Twitch handlers send their connector events through the event bus themselves
+        (``twitch._bus_handler``), so no handler is wrapped any more. Kept because the
+        app still calls it when connectors start.
         """
         if self._twitch_integration_setup:
             return
-        if self._twitch_retry_thread is not None and self._twitch_retry_thread.is_alive():
-            return
+        self._twitch_integration_setup = True
+        logger.info("Twitch connector events go through the event bus")
 
-        def _retry_loop() -> None:
-            from .shutdown import is_shutdown_in_progress
-
-            # Poll for up to ~5 minutes for the Twitch API to come up.
-            deadline = time.time() + 300.0
-            while time.time() < deadline:
-                if is_shutdown_in_progress() or self._twitch_integration_setup:
-                    return
-                time.sleep(5.0)
-                try:
-                    from . import twitch
-
-                    if getattr(twitch, "twitch_api", None):
-                        logger.info(
-                            "Twitch API now ready; wiring connector integration"
-                        )
-                        self.setup_twitch_integration()
-                        return
-                except Exception as e:
-                    logger.debug("Twitch integration retry check failed: %s", e)
-            if not self._twitch_integration_setup:
-                logger.warning(
-                    "Twitch API never became ready; connector integration not wired"
-                )
-                if _has_enabled_twitch_connectors():
-                    notify(
-                        "Connectors with Twitch triggers (follows, subs, bits…) won't run this session.",
-                        type="warning",
-                        source="connectors",
-                        title="Twitch connectors aren't active",
-                        hint="Connect Twitch in Settings → Twitch, then restart Mycelian.",
-                        actions=nav_actions_settings("Twitch"),
-                        dedupe_key="connector:twitch_unwired",
-                        dedupe_cooldown_sec=12 * 3600,
-                    )
-
-        self._twitch_retry_thread = threading.Thread(
-            target=_retry_loop,
-            name="ConnectorTwitchIntegrationRetry",
-            daemon=True,
-        )
-        self._twitch_retry_thread.start()
-
-    def _wrap_twitch_handler(self, api_instance, handler_name: str, connector_handler):
-        """Wrap a Twitch API handler to also send events to connector system"""
+    async def send_twitch_event(self, kind: str, data) -> None:
+        """Send the connector event for a Twitch EventSub notification (see TWITCH_CONNECTOR_EVENTS)."""
         try:
-            original_handler = getattr(api_instance, handler_name, None)
-            if not original_handler:
-                logger.warning(f"Twitch handler {handler_name} not found")
-                return
-
-            # Store original handler
-            self._original_twitch_handlers[handler_name] = original_handler
-
-            # Create wrapped handler
-            async def wrapped_handler(*args, **kwargs):
-                # Call original handler
-                result = await original_handler(*args, **kwargs)
-                # Send to connector system
-                try:
-                    # Chatbot replies from this event may still be queued on the
-                    # chatbot lane; connectors run after them, as before (TH-07).
-                    from .twitch import wait_for_chatbot_lane
-
-                    await wait_for_chatbot_lane()
-                except Exception as e:
-                    logger.debug("Chatbot lane wait failed: %s", e)
-                try:
-                    await connector_handler(*args, **kwargs)
-                except Exception as e:
-                    logger.error(
-                        f"Error in connector handler for {handler_name}: {e}",
-                        exc_info=True,
-                    )
-                return result
-
-            # Replace handler
-            setattr(api_instance, handler_name, wrapped_handler)
-            logger.debug(f"Wrapped Twitch handler: {handler_name}")
-
+            event_data = await build_twitch_connector_event(kind, data)
+            if event_data is not None:
+                await self.manager.add_event(event_data)
         except Exception as e:
             logger.error(
-                f"Error wrapping Twitch handler {handler_name}: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_bits(self, data):
-        """Handle Twitch bits event for connector system"""
-        try:
-            event = data.event
-            is_anonymous = bool(getattr(event, "is_anonymous", False))
-            event_data = EventData.from_twitch_bits(
-                bits_amount=int(str(event.bits)),
-                username=(event.user_name if not is_anonymous else None)
-                or "Anonymous",
-                message=_message_text(getattr(event, "message", None)),
-                user_id=getattr(event, "user_id", None) or "",
-                is_anonymous=is_anonymous,
-                bits_type=str(getattr(event, "type", "") or ""),
-            )
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch bits for connector: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_giftsub(self, data):
-        """Handle Twitch gift subscription event for connector system.
-
-        ``username`` is the gifter ("Anonymous" for anonymous gifts). EventSub's
-        channel.subscription.gift has no recipient, so none is reported.
-        """
-        try:
-            event = data.event
-            is_anonymous = bool(getattr(event, "is_anonymous", False))
-            event_data = EventData.from_twitch_giftsub(
-                tier=getattr(event, "tier", None),
-                username=(event.user_name if not is_anonymous else None)
-                or "Anonymous",
-                gift_count=int(str(getattr(event, "total", 1) or 1)),
-                is_anonymous=is_anonymous,
-                cumulative_total=getattr(event, "cumulative_total", None) or 0,
-                user_id=(getattr(event, "user_id", None) if not is_anonymous else "")
-                or "",
-            )
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch gift sub for connector: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_follow(self, data):
-        """Handle Twitch follow event for connector system"""
-        try:
-            event_data = EventData.from_twitch_follow(
-                username=data.event.user_name,
-                user_id=data.event.user_id,
-                followed_at=data.event.followed_at,
-            )
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch follow for connector: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_raid(self, data):
-        """Handle Twitch raid event for connector system"""
-        try:
-            event_data = EventData.from_twitch_raid(
-                username=data.event.from_broadcaster_user_name,
-                viewer_count=data.event.viewers,
-                from_user_id=data.event.from_broadcaster_user_id,
-                to_user_id=data.event.to_broadcaster_user_id,
-            )
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch raid for connector: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_points(self, data):
-        """Handle Twitch channel points event for connector system"""
-        try:
-            event_data = {
-                "event_type": "twitch_points",
-                "username": data.event.user_name,
-                "reward_id": data.event.reward.id,
-                "reward_title": data.event.reward.title,
-                "reward_name": data.event.reward.title,  # Add both fields for compatibility
-                "reward_cost": data.event.reward.cost,
-                "user_input": getattr(data.event, "user_input", ""),
-                "user_id": data.event.user_id,
-                "redeemed_at": data.event.redeemed_at,
-                "timestamp": time.time(),
-                "source": "twitch",
-            }
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch points for connector: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_chat(self, data):
-        """Handle Twitch chat message event for connector system.
-
-        Messages the app itself sent (the dedicated chatbot account, or an echo of
-        a message it just sent from the broadcaster account) are skipped so a
-        chat connector cannot trigger itself.
-        """
-        try:
-            message = _message_text(data.event.message)
-            is_command = message.startswith("!")
-            command = message[1:].split()[0] if is_command and len(message) > 1 else ""
-            user_id = data.event.chatter_user_id
-            badges = getattr(data.event, "badges", None) or []
-            if _is_own_chat_echo(user_id, message):
-                logger.debug("Skipping connector chat event for the app's own message")
-                return
-
-            from . import twitch
-            from .twitch_moderators import resolve_is_moderator_async
-
-            broadcaster_id = (
-                str(twitch.twitch_api.user_id)
-                if twitch.twitch_api and twitch.twitch_api.user_id
-                else None
-            )
-            is_moderator = await resolve_is_moderator_async(
-                user_id, badges=badges, broadcaster_id=broadcaster_id
-            )
-
-            event_data = EventData.from_twitch_chat(
-                username=data.event.chatter_user_name,
-                message=message,
-                is_command=is_command,
-                command=command,
-                user_id=user_id,
-                badges=_badge_text(badges),
-                emotes=_emote_text(data.event.message),
-                is_moderator=is_moderator,
-                message_id=str(getattr(data.event, "message_id", "") or ""),
-            )
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch chat for connector: {e}", exc_info=True
-            )
-
-    async def _handle_twitch_hype_train_start(self, data):
-        """Handle Twitch hype train start event for connector system"""
-        try:
-            event_data = {
-                "event_type": "twitch_hype_train_start",
-                "level": data.event.level,
-                "total": data.event.total,
-                "goal": data.event.goal,
-                "top_contributors": _contributors_text(getattr(data.event, "top_contributions", None)),
-                "started_at": data.event.started_at,
-                "expires_at": data.event.expires_at,
-                "timestamp": time.time(),
-                "source": "twitch",
-            }
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch hype train start for connector: {e}",
-                exc_info=True,
-            )
-
-    async def _handle_twitch_hype_train_end(self, data):
-        """Handle Twitch hype train end event for connector system"""
-        try:
-            event_data = {
-                "event_type": "twitch_hype_train_end",
-                "level": data.event.level,
-                "total": data.event.total,
-                "top_contributors": _contributors_text(getattr(data.event, "top_contributions", None)),
-                "started_at": data.event.started_at,
-                "ended_at": data.event.ended_at,
-                "cooldown_ends_at": data.event.cooldown_ends_at,
-                "timestamp": time.time(),
-                "source": "twitch",
-            }
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                f"Error handling Twitch hype train end for connector: {e}",
-                exc_info=True,
-            )
-
-    async def _handle_twitch_stream_online(self, data):
-        """Handle Twitch stream.online for connector system"""
-        try:
-            event_data = {
-                "event_type": "twitch_stream_online",
-                "stream_id": getattr(data.event, "id", ""),
-                "stream_type": getattr(data.event, "type", ""),
-                "started_at": getattr(data.event, "started_at", ""),
-                "timestamp": time.time(),
-                "source": "twitch",
-            }
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                "Error handling Twitch stream online for connector: %s",
-                e,
-                exc_info=True,
-            )
-
-    async def _handle_twitch_stream_offline(self, data):
-        """Handle Twitch stream.offline for connector system"""
-        try:
-            event_data = {
-                "event_type": "twitch_stream_offline",
-                "timestamp": time.time(),
-                "source": "twitch",
-            }
-            await self.manager.add_event(event_data)
-        except Exception as e:
-            logger.error(
-                "Error handling Twitch stream offline for connector: %s",
+                "Error handling Twitch %s for connector: %s",
+                _TWITCH_EVENT_LABELS.get(kind, kind),
                 e,
                 exc_info=True,
             )
@@ -494,7 +133,7 @@ class ConnectorIntegration:
         With *connector_id* the event goes to that connector only.
         """
         try:
-            await self.manager.add_event(build_webhook_event(webhook_data, connector_id))
+            publish_connector_event("webhook", build_webhook_event(webhook_data, connector_id))
             logger.info("Webhook event sent")
 
         except Exception as e:
@@ -684,49 +323,220 @@ def handle_connector_webhook(
         return 409, {"ok": False, "error": "Connector is disabled"}
 
     event_data = build_webhook_event(payload, connector_id)
-    if not _enqueue_connector_event(event_data):
+    event_id = _enqueue_connector_event(event_data)
+    if not event_id:
         return 503, {"ok": False, "error": "Connector system is not ready"}
-    return 200, {"ok": True}
+    body: Dict[str, Any] = {"ok": True}
+    if isinstance(event_id, str):
+        body["event_id"] = event_id
+    return 200, body
 
 
-def _enqueue_connector_event(event_data: Dict[str, Any]) -> bool:
-    """Queue an event on the connector loop from any thread. False if not running."""
+def _enqueue_connector_event(event_data: Dict[str, Any]) -> str:
+    """Queue an event through the event bus from any thread.
+
+    Returns its ``event_id``, or "" when the connector system isn't running.
+    """
     from .connector_manager import get_connector_loop
 
     manager = get_manager()
     if not manager.is_running:
-        return False
+        return ""
     loop = get_connector_loop()
     if loop is None or not loop.is_running():
-        return False
-    try:
-        asyncio.run_coroutine_threadsafe(manager.add_event(event_data), loop)
-        return True
-    except Exception as e:
-        logger.debug("Connector enqueue failed: %s", e)
-        return False
+        return ""
+    return publish_connector_event(str(event_data.get("source") or "webhook"), event_data)
+
+
+# ---------------------------------------------------------------------------
+#  Twitch EventSub notifications -> connector events
+# ---------------------------------------------------------------------------
+
+
+def _twitch_bits_event(data) -> Dict[str, Any]:
+    event = data.event
+    is_anonymous = bool(getattr(event, "is_anonymous", False))
+    return EventData.from_twitch_bits(
+        bits_amount=int(str(event.bits)),
+        username=(event.user_name if not is_anonymous else None) or "Anonymous",
+        message=_message_text(getattr(event, "message", None)),
+        user_id=getattr(event, "user_id", None) or "",
+        is_anonymous=is_anonymous,
+        bits_type=str(getattr(event, "type", "") or ""),
+    )
+
+
+def _twitch_giftsub_event(data) -> Dict[str, Any]:
+    """``username`` is the gifter ("Anonymous" for anonymous gifts).
+
+    EventSub's channel.subscription.gift has no recipient, so none is reported.
+    """
+    event = data.event
+    is_anonymous = bool(getattr(event, "is_anonymous", False))
+    return EventData.from_twitch_giftsub(
+        tier=getattr(event, "tier", None),
+        username=(event.user_name if not is_anonymous else None) or "Anonymous",
+        gift_count=int(str(getattr(event, "total", 1) or 1)),
+        is_anonymous=is_anonymous,
+        cumulative_total=getattr(event, "cumulative_total", None) or 0,
+        user_id=(getattr(event, "user_id", None) if not is_anonymous else "") or "",
+    )
+
+
+def _twitch_follow_event(data) -> Dict[str, Any]:
+    return EventData.from_twitch_follow(
+        username=data.event.user_name,
+        user_id=data.event.user_id,
+        followed_at=data.event.followed_at,
+    )
+
+
+def _twitch_raid_event(data) -> Dict[str, Any]:
+    return EventData.from_twitch_raid(
+        username=data.event.from_broadcaster_user_name,
+        viewer_count=data.event.viewers,
+        from_user_id=data.event.from_broadcaster_user_id,
+        to_user_id=data.event.to_broadcaster_user_id,
+    )
+
+
+def _twitch_points_event(data) -> Dict[str, Any]:
+    return {
+        "event_type": "twitch_points",
+        "username": data.event.user_name,
+        "reward_id": data.event.reward.id,
+        "reward_title": data.event.reward.title,
+        "reward_name": data.event.reward.title,  # Add both fields for compatibility
+        "reward_cost": data.event.reward.cost,
+        "user_input": getattr(data.event, "user_input", ""),
+        "user_id": data.event.user_id,
+        "redeemed_at": data.event.redeemed_at,
+        "timestamp": time.time(),
+        "source": "twitch",
+    }
+
+
+async def _twitch_chat_event(data) -> Optional[Dict[str, Any]]:
+    """Connector event for a chat message.
+
+    Messages the app itself sent (the dedicated chatbot account, or an echo of a
+    message it just sent from the broadcaster account) give None, so a chat
+    connector cannot trigger itself.
+    """
+    message = _message_text(data.event.message)
+    is_command = message.startswith("!")
+    command = message[1:].split()[0] if is_command and len(message) > 1 else ""
+    user_id = data.event.chatter_user_id
+    badges = getattr(data.event, "badges", None) or []
+    if _is_own_chat_echo(user_id, message):
+        logger.debug("Skipping connector chat event for the app's own message")
+        return None
+
+    from . import twitch
+    from .twitch_moderators import resolve_is_moderator_async
+
+    broadcaster_id = (
+        str(twitch.twitch_api.user_id)
+        if twitch.twitch_api and twitch.twitch_api.user_id
+        else None
+    )
+    is_moderator = await resolve_is_moderator_async(
+        user_id, badges=badges, broadcaster_id=broadcaster_id
+    )
+
+    return EventData.from_twitch_chat(
+        username=data.event.chatter_user_name,
+        message=message,
+        is_command=is_command,
+        command=command,
+        user_id=user_id,
+        badges=_badge_text(badges),
+        emotes=_emote_text(data.event.message),
+        is_moderator=is_moderator,
+        message_id=str(getattr(data.event, "message_id", "") or ""),
+    )
+
+
+def _twitch_hype_train_start_event(data) -> Dict[str, Any]:
+    return {
+        "event_type": "twitch_hype_train_start",
+        "level": data.event.level,
+        "total": data.event.total,
+        "goal": data.event.goal,
+        "top_contributors": _contributors_text(getattr(data.event, "top_contributions", None)),
+        "started_at": data.event.started_at,
+        "expires_at": data.event.expires_at,
+        "timestamp": time.time(),
+        "source": "twitch",
+    }
+
+
+def _twitch_hype_train_end_event(data) -> Dict[str, Any]:
+    return {
+        "event_type": "twitch_hype_train_end",
+        "level": data.event.level,
+        "total": data.event.total,
+        "top_contributors": _contributors_text(getattr(data.event, "top_contributions", None)),
+        "started_at": data.event.started_at,
+        "ended_at": data.event.ended_at,
+        "cooldown_ends_at": data.event.cooldown_ends_at,
+        "timestamp": time.time(),
+        "source": "twitch",
+    }
+
+
+def _twitch_stream_online_event(data) -> Dict[str, Any]:
+    return {
+        "event_type": "twitch_stream_online",
+        "stream_id": getattr(data.event, "id", ""),
+        "stream_type": getattr(data.event, "type", ""),
+        "started_at": getattr(data.event, "started_at", ""),
+        "timestamp": time.time(),
+        "source": "twitch",
+    }
+
+
+def _twitch_stream_offline_event(data) -> Dict[str, Any]:
+    return {
+        "event_type": "twitch_stream_offline",
+        "timestamp": time.time(),
+        "source": "twitch",
+    }
+
+
+# kind -> builder(data) giving the connector event dict (or None to send nothing; may be async)
+TWITCH_CONNECTOR_EVENTS: Dict[str, Callable[[Any], Any]] = {
+    "bits": _twitch_bits_event,
+    "giftsub": _twitch_giftsub_event,
+    "follow": _twitch_follow_event,
+    "raid": _twitch_raid_event,
+    "points": _twitch_points_event,
+    "chat": _twitch_chat_event,
+    "hype_train_start": _twitch_hype_train_start_event,
+    "hype_train_end": _twitch_hype_train_end_event,
+    "stream_online": _twitch_stream_online_event,
+    "stream_offline": _twitch_stream_offline_event,
+}
+
+_TWITCH_EVENT_LABELS = {
+    "giftsub": "gift sub",
+    "hype_train_start": "hype train start",
+    "hype_train_end": "hype train end",
+    "stream_online": "stream online",
+    "stream_offline": "stream offline",
+}
+
+
+async def build_twitch_connector_event(kind: str, data) -> Optional[Dict[str, Any]]:
+    """The connector event for a Twitch EventSub notification of *kind* (None: send nothing)."""
+    result = TWITCH_CONNECTOR_EVENTS[kind](data)
+    if inspect.isawaitable(result):
+        result = await result
+    return result
 
 
 # Global connector integration instance
 connector_integration = ConnectorIntegration()
-
-
-def _has_enabled_twitch_connectors() -> bool:
-    """True when an enabled connector waits for a Twitch event (worth a warning)."""
-    try:
-        from .connector_manager import get_manager
-
-        manager = get_manager()
-        with getattr(manager, "_lock", None) or contextlib.nullcontext():
-            connectors = list((manager.connectors or {}).values())
-        for connector in connectors:
-            trigger = getattr(connector, "trigger", None)
-            value = str(getattr(getattr(trigger, "trigger_type", None), "value", "") or "")
-            if connector.enabled and value.startswith("twitch"):
-                return True
-    except Exception:
-        logger.debug("Could not check for Twitch connectors", exc_info=True)
-    return False
 
 
 def initialize_integration():
@@ -763,19 +573,39 @@ def get_integration() -> ConnectorIntegration:
 # ---------------------------------------------------------------------------
 
 
+def publish_connector_event(platform: str, event_data: Dict[str, Any], *, source_id: str = "") -> str:
+    """Send one ready-made connector event through the event bus. Returns its ``event_id``.
+
+    Inside an event that is being handled (a Twitch handler) it joins that event; otherwise
+    it is a new event from *platform*. Never raises; connectors drop it while not running.
+    A key the caller already set (a webhook payload's ``event_id``) is kept.
+    """
+    try:
+        from .events import Event, current_event, get_bus
+
+        payload = {"connector": {"events": [event_data], "fire_when_blocked": True}}
+        ev = current_event()
+        if ev is not None:
+            get_bus().deliver(ev, payload)
+        else:
+            ev = Event(platform=str(platform), kind=str(event_data.get("event_type") or ""),
+                       source_id=str(source_id or ""), payloads=payload)
+            get_bus().publish(ev)
+        return str(event_data.get("event_id") or ev.event_id)
+    except Exception:
+        logger.debug("Could not send connector event %s", event_data.get("event_type"), exc_info=True)
+        return ""
+
+
 def emit_event(source: str, event_type: str, fields: Optional[Dict[str, Any]] = None) -> None:
     """Send a connector event (e.g. ``"game_unlock"`` from ``"game_tracker"``) with flat *fields*.
 
     Safe from any thread or event loop; never raises; does nothing while connectors aren't running.
     """
     try:
-        manager = get_manager()
-        if not getattr(manager, "is_running", False):
-            return
         event_data: Dict[str, Any] = dict(fields or {})
         event_data.update({"event_type": str(event_type), "timestamp": time.time(), "source": str(source)})
-        if not manager._schedule_event_on_connector_loop(event_data):
-            logger.debug("Connector loop not ready, dropping %s", event_type)
+        publish_connector_event(source, event_data)
     except Exception:
         logger.debug("Could not send connector event %s", event_type, exc_info=True)
 

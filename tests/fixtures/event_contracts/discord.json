@@ -1,0 +1,37 @@
+{
+ "member_join": {
+  "connector": [
+   {
+    "display_name": "Bo",
+    "event_type": "discord_member_join",
+    "guild_id": "200",
+    "guild_name": "Server",
+    "member_count": 42,
+    "source": "discord",
+    "timestamp": "<v>",
+    "user_id": "8",
+    "username": "bo"
+   }
+  ]
+ },
+ "message": {
+  "connector": [
+   {
+    "channel_id": "100",
+    "channel_name": "general",
+    "command": "Hello",
+    "display_name": "Mika",
+    "event_type": "discord_message",
+    "guild_id": "200",
+    "guild_name": "Server",
+    "is_command": true,
+    "message": "!Hello there",
+    "message_id": "300",
+    "source": "discord",
+    "timestamp": "<v>",
+    "user_id": "7",
+    "username": "mika"
+   }
+  ]
+ }
+}

@@ -13,7 +13,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import asyncio
-import threading
 import types
 from types import SimpleNamespace
 
@@ -50,6 +49,12 @@ class FakeManager:
             raise RuntimeError("queue down")
         self.events.append(event)
 
+    def _schedule_event_on_connector_loop(self, event):  # the event bus's connector sink
+        if self.fail:
+            raise RuntimeError("queue down")
+        self.events.append(event)
+        return True
+
     def get_connector(self, cid):
         return self.connectors.get(cid)
 
@@ -73,217 +78,61 @@ def ev(**kw):
 # --------------------------------------------------------------------------- Twitch wiring
 
 
-class FakeApi:
-    def __init__(self):
-        self.calls = []
-        for name in ("on_bits_use", "on_sub_gift", "on_follow", "on_raid", "on_points", "on_chat_message",
-                     "on_hype_train_start", "on_hype_train_end", "on_stream_online", "on_stream_offline"):
-            setattr(self, name, self._make(name))
-
-    def _make(self, name):
-        async def handler(*args, **kwargs):
-            self.calls.append(name)
-            return f"{name}-result"
-
-        return handler
-
-
-def test_setup_twitch_integration_wraps_handlers(integ):
-    api = FakeApi()
-    del api.on_stream_offline
-    lane = []
-
-    async def wait_lane():
-        lane.append(1)
-
-    fake_module(integ.mp, "twitch", twitch_api=api, wait_for_chatbot_lane=wait_lane)
+def test_setup_twitch_integration_wraps_nothing(integ):
+    """Twitch handlers send their own connector events through the event bus now."""
+    handler = object()
+    fake_module(integ.mp, "twitch", twitch_api=SimpleNamespace(on_follow=handler))
     integ.i.setup_twitch_integration()
-    assert integ.i._twitch_integration_setup
-    assert set(integ.i._original_twitch_handlers) >= {"on_bits_use", "on_follow", "on_stream_online"}
-    assert "on_stream_offline" not in integ.i._original_twitch_handlers
-    handled = []
-
-    async def follow(data):
-        handled.append(data)
-
-    integ.mp.setattr(integ.i, "_handle_twitch_follow", follow)
     integ.i.setup_twitch_integration()  # already set up: no-op
-    assert run(api.on_follow("payload")) == "on_follow-result"
-    assert api.calls == ["on_follow"] and lane == [1]
-
-
-def test_wrapped_handler_survives_lane_and_connector_errors(integ):
-    api = FakeApi()
-
-    async def bad_lane():
-        raise RuntimeError("lane")
-
-    fake_module(integ.mp, "twitch", twitch_api=api, wait_for_chatbot_lane=bad_lane)
-    integ.i._original_twitch_handlers = {}
-
-    async def failing(*a, **k):
-        raise RuntimeError("connector")
-
-    integ.i._wrap_twitch_handler(api, "on_raid", failing)
-    assert run(api.on_raid(1, x=2)) == "on_raid-result"
-
-
-def test_wrap_handler_errors(integ):
-    integ.i._original_twitch_handlers = {}
-    integ.i._wrap_twitch_handler(SimpleNamespace(), "missing", None)
-
-    class Frozen:
-        __slots__ = ()
-
-        async def on_x(self):
-            return None
-
-    integ.i._wrap_twitch_handler(Frozen(), "on_x", None)  # setattr fails: logged
-    del integ.i._original_twitch_handlers
-    integ.i._wrap_twitch_handler(FakeApi(), "on_raid", None)  # no store: logged
-
-
-def test_setup_without_api_schedules_retry(integ):
-    fake_module(integ.mp, "twitch", twitch_api=None)
-    calls = []
-    integ.mp.setattr(integ.i, "_schedule_twitch_integration_retry", lambda: calls.append(1))
-    integ.i.setup_twitch_integration()
-    assert calls == [1] and not integ.i._twitch_integration_setup
-
-
-def test_setup_import_error_is_logged(integ):
-    integ.mp.setitem(sys.modules, "modules.twitch", None)
-    integ.mp.delattr(modules, "twitch", raising=False)
-    integ.i.setup_twitch_integration()
-    assert not integ.i._twitch_integration_setup
-
-
-class SyncThread:
-    def __init__(self, target=None, name=None, daemon=None):
-        self.target, self.name, self.daemon = target, name, daemon
-        self.alive = False
-
-    def start(self):
-        self.target()
-
-    def is_alive(self):
-        return self.alive
-
-
-def _retry_env(integ, shutdown=False, times=None):
-    integ.mp.setattr(threading, "Thread", SyncThread)
-    fake_module(integ.mp, "shutdown", is_shutdown_in_progress=lambda: shutdown)
-    clock = list(times or [0.0])
-    integ.mp.setattr(ci.time, "time", lambda: clock.pop(0) if len(clock) > 1 else clock[0])
-    integ.mp.setattr(ci.time, "sleep", lambda s: None)
-    notes = []
-    integ.mp.setattr(ci, "notify", lambda msg, **kw: notes.append(kw))
-    integ.mp.setattr(ci, "nav_actions_settings", lambda tab: [("settings", tab)])
-    return notes
-
-
-def test_retry_wires_when_api_appears(integ):
-    _retry_env(integ, times=[0.0, 1.0, 2.0])
-    twitch = fake_module(integ.mp, "twitch", twitch_api=None)
-    seen = []
-
-    def setup():
-        seen.append(1)
-        integ.i._twitch_integration_setup = True
-
-    integ.mp.setattr(integ.i, "setup_twitch_integration", setup)
-    # first poll: not ready; second: ready
-    polls = {"n": 0}
-
-    def sleep(s):
-        polls["n"] += 1
-        if polls["n"] == 2:
-            twitch.twitch_api = object()
-
-    integ.mp.setattr(ci.time, "sleep", sleep)
-    integ.i._schedule_twitch_integration_retry()
-    assert seen == [1] and integ.i._twitch_retry_thread.name == "ConnectorTwitchIntegrationRetry"
-
-
-def test_retry_stops_on_shutdown_or_setup(integ):
-    notes = _retry_env(integ, shutdown=True, times=[0.0, 1.0])
-    integ.i._schedule_twitch_integration_retry()
-    assert notes == []
-    integ.i._twitch_integration_setup = True
-    integ.i._twitch_retry_thread = None
-    integ.i._schedule_twitch_integration_retry()
-    assert integ.i._twitch_retry_thread is None
-
-
-def test_retry_skips_when_thread_alive(integ):
-    alive = SyncThread()
-    alive.alive = True
-    integ.i._twitch_retry_thread = alive
-    integ.i._schedule_twitch_integration_retry()
-    assert integ.i._twitch_retry_thread is alive
-
-
-def test_retry_gives_up_and_warns(integ):
-    notes = _retry_env(integ, times=[0.0, 1.0, 500.0])
-    integ.mp.setitem(sys.modules, "modules.twitch", None)
-    integ.mp.delattr(modules, "twitch", raising=False)
-    integ.mp.setattr(ci, "_has_enabled_twitch_connectors", lambda: True)
-    integ.i._schedule_twitch_integration_retry()
-    assert notes and notes[0]["dedupe_key"] == "connector:twitch_unwired"
-    assert notes[0]["actions"] == [("settings", "Twitch")]
-
-
-def test_retry_gives_up_quietly_without_twitch_connectors(integ):
-    notes = _retry_env(integ, times=[0.0, 500.0])
-    integ.mp.setattr(ci, "_has_enabled_twitch_connectors", lambda: False)
-    integ.i._schedule_twitch_integration_retry()
-    assert notes == []
+    assert integ.i._twitch_integration_setup
+    assert modules.twitch.twitch_api.on_follow is handler
+    assert not hasattr(integ.i, "_original_twitch_handlers")
 
 
 # --------------------------------------------------------------------------- Twitch handlers
 
 
 def test_handle_bits(integ):
-    run(integ.i._handle_twitch_bits(ev(bits=100, user_name="Bob", message=SimpleNamespace(text="cheer"),
+    run(integ.i.send_twitch_event("bits", ev(bits=100, user_name="Bob", message=SimpleNamespace(text="cheer"),
                                        user_id="7", type="cheer")))
     e = integ.mgr.events[-1]
     assert (e["event_type"], e["amount"], e["username"], e["message"], e["user_id"], e["bits_type"]) == (
         "twitch_bits", 100, "Bob", "cheer", "7", "cheer")
-    run(integ.i._handle_twitch_bits(ev(bits="5", user_name="Bob", is_anonymous=True)))
+    run(integ.i.send_twitch_event("bits", ev(bits="5", user_name="Bob", is_anonymous=True)))
     e = integ.mgr.events[-1]
     assert e["username"] == "Anonymous" and e["is_anonymous"] is True and e["user_id"] == ""
-    run(integ.i._handle_twitch_bits(ev(bits="x", user_name="Bob")))  # bad amount: logged
+    run(integ.i.send_twitch_event("bits", ev(bits="x", user_name="Bob")))  # bad amount: logged
     assert len(integ.mgr.events) == 2
 
 
 def test_handle_giftsub(integ):
-    run(integ.i._handle_twitch_giftsub(ev(tier="2000", user_name="G", total=5, cumulative_total=20, user_id="9")))
+    run(integ.i.send_twitch_event("giftsub", ev(tier="2000", user_name="G", total=5, cumulative_total=20, user_id="9")))
     e = integ.mgr.events[-1]
     assert (e["tier"], e["gift_count"], e["cumulative_total"], e["user_id"], e["username"]) == (2, 5, 20, "9", "G")
-    run(integ.i._handle_twitch_giftsub(ev(user_name="G", is_anonymous=True, user_id="9", total=None)))
+    run(integ.i.send_twitch_event("giftsub", ev(user_name="G", is_anonymous=True, user_id="9", total=None)))
     e = integ.mgr.events[-1]
     assert e["username"] == "Anonymous" and e["user_id"] == "" and e["gift_count"] == 1
     assert e["cumulative_total"] == 0
     integ.mgr.fail = True
-    run(integ.i._handle_twitch_giftsub(ev(user_name="G")))
+    run(integ.i.send_twitch_event("giftsub", ev(user_name="G")))
 
 
 def test_handle_follow_raid_points(integ):
-    run(integ.i._handle_twitch_follow(ev(user_name="F", user_id="1", followed_at="now")))
+    run(integ.i.send_twitch_event("follow", ev(user_name="F", user_id="1", followed_at="now")))
     assert integ.mgr.events[-1]["followed_at"] == "now"
-    run(integ.i._handle_twitch_raid(ev(from_broadcaster_user_name="R", viewers=12, from_broadcaster_user_id="a",
+    run(integ.i.send_twitch_event("raid", ev(from_broadcaster_user_name="R", viewers=12, from_broadcaster_user_id="a",
                                        to_broadcaster_user_id="b")))
     e = integ.mgr.events[-1]
     assert e["viewer_count"] == 12 and e["from_user_id"] == "a" and e["to_user_id"] == "b"
     reward = SimpleNamespace(id="r1", title="Hydrate", cost=100)
-    run(integ.i._handle_twitch_points(ev(user_name="P", reward=reward, user_id="3", redeemed_at="t")))
+    run(integ.i.send_twitch_event("points", ev(user_name="P", reward=reward, user_id="3", redeemed_at="t")))
     e = integ.mgr.events[-1]
     assert e["reward_name"] == e["reward_title"] == "Hydrate" and e["user_input"] == "" and e["redeemed_at"] == "t"
     assert isinstance(e["timestamp"], float)
     n = len(integ.mgr.events)
-    run(integ.i._handle_twitch_follow(ev()))
-    run(integ.i._handle_twitch_raid(ev()))
-    run(integ.i._handle_twitch_points(ev()))
+    run(integ.i.send_twitch_event("follow", ev()))
+    run(integ.i.send_twitch_event("raid", ev()))
+    run(integ.i.send_twitch_event("points", ev()))
     assert len(integ.mgr.events) == n
 
 
@@ -307,7 +156,7 @@ def test_handle_chat(integ):
         {"type": "emote", "text": "Kappa"}, {"type": "text", "text": "x"},
         SimpleNamespace(type="emote", text="PogChamp"), SimpleNamespace(type="emote", text="")])
     badges = [{"set_id": "broadcaster"}, "vip", SimpleNamespace(set_id=None, id="sub"), {"id": None}]
-    run(integ.i._handle_twitch_chat(ev(message=msg, chatter_user_id="u1", chatter_user_name="Bob", badges=badges)))
+    run(integ.i.send_twitch_event("chat", ev(message=msg, chatter_user_id="u1", chatter_user_name="Bob", badges=badges)))
     e = integ.mgr.events[-1]
     assert e["is_command"] and e["command"] == "hello" and e["message"] == "!hello world"
     assert e["badges"] == "broadcaster,vip,sub" and e["emotes"] == "Kappa,PogChamp" and e["is_moderator"]
@@ -316,26 +165,26 @@ def test_handle_chat(integ):
 
 def test_handle_chat_plain_and_no_broadcaster(integ):
     mods = _chat_env(integ, broadcaster=None)
-    run(integ.i._handle_twitch_chat(ev(message="!", chatter_user_id="u", chatter_user_name="B")))
+    run(integ.i.send_twitch_event("chat", ev(message="!", chatter_user_id="u", chatter_user_name="B")))
     e = integ.mgr.events[-1]
     assert e["is_command"] and e["command"] == "" and mods[-1][2] is None
     _chat_env(integ, broadcaster="")
-    run(integ.i._handle_twitch_chat(ev(message=None, chatter_user_id="u", chatter_user_name="B")))
+    run(integ.i.send_twitch_event("chat", ev(message=None, chatter_user_id="u", chatter_user_name="B")))
     assert integ.mgr.events[-1]["is_command"] is False and integ.mgr.events[-1]["message"] == ""
 
 
 def test_handle_chat_skips_own_echo_and_errors(integ):
     _chat_env(integ, own=True)
-    run(integ.i._handle_twitch_chat(ev(message="hi", chatter_user_id="bot", chatter_user_name="Bot")))
+    run(integ.i.send_twitch_event("chat", ev(message="hi", chatter_user_id="bot", chatter_user_name="Bot")))
     assert integ.mgr.events == []
-    run(integ.i._handle_twitch_chat(ev()))  # missing attrs: logged
+    run(integ.i.send_twitch_event("chat", ev()))  # missing attrs: logged
 
 
 def test_handle_hype_train_and_stream(integ, monkeypatch):
-    run(integ.i._handle_twitch_hype_train_start(ev(level=2, total=500, goal=800, started_at="s", expires_at="x")))
+    run(integ.i.send_twitch_event("hype_train_start", ev(level=2, total=500, goal=800, started_at="s", expires_at="x")))
     e = integ.mgr.events[-1]
     assert e["event_type"] == "twitch_hype_train_start" and e["top_contributors"] == "" and isinstance(e["timestamp"], float)
-    run(integ.i._handle_twitch_hype_train_end(ev(level=3, total=900, started_at="s", ended_at="e",
+    run(integ.i.send_twitch_event("hype_train_end", ev(level=3, total=900, started_at="s", ended_at="e",
                                                  cooldown_ends_at="c",
                                                  top_contributions=[{"user_name": "Ann", "type": "bits", "total": 500},
                                                                     SimpleNamespace(user_name="Bob", type="subscription", total=2),
@@ -344,19 +193,19 @@ def test_handle_hype_train_and_stream(integ, monkeypatch):
     assert e["ended_at"] == "e" and isinstance(e["timestamp"], float)
     assert e["top_contributors"] == "Ann (bits 500), Bob (subscription 2)"
     monkeypatch.setattr(ci.time, "time", lambda: 42.0)
-    run(integ.i._handle_twitch_stream_online(ev(id="sid", type="live", started_at="st")))
+    run(integ.i.send_twitch_event("stream_online", ev(id="sid", type="live", started_at="st")))
     assert integ.mgr.events[-1] == {"event_type": "twitch_stream_online", "stream_id": "sid", "stream_type": "live",
                                     "started_at": "st", "timestamp": 42.0, "source": "twitch"}
-    run(integ.i._handle_twitch_stream_online(ev()))
+    run(integ.i.send_twitch_event("stream_online", ev()))
     assert integ.mgr.events[-1]["stream_id"] == ""
-    run(integ.i._handle_twitch_stream_offline(ev()))
+    run(integ.i.send_twitch_event("stream_offline", ev()))
     assert integ.mgr.events[-1] == {"event_type": "twitch_stream_offline", "timestamp": 42.0, "source": "twitch"}
     integ.mgr.fail = True
     n = len(integ.mgr.events)
-    run(integ.i._handle_twitch_hype_train_start(ev()))
-    run(integ.i._handle_twitch_hype_train_end(ev()))
-    run(integ.i._handle_twitch_stream_online(ev()))
-    run(integ.i._handle_twitch_stream_offline(ev()))
+    run(integ.i.send_twitch_event("hype_train_start", ev()))
+    run(integ.i.send_twitch_event("hype_train_end", ev()))
+    run(integ.i.send_twitch_event("stream_online", ev()))
+    run(integ.i.send_twitch_event("stream_offline", ev()))
     assert len(integ.mgr.events) == n
 
 
@@ -493,50 +342,17 @@ def test_enqueue_connector_event(integ):
 
     mgr = integ.mgr
     mgr.is_running = False
-    assert ci._enqueue_connector_event({}) is False
+    assert ci._enqueue_connector_event({}) == ""
     mgr.is_running = True
     integ.mp.setattr(cm, "get_connector_loop", lambda: None)
-    assert ci._enqueue_connector_event({}) is False
-    stopped = SimpleNamespace(is_running=lambda: False)
-    integ.mp.setattr(cm, "get_connector_loop", lambda: stopped)
-    assert ci._enqueue_connector_event({}) is False
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    try:
-        integ.mp.setattr(cm, "get_connector_loop", lambda: loop)
-        assert ci._enqueue_connector_event({"e": 1}) is True
-        asyncio.run_coroutine_threadsafe(asyncio.sleep(0.01), loop).result(2)  # let it run
-
-        def boom(coro, lp):
-            coro.close()
-            raise RuntimeError("closed")
-
-        integ.mp.setattr(ci.asyncio, "run_coroutine_threadsafe", boom)
-        assert ci._enqueue_connector_event({"e": 2}) is False
-    finally:
-        integ.mp.undo()
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(2)
-        loop.close()
-    assert mgr.events == [{"e": 1}]
-
-
-def test_has_enabled_twitch_connectors(integ):
-    mgr = integ.mgr
-    assert ci._has_enabled_twitch_connectors() is False
-    mgr.connectors = {
-        "off": Connector(connector_id="off", name="n", enabled=False,
-                         trigger=create_trigger(TriggerType.TWITCH_BITS, "t", "T")),
-        "hook": webhook_connector(),
-        "none": Connector(connector_id="none", name="n"),
-    }
-    assert ci._has_enabled_twitch_connectors() is False
-    mgr.connectors["tw"] = Connector(connector_id="tw", name="n",
-                                     trigger=create_trigger(TriggerType.TWITCH_FOLLOW, "t", "T"))
-    assert ci._has_enabled_twitch_connectors() is True
-    mgr.connectors = None
-    assert ci._has_enabled_twitch_connectors() is False
+    assert ci._enqueue_connector_event({}) == ""
+    integ.mp.setattr(cm, "get_connector_loop", lambda: SimpleNamespace(is_running=lambda: False))
+    assert ci._enqueue_connector_event({}) == ""
+    integ.mp.setattr(cm, "get_connector_loop", lambda: SimpleNamespace(is_running=lambda: True))
+    event_id = ci._enqueue_connector_event({"e": 1, "source": "webhook"})
+    assert len(event_id) == 26 and mgr.events[-1]["e"] == 1 and mgr.events[-1]["event_id"] == event_id
+    assert ci._enqueue_connector_event({"e": 2, "event_id": "mine"}) == "mine"  # a caller's id is kept
+    assert mgr.events[-1]["event_id"] == "mine"
 
 
 def test_initialize_integration_and_getter(monkeypatch):

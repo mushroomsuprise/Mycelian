@@ -19,6 +19,12 @@
 <p>In <a href="help:spore_studio_widgets">Spore Studio</a>, add an <strong>Archipelago console</strong> block (group <em>Chat &amp; community</em>). Pick which messages it shows, where the newest line goes (bottom or top), how many lines stay up and how it looks, then add the template to OBS as a browser source. The block's <strong>Look</strong> picker starts you from the Text Client style or a cleaner one.</p>
 <p>The overlay keeps the room's last 200 lines, so a browser source that reloads (a scene switch, a refresh) fills back in.</p>
 
+<h2>Show it in chat</h2>
+<p>The chat overlay can show the room's messages between chat lines, styled like its other event messages. In <a href="help:template_configuration">Source Settings</a> → <strong>chat</strong>, turn on <strong>Show Archipelago Messages</strong> (off by default) and pick the kinds to show, the same as the console block: items sent to others, items found for themselves, hints, goals, countdowns, room chat, joins and server messages, plus <strong>Only Items Involving My Slot</strong>, <strong>Minimum Item Class</strong> and <strong>Hide Traps</strong>.</p>
+<p>Item sends and hints are worded by the formats under <strong>Archipelago Message Format</strong>. Put the parts where you want them with <code>{sender}</code>, <code>{receiver}</code>, <code>{item}</code>, <code>{location}</code> and, for hints, <code>{status}</code> (found or not found). For example, <code>{receiver} got {item} from {sender}</code>. When a line has no location, brackets around <code>{location}</code> are left out. <strong>Line Prefix</strong> puts text such as <code>[AP]</code> or an emoji before every line. Other messages keep the server's words.</p>
+<p>Names, items and locations use the Text Client colors, which you can change under <strong>Archipelago Message Colors</strong> or turn off. The lines look like the chat's other event messages (<strong>Event Message Settings</strong>) until you turn on <strong>Use Own Archipelago Look</strong> for a separate background, text color, border, font size and style.</p>
+<p>The chat overlay shows only lines that arrive while it's open. It doesn't fill in earlier lines after a reload.</p>
+
 <h2>What shows</h2>
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Message</th><th>Example</th></tr></thead>

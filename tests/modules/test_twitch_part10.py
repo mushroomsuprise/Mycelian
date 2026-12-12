@@ -48,8 +48,19 @@ def api(monkeypatch):
 
 @pytest.fixture
 def events(monkeypatch):
+    """Connector events as (event_type, fields); they reach the manager through the event bus."""
+    from modules import connector_manager
+
     sent = []
-    monkeypatch.setattr(connector_integration, "emit_twitch_event", lambda kind, fields: sent.append((kind, fields)))
+
+    def schedule(data):
+        fields = {k: v for k, v in data.items() if k not in ("event_type", "timestamp", "source", "event_id")}
+        sent.append((data["event_type"], fields))
+        return True
+
+    manager = SimpleNamespace(is_running=True, _schedule_event_on_connector_loop=schedule)
+    monkeypatch.setattr(connector_manager, "get_manager", lambda: manager)
+    monkeypatch.setattr(connector_integration, "get_manager", lambda: manager)
     return sent
 
 

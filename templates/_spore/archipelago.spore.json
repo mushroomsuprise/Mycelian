@@ -50,7 +50,7 @@
             "users_block": ""
           },
           "id": "feed1",
-          "label": "Show the room's messages",
+          "label": "Show room messages",
           "source": {
             "events": [
               "archipelago_message"

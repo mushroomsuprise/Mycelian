@@ -285,6 +285,9 @@ _GOAL_FILTERS = [
     _f("game_goal_kind", "Type", "select", options=dict(_GOAL_KINDS), default="any"),
 ]
 
+_KICK_NOTE = "Needs \"Chatbot events\" on in the Kick tab."
+_DISCORD_NOTE = "Needs \"Chatbot events\" on in the Discord tab."
+
 EVENTS: List[Dict[str, Any]] = [
     _e("follow", "New follower", "Twitch", "Someone follows your channel."),
     _e("subscription", "New subscriber", "Twitch", "Someone subscribes for the first time.",
@@ -322,6 +325,16 @@ EVENTS: List[Dict[str, Any]] = [
     _e("youtube_gift_membership", "Gifted memberships", "YouTube", "Someone gifts memberships."),
     _e("youtube_superchat", "Super Chat", "YouTube", "Someone sends a Super Chat."),
     _e("youtube_supersticker", "Super Sticker", "YouTube", "Someone sends a Super Sticker."),
+    _e("kick_chat_message", "Kick chat message", "Kick", "A Kick chat message matches your text. " + _KICK_NOTE,
+       list(_CHAT_FILTERS)),
+    _e("kick_follow", "New follower", "Kick", "Someone follows you on Kick. " + _KICK_NOTE),
+    _e("kick_subscription", "Subscriber", "Kick", "Someone subscribes or resubscribes on Kick. " + _KICK_NOTE),
+    _e("kick_gift_subscription", "Gifted subs", "Kick", "Someone gifts subs on Kick. " + _KICK_NOTE),
+    _e("kick_host", "Host", "Kick", "Another channel hosts you on Kick. " + _KICK_NOTE),
+    _e("kick_kicks_gifted", "Kicks", "Kick", "Someone sends Kicks. " + _KICK_NOTE),
+    _e("discord_message", "Discord message", "Discord", "A message in your Discord server matches your text. " + _DISCORD_NOTE,
+       list(_CHAT_FILTERS)),
+    _e("discord_member_join", "New Discord member", "Discord", "Someone joins your Discord server. " + _DISCORD_NOTE),
     _e("game_unlock", "Trophy / achievement", "Games", "A PSN trophy or Steam achievement unlocks. " + _GAMES_NOTE,
        [_GAME_PLATFORM_FILTER,
         _f("game_unlock_grade", "Grade", "select", options=dict(_GAME_GRADES), default="any")]),
@@ -444,6 +457,24 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     "youtube_supersticker": _ev(
         _U, _v("amount", "Amount", "2", "Event"), _v("currency", "Currency", "USD", "Event"),
         _v("formatted_amount", "Amount with currency", "$2.00", "Event"), _MSG,
+    ),
+    "kick_chat_message": _ev(_U, _v("user_id", "User id", "123456", "Event"), _v("message", "Message", "hello chat", "Event")),
+    "kick_follow": _ev(_U),
+    "kick_subscription": _ev(_U, _v("months", "Months", "1", "Event")),
+    "kick_gift_subscription": _ev(
+        _v("username", "Gifter", "GenerousGifter", "Event"), _v("count", "Subs gifted", "5", "Event"),
+        _v("recipients", "Recipients", "Viewer1, Viewer2", "Event"),
+    ),
+    "kick_host": _ev(_U, _v("viewers", "Viewers", "25", "Event"), _MSG),
+    "kick_kicks_gifted": _ev(
+        _U, _v("amount", "Kicks", "100", "Event"), _v("gift_name", "Gift", "Rage Quit", "Event"), _MSG,
+    ),
+    "discord_message": _ev(
+        _U, _v("display_name", "Display name", "Test Viewer", "Event"), _v("message", "Message", "hello server", "Event"),
+        _v("channel_name", "Channel", "general", "Event"), _v("guild_name", "Server", "My Server", "Event"),
+    ),
+    "discord_member_join": _ev(
+        _U, _v("display_name", "Display name", "Test Viewer", "Event"), _v("guild_name", "Server", "My Server", "Event"),
     ),
     "game_unlock": _ev(
         _G_TITLE, _G_PLATFORM, _G_LABEL,
@@ -580,11 +611,30 @@ def sample_data(kind: str, event_type: Any = None, item: Any = None) -> Dict[str
                 "level": int(at_least("hype_train_level", 3)), "progress": 75, "goal": 100}
     if value == "hype_train_end":
         return {**base, "level": int(at_least("hype_train_end_level", 3)), "amount": 1000}
-    if value in ("chat_message", "youtube_chat_message"):
+    if value in ("chat_message", "youtube_chat_message", "kick_chat_message", "discord_message"):
         data = {**base, "message": _chat_sample(item), "badges": ""}
         if value == "youtube_chat_message":
             data.update({"source": "youtube", "user_id": "UC123", "userid": "UC123"})
+        elif value == "kick_chat_message":
+            data.update({"source": "kick", "platform": "kick", "user_id": "123456", "userid": "123456"})
+        elif value == "discord_message":
+            data.update({"source": "discord", "platform": "discord", "display_name": "Test Viewer",
+                         "channel_name": "general", "guild_name": "My Server"})
         return data
+    if str(value).startswith("kick_"):
+        kick = {**base, "source": "kick", "platform": "kick"}
+        if value == "kick_subscription":
+            kick["months"] = 1
+        elif value == "kick_gift_subscription":
+            kick.update({"username": "GenerousGifter", "count": 5, "recipients": "Viewer1, Viewer2"})
+        elif value == "kick_host":
+            kick.update({"viewers": 25, "message": "Hosting you!"})
+        elif value == "kick_kicks_gifted":
+            kick.update({"amount": 100, "gift_name": "Rage Quit", "message": "GG"})
+        return kick
+    if value == "discord_member_join":
+        return {**base, "source": "discord", "platform": "discord", "display_name": "Test Viewer",
+                "guild_name": "My Server"}
     if value == "youtube_membership":
         return {**base, "source": "youtube", "tier": 1, "months": 1, "member_level": "Member",
                 "message": "Happy to join!"}

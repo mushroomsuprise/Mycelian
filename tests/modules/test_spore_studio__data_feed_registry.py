@@ -841,7 +841,7 @@ def test_archipelago_feed_block_registration():
     assert dfr.DEFAULT_TARGET["archipelago_feed"] == "ap_add"
     assert dfr.DEFAULT_SOURCE_EVENTS["archipelago_feed"] == ["archipelago_message"]
     feed = dfr.default_feed("archipelago_feed")
-    assert feed["label"] == "Show the room's messages"
+    assert feed["label"] == "Show room messages"
     model = {"elements": [{"id": "e", "type": "archipelago_feed", "data_feed": [dict(feed, source={
         "kind": "event", "events": ["archipelago_message"]})]}]}
     assert dfr.feed_problems(model) == []

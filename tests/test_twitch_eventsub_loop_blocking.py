@@ -154,21 +154,33 @@ class ChatbotLaneTests(unittest.TestCase):
 
 class ConnectorBarrierTests(unittest.TestCase):
     def test_connector_handler_runs_after_queued_chatbot_work(self):
-        from modules.connector_integration import ConnectorIntegration
+        from unittest import mock
+
+        from modules import connector_integration, connector_manager
+        from modules.events import bus as bus_mod
 
         order = []
 
-        async def original(_data):
-            twitch_module._chatbot_lane.submit(lambda: (time.sleep(0.2), order.append("chatbot")))
+        class Api:
+            def _note_event_received(self):
+                pass
 
-        async def connector(_data):
-            order.append("connector")
+            @twitch_module._bus_handler("follow", connector="follow")
+            async def on_follow(self, _data):
+                twitch_module._chatbot_lane.submit(lambda: (time.sleep(0.2), order.append("chatbot")))
 
-        holder = SimpleNamespace(on_follow=original)
-        integration = object.__new__(ConnectorIntegration)
-        integration._original_twitch_handlers = {}
-        integration._wrap_twitch_handler(holder, "on_follow", connector)
-        asyncio.run(holder.on_follow(None))
+        manager = SimpleNamespace(
+            is_running=True,
+            _schedule_event_on_connector_loop=lambda data: order.append("connector") or True,
+        )
+
+        async def build(kind, data):
+            return {"event_type": "twitch_follow", "source": "twitch"}
+
+        with mock.patch.object(bus_mod, "_bus", None), \
+                mock.patch.object(connector_manager, "get_manager", lambda: manager), \
+                mock.patch.object(connector_integration, "build_twitch_connector_event", build):
+            asyncio.run(Api().on_follow(None))
         self.assertEqual(order, ["chatbot", "connector"])
 
 

@@ -994,6 +994,24 @@ class StatisticsManager:
         if full and not flusher_alive:
             self._flush_pending_events()
 
+    def record_event(
+        self,
+        event_type: str,
+        username: str = "",
+        amount: float = 0,
+        alert_name: str = "",
+    ) -> None:
+        """Log one event from a platform without its own counters (Kick ...).
+
+        It shows up in the per-user and date-range views; the Twitch alert totals are not
+        changed. *event_type* uses the same names as :meth:`_record_event`.
+        """
+        try:
+            value = float(amount or 0)
+        except (TypeError, ValueError):
+            value = 0.0
+        self._record_event(str(username or ""), str(event_type or ""), value, str(alert_name or ""))
+
     def _flush_pending_events(self) -> None:
         with self._event_write_lock:
             with self._event_batch_lock:

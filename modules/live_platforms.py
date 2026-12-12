@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: MIT
 """Shared plumbing for the extra live platforms (Kick).
 
-Each platform service turns its own events into calls here, and this module sends them to
+Each platform service turns its own events into one :class:`modules.events.Event` and
+publishes it on the event bus. The builders here make the payloads the bus delivers to
 the same places Twitch and YouTube events go:
 
-* :func:`show_chat` - the chat overlay (only when the chat template's toggle for that
-  platform is on, e.g. ``EnableKickChat``; off by default).
-* :func:`run_chat` - chatbot commands, mini-games, the viewer queue and chat-match events.
-* :func:`emit_alert` - the alert queue (using the alert configured for that type and
+* :func:`build_alert` - the alert queue (using the alert configured for that type and
   amount), the instant-alert socket and the Activity Feed, tagged with the platform.
-* :func:`emit_connector` - connector triggers.
-* :func:`emit_chatbot_event` - chatbot events.
+* :func:`connector_payload` - connector triggers.
+* :func:`stat_call` - Statistics.
+
+The older one-step helpers (:func:`show_chat`, :func:`run_chat`, :func:`emit_alert`,
+:func:`emit_connector`, :func:`emit_chatbot_event`, :func:`record_stat`) still work.
 
 :class:`OAuthCallbackServer` is a small local HTTP listener for OAuth sign-in redirects.
 """
@@ -23,7 +24,7 @@ import logging
 import socketserver
 import threading
 import time
-from typing import Any, Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger(__name__)
@@ -77,31 +78,23 @@ def show_chat(msg: Dict[str, Any], flag: str) -> bool:
 
 
 def run_chat(msg: Dict[str, Any], platform: str) -> None:
-    """Chatbot commands (and mini-games / the viewer queue, which read every message)."""
-    try:
-        from .chatbot_manager import get_manager
+    """Chatbot commands (and mini-games / the viewer queue, which read every message).
 
-        result = get_manager().process_chat_message(msg)
-    except Exception as e:
-        logger.error("%s chat command failed: %s", platform, e, exc_info=True)
-        return
-    if not result:
-        return
-    try:
-        from .chatbot import deliver_chatbot_output
+    Replies go to the command's targets plus *platform*.
+    """
+    from .events.sinks import run_chat_command
 
-        response = result[0]
-        if not str(response or "").strip():
-            return
-        targets = list(result[2]) if len(result) >= 3 and result[2] else [platform]
-        discord_channels = result[3] if len(result) >= 4 else None
-        output_mode = result[4] if len(result) >= 5 else "chat"
-        deliver_chatbot_output(response, targets, discord_channels=discord_channels, output_mode=output_mode)
-    except Exception as e:
-        logger.error("%s chatbot reply failed: %s", platform, e, exc_info=True)
+    run_chat_command(msg, platform)
 
 
 # ---------------------------------------------------------------------- events
+
+
+def connector_payload(event_type: str, fields: Dict[str, Any], platform: str) -> Dict[str, Any]:
+    """The connector event dict for *fields* (the shape :func:`emit_connector` sends)."""
+    from .events.sinks import connector_event
+
+    return connector_event(platform, event_type, dict(fields, platform=platform))
 
 
 def emit_connector(event_type: str, fields: Dict[str, Any], platform: str) -> None:
@@ -114,12 +107,12 @@ def emit_connector(event_type: str, fields: Dict[str, Any], platform: str) -> No
 
 
 def emit_chatbot_event(event_type: Any, fields: Dict[str, Any], platform: str) -> None:
+    """Fire chatbot events of *event_type* (an ``EventType`` or its value) on this thread."""
     try:
-        from .chatbot import dispatch_process_event_result
-        from .chatbot_manager import get_manager
+        from .events.sinks import run_chatbot_events
 
         data = dict(fields, source=platform, platform=platform, timestamp=time.time())
-        dispatch_process_event_result(get_manager().process_event(event_type, data), default_targets=[platform])
+        run_chatbot_events([(event_type, data)], platform)
     except Exception:
         logger.debug("%s chatbot event skipped", platform, exc_info=True)
 
@@ -141,18 +134,19 @@ def _alertutils():
     return alertutils
 
 
-def emit_alert(platform: str, alert_type: str, username: str, *, amount: float = 0, message: str = "",
-               months: int = 1, feed_label: str, feed_message: str, badge_type: str,
-               alerts_on: bool = True, **extra: Any) -> Optional[str]:
-    """Queue the configured alert for this type and amount, and add it to the Activity Feed.
+def build_alert(platform: str, alert_type: str, username: str, *, amount: float = 0, message: str = "",
+                months: int = 1, feed_label: str, feed_message: str, badge_type: str,
+                alerts_on: bool = True, **extra: Any) -> Tuple[str, Dict[str, Any]]:
+    """The ``alert`` payload for the event bus: the configured alert, instant alert and feed row.
 
     *alert_type* is an existing alert kind (follow, sub, resub, giftsub, bits, raid, donation),
-    so the streamer's own alert setup is used. Returns the alert id (None when alerts are off
-    for the platform; the feed entry is still added).
+    so the streamer's own alert setup is used. Returns ``(alert_id, payload)``; with alerts off
+    the payload only adds the Activity Feed row.
     """
     au = _alertutils()
     alert_id = au.new_alert_id()
     now = time.time()
+    payload: Dict[str, Any] = {"alert_id": alert_id, "obj": None, "stored": None, "instant": None}
     if alerts_on:
         fetch = _ALERT_FETCHERS.get(alert_type)
         alert = None
@@ -172,34 +166,38 @@ def emit_alert(platform: str, alert_type: str, username: str, *, amount: float =
                 setattr(alert, key, value)
             except Exception:
                 pass
-        try:
-            from . import alert_processor
+        stored = dict(alert.__dict__)
+        stored["source"] = platform
+        payload.update(obj=alert, stored=stored, instant=dict(
+            {"type": alert_type, "username": username, "message": message, "amount": amount, "months": months,
+             "alert_id": alert_id, "timestamp": now, "source": platform}, **extra))
+    payload["feed"] = dict(alert_type=feed_label, message=feed_message, badge_type=badge_type,
+                           timestamp=str(int(now)), user_message=message or None, alert_id=alert_id,
+                           username=username, source=platform, **extra)
+    return alert_id, payload
 
-            stored = dict(alert.__dict__)
-            stored["source"] = platform
-            au.alert_state_manager.store_completed_alert(alert_id, stored)
-            alert_processor.enqueue_alert(alert)
-        except Exception:
-            logger.error("Could not queue the %s %s alert", platform, alert_type, exc_info=True)
-        try:
-            from . import web_engine
 
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.instant_alert(dict({"type": alert_type, "username": username, "message": message,
-                                           "amount": amount, "months": months, "alert_id": alert_id,
-                                           "timestamp": now, "source": platform}, **extra))
-        except Exception:
-            logger.debug("%s instant alert failed", platform, exc_info=True)
-    try:
-        from .uiwindows.activity_feed import add_alert_to_feed
+def emit_alert(platform: str, alert_type: str, username: str, *, amount: float = 0, message: str = "",
+               months: int = 1, feed_label: str, feed_message: str, badge_type: str,
+               alerts_on: bool = True, **extra: Any) -> Optional[str]:
+    """Queue the configured alert for this type and amount, and add it to the Activity Feed.
 
-        add_alert_to_feed(alert_type=feed_label, message=feed_message, badge_type=badge_type,
-                          timestamp=str(int(now)), user_message=message or None, alert_id=alert_id,
-                          username=username, source=platform, **extra)
-    except Exception:
-        logger.debug("%s activity feed entry failed", platform, exc_info=True)
+    Returns the alert id (None when alerts are off for the platform; the feed entry is
+    still added).
+    """
+    from .events import Event, publish
+
+    alert_id, payload = build_alert(platform, alert_type, username, amount=amount, message=message,
+                                    months=months, feed_label=feed_label, feed_message=feed_message,
+                                    badge_type=badge_type, alerts_on=alerts_on, **extra)
+    publish(Event(platform, alert_type, username=username, message=message, amount=float(amount or 0),
+                  payloads={"alert": payload}))
     return alert_id if alerts_on else None
+
+
+def stat_call(event_type: str, username: str, amount: float = 0) -> Tuple[str, list, Dict[str, Any]]:
+    """The ``stats`` entry that logs one event (what :func:`record_stat` does)."""
+    return ("record_event", [event_type], {"username": username, "amount": amount})
 
 
 def record_stat(event_type: str, username: str, amount: float = 0) -> None:

@@ -8,7 +8,7 @@ import logging
 import re
 import time
 from collections import OrderedDict
-from typing import Optional
+from typing import Any, Dict, Optional, Tuple
 
 from .donation_currency import (
     convert_amount,
@@ -41,7 +41,7 @@ def _remember_event(event_id: str) -> bool:
         return False
 
 
-def emit_donation_alert(
+def build_donation(
     *,
     username: str,
     amount: float,
@@ -51,16 +51,14 @@ def emit_donation_alert(
     event_id: str = "",
     enqueue: bool = True,
     is_supersticker: bool = False,
-) -> Optional[object]:
-    """Match a donation alert in the user's currency and show it.
+) -> Tuple[object, Dict[str, Any]]:
+    """The donation alert matched in the user's currency, and the event-bus payloads for it.
 
-    Chatbot and connector donation events still fire when ``enqueue`` is false,
-    so a disabled YouTube alert switch does not drop the chatbot event.
+    Returns ``(alert, payloads)``: the chatbot DONATION event, the connector ``donation``
+    trigger and Statistics always; with ``enqueue`` also the alert (stored, queued, instant
+    alert and Activity Feed). A failed queue shows a notice and skips the instant alert and
+    the feed row.
     """
-    if event_id and _remember_event(f"{source}:{event_id}"):
-        logger.debug("Skipping duplicate donation %s:%s", source, event_id)
-        return None
-
     donor = (username or "").strip() or "Anonymous"
     note = (message or "").strip()
     source_currency = normalize_currency(currency)
@@ -85,7 +83,7 @@ def emit_donation_alert(
     quantity = donation_match_quantity(match_amount)
     now = time.time()
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "", event_id or "")[:80]
-    from . import alert_processor, alertutils
+    from . import alertutils
 
     alert_id = (
         f"Donation{source}{safe_id}"
@@ -112,75 +110,112 @@ def emit_donation_alert(
         # instant_alert and the feed row so every surface labels it a Super Sticker.
         alert.is_supersticker = True
 
-    _fire_chatbot(
-        donor,
-        match_amount,
-        match_currency,
-        note,
-        phrase,
-        source,
-        original_amount,
-        source_currency,
-        now,
+    payloads: Dict[str, Any] = {
+        "chatbot_events": _chatbot_payload(
+            donor, match_amount, match_currency, note, phrase, source, original_amount, source_currency, now
+        ),
+        "stats": [("increment_donations", {"username": donor, "alert_name": getattr(alert, "alert_name", "") or ""})],
+    }
+    connector = _connector_event(
+        donor, match_amount, match_currency, note, source, original_amount, source_currency, phrase
     )
-    _fire_connector(
-        donor,
-        match_amount,
-        match_currency,
-        note,
-        source,
-        original_amount,
-        source_currency,
-        phrase,
+    if connector is not None:
+        payloads["connector"] = {"events": [connector]}
+    if enqueue:
+        stored = dict(alert.__dict__)
+        stored["source"] = source
+        payloads["alert"] = {
+            "obj": alert,
+            "stored": stored,
+            "instant": _instant_payload(alert, source, phrase),
+            "feed": _feed_kwargs(alert, phrase),
+            "abort_on_enqueue_failure": True,
+            "on_enqueue_failure": lambda exc: _notify_enqueue_failure(exc, source, phrase, donor, alert_id),
+        }
+    return alert, payloads
+
+
+def emit_donation_alert(
+    *,
+    username: str,
+    amount: float,
+    currency: str,
+    message: str = "",
+    source: str,
+    event_id: str = "",
+    enqueue: bool = True,
+    is_supersticker: bool = False,
+) -> Optional[object]:
+    """Match a donation alert in the user's currency and show it.
+
+    Chatbot and connector donation events still fire when ``enqueue`` is false,
+    so a disabled YouTube alert switch does not drop the chatbot event.
+    Returns the alert, or None for a donation already handled.
+    """
+    if event_id and _remember_event(f"{source}:{event_id}"):
+        logger.debug("Skipping duplicate donation %s:%s", source, event_id)
+        return None
+
+    from .events import Event, publish
+
+    alert, payloads = build_donation(
+        username=username,
+        amount=amount,
+        currency=currency,
+        message=message,
+        source=source,
+        event_id=event_id,
+        enqueue=enqueue,
+        is_supersticker=is_supersticker,
     )
-
-    if not enqueue:
-        return alert
-
-    stored = dict(alert.__dict__)
-    stored["source"] = source
-    try:
-        # Store first: the queue thread may start playing it right away.
-        alertutils.alert_state_manager.store_completed_alert(alert.alert_id, stored)
-        alert_processor.enqueue_alert(alert)
-    except Exception as exc:
-        logger.error("Failed to enqueue donation alert", exc_info=True)
-        try:
-            from .notification_engine import nav_actions_main_tab, notify
-
-            service = {"streamlabs": "Streamlabs", "streamelements": "StreamElements"}.get(
-                str(source).lower(), str(source)
-            )
-            notify(
-                f"The {phrase} {service} donation from {donor} wasn't shown on stream. "
-                "Connectors for it still ran.",
-                type="error",
-                source="alerts",
-                title="A donation alert couldn't play",
-                hint="Check that the donation alert is set up in the Alerts tab. If it keeps happening, restart Mycelian.",
-                details=f"{alert_id}: {type(exc).__name__}: {exc}",
-                dedupe_key="alert:donation_enqueue",
-                dedupe_cooldown_sec=300.0,
-                actions=nav_actions_main_tab("Alerts"),
-            )
-        except Exception:
-            logger.debug("Donation alert failure notice failed", exc_info=True)
-        return alert
-
-    _send_instant(alert, source, phrase)
-    _send_feed(alert, phrase)
-    logger.info(
-        "Donation alert from %s: %s %s via %s -> %s",
-        donor,
-        f"{original_amount:.2f}",
-        source_currency,
+    report = publish(Event(
         source,
-        phrase,
-    )
+        "donation",
+        source_id=event_id or "",
+        username=alert.username,
+        message=alert.message,
+        amount=float(alert.donation_amount or 0),
+        currency=alert.currency,
+        payloads=payloads,
+    ))
+    if report.duplicate:
+        return None
+    if enqueue and "alert" not in report.failed:
+        logger.info(
+            "Donation alert from %s: %s %s via %s -> %s",
+            alert.username,
+            f"{alert.original_amount:.2f}",
+            alert.original_currency,
+            source,
+            alert.donation_text,
+        )
     return alert
 
 
-def _fire_chatbot(
+def _notify_enqueue_failure(exc: BaseException, source: str, phrase: str, donor: str, alert_id: str) -> None:
+    try:
+        from .notification_engine import nav_actions_main_tab, notify
+
+        service = {"streamlabs": "Streamlabs", "streamelements": "StreamElements"}.get(
+            str(source).lower(), str(source)
+        )
+        notify(
+            f"The {phrase} {service} donation from {donor} wasn't shown on stream. "
+            "Connectors for it still ran.",
+            type="error",
+            source="alerts",
+            title="A donation alert couldn't play",
+            hint="Check that the donation alert is set up in the Alerts tab. If it keeps happening, restart Mycelian.",
+            details=f"{alert_id}: {type(exc).__name__}: {exc}",
+            dedupe_key="alert:donation_enqueue",
+            dedupe_cooldown_sec=300.0,
+            actions=nav_actions_main_tab("Alerts"),
+        )
+    except Exception:
+        logger.debug("Donation alert failure notice failed", exc_info=True)
+
+
+def _chatbot_payload(
     username: str,
     amount: float,
     currency: str,
@@ -190,13 +225,11 @@ def _fire_chatbot(
     original_amount: float,
     original_currency: str,
     timestamp: float,
-) -> None:
-    try:
-        from .chatbot import dispatch_process_event_result
-        from .chatbot_core import EventType
-        from .chatbot_manager import get_manager as get_chatbot_manager
+) -> Dict[str, Any]:
+    from .chatbot_core import EventType
 
-        result = get_chatbot_manager().process_event(
+    return {
+        "events": [(
             EventType.DONATION,
             {
                 "username": username,
@@ -210,16 +243,15 @@ def _fire_chatbot(
                 "timestamp": timestamp,
                 "source": source,
             },
-        )
-        dispatch_process_event_result(
-            result,
-            default_targets=["youtube"] if source == "youtube" else ["twitch"],
-        )
-    except Exception:
-        logger.debug("Donation chatbot event skipped", exc_info=True)
+        )],
+        "origin": source,
+        # Replies go where they always went (a tip service has no chat of its own).
+        "add_origin": False,
+        "default_targets": ["youtube"] if source == "youtube" else ["twitch"],
+    }
 
 
-def _fire_connector(
+def _connector_event(
     username: str,
     amount: float,
     currency: str,
@@ -228,77 +260,53 @@ def _fire_connector(
     original_amount: float,
     original_currency: str,
     phrase: str,
-) -> None:
+) -> Optional[Dict[str, Any]]:
     try:
         from .connector_core import EventData
-        from .connector_manager import get_manager
 
-        manager = get_manager()
-        if manager and manager.is_running:
-            manager._schedule_event_on_connector_loop(
-                EventData.from_donation(
-                    amount=amount,
-                    username=username,
-                    message=message,
-                    currency=currency,
-                    source=source,
-                    original_amount=original_amount,
-                    original_currency=original_currency,
-                    formatted_amount=phrase,
-                    display_amount=phrase,
-                )
-            )
+        return EventData.from_donation(
+            amount=amount,
+            username=username,
+            message=message,
+            currency=currency,
+            source=source,
+            original_amount=original_amount,
+            original_currency=original_currency,
+            formatted_amount=phrase,
+            display_amount=phrase,
+        )
     except Exception:
         logger.debug("Donation connector event skipped", exc_info=True)
+        return None
 
 
-def _send_instant(alert, source: str, phrase: str) -> None:
-    try:
-        from . import web_engine
-
-        engine = getattr(web_engine, "web_engine_instance", None)
-        if engine:
-            engine.instant_alert(
-                {
-                    "type": "donation",
-                    "username": alert.username,
-                    "donation_amount": alert.donation_amount,
-                    "currency": alert.currency,
-                    "original_amount": alert.original_amount,
-                    "original_currency": alert.original_currency,
-                    "donation_text": phrase,
-                    "message": alert.message,
-                    "alert_id": alert.alert_id,
-                    "timestamp": alert.timestamp,
-                    "source": source,
-                    "is_supersticker": bool(getattr(alert, "is_supersticker", False)),
-                }
-            )
-    except Exception:
-        logger.debug("Donation instant alert skipped", exc_info=True)
+def _instant_payload(alert, source: str, phrase: str) -> Dict[str, Any]:
+    return {
+        "type": "donation",
+        "username": alert.username,
+        "donation_amount": alert.donation_amount,
+        "currency": alert.currency,
+        "original_amount": alert.original_amount,
+        "original_currency": alert.original_currency,
+        "donation_text": phrase,
+        "message": alert.message,
+        "alert_id": alert.alert_id,
+        "timestamp": alert.timestamp,
+        "source": source,
+        "is_supersticker": bool(getattr(alert, "is_supersticker", False)),
+    }
 
 
-def _send_feed(alert, phrase: str) -> None:
-    try:
-        import inspect
-
-        from .uiwindows.activity_feed import add_alert_to_feed
-
-        kwargs = dict(
-            alert_type="Donation",
-            message=f"{alert.username} donated {phrase}!",
-            badge_type="donation",
-            timestamp=str(int(alert.timestamp)),
-            user_message=alert.message or None,
-            alert_id=alert.alert_id,
-            donation_source=getattr(alert, "donation_source", "") or None,
-        )
-        if getattr(alert, "is_supersticker", False):
-            params = inspect.signature(add_alert_to_feed).parameters
-            if "is_supersticker" in params or any(
-                p.kind is p.VAR_KEYWORD for p in params.values()
-            ):
-                kwargs["is_supersticker"] = True
-        add_alert_to_feed(**kwargs)
-    except Exception:
-        logger.error("Donation activity feed update failed", exc_info=True)
+def _feed_kwargs(alert, phrase: str) -> Dict[str, Any]:
+    kwargs = dict(
+        alert_type="Donation",
+        message=f"{alert.username} donated {phrase}!",
+        badge_type="donation",
+        timestamp=str(int(alert.timestamp)),
+        user_message=alert.message or None,
+        alert_id=alert.alert_id,
+        donation_source=getattr(alert, "donation_source", "") or None,
+    )
+    if getattr(alert, "is_supersticker", False):
+        kwargs["is_supersticker"] = True
+    return kwargs

@@ -42,6 +42,14 @@ def svc(monkeypatch, cache):
     s = ap.ArchipelagoService(clock=Clock())
     s.store, s.emitted = store, []
     monkeypatch.setattr(s, "_emit", lambda event, payload: s.emitted.append((event, payload)))
+    # Server messages reach the overlay through the event bus.
+    from types import SimpleNamespace
+
+    from modules import web_engine
+
+    monkeypatch.setattr(web_engine, "web_engine_instance",
+                        SimpleNamespace(safe_emit=lambda event, payload: s.emitted.append((event, payload))),
+                        raising=False)
     monkeypatch.setattr(ap, "_instance", s)
     return s
 

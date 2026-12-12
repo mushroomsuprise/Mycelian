@@ -194,7 +194,7 @@ class DiscordTab:
                 # Only the fields this tab edits: connection_status / bot_* / application_id
                 # are written by the bot service and the buffer copy may be stale.
                 for field in ("go_live_enabled", "go_live_message", "go_live_channels", "listen_messages",
-                              "listen_members", "recap_enabled", "recap_message"):
+                              "listen_members", "chatbot_events_enabled", "recap_enabled", "recap_message"):
                     state_manager.update_discord_field(
                         field, getattr(self.buffer, field)
                     )
@@ -798,6 +798,12 @@ class DiscordTab:
                     bool(getattr(self.buffer, "listen_members", False)),
                     lambda v: self._set("listen_members", bool(v)),
                 )
+                self.ui_elements["chatbot_events_enabled"] = switch_row(
+                    "Chatbot events",
+                    "Those messages and joins also fire your Discord chatbot events (replies go to the same channel).",
+                    bool(getattr(self.buffer, "chatbot_events_enabled", False)),
+                    lambda v: self._set("chatbot_events_enabled", bool(v)),
+                )
                 hint(
                     "Discord treats these as privileged. In the <b>Discord Developer Portal</b>, open your app → "
                     "<b>Bot</b> and turn on <b>Message Content Intent</b> (for messages) and/or <b>Server Members "
@@ -841,7 +847,7 @@ class DiscordTab:
                 self.buffer.go_live_message
                 or _DEFAULT_GO_LIVE_MESSAGE
             )
-        for key in ("listen_messages", "listen_members", "recap_enabled"):
+        for key in ("listen_messages", "listen_members", "chatbot_events_enabled", "recap_enabled"):
             if key in self.ui_elements:
                 self.ui_elements[key].value = bool(getattr(self.buffer, key, False))
         if "recap_message" in self.ui_elements:

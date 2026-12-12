@@ -1,6 +1,6 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Changes fan out to every sink; settings switch sinks off; one failing sink doesn't stop the rest."""
+"""Each change is one bus event; settings switch destinations off; one failing destination doesn't stop the rest."""
 
 import pytest
 
@@ -10,10 +10,32 @@ from modules.game_tracker.store import GameTrackerStore
 
 
 @pytest.fixture
-def sinks(monkeypatch):
-    seen = {"statistics": [], "chatbot": [], "connectors": [], "overlays": []}
-    for name in seen:
-        monkeypatch.setattr(dispatch_mod, f"_to_{name}", lambda e, n=name: seen[n].append(e.kind))
+def published(monkeypatch):
+    from modules import events
+
+    out = []
+    monkeypatch.setattr(events, "publish", out.append)
+    return out
+
+
+@pytest.fixture
+def targets(monkeypatch):
+    """The real event bus, with every destination faked at its end."""
+    from types import SimpleNamespace
+
+    from modules import chatbot, chatbot_manager, connector_manager, statistics_manager, web_engine
+
+    seen = {"statistics": [], "chatbot": [], "replies": [], "connectors": [], "overlays": []}
+    monkeypatch.setattr(statistics_manager, "get_statistics_manager",
+                        lambda: SimpleNamespace(record_game_event=lambda e: seen["statistics"].append(e.kind)))
+    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: SimpleNamespace(
+        process_event=lambda et, data: seen["chatbot"].append((et.value, data)) or "reply"))
+    monkeypatch.setattr(chatbot, "dispatch_process_event_result",
+                        lambda result, default_targets=None: seen["replies"].append(default_targets))
+    monkeypatch.setattr(connector_manager, "get_manager", lambda: SimpleNamespace(
+        is_running=True, _schedule_event_on_connector_loop=lambda d: seen["connectors"].append(d) or True))
+    monkeypatch.setattr(web_engine, "web_engine_instance", SimpleNamespace(
+        safe_emit=lambda name, data: seen["overlays"].append((name, data))), raising=False)
     return seen
 
 
@@ -21,61 +43,49 @@ def ev(kind="unlock"):
     return GameEvent(kind=kind, platform=PSN, game_id="NPWR00001_00", game_title="Game", unlock_grade="gold")
 
 
-def test_every_sink_gets_every_event_and_history_is_saved(sinks, tmp_path):
+def test_every_change_is_one_event_and_history_is_saved(published, tmp_path):
     db = GameTrackerStore(db_path=str(tmp_path / "gt.db"))
     sent = dispatch_mod.dispatch([ev(), ev("completed"), ev("bogus")], TrackerSettings(), db)
     assert [e.kind for e in sent] == ["unlock", "completed"]
-    assert all(v == ["unlock", "completed"] for v in sinks.values())
+    assert [(e.platform, e.kind) for e in published] == [("game_tracker", "unlock"), ("game_tracker", "completed")]
+    assert all(set(e.payloads) == {"socket", "stats", "chatbot_events", "connector"} for e in published)
     assert [e.kind for e in db.recent_events(5, kinds=("unlock", "completed"))] == ["completed", "unlock"]
 
 
-def test_settings_turn_sinks_off(sinks):
+def test_settings_turn_destinations_off(published):
     dispatch_mod.dispatch([ev()], TrackerSettings(record_stats=False, send_events=False))
-    assert sinks == {"statistics": [], "chatbot": [], "connectors": [], "overlays": ["unlock"]}
-
-
-def test_failing_sink_does_not_stop_others(sinks, monkeypatch):
-    def boom(e):
-        raise RuntimeError("chatbot down")
-
-    monkeypatch.setattr(dispatch_mod, "_to_chatbot", boom)
-    dispatch_mod.dispatch([ev(), ev("started")], TrackerSettings())
-    assert sinks["connectors"] == ["unlock", "started"] and sinks["statistics"] == ["unlock", "started"]
+    assert set(published[0].payloads) == {"socket"}
 
 
 def test_nothing_to_send():
     assert dispatch_mod.dispatch([], TrackerSettings()) == []
 
 
-def test_real_sinks_reach_their_targets(monkeypatch):
-    from modules import connector_integration, statistics_manager
-
-    recorded, emitted = [], []
-
-    class Mgr:
-        def record_game_event(self, e):
-            recorded.append(e.kind)
-
-    monkeypatch.setattr(statistics_manager, "get_statistics_manager", lambda: Mgr())
-    monkeypatch.setattr(connector_integration, "emit_event", lambda src, et, f: emitted.append((src, et, f["game_title"])))
-    dispatch_mod._to_statistics(ev())
-    dispatch_mod._to_connectors(ev("milestone"))
-    assert recorded == ["unlock"]
-    assert emitted == [("game_tracker", "game_milestone", "Game")]
+def test_every_destination_gets_the_change_with_one_event_id(targets):
+    dispatch_mod.dispatch([ev("milestone")], TrackerSettings())
+    assert targets["statistics"] == ["milestone"]
+    ((etype, data),) = targets["chatbot"]
+    assert etype == "game_milestone" and data["platform"] == PSN and data["source"] == "game_tracker"
+    assert targets["replies"] == [["twitch"]]
+    (connector,) = targets["connectors"]
+    assert (connector["source"], connector["event_type"], connector["game_title"]) == (
+        "game_tracker", "game_milestone", "Game")
+    ((name, overlay),) = targets["overlays"]
+    assert name == "game_tracker_event" and overlay["kind"] == "milestone" and overlay["platform"] == PSN
+    assert overlay["event_id"] == connector["event_id"] == data["event_id"]
 
 
-def test_overlay_sink_emits_when_web_engine_is_up(monkeypatch):
-    from modules import web_engine
+def test_failing_destination_does_not_stop_others(targets, monkeypatch):
+    from types import SimpleNamespace
 
-    out = []
+    from modules import chatbot_manager
 
-    class Engine:
-        def safe_emit(self, name, payload):
-            out.append((name, payload["kind"]))
+    def boom(et, data):
+        raise RuntimeError("chatbot down")
 
-    monkeypatch.setattr(web_engine, "web_engine_instance", Engine(), raising=False)
-    dispatch_mod._to_overlays(ev())
-    assert out == [("game_tracker_event", "unlock")]
+    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: SimpleNamespace(process_event=boom))
+    dispatch_mod.dispatch([ev(), ev("started")], TrackerSettings())
+    assert targets["statistics"] == ["unlock", "started"] and len(targets["connectors"]) == 2
 
 
 def test_event_type_names():

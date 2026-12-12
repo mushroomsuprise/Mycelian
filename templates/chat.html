@@ -1369,6 +1369,228 @@
             handleActivityFeedAlert(alertData);
         });
 
+        // ── Archipelago room messages (Source Settings → Archipelago Messages) ──
+        // The Archipelago service (Settings → Archipelago) sends each line of the room's console as
+        // 'archipelago_message'. With "Show Archipelago Messages" on, the kinds picked there show
+        // here as event lines: item sends and hints worded by the format settings, everything else
+        // in the server's words. Text goes in with textContent only, never as HTML.
+        var apChat = null;  // set by applyArchipelagoChatConfig; nothing shows until the config loads
+        var apChatSeq = 0;
+        var AP_CHAT_SHOW_KEYS = {
+            item: 'ArchipelagoShowItems', self_item: 'ArchipelagoShowSelfItems', hint: 'ArchipelagoShowHints',
+            goal: 'ArchipelagoShowGoals', countdown: 'ArchipelagoShowCountdowns', chat: 'ArchipelagoShowChat',
+            join: 'ArchipelagoShowJoins', server: 'ArchipelagoShowServer', cheat: 'ArchipelagoShowServer'
+        };
+        var AP_CHAT_DEFAULTS = {
+            ArchipelagoEnable: false, ArchipelagoShowItems: true, ArchipelagoShowSelfItems: true,
+            ArchipelagoShowHints: true, ArchipelagoShowGoals: true, ArchipelagoShowCountdowns: false,
+            ArchipelagoShowChat: false, ArchipelagoShowJoins: false, ArchipelagoShowServer: false,
+            ArchipelagoOnlyMine: false, ArchipelagoMinItemClass: 'all', ArchipelagoHideTraps: false,
+            ArchipelagoItemFormat: '{sender} sent {item} to {receiver} ({location})',
+            ArchipelagoSelfItemFormat: '{sender} found their {item} ({location})',
+            ArchipelagoHintFormat: "[Hint] {receiver}'s {item} is at {location} in {sender}'s world ({status})",
+            ArchipelagoPrefix: '', ArchipelagoUseColors: true, ArchipelagoProgressionBold: false,
+            ArchipelagoSelfColor: '#ee00ee', ArchipelagoPlayerColor: '#fafad2',
+            ArchipelagoProgressionColor: '#af99ef', ArchipelagoUsefulColor: '#6d8be8',
+            ArchipelagoFillerColor: '#00eeee', ArchipelagoTrapColor: '#fa8072',
+            ArchipelagoLocationColor: '#00ff7f', ArchipelagoCustomStyle: false, ArchipelagoBG: 'transparent',
+            ArchipelagoTextColor: '#ffffff', ArchipelagoBorderColor: '#7c3aed', ArchipelagoBorderWidth: 3,
+            ArchipelagoFontSize: 18, ArchipelagoFontStyle: 'normal'
+        };
+        var AP_CHAT_ITEM_CATEGORIES = { item: 1, self_item: 1, hint: 1, cheat: 1 };
+        var AP_CHAT_CLASS_RANK = { progression: 3, useful: 2 };
+        var AP_CHAT_TOKEN_RE = /\{(sender|receiver|item|location|status)\}/g;
+        var AP_CHAT_EMPTY_BRACKETS_RE = /\s*[\(\[]\s*\{(sender|receiver|item|location|status)\}\s*[\)\]]/g;
+        var AP_CHAT_NAMED_COLORS = { black: 1, red: 1, green: 1, yellow: 1, blue: 1, magenta: 1, cyan: 1, white: 1 };
+
+        function apChatConfig(config) {
+            config = config || {};
+            function val(key, emptyOk) {
+                var v = config[key];
+                if (v === undefined || v === null || (!emptyOk && v === '')) { return AP_CHAT_DEFAULTS[key]; }
+                return v;
+            }
+            function on(key) {
+                var v = val(key);
+                return v === true || v === 1 || String(v).toLowerCase() === 'true' || v === '1';
+            }
+            function size(key, lo, hi) {
+                var n = Number(val(key));
+                return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : AP_CHAT_DEFAULTS[key];
+            }
+            var cfg = { enabled: on('ArchipelagoEnable'), show: {} };
+            Object.keys(AP_CHAT_SHOW_KEYS).forEach(function (cat) { cfg.show[cat] = on(AP_CHAT_SHOW_KEYS[cat]); });
+            cfg.onlyMine = on('ArchipelagoOnlyMine');
+            var minClass = String(val('ArchipelagoMinItemClass')).toLowerCase();
+            cfg.minClass = (minClass === 'useful' || minClass === 'progression') ? minClass : 'all';
+            cfg.hideTraps = on('ArchipelagoHideTraps');
+            cfg.itemFormat = String(val('ArchipelagoItemFormat'));
+            cfg.selfItemFormat = String(val('ArchipelagoSelfItemFormat'));
+            cfg.hintFormat = String(val('ArchipelagoHintFormat'));
+            cfg.prefix = String(val('ArchipelagoPrefix', true));
+            cfg.useColors = on('ArchipelagoUseColors');
+            cfg.progressionBold = on('ArchipelagoProgressionBold');
+            cfg.colors = {};
+            ['Self', 'Player', 'Progression', 'Useful', 'Filler', 'Trap', 'Location'].forEach(function (name) {
+                cfg.colors[name.toLowerCase()] = String(val('Archipelago' + name + 'Color'));
+            });
+            cfg.customStyle = on('ArchipelagoCustomStyle');
+            cfg.background = String(val('ArchipelagoBG'));
+            cfg.textColor = String(val('ArchipelagoTextColor'));
+            cfg.borderColor = String(val('ArchipelagoBorderColor'));
+            cfg.borderWidth = size('ArchipelagoBorderWidth', 0, 40);
+            cfg.fontSize = size('ArchipelagoFontSize', 8, 100);
+            cfg.fontStyle = String(val('ArchipelagoFontStyle')) === 'italic' ? 'italic' : 'normal';
+            return cfg;
+        }
+
+        function apChatPasses(msg, cfg) {
+            if (!cfg || !cfg.enabled || !msg || typeof msg !== 'object') { return false; }
+            var cat = AP_CHAT_SHOW_KEYS[msg.category] ? msg.category : 'server';
+            if (!cfg.show[cat]) { return false; }
+            if (AP_CHAT_ITEM_CATEGORIES[cat]) {
+                if (cfg.onlyMine && !msg.involves_self) { return false; }
+                if (msg.item_class) {
+                    if (cfg.hideTraps && ((Number(msg.item_flags) & 4) || msg.item_class === 'trap')) { return false; }
+                    var rank = AP_CHAT_CLASS_RANK[msg.item_class] || 1;
+                    if (cfg.minClass === 'useful' && rank < 2) { return false; }
+                    if (cfg.minClass === 'progression' && rank < 3) { return false; }
+                }
+            }
+            return true;
+        }
+
+        // A format like "{sender} sent {item} to {receiver} ({location})" -> colored segments.
+        function apChatFormat(fmt, msg) {
+            var hint = msg.type === 'Hint';
+            var values = {
+                sender: String(msg.sender || ''), receiver: String(msg.receiver || ''),
+                item: String(msg.item || ''), location: String(msg.location || ''),
+                status: hint ? (msg.found ? 'found' : 'not found') : ''
+            };
+            var text = String(fmt).replace(AP_CHAT_EMPTY_BRACKETS_RE, function (whole, name) {
+                return values[name] ? whole : '';
+            });
+            var out = [];
+            var last = 0;
+            var m;
+            AP_CHAT_TOKEN_RE.lastIndex = 0;
+            while ((m = AP_CHAT_TOKEN_RE.exec(text)) !== null) {
+                if (m.index > last) { out.push({ text: text.slice(last, m.index), kind: 'text' }); }
+                last = AP_CHAT_TOKEN_RE.lastIndex;
+                var name = m[1];
+                var v = values[name];
+                if (!v) { continue; }
+                if (name === 'sender') { out.push({ text: v, kind: 'player', self: !!msg.sender_self }); }
+                else if (name === 'receiver') { out.push({ text: v, kind: 'player', self: !!msg.receiver_self }); }
+                else if (name === 'item') { out.push({ text: v, kind: 'item', 'class': msg.item_class || 'filler' }); }
+                else if (name === 'location') { out.push({ text: v, kind: 'location' }); }
+                else { out.push({ text: v, kind: 'hint_status', status: msg.found ? 'found' : 'not_found' }); }
+            }
+            if (last < text.length) { out.push({ text: text.slice(last), kind: 'text' }); }
+            return out;
+        }
+
+        function apChatSegments(msg, cfg) {
+            var out = cfg.prefix ? [{ text: cfg.prefix, kind: 'text' }] : [];
+            if (msg.item && msg.type === 'ItemSend') {
+                var own = msg.category === 'self_item' || msg.self_find;
+                return out.concat(apChatFormat(own ? cfg.selfItemFormat : cfg.itemFormat, msg));
+            }
+            if (msg.item && msg.type === 'Hint') { return out.concat(apChatFormat(cfg.hintFormat, msg)); }
+            if (Array.isArray(msg.segments) && msg.segments.length) { return out.concat(msg.segments); }
+            return out.concat([{ text: String(msg.text || ''), kind: 'text' }]);
+        }
+
+        // One segment -> the span's class and any inline styling from the server's color codes.
+        function apChatSpanSpec(seg) {
+            var kind = String(seg.kind || 'text');
+            var spec = { cls: 'ap-text', bold: false, underline: false, color: '' };
+            if (kind === 'player') {
+                spec.cls = 'ap-player' + (seg.self ? ' is-self' : '');
+            } else if (kind === 'item') {
+                spec.cls = 'ap-item is-' + String(seg['class'] || 'filler').replace(/[^a-z]/g, '');
+            } else if (kind === 'location' || kind === 'entrance') {
+                spec.cls = 'ap-location';
+            } else if (kind === 'hint_status') {
+                spec.cls = 'ap-status is-' + String(seg.status || 'unspecified').replace(/[^a-z_]/g, '');
+            } else {
+                String(seg.color || '').split(';').forEach(function (c) {
+                    if (c === 'bold') { spec.bold = true; }
+                    else if (c === 'underline') { spec.underline = true; }
+                    else if (AP_CHAT_NAMED_COLORS[c]) { spec.color = c; }
+                });
+            }
+            return spec;
+        }
+
+        function buildArchipelagoChatCss(cfg) {
+            var css = '';
+            if (cfg.customStyle) {
+                css += '.chat-message.event-message.archipelago-message { background-color: ' + cfg.background + '; ' +
+                    'color: ' + cfg.textColor + '; border-left: ' + cfg.borderWidth + 'px solid ' + cfg.borderColor + '; ' +
+                    'font-size: ' + cfg.fontSize + 'px; font-style: ' + cfg.fontStyle + '; }';
+            }
+            if (cfg.useColors) {
+                var c = cfg.colors;
+                var sel = '.archipelago-message ';
+                css += sel + '.ap-player { color: ' + c.player + '; }' +
+                    sel + '.ap-player.is-self { color: ' + c.self + '; }' +
+                    sel + '.ap-item.is-progression { color: ' + c.progression + '; }' +
+                    sel + '.ap-item.is-useful { color: ' + c.useful + '; }' +
+                    sel + '.ap-item.is-filler { color: ' + c.filler + '; }' +
+                    sel + '.ap-item.is-trap { color: ' + c.trap + '; }' +
+                    sel + '.ap-location { color: ' + c.location + '; }' +
+                    sel + '.ap-status.is-found { color: ' + c.location + '; }' +
+                    sel + '.ap-status.is-not_found, ' + sel + '.ap-status.is-avoid { color: ' + c.trap + '; }' +
+                    sel + '.ap-status.is-priority { color: ' + c.progression + '; }';
+            }
+            if (cfg.progressionBold) {
+                css += '.archipelago-message .ap-item.is-progression { font-weight: bold; }';
+            }
+            return css;
+        }
+
+        function applyArchipelagoChatConfig(config) {
+            apChat = apChatConfig(config);
+            var styleEl = document.getElementById('mycelian-chat-archipelago');
+            if (!styleEl) {
+                styleEl = document.createElement('style');
+                styleEl.id = 'mycelian-chat-archipelago';
+                document.head.appendChild(styleEl);
+            }
+            styleEl.textContent = buildArchipelagoChatCss(apChat);
+        }
+
+        function addArchipelagoMessage(msg) {
+            if (!apChatPasses(msg, apChat)) { return; }
+            var line = document.createElement('li');
+            line.className = 'chat-message event-message archipelago-message ap-cat-' +
+                String(msg.category || 'server').replace(/[^a-z_]/g, '');
+            apChatSeq += 1;
+            line.id = 'msg-archipelago-' + apChatSeq;
+            var content = document.createElement('div');
+            content.className = 'message-content';
+            apChatSegments(msg, apChat).forEach(function (seg) {
+                if (!seg || seg.text === undefined || seg.text === null || seg.text === '') { return; }
+                var spec = apChatSpanSpec(seg);
+                var span = document.createElement('span');
+                span.className = spec.cls;
+                if (spec.bold) { span.style.fontWeight = 'bold'; }
+                if (spec.underline) { span.style.textDecoration = 'underline'; }
+                if (spec.color && apChat.useColors) { span.style.color = spec.color; }
+                span.textContent = String(seg.text);
+                content.appendChild(span);
+            });
+            if (!content.childNodes.length) { return; }
+            line.appendChild(content);
+            appendChatMessageElement(line);
+        }
+
+        socket.on('archipelago_message', function (msg) {
+            addArchipelagoMessage(msg);
+        });
+
         function applyBannerPosition() {
             var layout = document.getElementById('chat-layout');
             var banner = document.getElementById('chat-banner');
@@ -4739,6 +4961,7 @@
             }
             styleEl.textContent = buildChatPreviewCss(config);
             applyChatConfigGlobals(config);
+            applyArchipelagoChatConfig(config);
         }
 
         async function loadTemplateConfig() {

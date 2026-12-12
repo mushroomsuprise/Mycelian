@@ -71,11 +71,14 @@ def test_connector_and_chatbot_events_carry_the_platform(monkeypatch):
     monkeypatch.setattr(connector_integration, "emit_event", lambda src, et, f: events.append((src, et, f)))
     lp.emit_connector("kick_follow", {"username": "a"}, "kick")
     assert events == [("kick", "kick_follow", {"username": "a", "platform": "kick"})]
-    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: SimpleNamespace(process_event=lambda t, d: (t, d)))
+    seen = []
+    monkeypatch.setattr(chatbot_manager, "get_manager",
+                        lambda: SimpleNamespace(process_event=lambda t, d: seen.append((t, d)) or ("Hi", ["twitch"])))
     monkeypatch.setattr(chatbot, "dispatch_process_event_result", lambda r, default_targets: chats.append((r, default_targets)))
-    lp.emit_chatbot_event("follow", {"username": "a"}, "kick")
-    (result, targets), = chats
-    assert result[1]["platform"] == "kick" and targets == ["kick"]
+    lp.emit_chatbot_event("kick_follow", {"username": "a"}, "kick")  # a string value works too
+    (etype, data), = seen
+    assert etype.value == "kick_follow" and data["platform"] == "kick"
+    assert chats == [(("Hi", ["twitch", "kick"]), ["kick"])]
 
 
 def _free_port():

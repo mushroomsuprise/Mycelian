@@ -3508,6 +3508,8 @@ def build_replay_instant_payload(
                 payload.setdefault(key, value)
     payload["alert_id"] = alert_id
     payload["original_alert_id"] = str(stored.get("alert_id") or "")
+    if stored.get("event_id"):
+        payload["original_event_id"] = str(stored.get("event_id"))
     payload["timestamp"] = time.time()
     payload["is_replay"] = True
     payload["is_test"] = False

@@ -172,14 +172,15 @@ def test_disconnect_bot(client):
 
 
 def test_bot_messages_skip_commands_but_show(client, monkeypatch):
-    shown, routed = [], []
-    monkeypatch.setattr(client, "_show_on_chat_overlay", lambda item, u, uid, m: shown.append(m))
-    monkeypatch.setattr(client, "_schedule_connector_event", lambda e: routed.append(e))
-    monkeypatch.setattr(client, "_process_chatbot_event", lambda *a: routed.append(a))
+    published = []
+    monkeypatch.setattr(client, "_publish", lambda kind, eid, user, payloads, **f: published.append(payloads))
+    monkeypatch.setattr(yt, "_is_youtube_chat_overlay_enabled", lambda: True)
     client.youtube_data.bot_channel_id = "UCbot"
+    client.youtube_data.chat_commands_enabled = True
     item = {"snippet": {"textMessageDetails": {"messageText": "Thanks!"}}}
     client._emit_youtube_chat_message(item, "MyBot", "UCbot")
-    assert shown == ["Thanks!"] and routed == []
+    (payloads,) = published
+    assert list(payloads) == ["overlay_chat"] and payloads["overlay_chat"]["msg"]["message"] == "Thanks!"
 
 
 def test_tab_bot_status(monkeypatch):

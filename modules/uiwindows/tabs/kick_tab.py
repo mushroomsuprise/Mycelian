@@ -113,6 +113,12 @@ class KickTab:
                         on_change=lambda e: self._set("chatroom_id", str(e.value or "").strip()))
                 self.ui_elements["alerts_enabled"] = switch_row("Kick alerts", "Subs, gifted subs, hosts and follows play your alerts",
                                                                 bool(b.alerts_enabled), lambda v: self._set("alerts_enabled", bool(v)))
+                self.ui_elements["chat_commands_enabled"] = switch_row(
+                    "Chatbot commands", "Kick chat runs your !commands, mini-games, Q&A and the viewer queue",
+                    bool(b.chat_commands_enabled), lambda v: self._set("chat_commands_enabled", bool(v)))
+                self.ui_elements["chatbot_events_enabled"] = switch_row(
+                    "Chatbot events", "Kick chat, follows, subs, gifts, hosts and Kicks fire your Kick chatbot events",
+                    bool(b.chatbot_events_enabled), lambda v: self._set("chatbot_events_enabled", bool(v)))
             with section("key", "Kick app (for sending chat)"):
                 with fields():
                     self.ui_elements["client_id"] = field(
@@ -182,7 +188,8 @@ class KickTab:
 
     def discard(self) -> None:
         self._load()
-        for key in ("enabled", "channel_slug", "chatroom_id", "client_id", "client_secret", "alerts_enabled", "send_as_bot"):
+        for key in ("enabled", "channel_slug", "chatroom_id", "client_id", "client_secret", "alerts_enabled", "send_as_bot",
+                    "chat_commands_enabled", "chatbot_events_enabled"):
             el = self.ui_elements.get(key)
             if el is not None and hasattr(el, "value"):
                 el.value = getattr(self.buffer, key)

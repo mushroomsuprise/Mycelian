@@ -72,17 +72,9 @@ def test_one_event_per_press_for_shared_combo(monkeypatch):
     import modules.connector_integration as integ
     import modules.connector_manager as cm
 
-    async def add_event(event):
-        sent.append(event)
-
     monkeypatch.setattr(cm, "get_connector_loop", lambda: Loop())
-    monkeypatch.setattr(integ, "get_integration",
-                        lambda: SimpleNamespace(manager=SimpleNamespace(add_event=add_event)))
-
-    def fake_run(coro, loop):
-        asyncio.run(coro)
-
-    monkeypatch.setattr(hl.asyncio, "run_coroutine_threadsafe", fake_run)
+    monkeypatch.setattr(integ, "publish_connector_event",
+                        lambda platform, event: sent.append(event) or "id")
     listener._on_hotkey_pressed("ctrl+k")
     assert len(sent) == 1
     assert sent[0]["combo"] == "ctrl+k" and sent[0]["modifiers"] == ["ctrl"]

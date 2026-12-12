@@ -1086,7 +1086,7 @@ STARTING_RULE_LABELS: Dict[str, str] = {
     "viewer_queue": "Show the viewer queue",
     "ad_countdown": "Count down to ads",
     "live_chart": "Plot my heart rate",
-    "archipelago_feed": "Show the room's messages",
+    "archipelago_feed": "Show room messages",
     "stat_card": "Show the statistic",
     "data_display": "Latest alert's name",
     "game_panel": "Show the game",

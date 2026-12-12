@@ -137,12 +137,12 @@ def test_bits_and_giftsub_events_are_plain():
         bits=100, user_name="Bob", user_id="1", is_anonymous=False, type="cheer",
         message=SimpleNamespace(text="Cheer100 hi", fragments=[]),
     ))
-    asyncio.run(integ._handle_twitch_bits(bits))
+    asyncio.run(integ.send_twitch_event("bits", bits))
     gift = SimpleNamespace(event=SimpleNamespace(
         user_name=None, user_id=None, is_anonymous=True, tier="2000", total=5,
         cumulative_total=None,
     ))
-    asyncio.run(integ._handle_twitch_giftsub(gift))
+    asyncio.run(integ.send_twitch_event("giftsub", gift))
     bits_event, gift_event = integ.manager.events
     assert bits_event["message"] == "Cheer100 hi" and bits_event["amount"] == 100
     assert gift_event["username"] == "Anonymous" and gift_event["tier"] == 2
@@ -166,36 +166,24 @@ def test_chat_event_plain_badges_and_own_echo_skipped(monkeypatch):
             message=SimpleNamespace(text=text, fragments=[SimpleNamespace(type="emote", text="Kappa")]),
         ))
 
-    asyncio.run(integ._handle_twitch_chat(chat("300", "!hi there")))
+    asyncio.run(integ.send_twitch_event("chat", chat("300", "!hi there")))
     event = integ.manager.events[-1]
     assert event["badges"] == "moderator,vip" and event["emotes"] == "Kappa"
     assert event["command"] == "hi" and event["is_moderator"] is True
-    asyncio.run(integ._handle_twitch_chat(chat("200", "bot says hi")))  # dedicated bot
+    asyncio.run(integ.send_twitch_event("chat", chat("200", "bot says hi")))  # dedicated bot
     assert len(integ.manager.events) == 1
     chatbot.note_sent_chat_message("thanks Bob")
-    asyncio.run(integ._handle_twitch_chat(chat("100", "thanks Bob")))  # echo from broadcaster
+    asyncio.run(integ.send_twitch_event("chat", chat("100", "thanks Bob")))  # echo from broadcaster
     assert len(integ.manager.events) == 1
-    asyncio.run(integ._handle_twitch_chat(chat("100", "thanks Bob")))  # streamer typed it again
+    asyncio.run(integ.send_twitch_event("chat", chat("100", "thanks Bob")))  # streamer typed it again
     assert len(integ.manager.events) == 2
 
 
-def test_subs_are_not_wrapped(monkeypatch):
-    from modules import connector_integration as ci, twitch
+def test_subs_have_no_handler_connector_event():
+    """twitch.py emits twitch_sub / twitch_resub itself, after its own de-duplication."""
+    from modules import connector_integration as ci
 
-    api = SimpleNamespace()
-    for name in ("on_bits_use", "on_sub", "on_resub", "on_sub_gift", "on_follow", "on_raid",
-                 "on_points", "on_chat_message", "on_hype_train_start", "on_hype_train_end",
-                 "on_stream_online", "on_stream_offline"):
-        setattr(api, name, AsyncMock())
-    originals = {"on_sub": api.on_sub, "on_resub": api.on_resub}
-    monkeypatch.setattr(twitch, "twitch_api", api)
-    integ = ci.ConnectorIntegration.__new__(ci.ConnectorIntegration)
-    integ.manager = _capture_manager()
-    integ._twitch_integration_setup = False
-    integ._twitch_retry_thread = None
-    integ.setup_twitch_integration()
-    assert api.on_sub is originals["on_sub"] and api.on_resub is originals["on_resub"]
-    assert "on_bits_use" in integ._original_twitch_handlers
+    assert "sub" not in ci.TWITCH_CONNECTOR_EVENTS and "resub" not in ci.TWITCH_CONNECTOR_EVENTS
 
 
 def test_resub_through_on_sub_emits_only_resub(tmp_path):
@@ -257,7 +245,7 @@ def test_donation_emits_connector_event(monkeypatch):
 
     monkeypatch.setattr(cm, "get_manager", lambda: manager)
     monkeypatch.setattr(da, "get_settings", lambda: SimpleNamespace(alert_currency="USD"))
-    monkeypatch.setattr(da, "_fire_chatbot", lambda *a, **k: None)
+    monkeypatch.setattr(da, "_chatbot_payload", lambda *a, **k: {"events": []})
     import modules.alertutils as au
 
     monkeypatch.setattr(au, "fetch_donation_alert", lambda q: au.AlertObj())
@@ -280,7 +268,7 @@ def test_donation_safe_when_connectors_stopped(monkeypatch):
 
     monkeypatch.setattr(cm, "get_manager", lambda: SimpleNamespace(is_running=False))
     monkeypatch.setattr(da, "get_settings", lambda: SimpleNamespace(alert_currency="USD"))
-    monkeypatch.setattr(da, "_fire_chatbot", lambda *a, **k: None)
+    monkeypatch.setattr(da, "_chatbot_payload", lambda *a, **k: {"events": []})
     import modules.alertutils as au
 
     monkeypatch.setattr(au, "fetch_donation_alert", lambda q: au.AlertObj())

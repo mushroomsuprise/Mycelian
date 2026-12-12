@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import asyncio
 import types
 from types import SimpleNamespace
 
@@ -551,17 +550,8 @@ def _dispatch_env(monkeypatch, loop):
     import modules.connector_manager as cm
 
     sent = []
-
-    async def add_event(event):
-        sent.append(event)
-
     monkeypatch.setattr(cm, "get_connector_loop", lambda: loop)
-    monkeypatch.setattr(ci, "get_integration", lambda: SimpleNamespace(manager=SimpleNamespace(add_event=add_event)))
-
-    def fake_run(coro, lp):
-        asyncio.run(coro)
-
-    monkeypatch.setattr(hl.asyncio, "run_coroutine_threadsafe", fake_run)
+    monkeypatch.setattr(ci, "publish_connector_event", lambda platform, event: sent.append(event) or "id")
     return sent
 
 
@@ -588,7 +578,9 @@ def test_on_hotkey_pressed_errors(monkeypatch):
     def boom():
         raise RuntimeError("no integration")
 
-    monkeypatch.setattr(ci, "get_integration", boom)
+    import modules.connector_manager as cm
+
+    monkeypatch.setattr(cm, "get_connector_loop", boom)
     lis._on_hotkey_pressed("f1")
 
     def bad_norm(c):

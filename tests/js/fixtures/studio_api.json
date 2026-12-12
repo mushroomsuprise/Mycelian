@@ -1786,7 +1786,7 @@
      "users_block": ""
     },
     "id": "feed1",
-    "label": "Show the room's messages",
+    "label": "Show room messages",
     "source": {
      "events": [
       "archipelago_message"
@@ -4455,6 +4455,11 @@
       "type": "number"
      },
      {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
+     },
+     {
       "key": "gif_dir",
       "label": "GIF directory",
       "plumbing": true,
@@ -4636,6 +4641,11 @@
       "key": "timestamp",
       "label": "Timestamp",
       "type": "number"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
      }
     ]
    },
@@ -5161,6 +5171,11 @@
      {
       "key": "message",
       "label": "Chat message",
+      "type": "string"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
       "type": "string"
      }
     ]
@@ -5858,6 +5873,11 @@
       "key": "all_goals_done",
       "label": "Every goal of this game done",
       "type": "boolean"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
      }
     ]
    },
@@ -6154,6 +6174,21 @@
       "key": "timestamp",
       "label": "Timestamp",
       "type": "number"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "twitch",
+       "kick",
+       "youtube"
+      ],
+      "key": "platform",
+      "label": "Platform",
+      "type": "string"
      }
     ]
    },
@@ -8588,6 +8623,15 @@
     "value_type": "number"
    },
    {
+    "category": "Alert payload",
+    "delta_only": false,
+    "description": "Unique id of the incoming event behind this alert (connectors and the feed get the same id).",
+    "display_only": true,
+    "id": "alert.event_id",
+    "label": "Event id",
+    "value_type": "string"
+   },
+   {
     "alert_types": [
      "sub",
      "resub",
@@ -8746,6 +8790,24 @@
     "value_type": "string"
    },
    {
+    "category": "Chat",
+    "delta_only": false,
+    "description": "Where the message came from: twitch, kick or youtube.",
+    "display_only": true,
+    "id": "chat.platform",
+    "label": "Chat platform",
+    "value_type": "string"
+   },
+   {
+    "category": "Chat",
+    "delta_only": false,
+    "description": "Unique id of this chat message as an incoming event.",
+    "display_only": true,
+    "id": "chat.event_id",
+    "label": "Chat event id",
+    "value_type": "string"
+   },
+   {
     "category": "Connector chat",
     "delta_only": false,
     "description": "The text of the last chat message a connector sent (not Twitch chat).",
@@ -8811,7 +8873,7 @@
   ],
   "starting_rule_labels": {
    "ad_countdown": "Count down to ads",
-   "archipelago_feed": "Show the room's messages",
+   "archipelago_feed": "Show room messages",
    "bar_race": "Show the bits race",
    "cam_frame": "Pulse on every alert",
    "confetti": "Confetti for winners",
@@ -26976,6 +27038,7 @@
    "alert.cumulative_months": "cumulative_months",
    "alert.currency": "currency",
    "alert.duration": "duration",
+   "alert.event_id": "event_id",
    "alert.gift_qty": "gift_qty",
    "alert.level": "level",
    "alert.message": "message",
@@ -27045,9 +27108,11 @@
   "chat_payload_keys": {
    "chat.badges": "badges",
    "chat.color": "color",
+   "chat.event_id": "event_id",
    "chat.message": "message",
    "chat.message_length": "message",
    "chat.message_text": "message_text",
+   "chat.platform": "platform",
    "chat.userid": "userid",
    "chat.username": "username"
   },
@@ -27223,6 +27288,15 @@
     "value_type": "number"
    },
    {
+    "category": "Alert payload",
+    "delta_only": false,
+    "description": "Unique id of the incoming event behind this alert (connectors and the feed get the same id).",
+    "display_only": true,
+    "id": "alert.event_id",
+    "label": "Event id",
+    "value_type": "string"
+   },
+   {
     "alert_types": [
      "sub",
      "resub",
@@ -27378,6 +27452,24 @@
     "display_only": true,
     "id": "chat.color",
     "label": "Chat color",
+    "value_type": "string"
+   },
+   {
+    "category": "Chat",
+    "delta_only": false,
+    "description": "Where the message came from: twitch, kick or youtube.",
+    "display_only": true,
+    "id": "chat.platform",
+    "label": "Chat platform",
+    "value_type": "string"
+   },
+   {
+    "category": "Chat",
+    "delta_only": false,
+    "description": "Unique id of this chat message as an incoming event.",
+    "display_only": true,
+    "id": "chat.event_id",
+    "label": "Chat event id",
     "value_type": "string"
    },
    {
@@ -28011,6 +28103,11 @@
       "type": "number"
      },
      {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
+     },
+     {
       "key": "gif_dir",
       "label": "GIF directory",
       "plumbing": true,
@@ -28192,6 +28289,11 @@
       "key": "timestamp",
       "label": "Timestamp",
       "type": "number"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
      }
     ]
    },
@@ -28717,6 +28819,11 @@
      {
       "key": "message",
       "label": "Chat message",
+      "type": "string"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
       "type": "string"
      }
     ]
@@ -29414,6 +29521,11 @@
       "key": "all_goals_done",
       "label": "Every goal of this game done",
       "type": "boolean"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
      }
     ]
    },
@@ -29710,6 +29822,21 @@
       "key": "timestamp",
       "label": "Timestamp",
       "type": "number"
+     },
+     {
+      "key": "event_id",
+      "label": "Event id (unique for each incoming event)",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "twitch",
+       "kick",
+       "youtube"
+      ],
+      "key": "platform",
+      "label": "Platform",
+      "type": "string"
      }
     ]
    },

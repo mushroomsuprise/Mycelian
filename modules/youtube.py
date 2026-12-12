@@ -1957,18 +1957,19 @@ class YouTubeClient:
         if msg_type == "textMessageEvent":
             self._emit_youtube_chat_message(item, username, user_id)
             return
+        item_id = str(item.get("id") or "")
         if msg_type == "newSponsorEvent":
-            self._emit_membership_sub_alert(username, snippet)
+            self._emit_membership_sub_alert(username, snippet, event_id=item_id)
             return
         if msg_type == "memberMilestoneChatEvent":
-            self._emit_membership_resub_alert(username, snippet)
+            self._emit_membership_resub_alert(username, snippet, event_id=item_id)
             return
         if msg_type == "membershipGiftingEvent":
-            self._emit_membership_gift_alert(username, snippet)
+            self._emit_membership_gift_alert(username, snippet, event_id=item_id)
             return
         if msg_type in ("superChatEvent", "superStickerEvent", "fanFundingEvent"):
             self._emit_superchat_donation_alert(
-                username, snippet, msg_type, event_id=str(item.get("id") or "")
+                username, snippet, msg_type, event_id=item_id
             )
             return
 
@@ -1984,38 +1985,26 @@ class YouTubeClient:
         except Exception:
             logger.debug("YouTube %s connector event skipped", event_type, exc_info=True)
 
-    def _schedule_connector_event(self, event_data: Dict[str, Any]) -> None:
-        try:
-            from .connector_manager import get_manager
+    @staticmethod
+    def _chatbot_payload(events) -> Dict[str, Any]:
+        """YouTube chatbot events reply where they always have (YouTube when nothing is set)."""
+        return {"events": list(events), "origin": "youtube", "add_origin": False, "default_targets": ["youtube"]}
 
-            mgr = get_manager()
-            if mgr and mgr.is_running:
-                mgr._schedule_event_on_connector_loop(event_data)
-        except Exception as e:
-            logger.debug("YouTube connector event drop: %s", e)
-
-    def _process_chatbot_event(self, event_type, event_data: Dict[str, Any]) -> None:
-        try:
-            from .chatbot_manager import get_manager as get_chatbot_manager
-            from .chatbot import dispatch_process_event_result
-
-            chatbot_manager = get_chatbot_manager()
-            result = chatbot_manager.process_event(event_type, event_data)
-            dispatch_process_event_result(result, default_targets=["youtube"])
-        except Exception as e:
-            logger.error(
-                "Error processing YouTube chatbot event: %s", e, exc_info=True
-            )
-
-    def _enqueue_alert(self, alert) -> None:
+    def _alert_payload(self, alert, instant: Dict[str, Any], feed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Store, queue, instant alert and feed row; None when YouTube alerts are off."""
         if not self._alerts_enabled():
-            return
-        from . import alert_processor, alertutils
-
+            return None
         stored = dict(alert.__dict__)
         stored["source"] = "youtube"
-        alertutils.alert_state_manager.store_completed_alert(alert.alert_id, stored)
-        alert_processor.enqueue_alert(alert)
+        return {"obj": alert, "stored": stored, "instant": instant, "feed": feed}
+
+    @staticmethod
+    def _publish(kind: str, event_id: str, username: str, payloads: Dict[str, Any], **fields: Any) -> None:
+        """One live chat item as one event on the event bus."""
+        from .events import Event, publish
+
+        publish(Event("youtube", kind, source_id=event_id or "", username=username,
+                      payloads={k: v for k, v in payloads.items() if v is not None}, **fields))
 
     def send_live_chat_message(self, text: str) -> bool:
         message = (text or "").strip()
@@ -2085,17 +2074,22 @@ class YouTubeClient:
         from .connector_core import EventData
         from .chatbot_core import EventType
 
+        payloads: Dict[str, Any] = {}
+        overlay_msg = self._chat_overlay_message(item, username, user_id, message)
+        if _is_youtube_chat_overlay_enabled():
+            payloads["overlay_chat"] = {"msg": overlay_msg}
+        item_id = str(item.get("id") or "")
         bot_id = (getattr(self.youtube_data, "bot_channel_id", "") or "").strip()
         if bot_id and user_id == bot_id:
-            self._show_on_chat_overlay(item, username, user_id, message)  # the bot's own reply: no commands
+            # The bot's own reply: shown in chat, but no commands, events or connectors.
+            self._publish("chat", item_id, username, payloads, user_id=user_id, message=message)
             return
 
-        self._schedule_connector_event(
-            EventData.from_youtube_chat(
-                username=username, message=message, user_id=user_id
-            )
-        )
-        self._process_chatbot_event(
+        author = item.get("authorDetails") or {}
+        payloads["connector"] = {"events": [
+            EventData.from_youtube_chat(username=username, message=message, user_id=user_id)
+        ]}
+        payloads["chatbot_events"] = self._chatbot_payload([(
             EventType.YOUTUBE_CHAT_MESSAGE,
             {
                 "username": username,
@@ -2105,8 +2099,7 @@ class YouTubeClient:
                 "timestamp": time.time(),
                 "source": "youtube",
             },
-        )
-        author = item.get("authorDetails") or {}
+        )])
         poll_msg = {
             "username": username,
             "userid": user_id,
@@ -2115,22 +2108,15 @@ class YouTubeClient:
             "is_moderator": bool(author.get("isChatModerator")),
             "is_chat_owner": bool(author.get("isChatOwner")),
         }
-        try:
-            from .poll_manager import get_poll_manager
+        payloads["chatbot_run"] = {"fn": lambda: _register_youtube_poll_message(poll_msg)}
+        if getattr(self.youtube_data, "chat_commands_enabled", False):
+            payloads["chat_command"] = {"msg": _youtube_command_message(overlay_msg, author), "origin": "youtube"}
+        self._publish("chat", item_id, username, payloads, user_id=user_id, message=message)
 
-            poll_manager = get_poll_manager()
-            poll_manager.try_moderator_start(poll_msg)
-            poll_manager.try_register_vote(poll_msg)
-        except Exception as poll_error:
-            logger.error("YouTube poll vote failed: %s", poll_error, exc_info=True)
-
-        self._show_on_chat_overlay(item, username, user_id, message)
-
-    def _show_on_chat_overlay(self, item: Dict[str, Any], username: str, user_id: str, message: str) -> None:
-        if not _is_youtube_chat_overlay_enabled():
-            return
-
-        msg_dict = {
+    @staticmethod
+    def _chat_overlay_message(item: Dict[str, Any], username: str, user_id: str, message: str) -> Dict[str, Any]:
+        """The chat overlay's new-message dict for a YouTube message."""
+        return {
             "id": item.get("id") or f"yt-{int(time.time() * 1000)}",
             "username": username,
             "userid": user_id,
@@ -2145,36 +2131,23 @@ class YouTubeClient:
             "message_type": "text",
             "platform": "youtube",
         }
-        try:
-            from . import web_engine
-
-            if (
-                hasattr(web_engine, "web_engine_instance")
-                and web_engine.web_engine_instance
-            ):
-                web_engine.web_engine_instance.new_message(msg_dict)
-        except Exception as e:
-            logger.error("Error emitting YouTube chat message: %s", e, exc_info=True)
 
     def _emit_membership_sub_alert(
-        self, username: str, snippet: Dict[str, Any]
+        self, username: str, snippet: Dict[str, Any], event_id: str = ""
     ) -> None:
         from . import alertutils
         from .chatbot_core import EventType
         from .connector_core import EventData
-        from .uiwindows.activity_feed import add_alert_to_feed
 
         details = snippet.get("newSponsorDetails") or {}
         level = details.get("memberLevelName") or ""
         current_timestamp = time.time()
         message = snippet.get("displayMessage") or ""
 
-        self._schedule_connector_event(
-            EventData.from_youtube_member(
-                username=username, member_level=level, message=message
-            )
+        connector = EventData.from_youtube_member(
+            username=username, member_level=level, message=message
         )
-        self._process_chatbot_event(
+        chatbot = (
             EventType.YOUTUBE_MEMBERSHIP,
             {
                 "username": username,
@@ -2200,22 +2173,17 @@ class YouTubeClient:
             alert.member_level = level
         except Exception:
             pass
-        self._enqueue_alert(alert)
-        if not self._alerts_enabled():
-            return
-        self._send_instant_alert(
-            {
-                "type": "sub",
-                "username": username,
-                "tier": 1,
-                "message": alert.message,
-                "alert_id": alert.alert_id,
-                "timestamp": alert.timestamp,
-                "source": "youtube",
-                "member_level": level,
-            }
-        )
-        add_alert_to_feed(
+        instant = {
+            "type": "sub",
+            "username": username,
+            "tier": 1,
+            "message": alert.message,
+            "alert_id": alert.alert_id,
+            "timestamp": alert.timestamp,
+            "source": "youtube",
+            "member_level": level,
+        }
+        feed = dict(
             alert_type="Membership",
             message=(
                 f"{username} became a channel member"
@@ -2228,14 +2196,18 @@ class YouTubeClient:
             alert_id=alert.alert_id,
             username=username,
         )
+        self._publish("member", event_id, username, {
+            "alert": self._alert_payload(alert, instant, feed),
+            "chatbot_events": self._chatbot_payload([chatbot]),
+            "connector": {"events": [connector]},
+        }, message=message)
 
     def _emit_membership_resub_alert(
-        self, username: str, snippet: Dict[str, Any]
+        self, username: str, snippet: Dict[str, Any], event_id: str = ""
     ) -> None:
         from . import alertutils
         from .chatbot_core import EventType
         from .connector_core import EventData
-        from .uiwindows.activity_feed import add_alert_to_feed
 
         details = snippet.get("memberMilestoneChatDetails") or {}
         try:
@@ -2248,15 +2220,13 @@ class YouTubeClient:
         current_timestamp = time.time()
         message = user_msg or snippet.get("displayMessage") or ""
 
-        self._schedule_connector_event(
-            EventData.from_youtube_member_milestone(
-                username=username,
-                months=months,
-                member_level=level,
-                message=message,
-            )
+        connector = EventData.from_youtube_member_milestone(
+            username=username,
+            months=months,
+            member_level=level,
+            message=message,
         )
-        self._process_chatbot_event(
+        chatbot = (
             EventType.YOUTUBE_MEMBERSHIP_MILESTONE,
             {
                 "username": username,
@@ -2294,9 +2264,6 @@ class YouTubeClient:
             alert.member_level = level
         except Exception:
             pass
-        self._enqueue_alert(alert)
-        if not self._alerts_enabled():
-            return
         instant = {
             "type": alert_type,
             "username": username,
@@ -2309,14 +2276,13 @@ class YouTubeClient:
         }
         if alert_type == "resub":
             instant["cumulative_months"] = months
-        self._send_instant_alert(instant)
         if alert_type == "resub":
             feed_msg = f"{username} continued membership for {months} months!"
         else:
             feed_msg = f"{username} became a channel member!"
         if level:
             feed_msg = feed_msg[:-1] + f" ({level})!"
-        add_alert_to_feed(
+        feed = dict(
             alert_type=feed_type,
             message=feed_msg,
             badge_type=badge,
@@ -2326,14 +2292,18 @@ class YouTubeClient:
             alert_id=alert.alert_id,
             username=username,
         )
+        self._publish("member_milestone", event_id, username, {
+            "alert": self._alert_payload(alert, instant, feed),
+            "chatbot_events": self._chatbot_payload([chatbot]),
+            "connector": {"events": [connector]},
+        }, message=message)
 
     def _emit_membership_gift_alert(
-        self, username: str, snippet: Dict[str, Any]
+        self, username: str, snippet: Dict[str, Any], event_id: str = ""
     ) -> None:
         from . import alertutils
         from .chatbot_core import EventType
         from .connector_core import EventData
-        from .uiwindows.activity_feed import add_alert_to_feed
 
         details = snippet.get("membershipGiftingDetails") or {}
         try:
@@ -2345,12 +2315,10 @@ class YouTubeClient:
         current_timestamp = time.time()
         message = snippet.get("displayMessage") or ""
 
-        self._schedule_connector_event(
-            EventData.from_youtube_gift_membership(
-                username=username, gift_count=qty, member_level=level
-            )
+        connector = EventData.from_youtube_gift_membership(
+            username=username, gift_count=qty, member_level=level
         )
-        self._process_chatbot_event(
+        chatbot = (
             EventType.YOUTUBE_GIFT_MEMBERSHIP,
             {
                 "username": username,
@@ -2379,22 +2347,17 @@ class YouTubeClient:
             alert.member_level = level
         except Exception:
             pass
-        self._enqueue_alert(alert)
-        if not self._alerts_enabled():
-            return
-        self._send_instant_alert(
-            {
-                "type": "giftsub",
-                "username": username,
-                "tier": 1,
-                "gift_qty": qty,
-                "alert_id": alert.alert_id,
-                "timestamp": alert.timestamp,
-                "source": "youtube",
-                "member_level": level,
-            }
-        )
-        add_alert_to_feed(
+        instant = {
+            "type": "giftsub",
+            "username": username,
+            "tier": 1,
+            "gift_qty": qty,
+            "alert_id": alert.alert_id,
+            "timestamp": alert.timestamp,
+            "source": "youtube",
+            "member_level": level,
+        }
+        feed = dict(
             alert_type="Gift Membership",
             message=(
                 f"{username} gifted {qty} membership"
@@ -2407,6 +2370,11 @@ class YouTubeClient:
             alert_id=alert.alert_id,
             username=username,
         )
+        self._publish("gift_member", event_id, username, {
+            "alert": self._alert_payload(alert, instant, feed),
+            "chatbot_events": self._chatbot_payload([chatbot]),
+            "connector": {"events": [connector]},
+        }, amount=float(qty), message=message)
 
     def _emit_superchat_donation_alert(
         self,
@@ -2415,9 +2383,9 @@ class YouTubeClient:
         msg_type: str,
         event_id: str = "",
     ) -> None:
+        from . import donation_alerts
         from .chatbot_core import EventType
         from .connector_core import EventData
-        from .donation_alerts import emit_donation_alert
 
         if msg_type == "superChatEvent":
             details = snippet.get("superChatDetails") or {}
@@ -2444,22 +2412,20 @@ class YouTubeClient:
         connector_type = (
             "youtube_supersticker" if is_sticker else "youtube_superchat"
         )
-        self._schedule_connector_event(
-            EventData.from_youtube_superchat(
-                username=username,
-                amount=amount,
-                currency=currency,
-                message=message,
-                display_amount=display_amount,
-                event_type=connector_type,
-            )
-        )
+        connectors = [EventData.from_youtube_superchat(
+            username=username,
+            amount=amount,
+            currency=currency,
+            message=message,
+            display_amount=display_amount,
+            event_type=connector_type,
+        )]
         chatbot_type = (
             EventType.YOUTUBE_SUPERSTICKER
             if is_sticker
             else EventType.YOUTUBE_SUPERCHAT
         )
-        self._process_chatbot_event(
+        chatbot_events = [(
             chatbot_type,
             {
                 "username": username,
@@ -2472,31 +2438,63 @@ class YouTubeClient:
                 "timestamp": current_timestamp,
                 "source": "youtube",
             },
-        )
-        emit_donation_alert(
-            username=username,
-            amount=amount,
-            currency=currency,
-            message=message,
-            source="youtube",
-            event_id=event_id,
-            enqueue=self._alerts_enabled(),
-            is_supersticker=is_sticker,
-        )
-
-    def _send_instant_alert(self, alert_data: Dict[str, Any]) -> None:
-        try:
-            from . import web_engine
-
-            if (
-                hasattr(web_engine, "web_engine_instance")
-                and web_engine.web_engine_instance
-            ):
-                web_engine.web_engine_instance.instant_alert(alert_data)
-        except Exception as e:
-            logger.error(
-                "Error sending YouTube instant alert: %s", e, exc_info=True
+        )]
+        payloads: Dict[str, Any] = {}
+        # The donation side (alert, chatbot DONATION, "donation" connector, Statistics) rides
+        # on the same event: one Super Chat is one event.
+        if not (event_id and donation_alerts._remember_event(f"youtube:{event_id}")):
+            _, donation = donation_alerts.build_donation(
+                username=username,
+                amount=amount,
+                currency=currency,
+                message=message,
+                source="youtube",
+                event_id=event_id,
+                enqueue=self._alerts_enabled(),
+                is_supersticker=is_sticker,
             )
+            connectors += (donation.get("connector") or {}).get("events", [])
+            chatbot_events += (donation.get("chatbot_events") or {}).get("events", [])
+            payloads["alert"] = donation.get("alert")
+            payloads["stats"] = donation.get("stats")
+        payloads["connector"] = {"events": connectors}
+        payloads["chatbot_events"] = self._chatbot_payload(chatbot_events)
+        kind = {"superStickerEvent": "supersticker", "fanFundingEvent": "fan_funding"}.get(msg_type, "superchat")
+        self._publish(kind, event_id, username, payloads, amount=float(amount), currency=currency,
+                      message=message)
+
+
+def _youtube_command_message(overlay_msg: Dict[str, Any], author: Dict[str, Any]) -> Dict[str, Any]:
+    """The chat dict chatbot commands get: owner, moderators and members map to Twitch-style badges."""
+    badges = []
+    if author.get("isChatOwner"):
+        badges.append("broadcaster/1")
+    if author.get("isChatModerator"):
+        badges.append("moderator/1")
+    if author.get("isChatSponsor"):
+        badges.append("subscriber/1")
+    user_id = str(overlay_msg.get("userid") or "")
+    return dict(
+        overlay_msg,
+        user_id=user_id,
+        user_login=str(overlay_msg.get("username") or "").lower(),
+        badges=",".join(badges),
+        source="youtube",
+        is_moderator=bool(author.get("isChatModerator")),
+        is_broadcaster=bool(author.get("isChatOwner")),
+    )
+
+
+def _register_youtube_poll_message(poll_msg: Dict[str, Any]) -> None:
+    """A YouTube chat message can start a poll (moderators) or vote in one."""
+    try:
+        from .poll_manager import get_poll_manager
+
+        poll_manager = get_poll_manager()
+        poll_manager.try_moderator_start(poll_msg)
+        poll_manager.try_register_vote(poll_msg)
+    except Exception as poll_error:
+        logger.error("YouTube poll vote failed: %s", poll_error, exc_info=True)
 
 
 # Module-level functions

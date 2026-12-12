@@ -125,6 +125,14 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
     _src("alert.timestamp", "Alert timestamp", category="Alert payload"),
     _src("alert.queue_seq", "Queue sequence", category="Alert payload"),
     _src(
+        "alert.event_id",
+        "Event id",
+        category="Alert payload",
+        value_type="string",
+        display_only=True,
+        description="Unique id of the incoming event behind this alert (connectors and the feed get the same id).",
+    ),
+    _src(
         "alert.tier",
         "Sub tier",
         category="Alert payload",
@@ -247,6 +255,22 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
         display_only=True,
     ),
     _src(
+        "chat.platform",
+        "Chat platform",
+        category="Chat",
+        value_type="string",
+        display_only=True,
+        description="Where the message came from: twitch, kick or youtube.",
+    ),
+    _src(
+        "chat.event_id",
+        "Chat event id",
+        category="Chat",
+        value_type="string",
+        display_only=True,
+        description="Unique id of this chat message as an incoming event.",
+    ),
+    _src(
         "chat.message_text",
         "Message text (added by a connector)",
         category="Connector chat",
@@ -325,6 +349,7 @@ ALERT_PAYLOAD_KEYS: Dict[str, str] = {
     "alert.total": "total",
     "alert.duration": "duration",
     "alert.timestamp": "timestamp",
+    "alert.event_id": "event_id",
 }
 
 CHAT_PAYLOAD_KEYS: Dict[str, str] = {
@@ -335,6 +360,8 @@ CHAT_PAYLOAD_KEYS: Dict[str, str] = {
     "chat.color": "color",
     "chat.message_text": "message_text",
     "chat.message_length": "message",
+    "chat.platform": "platform",
+    "chat.event_id": "event_id",
 }
 
 

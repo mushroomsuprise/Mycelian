@@ -54,7 +54,7 @@ CHATBOT_CARDS_CSS = """
 """
 
 _PERMISSION_LABELS = {"subscriber": "Subscribers", "vip": "VIPs", "moderator": "Mods only", "broadcaster": "Only you"}
-_EVENT_GROUP_GLYPH = {"Twitch": "twitch", "YouTube": "youtube", "Tips": "volunteer_activism", "Games": "emoji_events", "Time": "timer"}
+_EVENT_GROUP_GLYPH = {"Twitch": "twitch", "YouTube": "youtube", "Kick": "kick", "Discord": "discord", "Tips": "volunteer_activism", "Games": "emoji_events", "Time": "timer"}
 
 
 def _icon(name: str) -> str:
@@ -238,7 +238,7 @@ def event_filter_text(event: Any) -> str:
         parts = [f"“{game}”" if game else "", f"Goal “{goal}”" if goal else "", platform,
                  {"manual": "Manual", "auto": "Automatic"}.get(kind, "") if kind != "any" else ""]
         return " · ".join(p for p in parts if p)
-    if et in ("chat_message", "youtube_chat_message"):
+    if et in ("chat_message", "youtube_chat_message", "kick_chat_message", "discord_message"):
         text = getattr(event, "chat_message_text", "") or ""
         if text:
             match = getattr(event, "chat_message_match_type", "exact") or "exact"

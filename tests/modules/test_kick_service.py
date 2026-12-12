@@ -54,11 +54,23 @@ def svc(monkeypatch):
     s = ks.KickService()
     s.http = Http()
     s.store = store
-    s.events = []
-    for name in ("show_chat", "run_chat", "emit_connector", "emit_alert", "record_stat"):
-        monkeypatch.setattr(lp, name, lambda *a, _n=name, **k: s.events.append((_n, a, k)))
+    s.events = []  # every Event published to the bus
+    monkeypatch.setattr(ks, "publish_event", s.events.append)
+    from modules import alertutils
+
+    for name in ("fetch_follow_alert", "fetch_sub_alert", "fetch_resub_alert", "fetch_giftsub_alert",
+                 "fetch_bits_alert", "fetch_raid_alert"):
+        monkeypatch.setattr(alertutils, name, lambda *a: alertutils.AlertObj())
     s.load()
     return s
+
+
+def connectors(svc):
+    return [c for ev in svc.events for c in (ev.payloads.get("connector") or {}).get("events", [])]
+
+
+def alerts(svc):
+    return [ev.payloads["alert"] for ev in svc.events if "alert" in ev.payloads]
 
 
 def frame(event, data, channel="chatrooms.1.v2"):
@@ -99,12 +111,16 @@ def test_frames_subscribe_pong_and_route(svc):
     svc.on_frame(frame("App\\Events\\ChatMessageEvent", CHAT), ws)
     svc.on_frame(frame("App\\Events\\ChatMessageEvent", CHAT), ws)  # same id again: once
     svc.on_frame(frame("App\\Events\\ChatMessageEvent", dict(CHAT, id="m2"), channel="chatroom_1"), ws)  # duplicate feed
-    names = [e[0] for e in svc.events]
-    assert names.count("show_chat") == 1 and names.count("run_chat") == 1
-    show = next(e for e in svc.events if e[0] == "show_chat")
-    assert show[1][0]["platform"] == "kick" and show[1][1] == "EnableKickChat"
-    conn = next(e for e in svc.events if e[0] == "emit_connector")
-    assert conn[1][0] == "kick_chat_message" and conn[1][1]["command"] == "hello"
+    (ev,) = svc.events
+    assert ev.platform == "kick" and ev.kind == "chat" and ev.source_id == "m1" and ev.dedup_key == "kick:m1"
+    show = ev.payloads["overlay_chat"]
+    assert show["msg"]["platform"] == "kick" and show["flag"] == "EnableKickChat"
+    assert ev.payloads["gate"] == {"msg": show["msg"], "mode": "check"}
+    assert ev.payloads["chat_command"] == {"msg": show["msg"], "origin": "kick"}
+    (conn,) = connectors(svc)
+    assert conn["event_type"] == "kick_chat_message" and conn["command"] == "hello"
+    assert ev.payloads["connector"]["fire_when_blocked"] is True
+    assert "chatbot_events" not in ev.payloads  # off until turned on in the Kick tab
     svc.on_frame(json.dumps({"event": "pusher:error", "data": json.dumps({"message": "bad key"})}), ws)
     assert svc.status == "error" and svc.detail == "bad key"
 
@@ -116,19 +132,38 @@ def test_events_become_alerts_and_connectors(svc):
     svc.handle("host", {"username": "h", "viewers": 20, "message": "hi"})
     svc.handle("follow", {"username": "f"})
     svc.handle("kicks", {"username": "k", "amount": 50, "gift_name": "Hype"})
-    alerts = [(e[1][1], e[1][2]) for e in svc.events if e[0] == "emit_alert"]
-    assert alerts == [("sub", "a"), ("resub", "b"), ("giftsub", "g"), ("raid", "h"), ("follow", "f"), ("bits", "k")]
-    gift = next(e for e in svc.events if e[0] == "emit_alert" and e[1][1] == "giftsub")
-    assert gift[2]["amount"] == 3 and "gifted 3 subs on Kick" in gift[2]["feed_message"]
-    triggers = [e[1][0] for e in svc.events if e[0] == "emit_connector"]
+    got = [(a["obj"].alert_type, a["obj"].username) for a in alerts(svc)]
+    assert got == [("sub", "a"), ("resub", "b"), ("giftsub", "g"), ("raid", "h"), ("follow", "f"), ("bits", "k")]
+    gift = alerts(svc)[2]
+    assert gift["obj"].amount == 3 and "gifted 3 subs on Kick" in gift["feed"]["message"]
+    triggers = [c["event_type"] for c in connectors(svc)]
     assert triggers == ["kick_subscription", "kick_subscription", "kick_gift_subscription", "kick_host",
                         "kick_follow", "kick_kicks_gifted"]
+    assert [ev.payloads["stats"][0][1] if "stats" in ev.payloads else None for ev in svc.events] == [
+        ["sub"], ["resub"], ["giftsub"], ["raid"], ["follow"], None]
     svc.settings.alerts_enabled = False
     svc.handle("follow", {"username": "f2"})
-    last_alert = [e for e in svc.events if e[0] == "emit_alert"][-1]
-    assert last_alert[1][2] == "f2" and last_alert[2]["alerts_on"] is False
+    last = alerts(svc)[-1]
+    assert last["obj"] is None and last["instant"] is None and last["feed"]["username"] == "f2"
     svc.handle("online", {"title": "T"})
-    assert svc.live and svc.events[-1][1][0] == "kick_stream_online"
+    assert svc.live and connectors(svc)[-1]["event_type"] == "kick_stream_online"
+    assert svc.events[-1].kind == "stream_online"
+
+
+def test_chatbot_toggles(svc):
+    from modules.chatbot_core import EventType
+
+    svc.settings.chatbot_events_enabled = True
+    svc.settings.chat_commands_enabled = False
+    svc.handle("chat", {"id": "c1", "username": "Mika", "user_id": "7", "message": "hi"})
+    svc.handle("gift", {"username": "g", "count": 2, "gifted": ["x", "y"]})
+    svc.handle("online", {})
+    chat, gift, online = svc.events
+    assert "chat_command" not in chat.payloads
+    assert chat.payloads["chatbot_events"]["events"][0][0] is EventType.KICK_CHAT_MESSAGE
+    (etype, data), = gift.payloads["chatbot_events"]["events"]
+    assert etype is EventType.KICK_GIFT_SUBSCRIPTION and data["count"] == 2 and data["recipients"] == "x, y"
+    assert "chatbot_events" not in online.payloads
 
 
 def test_channel_lookup_and_realtime_key(svc):
@@ -226,18 +261,18 @@ def test_own_kick_messages_dont_trigger_connectors(svc):
     assert svc.send_chat("Thanks for the follow!")
     svc.handle("chat", {"id": "e1", "username": "Me", "user_id": "77", "message": "Thanks for the follow!"})
     svc.handle("chat", {"id": "e2", "username": "Viewer", "user_id": "5", "message": "!Hello there"})
-    conns = [e[1][1] for e in svc.events if e[0] == "emit_connector"]
+    conns = connectors(svc)
     # The echo still shows in chat but only the viewer's message reaches connectors,
     # and the command keeps its case like Twitch chat.
     assert [c["message"] for c in conns] == ["!Hello there"] and conns[0]["command"] == "Hello"
-    assert [e[0] for e in svc.events].count("show_chat") == 2
+    assert sum("overlay_chat" in ev.payloads for ev in svc.events) == 2
     # The same text later (a viewer typing it) counts again.
     svc.handle("chat", {"id": "e3", "username": "Viewer", "user_id": "5", "message": "Thanks for the follow!"})
-    assert len([e for e in svc.events if e[0] == "emit_connector"]) == 2
+    assert len(connectors(svc)) == 2
 
 
 def test_host_and_kicks_pass_their_message(svc):
     svc.handle("host", {"username": "h", "viewers": 20, "message": "hi"})
     svc.handle("kicks", {"username": "k", "amount": 50, "gift_name": "Hype", "message": "gg"})
-    conns = {e[1][0]: e[1][1] for e in svc.events if e[0] == "emit_connector"}
+    conns = {c["event_type"]: c for c in connectors(svc)}
     assert conns["kick_host"]["message"] == "hi" and conns["kick_kicks_gifted"]["message"] == "gg"

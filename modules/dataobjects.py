@@ -479,6 +479,8 @@ class YouTubeData:
     live_chat_status: str = "Not authorized"  # Not authorized / Offline / Live / Error
     # When False, YouTube monetization events skip alert pipeline
     alerts_enabled: bool = True
+    # When True, YouTube live chat runs chatbot commands, Q&A, song requests, mini-games ...
+    chat_commands_enabled: bool = False
     # Optional second Google account that posts chat messages (a bot account)
     bot_access_token: str = ""
     bot_refresh_token: str = ""
@@ -524,6 +526,8 @@ class DiscordData:
     # Two-way: Discord events as connector triggers (privileged intents, see the Discord tab)
     listen_messages: bool = False
     listen_members: bool = False
+    # Those Discord events also fire the Discord chatbot events (off by default)
+    chatbot_events_enabled: bool = False
     # End-of-stream recap, posted to the go-live channels when every platform goes offline
     recap_enabled: bool = False
     recap_message: str = (

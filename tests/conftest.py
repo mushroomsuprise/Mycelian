@@ -144,6 +144,15 @@ def _reset_twitch_shoutout_cooldowns():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_event_bus():
+    """The event bus remembers event ids process-wide; one test's ids must not drop the next's."""
+    bus = sys.modules.get("modules.events.bus")
+    if bus is not None:
+        bus._bus = None
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_connector_run_history():
     """Connector run history is process-wide; one test's failed run must not show on the next."""
     yield

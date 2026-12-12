@@ -1,0 +1,1424 @@
+{
+ "ad_break": {
+  "connector": [
+   {
+    "duration_seconds": 90,
+    "event_type": "twitch_ad_break_begin",
+    "is_automatic": true,
+    "requester": "",
+    "source": "twitch",
+    "timestamp": "<v>"
+   }
+  ]
+ },
+ "bits_use": {
+  "connector": [
+   {
+    "amount": 100,
+    "bits_type": "cheer",
+    "event_type": "twitch_bits",
+    "is_anonymous": false,
+    "message": "",
+    "source": "twitch",
+    "timestamp": "<v>",
+    "user_id": "3",
+    "username": "Bitty"
+   }
+  ]
+ },
+ "chat": {
+  "chat_command": [
+   {
+    "badges": null,
+    "color": "#fff",
+    "emotes": null,
+    "fragments": null,
+    "gif_url": null,
+    "id": "c-m1",
+    "message": "hello chat",
+    "message_type": "text",
+    "timestamp": "<v>",
+    "twmsgid": "c-m1",
+    "type": "chat",
+    "user_id": "7",
+    "user_login": "bob",
+    "userid": "7",
+    "username": "Bob"
+   }
+  ],
+  "chatbot_event": [
+   {
+    "data": {
+     "badges": null,
+     "color": "#fff",
+     "emotes": null,
+     "fragments": null,
+     "gif_url": null,
+     "id": "c-m1",
+     "message": "hello chat",
+     "message_type": "text",
+     "timestamp": "<v>",
+     "twmsgid": "c-m1",
+     "type": "chat",
+     "user_id": "7",
+     "user_login": "bob",
+     "userid": "7",
+     "username": "Bob"
+    },
+    "type": "chat_message"
+   }
+  ],
+  "connector": [
+   {
+    "badges": "",
+    "command": "",
+    "emotes": "",
+    "event_type": "twitch_chat_message",
+    "is_command": false,
+    "is_moderator": false,
+    "message": "hello chat",
+    "message_id": "c-m1",
+    "source": "twitch",
+    "timestamp": "<v>",
+    "user_id": "7",
+    "username": "Bob"
+   }
+  ],
+  "new-message": [
+   {
+    "badges": null,
+    "color": "#fff",
+    "emotes": null,
+    "fragments": null,
+    "gif_url": null,
+    "id": "c-m1",
+    "message": "hello chat",
+    "message_type": "text",
+    "timestamp": "<v>",
+    "twmsgid": "c-m1",
+    "type": "chat",
+    "user_id": "7",
+    "user_login": "bob",
+    "userid": "7",
+    "username": "Bob"
+   }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_twitch_messages",
+    "kwargs": {
+     "username": "Bob"
+    }
+   }
+  ]
+ },
+ "chat_moderated": {
+  "connector": [
+   {
+    "badges": "",
+    "command": "",
+    "emotes": "",
+    "event_type": "twitch_chat_message",
+    "is_command": false,
+    "is_moderator": false,
+    "message": "buy followers",
+    "message_id": "c-m2",
+    "source": "twitch",
+    "timestamp": "<v>",
+    "user_id": "7",
+    "username": "Bob"
+   }
+  ]
+ },
+ "cheer": {
+  "chatbot_event": [
+   {
+    "data": {
+     "amount": 100,
+     "message": "Cheer100 nice",
+     "power_up_type": "",
+     "source": "twitch",
+     "timestamp": "<v>",
+     "user_id": "4",
+     "user_login": "cheery",
+     "username": "Cheery"
+    },
+    "type": "bits"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Bits",
+    "badge_type": "bits",
+    "message": "Cheery cheered 100 bits!",
+    "timestamp": "<v>",
+    "user_message": "Cheer100 nice"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "amt_cheered": 100,
+    "anonymous": false,
+    "emotes": null,
+    "fragments": null,
+    "message": "Cheer100 nice",
+    "timestamp": "<v>",
+    "type": "cheer",
+    "username": "Cheery"
+   }
+  ],
+  "next_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Cheer",
+    "alert_type": "bit",
+    "amt_cheered": 100,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": "Cheer100 nice",
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Cheery",
+    "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_bit_alerts",
+    "kwargs": {
+     "alert_name": "Cheer",
+     "bit_amount": 100,
+     "username": "Cheery"
+    }
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Cheer",
+    "alert_type": "bit",
+    "amt_cheered": 100,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": "Cheer100 nice",
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Cheery",
+    "volume": 0
+   }
+  ]
+ },
+ "follow": {
+  "chatbot_event": [
+   {
+    "data": {
+     "followed_at": "2026",
+     "source": "twitch",
+     "timestamp": "<v>",
+     "user_id": "5",
+     "user_login": "fan",
+     "username": "Fan"
+    },
+    "type": "follow"
+   }
+  ],
+  "connector": [
+   {
+    "event_type": "twitch_follow",
+    "followed_at": "2026",
+    "source": "twitch",
+    "timestamp": "<v>",
+    "user_id": "5",
+    "username": "Fan"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Follow",
+    "badge_type": "follow",
+    "message": "Fan just followed!",
+    "timestamp": "<v>"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "timestamp": "<v>",
+    "type": "follow",
+    "username": "Fan"
+   }
+  ],
+  "next_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Follow",
+    "alert_type": "follow",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Fan",
+    "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_follow_alerts",
+    "kwargs": {
+     "alert_name": "Follow",
+     "username": "Fan"
+    }
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Follow",
+    "alert_type": "follow",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Fan",
+    "volume": 0
+   }
+  ]
+ },
+ "gift_bomb": {
+  "chatbot_event": [
+   {
+    "data": {
+     "amount": 5,
+     "is_anonymous": false,
+     "quantity": 5,
+     "recipient": "",
+     "recipient_name": "",
+     "source": "twitch",
+     "tier": 1,
+     "timestamp": "<v>",
+     "total_gifts": 20,
+     "user_id": "8",
+     "user_login": "giver",
+     "username": "Giver"
+    },
+    "type": "gift_subscription"
+   }
+  ],
+  "connector": [
+   {
+    "cumulative_total": 20,
+    "event_type": "twitch_giftsub",
+    "gift_count": 5,
+    "is_anonymous": false,
+    "source": "twitch",
+    "tier": 1,
+    "timestamp": "<v>",
+    "user_id": "8",
+    "username": "Giver"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Giftsub",
+    "badge_type": "giftsub",
+    "duration_months": null,
+    "gift_qty": 5,
+    "message": "Giver gifted 5 Tier 1 subs!",
+    "recipient": null,
+    "tier": 1,
+    "timestamp": "<v>"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "anonymous": false,
+    "duration_months": 0,
+    "gift_qty": 5,
+    "recipient": "",
+    "tier": 1,
+    "timestamp": "<v>",
+    "type": "giftsub",
+    "username": "Giver"
+   }
+  ],
+  "next_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Gift",
+    "alert_type": "giftsub",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 5,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 1,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Giver",
+    "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_gift_subs",
+    "kwargs": {
+     "alert_name": "Gift",
+     "gift_quantity": 5,
+     "username": "Giver"
+    }
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Gift",
+    "alert_type": "giftsub",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 5,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 1,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Giver",
+    "volume": 0
+   }
+  ]
+ },
+ "hype_end": {
+  "chatbot_dispatch": [
+   [
+    null
+   ]
+  ],
+  "chatbot_event": [
+   {
+    "data": {
+     "amount": 900,
+     "level": 3,
+     "source": "twitch",
+     "timestamp": "<v>"
+    },
+    "type": "hype_train_end"
+   }
+  ],
+  "connector": [
+   {
+    "cooldown_ends_at": "c",
+    "ended_at": "e",
+    "event_type": "twitch_hype_train_end",
+    "level": 3,
+    "source": "twitch",
+    "started_at": "s",
+    "timestamp": "<v>",
+    "top_contributors": "",
+    "total": 900
+   }
+  ],
+  "engine:hype_train_status_update": [
+   [
+    false,
+    {
+     "event_type": "end",
+     "level": 3,
+     "top_contributions": [],
+     "total_contributions": 900
+    }
+   ]
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Hype Train",
+    "badge_type": "hype_train",
+    "hype_train_type": null,
+    "level": 3,
+    "message": "Hype Train ended at Level 3!",
+    "timestamp": "<v>",
+    "user_message": null
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "level": 3,
+    "timestamp": "<v>",
+    "top_contributions": [],
+    "total_contributions": 900,
+    "type": "hype_train_end"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     3
+    ],
+    "call": "increment_hype_train_completion",
+    "kwargs": {}
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "",
+    "alert_type": "hype_train_end",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 3,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "",
+    "volume": 0
+   }
+  ]
+ },
+ "hype_start": {
+  "chatbot_dispatch": [
+   [
+    null
+   ]
+  ],
+  "chatbot_event": [
+   {
+    "data": {
+     "level": 2,
+     "source": "twitch",
+     "timestamp": "<v>",
+     "user_id": "",
+     "user_login": "",
+     "username": "A viewer"
+    },
+    "type": "hype_train_start"
+   }
+  ],
+  "connector": [
+   {
+    "event_type": "twitch_hype_train_start",
+    "expires_at": "x",
+    "goal": 800,
+    "level": 2,
+    "source": "twitch",
+    "started_at": "s",
+    "timestamp": "<v>",
+    "top_contributors": "",
+    "total": 500
+   }
+  ],
+  "engine:hype_train_status_update": [
+   [
+    true,
+    {
+     "conductor_name": "A viewer",
+     "event_type": "start",
+     "expires_at": "x",
+     "goal": 800,
+     "level": 2
+    }
+   ]
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Hype Train",
+    "badge_type": "hype_train",
+    "hype_train_type": null,
+    "level": 2,
+    "message": "Hype Train started by A viewer! Level 2.",
+    "timestamp": "<v>"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "conductor_name": "A viewer",
+    "level": 2,
+    "timestamp": "<v>",
+    "type": "hype_train_start"
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "",
+    "alert_type": "hype_train_start",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": true,
+    "hype_train_level": 2,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "A viewer",
+    "volume": 0
+   }
+  ]
+ },
+ "points": {
+  "chatbot_dispatch": [
+   [
+    null
+   ]
+  ],
+  "chatbot_event": [
+   {
+    "data": {
+     "amount": 500,
+     "message": "hi",
+     "reward_name": "Hydrate",
+     "reward_title": "Hydrate",
+     "source": "twitch",
+     "timestamp": "<v>",
+     "user_id": "6",
+     "user_login": "pat",
+     "username": "Pat"
+    },
+    "type": "channel_point_redemption"
+   }
+  ],
+  "connector": [
+   {
+    "event_type": "twitch_points",
+    "redeemed_at": "2026",
+    "reward_cost": 500,
+    "reward_id": "rw1",
+    "reward_name": "Hydrate",
+    "reward_title": "Hydrate",
+    "source": "twitch",
+    "timestamp": "<v>",
+    "user_id": "6",
+    "user_input": "hi",
+    "username": "Pat"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Points",
+    "badge_type": "points",
+    "message": "Pat redeemed 'Hydrate'!",
+    "point_cost": 500,
+    "timestamp": "<v>",
+    "user_message": "hi"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Hydrate",
+    "message": "hi",
+    "point_cost": 500,
+    "timestamp": "<v>",
+    "twitch_reward_id": "rw1",
+    "type": "points",
+    "username": "Pat"
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Hydrate",
+    "alert_type": "point",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": "hi",
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 500,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": "rw1",
+    "username": "Pat",
+    "volume": 0
+   }
+  ]
+ },
+ "raid": {
+  "chatbot_event": [
+   {
+    "data": {
+     "game": "Factorio",
+     "raider_id": "77",
+     "raider_login": "raider",
+     "raider_name": "Raider",
+     "source": "twitch",
+     "timestamp": "<v>",
+     "user_id": "77",
+     "user_login": "raider",
+     "username": "Raider",
+     "viewer_count": 25
+    },
+    "type": "raid"
+   }
+  ],
+  "connector": [
+   {
+    "event_type": "twitch_raid",
+    "from_user_id": "77",
+    "source": "twitch",
+    "timestamp": "<v>",
+    "to_user_id": "42",
+    "username": "Raider",
+    "viewer_count": 25
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Raid",
+    "badge_type": "raid",
+    "game_name": "Factorio",
+    "message": "Raider raided with 25 viewers, they were last playing Factorio.",
+    "raider_count": 25,
+    "timestamp": "<v>"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "raider_count": 25,
+    "timestamp": "<v>",
+    "type": "raid",
+    "username": "Raider"
+   }
+  ],
+  "next_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Raid",
+    "alert_type": "raid",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": "Factorio",
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 25,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Raider",
+    "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_raids",
+    "kwargs": {
+     "alert_name": "Raid",
+     "username": "Raider"
+    }
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Raid",
+    "alert_type": "raid",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": "Factorio",
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_replay": false,
+    "is_test": false,
+    "message": null,
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 25,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Raider",
+    "volume": 0
+   }
+  ]
+ },
+ "stream_offline": {
+  "connector": [
+   {
+    "event_type": "twitch_stream_offline",
+    "source": "twitch",
+    "timestamp": "<v>"
+   }
+  ]
+ },
+ "stream_online": {
+  "connector": [
+   {
+    "event_type": "twitch_stream_online",
+    "source": "twitch",
+    "started_at": "st",
+    "stream_id": "sid",
+    "stream_type": "live",
+    "timestamp": "<v>"
+   }
+  ]
+ }
+}

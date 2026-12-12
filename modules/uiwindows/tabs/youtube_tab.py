@@ -42,7 +42,8 @@ logger = logging.getLogger(__name__)
 # YouTubeData fields this tab edits. Save writes only these (plus the OAuth client
 # credentials); tokens, resolved channels and status come from the live state because
 # the YouTube client may have updated them since the tab loaded its buffer.
-_TAB_FIELDS = ("api_key", "channel_urls", "playlist_filter", "live_chat_enabled", "alerts_enabled", "bot_send_enabled")
+_TAB_FIELDS = ("api_key", "channel_urls", "playlist_filter", "live_chat_enabled", "alerts_enabled", "bot_send_enabled",
+               "chat_commands_enabled")
 
 
 def _restart_live_chat() -> None:
@@ -776,6 +777,13 @@ class YouTubeTab:
                         "Connectors, and Chatbot — but skip the alert queue, "
                         "instant alerts, and activity feed."
                     ),
+                )
+                self.ui_elements["chat_commands_enabled"] = switch_row(
+                    "Chatbot commands",
+                    "YouTube chat runs your !commands, mini-games, Q&A, song requests and the viewer queue",
+                    bool(getattr(self.buffer, "chat_commands_enabled", False)),
+                    lambda v: self._set("chat_commands_enabled", v),
+                    tooltip="Replies go to each command's reply targets and to YouTube chat.",
                 )
 
         with page.column():

@@ -647,7 +647,7 @@ class DiscordService:
                 return
             fields = discord_message_fields(message, getattr(client.user, "id", None))
             if fields is not None:
-                _emit_discord_event("discord_message", fields)
+                _emit_discord_event("discord_message", fields, data)
 
         @client.event
         async def on_member_join(member):
@@ -661,7 +661,7 @@ class DiscordService:
                 "guild_id": str(getattr(guild, "id", "") or ""),
                 "guild_name": str(getattr(guild, "name", "") or ""),
                 "member_count": int(getattr(guild, "member_count", 0) or 0),
-            })
+            }, data)
 
         @client.event
         async def on_ready():
@@ -862,13 +862,51 @@ def discord_message_fields(message: Any, own_id: Any = None) -> Optional[Dict[st
     }
 
 
-def _emit_discord_event(event_type: str, fields: Dict[str, Any]) -> None:
-    try:
-        from .connector_integration import emit_event
+def build_discord_event(event_type: str, fields: Dict[str, Any], chatbot_events: bool = False):
+    """A Discord message / member join as an event-bus :class:`~modules.events.Event`.
 
-        emit_event("discord", event_type, fields)
+    Connectors always get it; with *chatbot_events* the Discord chatbot events fire too, on
+    their own lane (a reply goes back through this bot's loop, so it must not run on it),
+    and replies also go to the channel the message came from.
+    """
+    from .events import Event
+    from .events.sinks import connector_event
+
+    kind = "message" if event_type == "discord_message" else "member_join"
+    payloads: Dict[str, Any] = {"connector": {"events": [connector_event("discord", event_type, fields)]}}
+    if chatbot_events:
+        from .chatbot_core import EventType
+
+        etype = EventType.DISCORD_MESSAGE if kind == "message" else EventType.DISCORD_MEMBER_JOIN
+        chatbot: Dict[str, Any] = {"events": [(etype, dict(fields))], "origin": "discord", "lane": "discord"}
+        if kind == "message" and fields.get("channel_id"):
+            chatbot["origin_channels"] = [{
+                "guild_id": fields.get("guild_id", ""), "channel_id": fields.get("channel_id", ""),
+                "guild_name": fields.get("guild_name", ""), "channel_name": fields.get("channel_name", ""),
+            }]
+        payloads["chatbot_events"] = chatbot
+    return Event(
+        "discord",
+        kind,
+        # Message ids are unique; a member may leave and join again, so joins are never deduped.
+        source_id=str(fields.get("message_id") or "") if kind == "message" else "",
+        username=str(fields.get("username") or ""),
+        user_id=str(fields.get("user_id") or ""),
+        message=str(fields.get("message") or ""),
+        raw_type=event_type,
+        payloads=payloads,
+    )
+
+
+def _emit_discord_event(event_type: str, fields: Dict[str, Any], data: Any = None) -> None:
+    try:
+        from .events import publish
+
+        if data is None:
+            data = state_manager.get_discord_data()
+        publish(build_discord_event(event_type, fields, bool(getattr(data, "chatbot_events_enabled", False))))
     except Exception:
-        logger.debug("Discord connector event %s skipped", event_type, exc_info=True)
+        logger.debug("Discord event %s skipped", event_type, exc_info=True)
 
 
 def _notify_intents_needed() -> None:

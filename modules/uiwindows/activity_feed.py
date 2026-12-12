@@ -1059,6 +1059,7 @@ _PAYLOAD_EXTRA_FIELDS = frozenset(
         "amt_cheered",
         "power_up_type",
         "alert_name",
+        "event_id",
     }
 )
 

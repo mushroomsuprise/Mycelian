@@ -651,8 +651,8 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         category=HelpCategory.SETTINGS,
         summary="Show your Archipelago room's console on stream: who found which item for whom, hints and goals.",
         keywords=['archipelago', 'multiworld', 'randomizer', 'rando', 'ap', 'item feed', 'text client', 'slot',
-                  'room', 'archipelago.gg', 'hints', 'items'],
-        related_topics=['spore_studio_widgets', 'spore_studio_data_feed', 'settings_overview'],
+                  'room', 'archipelago.gg', 'hints', 'items', 'chat overlay', 'archipelago in chat'],
+        related_topics=['spore_studio_widgets', 'spore_studio_data_feed', 'template_configuration', 'settings_overview'],
     ),
     'games_tracker': HelpTopic(
         id='games_tracker',

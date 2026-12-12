@@ -68,19 +68,21 @@ def test_enqueue_skips_without_loop(monkeypatch):
 def test_enqueue_schedules_on_running_loop(monkeypatch):
     loop = SimpleNamespace(is_running=lambda: True)
     _patch_connector(monkeypatch, loop)
+    from modules import connector_integration
+
     calls = []
-    monkeypatch.setattr(sd.asyncio, "run_coroutine_threadsafe", lambda coro, lp: calls.append((coro, lp)))
+    monkeypatch.setattr(connector_integration, "publish_connector_event",
+                        lambda platform, event: calls.append((platform, event)) or "id")
     assert sd.enqueue_streamdeck_connector_event({"a": 1}) is True
-    assert calls == [(("coro", {"a": 1}), loop)]
+    assert calls == [("streamdeck", {"a": 1})]
 
 
 def test_enqueue_failure_returns_false(monkeypatch):
     _patch_connector(monkeypatch, SimpleNamespace(is_running=lambda: True))
 
-    def boom(coro, loop):
-        raise RuntimeError("closed")
+    from modules import connector_integration
 
-    monkeypatch.setattr(sd.asyncio, "run_coroutine_threadsafe", boom)
+    monkeypatch.setattr(connector_integration, "publish_connector_event", lambda platform, event: "")
     assert sd.enqueue_streamdeck_connector_event({}) is False
 
 

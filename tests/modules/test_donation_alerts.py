@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
 
 from modules import alert_processor, alertutils, donation_alerts as da  # noqa: E402
 from modules import chatbot, chatbot_manager, connector_manager, notification_engine, web_engine  # noqa: E402
+from modules import statistics_manager  # noqa: E402
 from modules.uiwindows import activity_feed  # noqa: E402
 
 
@@ -30,6 +31,7 @@ class Recorder:
         self.instant = []
         self.feed = []
         self.notices = []
+        self.stats = []
 
 
 @pytest.fixture
@@ -64,6 +66,8 @@ def rec(monkeypatch):
                         SimpleNamespace(instant_alert=lambda payload: r.instant.append(payload)), raising=False)
     monkeypatch.setattr(activity_feed, "add_alert_to_feed", lambda **kw: r.feed.append(kw))
     monkeypatch.setattr(notification_engine, "notify", lambda *a, **k: r.notices.append((a, k)))
+    monkeypatch.setattr(statistics_manager, "get_statistics_manager", lambda: SimpleNamespace(
+        increment_donations=lambda **kw: r.stats.append(kw)))
     monkeypatch.setattr(da.time, "time", lambda: 1234.9)
     return r
 
@@ -150,13 +154,24 @@ def test_emit_anonymous_bad_amount_new_id_youtube(rec):
     assert rec.feed[0]["user_message"] is None
 
 
-def test_emit_supersticker_feed_without_kwarg_support(rec, monkeypatch):
-    def feed(alert_type, message, badge_type, timestamp, user_message, alert_id, donation_source):
-        rec.feed.append(message)
-
-    monkeypatch.setattr(activity_feed, "add_alert_to_feed", feed)
+def test_emit_supersticker_marks_instant_and_feed(rec):
     da.emit_donation_alert(username="A", amount=1, currency="USD", source="youtube", is_supersticker=True)
-    assert rec.feed == ["A donated $1.00!"]
+    assert rec.feed[0]["message"] == "A donated $1.00!" and rec.feed[0]["is_supersticker"] is True
+    assert rec.instant[0]["is_supersticker"] is True and rec.enqueued[0].is_supersticker is True
+
+
+def test_emit_counts_the_donation_in_statistics(rec):
+    da.emit_donation_alert(username="Ann", amount=5, currency="USD", source="streamlabs", event_id="s1")
+    da.emit_donation_alert(username="Bo", amount=1, currency="USD", source="youtube", enqueue=False)
+    assert rec.stats == [{"username": "Ann", "alert_name": "tier5"}, {"username": "Bo", "alert_name": "tier1"}]
+
+
+def test_emit_tags_every_destination_with_one_event_id(rec):
+    da.emit_donation_alert(username="Ann", amount=5, currency="USD", source="streamlabs", event_id="s1")
+    event_id = rec.instant[0]["event_id"]
+    assert len(event_id) == 26
+    assert rec.stored[0][1]["event_id"] == rec.feed[0]["event_id"] == rec.connector[0]["event_id"] == event_id
+    assert rec.chatbot[0][1]["event_id"] == event_id and rec.enqueued[0].event_id == event_id
 
 
 def test_emit_used_original_when_no_rate(rec, monkeypatch):
@@ -210,57 +225,64 @@ def test_emit_enqueue_failure_notice_failure_is_swallowed(rec, monkeypatch):
 
 # ------------------------------------------------------------------ helpers' failure paths
 
-def test_fire_chatbot_swallows_errors(rec, monkeypatch):
+def test_chatbot_failure_does_not_stop_the_alert(rec, monkeypatch):
     monkeypatch.setattr(chatbot_manager, "get_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")))
-    da._fire_chatbot("u", 1, "USD", "", "$1.00", "twitch", 1, "USD", 0)
-    assert rec.dispatched == []
+    assert da.emit_donation_alert(username="u", amount=1, currency="USD", source="twitch") is not None
+    assert rec.dispatched == [] and len(rec.enqueued) == 1 and len(rec.connector) == 1
 
 
-def test_fire_connector_not_running_or_missing(rec, monkeypatch):
+def test_donation_replies_keep_their_default_targets(rec):
+    da.emit_donation_alert(username="u", amount=1, currency="USD", source="streamlabs")
+    da.emit_donation_alert(username="u", amount=1, currency="USD", source="youtube")
+    assert rec.dispatched == [("result", ["twitch"]), ("result", ["youtube"])]
+
+
+def test_connector_not_running_or_missing(rec, monkeypatch):
     monkeypatch.setattr(connector_manager, "get_manager", lambda: SimpleNamespace(is_running=False))
-    da._fire_connector("u", 1, "USD", "", "s", 1, "USD", "$1")
+    da.emit_donation_alert(username="u", amount=1, currency="USD", source="s")
     monkeypatch.setattr(connector_manager, "get_manager", lambda: None)
-    da._fire_connector("u", 1, "USD", "", "s", 1, "USD", "$1")
-    assert rec.connector == []
+    da.emit_donation_alert(username="u", amount=1, currency="USD", source="s")
+    assert rec.connector == [] and len(rec.enqueued) == 2
 
 
-def test_fire_connector_builds_event(rec, monkeypatch):
+def test_connector_event_is_built_from_the_donation(rec, monkeypatch):
     from modules import connector_core
 
     seen = {}
     monkeypatch.setattr(connector_core.EventData, "from_donation",
-                        classmethod(lambda cls, **kw: seen.update(kw) or "EVENT"))
-    da._fire_connector("u", 4.0, "USD", "m", "src", 2.0, "EUR", "€2.00 ($4.00)")
-    assert rec.connector == ["EVENT"]
+                        classmethod(lambda cls, **kw: seen.update(kw) or {"event_type": "donation"}))
+    assert da._connector_event("u", 4.0, "USD", "m", "src", 2.0, "EUR", "€2.00 ($4.00)") == {"event_type": "donation"}
     assert seen == {"amount": 4.0, "username": "u", "message": "m", "currency": "USD", "source": "src",
                     "original_amount": 2.0, "original_currency": "EUR",
                     "formatted_amount": "€2.00 ($4.00)", "display_amount": "€2.00 ($4.00)"}
+    monkeypatch.setattr(connector_core.EventData, "from_donation",
+                        classmethod(lambda cls, **kw: (_ for _ in ()).throw(RuntimeError("x"))))
+    assert da._connector_event("u", 1, "USD", "", "s", 1, "USD", "$1") is None
 
 
-def test_fire_connector_swallows_errors(rec, monkeypatch):
+def test_connector_failure_does_not_stop_the_alert(rec, monkeypatch):
     monkeypatch.setattr(connector_manager, "get_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")))
-    da._fire_connector("u", 1, "USD", "", "s", 1, "USD", "$1")
+    assert da.emit_donation_alert(username="u", amount=1, currency="USD", source="s") is not None
+    assert len(rec.enqueued) == 1 and len(rec.feed) == 1
 
 
-def test_send_instant_no_engine_and_error(rec, monkeypatch):
-    alert = alertutils.AlertObj(username="u")
+def test_instant_alert_without_engine_or_failing_still_adds_the_feed_row(rec, monkeypatch):
     monkeypatch.setattr(web_engine, "web_engine_instance", None, raising=False)
-    da._send_instant(alert, "s", "$1")
-    assert rec.instant == []
+    da.emit_donation_alert(username="u", amount=1, currency="USD", source="s")
 
     def boom(payload):
         raise RuntimeError("socket")
 
     monkeypatch.setattr(web_engine, "web_engine_instance", SimpleNamespace(instant_alert=boom), raising=False)
-    da._send_instant(alert, "s", "$1")  # no raise
+    da.emit_donation_alert(username="u", amount=1, currency="USD", source="s")
+    assert rec.instant == [] and len(rec.feed) == 2
 
 
-def test_send_feed_error_is_logged(rec, monkeypatch, caplog):
+def test_feed_error_is_logged(rec, monkeypatch, caplog):
     def boom(**kw):
         raise RuntimeError("feed")
 
     monkeypatch.setattr(activity_feed, "add_alert_to_feed", boom)
-    alert = SimpleNamespace(username="u", timestamp=1.0, message="", alert_id="a")
-    with caplog.at_level("ERROR", logger=da.logger.name):
-        da._send_feed(alert, "$1")
-    assert "Donation activity feed update failed" in caplog.text
+    with caplog.at_level("ERROR", logger="modules.events.sinks"):
+        da.emit_donation_alert(username="u", amount=1, currency="USD", source="s")
+    assert "activity feed entry failed" in caplog.text

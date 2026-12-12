@@ -296,9 +296,17 @@ class FakeManager:
         return self.scheduled
 
 
+def _use_manager(monkeypatch, getter):
+    """Connector events reach the manager through the event bus's connector sink."""
+    import modules.connector_manager as cm
+
+    monkeypatch.setattr(ci, "get_manager", getter)
+    monkeypatch.setattr(cm, "get_manager", getter)
+
+
 def test_emit_twitch_event(monkeypatch):
     manager = FakeManager()
-    monkeypatch.setattr(ci, "get_manager", lambda: manager)
+    _use_manager(monkeypatch, lambda: manager)
     ci.emit_twitch_event("twitch_ad_break_begin", {"duration_seconds": 90, "source": "ignored"})
     (event,) = manager.events
     assert event["event_type"] == "twitch_ad_break_begin" and event["duration_seconds"] == 90
@@ -306,10 +314,10 @@ def test_emit_twitch_event(monkeypatch):
     manager.scheduled = False
     ci.emit_twitch_event("twitch_channel_update", None)  # loop not ready: dropped quietly
     stopped = FakeManager(running=False)
-    monkeypatch.setattr(ci, "get_manager", lambda: stopped)
+    _use_manager(monkeypatch, lambda: stopped)
     ci.emit_twitch_event("twitch_channel_update", {})
     assert stopped.events == []
-    monkeypatch.setattr(ci, "get_manager", lambda: (_ for _ in ()).throw(RuntimeError()))
+    _use_manager(monkeypatch, lambda: (_ for _ in ()).throw(RuntimeError()))
     ci.emit_twitch_event("twitch_channel_update", {})  # never raises
 
 

@@ -1,0 +1,195 @@
+{
+ "archipelago_message": {
+  "socket:archipelago_message": [
+   {
+    "id": 1,
+    "kind": "item",
+    "text": "Ann sent Bob a Sword",
+    "time": 5.0
+   }
+  ]
+ },
+ "game_tracker_unlock": {
+  "chatbot_dispatch": [
+   {
+    "default_targets": [
+     "twitch"
+    ]
+   }
+  ],
+  "chatbot_event": [
+   {
+    "data": {
+     "all_goals_done": false,
+     "earned": 4,
+     "game_id": "g1",
+     "game_title": "Celeste",
+     "goal_completed": false,
+     "goal_current": 0,
+     "goal_id": "",
+     "goal_name": "",
+     "goal_progress": 0,
+     "goal_target": 0,
+     "goal_type": "",
+     "goals_done": 0,
+     "goals_remaining": 0,
+     "goals_total": 0,
+     "kind": "unlock",
+     "milestone": "",
+     "platform": "steam",
+     "platform_label": "",
+     "platform_name": "Steam",
+     "progress": 40,
+     "timestamp": "<v>",
+     "total": 10,
+     "unlock_description": "",
+     "unlock_grade": "achievement",
+     "unlock_icon": "",
+     "unlock_name": "Strawberry",
+     "unlock_rarity": ""
+    },
+    "type": "game_unlock"
+   }
+  ],
+  "connector": [
+   {
+    "all_goals_done": false,
+    "earned": 4,
+    "event_type": "game_unlock",
+    "game_id": "g1",
+    "game_title": "Celeste",
+    "goal_completed": false,
+    "goal_current": 0,
+    "goal_id": "",
+    "goal_name": "",
+    "goal_progress": 0,
+    "goal_target": 0,
+    "goal_type": "",
+    "goals_done": 0,
+    "goals_remaining": 0,
+    "goals_total": 0,
+    "kind": "unlock",
+    "milestone": "",
+    "platform": "steam",
+    "platform_label": "",
+    "platform_name": "Steam",
+    "progress": 40,
+    "source": "game_tracker",
+    "timestamp": "<v>",
+    "total": 10,
+    "unlock_description": "",
+    "unlock_grade": "achievement",
+    "unlock_icon": "",
+    "unlock_name": "Strawberry",
+    "unlock_rarity": ""
+   }
+  ],
+  "socket:game_tracker_event": [
+   {
+    "all_goals_done": false,
+    "earned": 4,
+    "game_id": "g1",
+    "game_title": "Celeste",
+    "goal_completed": false,
+    "goal_current": 0,
+    "goal_id": "",
+    "goal_name": "",
+    "goal_progress": 0,
+    "goal_target": 0,
+    "goal_type": "",
+    "goals_done": 0,
+    "goals_remaining": 0,
+    "goals_total": 0,
+    "kind": "unlock",
+    "milestone": "",
+    "platform": "steam",
+    "platform_label": "",
+    "platform_name": "Steam",
+    "progress": 40,
+    "timestamp": "<v>",
+    "total": 10,
+    "unlock_description": "",
+    "unlock_grade": "achievement",
+    "unlock_icon": "",
+    "unlock_name": "Strawberry",
+    "unlock_rarity": ""
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "'GameEvent'"
+    ],
+    "call": "record_game_event",
+    "kwargs": {}
+   }
+  ]
+ },
+ "hotkey": {
+  "connector": [
+   {
+    "combo": "ctrl+k",
+    "event_type": "hotkey",
+    "is_global": true,
+    "key_code": "k",
+    "modifiers": [
+     "ctrl"
+    ],
+    "source": "hotkey",
+    "timestamp": "<v>"
+   }
+  ]
+ },
+ "obs_scene_changed": {
+  "connector": [
+   {
+    "event_type": "obs_scene_changed",
+    "scene_name": "Main",
+    "source": "obs",
+    "timestamp": "<v>"
+   }
+  ]
+ },
+ "spotify_song_changed": {
+  "connector": [
+   {
+    "artist": "Band",
+    "event_type": "spotify_song_changed",
+    "source": "spotify",
+    "timestamp": "<v>",
+    "title": "Song"
+   }
+  ]
+ },
+ "streamdeck_button": {
+  "connector": [
+   {
+    "button_id": "b1",
+    "event_type": "streamdeck_button",
+    "source": "streamdeck",
+    "timestamp": "<v>"
+   }
+  ]
+ },
+ "webhook": {
+  "connector": [
+   {
+    "amount": 3,
+    "connector_id": "c1",
+    "event_type": "webhook",
+    "payload": {
+     "amount": 3,
+     "username": "Ann"
+    },
+    "source": "webhook",
+    "target_connector_id": "c1",
+    "timestamp": "<v>",
+    "username": "Ann",
+    "webhook_data": {
+     "amount": 3,
+     "username": "Ann"
+    }
+   }
+  ]
+ }
+}

@@ -594,6 +594,16 @@ class EventType(Enum):
     YOUTUBE_GIFT_MEMBERSHIP = "youtube_gift_membership"
     YOUTUBE_SUPERCHAT = "youtube_superchat"
     YOUTUBE_SUPERSTICKER = "youtube_supersticker"
+    # Kick (chat and channel events)
+    KICK_CHAT_MESSAGE = "kick_chat_message"
+    KICK_FOLLOW = "kick_follow"
+    KICK_SUBSCRIPTION = "kick_subscription"
+    KICK_GIFT_SUBSCRIPTION = "kick_gift_subscription"
+    KICK_HOST = "kick_host"
+    KICK_KICKS = "kick_kicks_gifted"
+    # Discord (server messages and new members)
+    DISCORD_MESSAGE = "discord_message"
+    DISCORD_MEMBER_JOIN = "discord_member_join"
     # Games Tracker (PSN / Steam changes after the first import)
     GAME_UNLOCK = "game_unlock"
     GAME_COMPLETED = "game_completed"
@@ -1334,7 +1344,12 @@ class ChatCommand:
 # Events
 # --------------------------------------------------------------------------
 
-_CHAT_EVENT_TYPES = (EventType.CHAT_MESSAGE, EventType.YOUTUBE_CHAT_MESSAGE)
+_CHAT_EVENT_TYPES = (
+    EventType.CHAT_MESSAGE,
+    EventType.YOUTUBE_CHAT_MESSAGE,
+    EventType.KICK_CHAT_MESSAGE,
+    EventType.DISCORD_MESSAGE,
+)
 CHAT_MATCH_TYPES = ("exact", "starts_with", "contains")
 
 

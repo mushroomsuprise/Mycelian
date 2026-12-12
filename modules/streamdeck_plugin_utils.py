@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import errno
 import json
 import logging
@@ -35,7 +34,7 @@ def enqueue_streamdeck_connector_event(event_data: Dict[str, Any]) -> bool:
     Stream Deck HTTP handlers run on the Flask/gevent thread; connector
     queue processing lives on a dedicated thread (see ConnectorManager).
     """
-    from .connector_integration import get_integration
+    from .connector_integration import publish_connector_event
     from .connector_manager import get_connector_loop
 
     loop = get_connector_loop()
@@ -44,14 +43,7 @@ def enqueue_streamdeck_connector_event(event_data: Dict[str, Any]) -> bool:
             "Stream Deck connector enqueue skipped: connector loop not ready"
         )
         return False
-    try:
-        asyncio.run_coroutine_threadsafe(
-            get_integration().manager.add_event(event_data), loop
-        )
-        return True
-    except Exception as e:
-        logger.debug("Stream Deck connector enqueue failed: %s", e)
-        return False
+    return bool(publish_connector_event("streamdeck", event_data))
 
 
 OUTDATED_NOTIFY_DEDUPE_KEY = "streamdeck:plugin_outdated"

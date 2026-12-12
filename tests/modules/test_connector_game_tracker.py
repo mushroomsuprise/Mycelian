@@ -222,9 +222,17 @@ class FakeManager:
         return self.scheduled
 
 
+def _use_manager(monkeypatch, getter):
+    """Connector events reach the manager through the event bus's connector sink."""
+    import modules.connector_manager as cm
+
+    monkeypatch.setattr(ci, "get_manager", getter)
+    monkeypatch.setattr(cm, "get_manager", getter)
+
+
 def test_emit_event_sets_source_and_schedules(monkeypatch):
     manager = FakeManager()
-    monkeypatch.setattr(ci, "get_manager", lambda: manager)
+    _use_manager(monkeypatch, lambda: manager)
     ci.emit_event("game_tracker", "game_unlock", {"game_title": "Hades", "source": "ignored", "event_type": "x"})
     (event,) = manager.events
     assert event["event_type"] == "game_unlock" and event["game_title"] == "Hades"
@@ -234,10 +242,10 @@ def test_emit_event_sets_source_and_schedules(monkeypatch):
     manager.scheduled = False
     ci.emit_event("game_tracker", "game_started", None)  # loop not ready: dropped quietly
     stopped = FakeManager(running=False)
-    monkeypatch.setattr(ci, "get_manager", lambda: stopped)
+    _use_manager(monkeypatch, lambda: stopped)
     ci.emit_event("game_tracker", "game_started", {})
     assert stopped.events == []
-    monkeypatch.setattr(ci, "get_manager", lambda: (_ for _ in ()).throw(RuntimeError()))
+    _use_manager(monkeypatch, lambda: (_ for _ in ()).throw(RuntimeError()))
     ci.emit_event("game_tracker", "game_started", {})  # never raises
 
 
@@ -245,7 +253,7 @@ def test_emitted_fields_fire_the_trigger(monkeypatch):
     from modules.game_tracker.models import GameEvent
 
     manager = FakeManager()
-    monkeypatch.setattr(ci, "get_manager", lambda: manager)
+    _use_manager(monkeypatch, lambda: manager)
     event = GameEvent(kind="unlock", platform="steam", game_id="1", game_title="Hades", unlock_grade="achievement")
     ci.emit_event("game_tracker", "game_unlock", event.fields_for_events())
     trigger = create_trigger(TriggerType.GAME_UNLOCK, "t", "T", platform="steam", grade="achievement")

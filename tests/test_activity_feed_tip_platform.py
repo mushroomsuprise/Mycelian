@@ -62,9 +62,7 @@ def test_payload_keeps_donation_source():
 def test_donation_alerts_pass_the_source_to_the_feed():
     alert = SimpleNamespace(username="Ann", timestamp=1.0, message="hi", alert_id="D1",
                             donation_source="streamelements")
-    with patch.object(feed, "add_alert_to_feed") as add:
-        donation_alerts._send_feed(alert, "$5.00")
-    assert add.call_args.kwargs["donation_source"] == "streamelements"
+    assert donation_alerts._feed_kwargs(alert, "$5.00")["donation_source"] == "streamelements"
 
 
 _NODE_HARNESS = r"""

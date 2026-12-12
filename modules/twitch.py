@@ -24,6 +24,7 @@ SOFTWARE.
 """
 
 import asyncio
+import functools
 import logging
 import multiprocessing
 import os
@@ -62,6 +63,7 @@ from twitchAPI.oauth import UserAuthenticator
 from twitchAPI.type import AuthScope, InvalidRefreshTokenException, MissingScopeException
 from urllib.parse import parse_qs, urlparse
 
+from .events import Event, current_event, event_scope, get_bus, stamp_current
 from .hub_safe_lock import HubSafeLock
 from .twitch_chat_commands import is_allowed_slash_message
 
@@ -155,7 +157,10 @@ def _queue_twitch_alert(alert, stored=None, *, play=True) -> bool:
     """
     if not _twitch_alerts_enabled():
         return False
-    payload = stored if stored is not None else dict(alert.__dict__)
+    ev = current_event()
+    if ev is not None and not getattr(alert, "event_id", None):
+        alert.event_id = ev.event_id
+    payload = stamp_current(dict(stored if stored is not None else alert.__dict__))
     alertutils.alert_state_manager.store_completed_alert(alert.alert_id, payload)
     if play:
         alert_processor.enqueue_alert(alert)
@@ -163,8 +168,20 @@ def _queue_twitch_alert(alert, stored=None, *, play=True) -> bool:
 
 
 def _emit_connector_event(event_type: str, fields: dict) -> None:
-    """Fire a connector trigger (never raises; a no-op while connectors aren't running)."""
+    """Fire a connector trigger (never raises; a no-op while connectors aren't running).
+
+    Inside a Twitch event it goes through the event bus with that event's id.
+    """
     try:
+        ev = current_event()
+        if ev is not None:
+            from .events.sinks import connector_event
+
+            get_bus().deliver(ev, {"connector": {
+                "events": [connector_event("twitch", event_type, fields)],
+                "fire_when_blocked": True,
+            }})
+            return
         from .connector_integration import emit_twitch_event
 
         emit_twitch_event(event_type, fields)
@@ -205,6 +222,8 @@ def _poll_trigger_fields(event, *, ended: bool = False) -> dict:
 def _send_twitch_instant_alert(alert_data: dict) -> None:
     if not _twitch_alerts_enabled():
         return
+    if isinstance(alert_data, dict):
+        alert_data = stamp_current(dict(alert_data))
     try:
         if (
             hasattr(web_engine, "web_engine_instance")
@@ -220,6 +239,7 @@ def _add_twitch_alert_to_feed(*args, **kwargs) -> None:
         return
     from .uiwindows.activity_feed import add_alert_to_feed
 
+    stamp_current(kwargs)
     try:
         import inspect
 
@@ -230,6 +250,81 @@ def _add_twitch_alert_to_feed(*args, **kwargs) -> None:
     except (TypeError, ValueError):
         pass
     add_alert_to_feed(*args, **kwargs)
+
+
+def _twitch_source_id(data) -> str:
+    """Twitch's id for one EventSub notification; a redelivery of it has the same id."""
+    try:
+        sid = getattr(getattr(data, "metadata", None), "message_id", None)
+    except Exception:
+        return ""
+    return sid if isinstance(sid, str) else ""
+
+
+def _twitch_subscription_type(data) -> str:
+    try:
+        value = getattr(getattr(data, "metadata", None), "subscription_type", None)
+    except Exception:
+        return ""
+    return value if isinstance(value, str) else ""
+
+
+def _twitch_event_user(data) -> str:
+    try:
+        event = getattr(data, "event", None)
+        for name in ("user_name", "chatter_user_name", "from_broadcaster_user_name"):
+            value = getattr(event, name, None)
+            if isinstance(value, str) and value:
+                return value
+    except Exception:
+        pass
+    return ""
+
+
+def _bus_handler(kind: str, connector: Optional[str] = None):
+    """Run an EventSub handler as one event on the event bus.
+
+    The notification gets an ``event_id`` and is dropped when Twitch delivers it again
+    (EventSub sends at least once; the same ``metadata.message_id`` means the same
+    notification). While the handler runs, the helpers above stamp that id on what they
+    send. Afterwards the event goes through the bus; with *connector* (a key of
+    ``connector_integration.TWITCH_CONNECTOR_EVENTS``) it carries the connector event,
+    sent once queued chatbot replies have gone out. This replaces the connector
+    integration's handler wrapper. A handler called from inside another (``on_sub`` →
+    ``on_resub``) is part of the outer event.
+    """
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        async def handler(self, data, *args, **kwargs):
+            if current_event() is not None:
+                return await fn(self, data, *args, **kwargs)
+            ev = Event(platform="twitch", kind=kind, source_id=_twitch_source_id(data),
+                       username=_twitch_event_user(data),
+                       raw_type=_twitch_subscription_type(data))
+            bus = get_bus()
+            if not bus.claim(ev):
+                self._note_event_received()
+                logger.info("Twitch sent the same %s notification again (%s); ignored", kind, ev.source_id)
+                return None
+            with event_scope(ev):
+                result = await fn(self, data, *args, **kwargs)
+                if connector:
+                    event_data = None
+                    try:
+                        from .connector_integration import build_twitch_connector_event
+
+                        event_data = await build_twitch_connector_event(connector, data)
+                    except Exception as e:
+                        logger.error("Error handling Twitch %s for connector: %s", kind, e, exc_info=True)
+                    if event_data is not None:
+                        ev.payloads["connector"] = {"events": [event_data], "fire_when_blocked": True}
+                await bus.dispatch_async(ev)
+            return result
+
+        return handler
+
+    return wrap
 
 
 _WATCH_STREAK_COUNT_RE = re.compile(
@@ -346,7 +441,7 @@ def _send_chat_event_line(
             hasattr(web_engine, "web_engine_instance")
             and web_engine.web_engine_instance
         ):
-            web_engine.web_engine_instance.new_message(payload)
+            web_engine.web_engine_instance.new_message(stamp_current(payload, platform=True))
     except Exception as e:
         logger.error("Error sending chat event line: %s", e, exc_info=True)
 
@@ -523,6 +618,8 @@ def _points_chatbot_data(data, alert) -> Dict[str, Any]:
 
 def _notify_chatbot_event(event_type, event_data) -> None:
     """Dispatch a chatbot event; swallow errors so EventSub handlers stay alive."""
+    if isinstance(event_data, dict):
+        event_data = stamp_current(dict(event_data))
     # Behind any queued chatbot lane work, so it neither overtakes those replies
     # nor waits on the loop for the chatbot lock they hold.
     _run_chatbot_in_order(lambda: _notify_chatbot_event_now(event_type, event_data))
@@ -1072,7 +1169,7 @@ def _apply_late_gift_duration(alert: alertutils.AlertObj, months: int) -> None:
         if isinstance(stored, dict):
             stored = dict(stored)
             stored["duration_months"] = months
-            alertutils.alert_state_manager.store_completed_alert(alert_id, stored)
+            alertutils.alert_state_manager.store_completed_alert(alert_id, stamp_current(stored))
     except Exception as e:
         logger.debug("Could not store gift duration for %s: %s", alert_id, e)
     try:
@@ -2509,6 +2606,7 @@ class Twitch_API:
             logger.error(f"Failed to stage Twitch API: {str(e)}", exc_info=True)
             return False  # Return False instead of raising exception
 
+    @_bus_handler("chat", connector="chat")
     async def on_chat_message(self, data: ChannelChatMessageEvent):
         self._note_event_received()
         username = data.event.chatter_user_name
@@ -2615,13 +2713,18 @@ class Twitch_API:
 
         if is_alert_user_message(user_id, message):
             msg_dict["is_alert_user_message"] = True
+        stamp_current(msg_dict)
 
         # Chat filters (Chatbot → Moderation): a caught message stays off the overlay and out
-        # of commands; Twitch is asked to delete it or time the chatter out.
+        # of commands; Twitch is asked to delete it or time the chatter out. Connectors still
+        # get it, marked ``blocked``.
         try:
             from .chat_moderation import get_moderation
 
             if get_moderation().handle(msg_dict) is not None:
+                ev = current_event()
+                if ev is not None:
+                    ev.blocked = True
                 return
         except Exception as mod_err:
             logger.debug("Chat moderation check failed: %s", mod_err)
@@ -2637,7 +2740,8 @@ class Twitch_API:
                 hasattr(web_engine, "web_engine_instance")
                 and web_engine.web_engine_instance
             ):
-                web_engine.web_engine_instance.new_message(msg_dict)
+                # Its own copy: the chatbot below adds command keys to msg_dict.
+                web_engine.web_engine_instance.new_message(stamp_current(dict(msg_dict), platform=True))
                 logger.debug(
                     f"Sent chat message to WebSocket clients: {username}: {message}"
                 )
@@ -2860,6 +2964,7 @@ class Twitch_API:
         else:
             _chatbot_block()
 
+    @_bus_handler("chat_notification")
     async def on_chat_notification(self, data: ChannelChatNotificationEvent):
         """Handle channel chat notifications.
 
@@ -3063,7 +3168,7 @@ class Twitch_API:
             }
             if _twitch_alerts_enabled():
                 alertutils.alert_state_manager.store_completed_alert(
-                alert_id, streak_storage
+                alert_id, stamp_current(streak_storage)
                 )
 
         from .uiwindows.activity_feed import format_watch_streak_message
@@ -3110,6 +3215,7 @@ class Twitch_API:
             },
         )
 
+    @_bus_handler("moderate")
     async def on_moderate(self, data: ChannelModerateEvent):
         self._note_event_received()
         logger.debug(f"Moderation event received: {data.event}")
@@ -3182,6 +3288,7 @@ class Twitch_API:
                 exc_info=True,
             )
 
+    @_bus_handler("channel_update")
     async def on_update(self, data: ChannelUpdateEvent):
         self._note_event_received()
         logger.debug(
@@ -3315,6 +3422,7 @@ class Twitch_API:
         except Exception as e:
             logger.debug("Could not seed current category: %s", e)
 
+    @_bus_handler("follow", connector="follow")
     async def on_follow(self, data: ChannelFollowEvent):
         self._note_event_received()
         logger.debug(f"New follower: {data.event.user_name}")
@@ -3372,7 +3480,7 @@ class Twitch_API:
                 "source": "twitch",
             }
             chatbot_response = chatbot_manager.process_event(
-                EventType.FOLLOW, follow_data
+                EventType.FOLLOW, stamp_current(follow_data)
             )
 
             if chatbot_response:
@@ -3400,6 +3508,7 @@ class Twitch_API:
             alert_id=alert.alert_id,
         )
 
+    @_bus_handler("sub")
     async def on_sub(self, data: ChannelSubscriptionMessageEvent):
         self._note_event_received()
         logger.debug(
@@ -3520,7 +3629,7 @@ class Twitch_API:
                 "source": "twitch",
             }
             chatbot_response = chatbot_manager.process_event(
-                EventType.SUBSCRIPTION, sub_data
+                EventType.SUBSCRIPTION, stamp_current(sub_data)
             )
 
             if chatbot_response:
@@ -3564,6 +3673,7 @@ class Twitch_API:
             is_gift=False,
         )
 
+    @_bus_handler("resub")
     async def on_resub(self, data: ChannelSubscriptionMessageEvent):
         """Handle resubscription events (cumulative_months > 1)"""
         self._note_event_received()
@@ -3665,7 +3775,7 @@ class Twitch_API:
                 "source": "twitch",
             }
             chatbot_response = chatbot_manager.process_event(
-                EventType.RESUBSCRIPTION, resub_data
+                EventType.RESUBSCRIPTION, stamp_current(resub_data)
             )
 
             if chatbot_response:
@@ -3714,6 +3824,7 @@ class Twitch_API:
             user_id=user_id,
         )
 
+    @_bus_handler("new_sub")
     async def on_new_sub(self, data: ChannelSubscribeEvent):
         """Record gift recipients. New-sub alerts come from chat notice_type sub."""
         self._note_event_received()
@@ -3909,7 +4020,7 @@ class Twitch_API:
                 "source": "twitch",
             }
             chatbot_response = chatbot_manager.process_event(
-                EventType.SUBSCRIPTION, sub_data
+                EventType.SUBSCRIPTION, stamp_current(sub_data)
             )
             if chatbot_response:
                 try:
@@ -3948,6 +4059,7 @@ class Twitch_API:
         )
 
 
+    @_bus_handler("subscription_end")
     async def on_subscription_end(self, data: ChannelSubscriptionEndEvent):
         """Keep lapsed subscribers in the ever-subscribed registry (no alert)."""
         self._note_event_received()
@@ -3981,6 +4093,7 @@ class Twitch_API:
             },
         )
 
+    @_bus_handler("gift_sub", connector="giftsub")
     async def on_sub_gift(self, data: ChannelSubscriptionGiftEvent):
         self._note_event_received()
         logger.debug(
@@ -4043,7 +4156,7 @@ class Twitch_API:
                 "source": "twitch",
             }
             chatbot_response = chatbot_manager.process_event(
-                EventType.GIFT_SUBSCRIPTION, giftsub_data
+                EventType.GIFT_SUBSCRIPTION, stamp_current(giftsub_data)
             )
 
             if chatbot_response:
@@ -4092,6 +4205,7 @@ class Twitch_API:
         else:
             _emit_giftsub_alert_and_instant(alert)
 
+    @_bus_handler("bits_use", connector="bits")
     async def on_bits_use(self, data: ChannelBitsUseEvent):
         self._note_event_received()
         logger.debug(f"Bits cheered by {data.event.user_name}: {data.event.bits}")
@@ -4200,7 +4314,7 @@ class Twitch_API:
                     "source": "twitch",
                 }
                 chatbot_response = chatbot_manager.process_event(
-                    EventType.BITS, bits_data
+                    EventType.BITS, stamp_current(bits_data)
                 )
 
                 if chatbot_response:
@@ -4246,6 +4360,7 @@ class Twitch_API:
                 power_up_type=power_up_type,
             )
 
+    @_bus_handler("cheer")
     async def on_cheer(self, data: ChannelCheerEvent):
         self._note_event_received()
         logger.debug(f"Bits cheered by {data.event.user_name}: {data.event.bits}")
@@ -4341,7 +4456,7 @@ class Twitch_API:
                 "timestamp": alert.timestamp,
                 "source": "twitch",
             }
-            chatbot_response = chatbot_manager.process_event(EventType.BITS, cheer_data)
+            chatbot_response = chatbot_manager.process_event(EventType.BITS, stamp_current(cheer_data))
 
             if chatbot_response:
                 try:
@@ -4369,6 +4484,7 @@ class Twitch_API:
             alert_id=alert.alert_id,
         )
 
+    @_bus_handler("raid", connector="raid")
     async def on_raid(self, data: ChannelRaidEvent):
         self._note_event_received()
         logger.debug(
@@ -4472,7 +4588,7 @@ class Twitch_API:
                 "timestamp": alert.timestamp,
                 "source": "twitch",
             }
-            chatbot_response = chatbot_manager.process_event(EventType.RAID, raid_data)
+            chatbot_response = chatbot_manager.process_event(EventType.RAID, stamp_current(raid_data))
 
             if chatbot_response:
                 try:
@@ -4518,7 +4634,7 @@ class Twitch_API:
         alert.point_cost = int(data.event.reward.cost or 0)
         if _twitch_alerts_enabled():
             alertutils.alert_state_manager.store_completed_alert(
-            alert.alert_id, alert.__dict__
+            alert.alert_id, stamp_current(alert.__dict__)
             )
 
         # No Alert Settings entry: nothing queues. (A template only shows a reward's alert
@@ -4564,6 +4680,7 @@ class Twitch_API:
             _points_chatbot_data(data, alert),
         )
 
+    @_bus_handler("points", connector="points")
     async def on_points(self, data: ChannelPointsCustomRewardRedemptionAddEvent):
         self._note_event_received()
         logger.debug(
@@ -4709,6 +4826,7 @@ class Twitch_API:
             _queue_twitch_alert(alert)
         state["announced"] = level
 
+    @_bus_handler("hype_train_start", connector="hype_train_start")
     async def on_hype_train_start(
         self, data: HypeTrainEvent
     ):  # data.event is HypeTrainBeginEventData
@@ -4733,7 +4851,7 @@ class Twitch_API:
         start_alert.timestamp = current_ts
         if _twitch_alerts_enabled():
             alertutils.alert_state_manager.store_completed_alert(
-                start_alert.alert_id, dict(start_alert.__dict__)
+                start_alert.alert_id, stamp_current(dict(start_alert.__dict__))
             )
         try:
             self._queue_hype_train_level_alerts(data.event, begin=True)
@@ -4800,6 +4918,7 @@ class Twitch_API:
             },
         )
 
+    @_bus_handler("hype_train_progress")
     async def on_hype_train_progress(
         self, data: HypeTrainEvent
     ):
@@ -4876,6 +4995,7 @@ class Twitch_API:
             "all_time_high_level": int(getattr(event, "all_time_high_level", 0) or 0),
         })
 
+    @_bus_handler("hype_train_end", connector="hype_train_end")
     async def on_hype_train_end(
         self, data: HypeTrainEndEvent
     ):  # data.event is HypeTrainEndEventData
@@ -4898,7 +5018,7 @@ class Twitch_API:
         # Store completed alert using AlertStateManager
         if _twitch_alerts_enabled():
             alertutils.alert_state_manager.store_completed_alert(
-            alert.alert_id, alert.__dict__
+            alert.alert_id, stamp_current(alert.__dict__)
             )
         # Optional: if Hype Train End should trigger an OBS alert:
         # alert_processor.ALERT_QUEUE.append(alert)
@@ -5027,6 +5147,7 @@ class Twitch_API:
                 exc_info=True,
             )
 
+    @_bus_handler("poll_begin")
     async def on_poll_begin(self, data):
         """channel.poll.begin — line the local timer up with Twitch's end time."""
         self._note_event_received()
@@ -5035,6 +5156,7 @@ class Twitch_API:
         await asyncio.to_thread(twitch_polls.handle_begin, data.event)
         _emit_connector_event("twitch_poll_begin", _poll_trigger_fields(data.event))
 
+    @_bus_handler("poll_progress")
     async def on_poll_progress(self, data):
         """channel.poll.progress — live vote counts for a Twitch poll."""
         self._note_event_received()
@@ -5042,6 +5164,7 @@ class Twitch_API:
 
         await asyncio.to_thread(twitch_polls.handle_progress, data.event)
 
+    @_bus_handler("poll_end")
     async def on_poll_end(self, data):
         """channel.poll.end — Twitch's final counts; ends the matching chatbot poll."""
         self._note_event_received()
@@ -5138,18 +5261,22 @@ class Twitch_API:
 
         await asyncio.to_thread(twitch_predictions.handle_event, kind, data.event)
 
+    @_bus_handler("prediction_begin")
     async def on_prediction_begin(self, data):
         """channel.prediction.begin — a prediction opened (here or on the Twitch dashboard)."""
         await self._on_prediction("begin", data)
 
+    @_bus_handler("prediction_progress")
     async def on_prediction_progress(self, data):
         """channel.prediction.progress — new bets."""
         await self._on_prediction("progress", data)
 
+    @_bus_handler("prediction_lock")
     async def on_prediction_lock(self, data):
         """channel.prediction.lock — betting closed."""
         await self._on_prediction("lock", data)
 
+    @_bus_handler("prediction_end")
     async def on_prediction_end(self, data):
         """channel.prediction.end — paid out or refunded."""
         await self._on_prediction("end", data)
@@ -5160,15 +5287,19 @@ class Twitch_API:
 
         await asyncio.to_thread(twitch_goals.handle_event, kind, data.event)
 
+    @_bus_handler("goal_begin")
     async def on_goal_begin(self, data):
         await self._on_goal("begin", data)
 
+    @_bus_handler("goal_progress")
     async def on_goal_progress(self, data):
         await self._on_goal("progress", data)
 
+    @_bus_handler("goal_end")
     async def on_goal_end(self, data):
         await self._on_goal("end", data)
 
+    @_bus_handler("ad_break_begin")
     async def on_ad_break_begin(self, data):
         """channel.ad_break.begin — connector trigger (e.g. pause a scene or post a chat message)."""
         self._note_event_received()
@@ -5185,6 +5316,7 @@ class Twitch_API:
             "requester": str(getattr(event, "requester_user_name", "") or ""),
         })
 
+    @_bus_handler("charity_donation")
     async def on_charity_donation(self, data):
         """channel.charity_campaign.donate — a donation to the channel's charity campaign."""
         self._note_event_received()
@@ -5199,6 +5331,7 @@ class Twitch_API:
             "charity_name": str(getattr(event, "charity_name", "") or ""),
         })
 
+    @_bus_handler("charity_progress")
     async def on_charity_progress(self, data):
         """channel.charity_campaign.progress — the campaign total changed."""
         self._note_event_received()
@@ -5221,14 +5354,17 @@ class Twitch_API:
             "moderator": str(getattr(event, "moderator_user_name", "") or ""),
         })
 
+    @_bus_handler("shield_mode_begin")
     async def on_shield_mode_begin(self, data):
         """channel.shield_mode.begin"""
         self._shield_mode(data, True)
 
+    @_bus_handler("shield_mode_end")
     async def on_shield_mode_end(self, data):
         """channel.shield_mode.end"""
         self._shield_mode(data, False)
 
+    @_bus_handler("ban")
     async def on_channel_ban(self, data):
         """channel.ban — a ban or a timeout."""
         self._note_event_received()
@@ -5251,6 +5387,7 @@ class Twitch_API:
             "duration_seconds": duration,
         })
 
+    @_bus_handler("unban")
     async def on_channel_unban(self, data):
         """channel.unban"""
         self._note_event_received()
@@ -5272,22 +5409,27 @@ class Twitch_API:
             "added": added,
         })
 
+    @_bus_handler("vip_add")
     async def on_vip_add(self, data):
         """channel.vip.add"""
         self._role_change("twitch_vip_change", data, True)
 
+    @_bus_handler("vip_remove")
     async def on_vip_remove(self, data):
         """channel.vip.remove"""
         self._role_change("twitch_vip_change", data, False)
 
+    @_bus_handler("moderator_add")
     async def on_moderator_add(self, data):
         """channel.moderator.add"""
         self._role_change("twitch_mod_change", data, True)
 
+    @_bus_handler("moderator_remove")
     async def on_moderator_remove(self, data):
         """channel.moderator.remove"""
         self._role_change("twitch_mod_change", data, False)
 
+    @_bus_handler("shoutout_receive")
     async def on_shoutout_receive(self, data):
         """channel.shoutout.receive — another streamer shouted this channel out."""
         self._note_event_received()
@@ -5298,6 +5440,7 @@ class Twitch_API:
             "viewer_count": int(getattr(event, "viewer_count", 0) or 0),
         })
 
+    @_bus_handler("stream_online", connector="stream_online")
     async def on_stream_online(self, data: StreamOnlineEvent):
         """Twitch EventSub stream.online — Discord go-live + connector hook."""
         self._note_event_received()
@@ -5319,6 +5462,7 @@ class Twitch_API:
         except Exception as e:
             logger.debug("Discord go-live hook failed: %s", e, exc_info=True)
 
+    @_bus_handler("stream_offline", connector="stream_offline")
     async def on_stream_offline(self, data: StreamOfflineEvent):
         """Twitch EventSub stream.offline — reset Discord go-live session state."""
         self._note_event_received()

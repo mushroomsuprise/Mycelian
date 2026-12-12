@@ -79,6 +79,7 @@ _EVENTS: List[Dict[str, Any]] = [
             {"key": "level", "label": "Hype train level", "type": "number"},
             {"key": "total", "label": "Hype train total", "type": "number"},
             {"key": "timestamp", "label": "Timestamp", "type": "number"},
+            {"key": "event_id", "label": "Event id (unique for each incoming event)", "type": "string"},
             {"key": "gif_dir", "label": "GIF directory", "type": "string"},
             {"key": "gif_name", "label": "GIF file name", "type": "string"},
             {"key": "hold_queue_only", "label": "Main overlay holds timing only",
@@ -121,6 +122,7 @@ _EVENTS: List[Dict[str, Any]] = [
             {"key": "duration", "label": "Hold duration (seconds)",
              "type": "number"},
             {"key": "timestamp", "label": "Timestamp", "type": "number"},
+            {"key": "event_id", "label": "Event id (unique for each incoming event)", "type": "string"},
         ],
     },
     {
@@ -347,6 +349,7 @@ _EVENTS: List[Dict[str, Any]] = [
             {"key": "involves_self", "label": "Involves my slot", "type": "boolean"},
             {"key": "receiver_self", "label": "I get the item", "type": "boolean"},
             {"key": "message", "label": "Chat message", "type": "string"},
+            {"key": "event_id", "label": "Event id (unique for each incoming event)", "type": "string"},
         ],
     },
     {
@@ -573,6 +576,7 @@ _EVENTS: List[Dict[str, Any]] = [
             {"key": "goals_done", "label": "Goals done in this game", "type": "number"},
             {"key": "goals_total", "label": "Goals in this game", "type": "number"},
             {"key": "all_goals_done", "label": "Every goal of this game done", "type": "boolean"},
+            {"key": "event_id", "label": "Event id (unique for each incoming event)", "type": "string"},
         ],
     },
     {
@@ -693,6 +697,9 @@ _EVENTS: List[Dict[str, Any]] = [
              "examples": ["text", "action", "highlight"]},
             {"key": "userid", "label": "User ID", "type": "string"},
             {"key": "timestamp", "label": "Timestamp", "type": "number"},
+            {"key": "event_id", "label": "Event id (unique for each incoming event)", "type": "string"},
+            {"key": "platform", "label": "Platform", "type": "string",
+             "examples": ["twitch", "kick", "youtube"]},
         ],
     },
     {
