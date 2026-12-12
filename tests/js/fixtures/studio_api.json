@@ -1760,6 +1760,64 @@
      "text": ""
     }
    },
+   "archipelago_feed": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "ap_add",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "Show the room's messages",
+    "source": {
+     "events": [
+      "archipelago_message"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
    "audio": {
     "actions": [
      {
@@ -4115,6 +4173,9 @@
    "ad_countdown": [
     "ad_schedule_update"
    ],
+   "archipelago_feed": [
+    "archipelago_message"
+   ],
    "bar_race": [
     "minigame_update"
    ],
@@ -4180,6 +4241,7 @@
   },
   "default_targets": {
    "ad_countdown": "ad_countdown_show",
+   "archipelago_feed": "ap_add",
    "audio": "play_media",
    "bar_race": "bar_race_show",
    "cam_frame": "frame_pulse",
@@ -5010,6 +5072,96 @@
       "key": "connected",
       "label": "Monitor connected",
       "type": "boolean"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Each line of your Archipelago multiworld room's console (Settings \u2192 Archipelago): items found and sent, hints, goals, chat and more. Item fields are empty for other kinds of messages.",
+    "event": "archipelago_message",
+    "label": "Archipelago message",
+    "payload": [
+     {
+      "examples": [
+       "Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)"
+      ],
+      "key": "text",
+      "label": "Whole line",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "item",
+       "self_item",
+       "hint",
+       "goal",
+       "chat",
+       "join",
+       "countdown",
+       "server",
+       "cheat"
+      ],
+      "key": "category",
+      "label": "Kind of message",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Mossling"
+      ],
+      "key": "sender",
+      "label": "Player who found it (or who spoke)",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Brightcap"
+      ],
+      "key": "receiver",
+      "label": "Player who gets the item",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Glowberry Tonic"
+      ],
+      "key": "item",
+      "label": "Item",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "progression",
+       "useful",
+       "filler",
+       "trap"
+      ],
+      "key": "item_class",
+      "label": "Item class",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Mossy Hollow Chest"
+      ],
+      "key": "location",
+      "label": "Location",
+      "type": "string"
+     },
+     {
+      "key": "involves_self",
+      "label": "Involves my slot",
+      "type": "boolean"
+     },
+     {
+      "key": "receiver_self",
+      "label": "I get the item",
+      "type": "boolean"
+     },
+     {
+      "key": "message",
+      "label": "Chat message",
+      "type": "string"
      }
     ]
    },
@@ -8241,6 +8393,14 @@
     "label": "Heart rate"
    },
    {
+    "color": "#c084fc",
+    "events": [
+     "archipelago_message"
+    ],
+    "id": "archipelago",
+    "label": "Archipelago"
+   },
+   {
     "color": "#eab308",
     "events": [
      "minigame_update",
@@ -8651,6 +8811,7 @@
   ],
   "starting_rule_labels": {
    "ad_countdown": "Count down to ads",
+   "archipelago_feed": "Show the room's messages",
    "bar_race": "Show the bits race",
    "cam_frame": "Pulse on every alert",
    "confetti": "Confetti for winners",
@@ -8683,6 +8844,428 @@
      "description": "Counts down to the next ad, then through the break, from an ad schedule update.",
      "id": "ad_countdown_show",
      "label": "Show the ad countdown",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
+   "archipelago_feed": [
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "",
+     "description": "Adds the Archipelago message as a line, if the block's message settings let it through. Use with Archipelago message.",
+     "id": "ap_add",
+     "label": "Add a line",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Removes every line.",
+     "id": "ap_clear",
+     "label": "Clear the console",
      "options": [],
      "units": []
     },
@@ -28050,6 +28633,96 @@
    },
    {
     "alert_system": "either",
+    "description": "Each line of your Archipelago multiworld room's console (Settings \u2192 Archipelago): items found and sent, hints, goals, chat and more. Item fields are empty for other kinds of messages.",
+    "event": "archipelago_message",
+    "label": "Archipelago message",
+    "payload": [
+     {
+      "examples": [
+       "Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)"
+      ],
+      "key": "text",
+      "label": "Whole line",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "item",
+       "self_item",
+       "hint",
+       "goal",
+       "chat",
+       "join",
+       "countdown",
+       "server",
+       "cheat"
+      ],
+      "key": "category",
+      "label": "Kind of message",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Mossling"
+      ],
+      "key": "sender",
+      "label": "Player who found it (or who spoke)",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Brightcap"
+      ],
+      "key": "receiver",
+      "label": "Player who gets the item",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Glowberry Tonic"
+      ],
+      "key": "item",
+      "label": "Item",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "progression",
+       "useful",
+       "filler",
+       "trap"
+      ],
+      "key": "item_class",
+      "label": "Item class",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "Mossy Hollow Chest"
+      ],
+      "key": "location",
+      "label": "Location",
+      "type": "string"
+     },
+     {
+      "key": "involves_self",
+      "label": "Involves my slot",
+      "type": "boolean"
+     },
+     {
+      "key": "receiver_self",
+      "label": "I get the item",
+      "type": "boolean"
+     },
+     {
+      "key": "message",
+      "label": "Chat message",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
     "description": "Fired when Instant replay saves the OBS replay buffer (or replays the last save). Video address plays the saved clip from Mycelian's overlay server.",
     "event": "instant_replay",
     "label": "Instant replay",
@@ -34155,6 +34828,47 @@
     "show_bar",
     "warn_format"
    ],
+   "archipelago_feed": [
+    "ap_animation",
+    "ap_effect_color",
+    "ap_entrance_color",
+    "ap_filler_color",
+    "ap_hide_traps",
+    "ap_line_format",
+    "ap_line_lifetime_s",
+    "ap_location_color",
+    "ap_max_lines",
+    "ap_min_class",
+    "ap_newest",
+    "ap_only_mine",
+    "ap_player_color",
+    "ap_progression_bold",
+    "ap_progression_color",
+    "ap_row_alt_background",
+    "ap_row_background",
+    "ap_row_gap",
+    "ap_row_padding",
+    "ap_row_radius",
+    "ap_self_color",
+    "ap_separator",
+    "ap_separator_color",
+    "ap_separator_width",
+    "ap_show_chat",
+    "ap_show_cheats",
+    "ap_show_countdown",
+    "ap_show_goals",
+    "ap_show_hints",
+    "ap_show_items",
+    "ap_show_joins",
+    "ap_show_location",
+    "ap_show_self_items",
+    "ap_show_server",
+    "ap_show_time",
+    "ap_text_effect",
+    "ap_trap_color",
+    "ap_useful_color",
+    "ap_wrap"
+   ],
    "audio": [
     "fade_in_ms",
     "fade_out_ms",
@@ -34515,6 +35229,46 @@
    "alert_type",
    "angle",
    "animate_bars",
+   "ap_animation",
+   "ap_effect_color",
+   "ap_entrance_color",
+   "ap_filler_color",
+   "ap_hide_traps",
+   "ap_line_format",
+   "ap_line_lifetime_s",
+   "ap_location_color",
+   "ap_max_lines",
+   "ap_min_class",
+   "ap_newest",
+   "ap_only_mine",
+   "ap_player_color",
+   "ap_preset",
+   "ap_progression_bold",
+   "ap_progression_color",
+   "ap_row_alt_background",
+   "ap_row_background",
+   "ap_row_gap",
+   "ap_row_padding",
+   "ap_row_radius",
+   "ap_self_color",
+   "ap_separator",
+   "ap_separator_color",
+   "ap_separator_width",
+   "ap_show_chat",
+   "ap_show_cheats",
+   "ap_show_countdown",
+   "ap_show_goals",
+   "ap_show_hints",
+   "ap_show_items",
+   "ap_show_joins",
+   "ap_show_location",
+   "ap_show_self_items",
+   "ap_show_server",
+   "ap_show_time",
+   "ap_text_effect",
+   "ap_trap_color",
+   "ap_useful_color",
+   "ap_wrap",
    "artist_color",
    "audio_fade_in_ms",
    "audio_fade_out_ms",

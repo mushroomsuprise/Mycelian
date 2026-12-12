@@ -511,6 +511,12 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
     "viewer_queue": [_target("viewer_queue_show", "Show the viewer queue", "Paints the queue from a viewer queue update.")],
     "ad_countdown": [_target("ad_countdown_show", "Show the ad countdown",
                              "Counts down to the next ad, then through the break, from an ad schedule update.")],
+    "archipelago_feed": [
+        _target("ap_add", "Add a line",
+                "Adds the Archipelago message as a line, if the block's message settings let it through. "
+                "Use with Archipelago message."),
+        _target("ap_clear", "Clear the console", "Removes every line.", accepts="trigger"),
+    ],
     "live_chart": [
         _target("chart_add", "Add a point", "Plots this rule's number at the current time.", amount="number", describe="Plot {amount}"),
         _target("chart_clear", "Clear the chart", "Removes every point.", accepts="trigger"),
@@ -621,6 +627,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "bar_race": "bar_race_show",
     "plinko": "plinko_show",
     "live_chart": "chart_add",
+    "archipelago_feed": "ap_add",
     "viewer_queue": "viewer_queue_show",
     "ad_countdown": "ad_countdown_show",
     "cam_frame": "frame_pulse",
@@ -645,6 +652,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "bar_race": ["minigame_update"],
     "plinko": ["minigame_update"],
     "live_chart": ["heart_rate_update"],
+    "archipelago_feed": ["archipelago_message"],
     "viewer_queue": ["viewer_queue_update"],
     "ad_countdown": ["ad_schedule_update"],
     "now_playing": ["spotify_data_update"],
@@ -652,7 +660,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 }
 
 BLOCK_TYPES = (
-    "ad_countdown", "audio", "bar_race", "cam_frame", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
+    "ad_countdown", "archipelago_feed", "audio", "bar_race", "cam_frame", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
     "emote_rain", "game_panel", "gradient", "image", "instant_replay", "leaderboard", "list", "live_chart", "marble_race", "marquee", "now_playing",
     "plinko", "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "stat_card", "subathon_timer",
     "text", "timer", "train_meter", "trivia", "video", "viewer_queue", "wheel",
@@ -1078,6 +1086,7 @@ STARTING_RULE_LABELS: Dict[str, str] = {
     "viewer_queue": "Show the viewer queue",
     "ad_countdown": "Count down to ads",
     "live_chart": "Plot my heart rate",
+    "archipelago_feed": "Show the room's messages",
     "stat_card": "Show the statistic",
     "data_display": "Latest alert's name",
     "game_panel": "Show the game",
@@ -2358,6 +2367,7 @@ SOURCE_CATEGORIES: List[Dict[str, Any]] = [
      "events": ["new-message", "chat_add_message", "message_moderation", "chat_display_banner"]},
     {"id": "music", "label": "Spotify & songs", "color": "#1db954", "events": ["spotify_data_update", "song_requests_update"]},
     {"id": "heart", "label": "Heart rate", "color": "#f43f5e", "events": ["heart_rate_update"]},
+    {"id": "archipelago", "label": "Archipelago", "color": "#c084fc", "events": ["archipelago_message"]},
     {"id": "community", "label": "Chatbot games & Q&A", "color": "#eab308",
      "events": ["minigame_update", "qa_update", "viewer_queue_update", "giveaway_start", "giveaway_entry",
                 "giveaway_stop", "giveaway_clear", "giveaway_sync", "giveaway_winner"]},

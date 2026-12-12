@@ -263,6 +263,21 @@
             empty_text: "Type {command} to get in line", accent_color: "#38bdf8", font_size: 24, color: "#ffffff", font_family: "Arial" },
         ad_countdown: { warn_format: "Ad break in {time}", break_format: "Ads playing · back in {time}", show_bar: true,
             accent_color: "#f59e0b", font_size: 26, color: "#ffffff", font_family: "Arial" },
+        archipelago_feed: {
+            ap_preset: "text_client",
+            ap_show_items: true, ap_show_self_items: true, ap_show_hints: true, ap_show_goals: true,
+            ap_show_countdown: true, ap_show_chat: false, ap_show_joins: false, ap_show_server: false,
+            ap_show_cheats: false, ap_only_mine: false, ap_min_class: "all", ap_hide_traps: false,
+            ap_line_format: "client", ap_show_location: true, ap_show_time: false, ap_max_lines: 10,
+            ap_newest: "bottom", ap_line_lifetime_s: 0, ap_animation: "slide", ap_wrap: true,
+            ap_row_padding: 4, ap_row_gap: 0, ap_row_radius: 0, ap_row_background: "", ap_row_alt_background: "",
+            ap_separator: true, ap_separator_color: "#1b2a4a", ap_separator_width: 2,
+            ap_text_effect: "none", ap_effect_color: "#000000",
+            ap_self_color: "#ee00ee", ap_player_color: "#fafad2", ap_progression_color: "#af99ef",
+            ap_useful_color: "#6d8be8", ap_filler_color: "#00eeee", ap_trap_color: "#fa8072",
+            ap_location_color: "#00ff7f", ap_entrance_color: "#6495ed", ap_progression_bold: false,
+            font_size: 22, color: "#ffffff", font_family: "Arial", background_color: "rgba(0,0,0,0.85)"
+        },
         live_chart: { chart_title: "Heart rate", chart_style: "area", window_s: 300, value_format: "{value} BPM",
             show_minmax: true, y_min: "", y_max: "", accent_color: "#f43f5e", font_size: 22, color: "#ffffff", font_family: "Arial" },
         cam_frame: { frame_style: "neon", frame_width: 8, frame_radius: 18, frame_color: "#a855f7", react_color: "#facc15",
@@ -483,6 +498,7 @@
         bar_race: { w: 640, h: 300 },
         plinko: { w: 620, h: 680 },
         live_chart: { w: 420, h: 180 },
+        archipelago_feed: { w: 760, h: 300 },
         viewer_queue: { w: 380, h: 340 },
         ad_countdown: { w: 420, h: 90 },
         cam_frame: { w: 640, h: 360 },
@@ -928,6 +944,83 @@
               tooltip: "A bar that shows the time left" },
             { key: "accent_color", label: "Bar color", type: "color", tooltip: "Color of the time-left bar before the ad (it turns green during the ad)" }
         ].concat(TEXT_STYLE_SCHEMA),
+        archipelago_feed: [
+            { key: "ap_preset", label: "Look", type: "select",
+              options: [{ value: "text_client", label: "Text Client" }, { value: "clean", label: "Clean" },
+                  { value: "cards", label: "Cards" }, { value: "outline", label: "Outline only" }],
+              tooltip: "Fills in the row, background and text settings for a ready-made look. Change any of them afterwards." },
+            { key: "ap_newest", label: "Newest message at", type: "select",
+              options: [{ value: "bottom", label: "Bottom (like the Text Client)" }, { value: "top", label: "Top" }],
+              tooltip: "Where new lines appear. Older lines move away from it and drop off past Max lines." },
+            { key: "ap_max_lines", label: "Max lines", type: "number", min: 1, max: 200,
+              tooltip: "How many lines show at once. The oldest line goes when a new one arrives." },
+            { key: "ap_line_format", label: "Item line", type: "select",
+              options: [{ value: "client", label: "Mossling sent Glowberry Tonic to Brightcap" }, { value: "arrow", label: "Mossling \u2192 Glowberry Tonic \u2192 Brightcap" },
+                  { value: "receiver", label: "Brightcap got Glowberry Tonic from Mossling" }],
+              tooltip: "How a sent item reads. Items players find for themselves read \u201cfound their\u201d." },
+            { key: "ap_show_location", label: "Show where it was found", type: "checkbox",
+              tooltip: "Adds the location after the item, like (Mossy Hollow Chest)" },
+            { key: "ap_show_time", label: "Show the time", type: "checkbox", tooltip: "Adds the time (hh:mm) before each line" },
+            { key: "ap_line_lifetime_s", label: "Remove lines after (seconds)", type: "number", min: 0, max: 86400,
+              tooltip: "Each line fades out after this many seconds. 0 keeps lines until newer ones push them out." },
+            { key: "ap_wrap", label: "Wrap long lines", type: "checkbox",
+              tooltip: "Off: each message stays on one line and is cut off with \u2026" },
+            { key: "ap_show_items", label: "Items sent to other players", type: "checkbox",
+              tooltip: "Mossling sent Glowberry Tonic to Brightcap" },
+            { key: "ap_show_self_items", label: "Items players find for themselves", type: "checkbox",
+              tooltip: "Mossling found their Copper Compass" },
+            { key: "ap_show_hints", label: "Hints", type: "checkbox",
+              tooltip: "Hints that involve your slot (the server only sends those to you)" },
+            { key: "ap_show_goals", label: "Goals, releases and collects", type: "checkbox",
+              tooltip: "A player finishes their goal, releases or collects their items" },
+            { key: "ap_show_countdown", label: "Countdowns", type: "checkbox", tooltip: "The !countdown before a race" },
+            { key: "ap_show_chat", label: "Chat", type: "checkbox", tooltip: "What players type in the room" },
+            { key: "ap_show_joins", label: "Players joining and leaving", type: "checkbox",
+              tooltip: "Clients connecting and disconnecting (including Mycelian itself)" },
+            { key: "ap_show_server", label: "Server messages", type: "checkbox",
+              tooltip: "Server notices, command results and tag changes" },
+            { key: "ap_show_cheats", label: "Admin item gifts", type: "checkbox",
+              tooltip: "Items an admin sends with !getitem or the server console" },
+            { key: "ap_only_mine", label: "Only items involving me", type: "checkbox",
+              tooltip: "Only items you send or receive (your slot from Settings \u2192 Archipelago)" },
+            { key: "ap_min_class", label: "Items to show", type: "select",
+              options: [{ value: "all", label: "Every item" }, { value: "useful", label: "Useful and progression" },
+                  { value: "progression", label: "Progression only" }],
+              tooltip: "Hide filler (and useful) items to keep to the important finds" },
+            { key: "ap_hide_traps", label: "Hide traps", type: "checkbox", tooltip: "Hide trap items" },
+            { key: "ap_self_color", label: "My name", type: "color", tooltip: "Your slot's name (magenta in the Text Client)" },
+            { key: "ap_player_color", label: "Other players", type: "color", tooltip: "Everyone else's names" },
+            { key: "ap_progression_color", label: "Progression items", type: "color",
+              tooltip: "Items needed to progress (purple in the Text Client). Also priority hints." },
+            { key: "ap_progression_bold", label: "Bold progression items", type: "checkbox",
+              tooltip: "Makes progression items stand out" },
+            { key: "ap_useful_color", label: "Useful items", type: "color", tooltip: "Useful but not required items" },
+            { key: "ap_filler_color", label: "Filler items", type: "color", tooltip: "Everything else" },
+            { key: "ap_trap_color", label: "Traps", type: "color", tooltip: "Trap items. Also hints marked avoid." },
+            { key: "ap_location_color", label: "Locations", type: "color", tooltip: "Where an item was found. Also found hints." },
+            { key: "ap_entrance_color", label: "Entrances", type: "color", tooltip: "Entrances named in hints" },
+            { key: "ap_text_effect", label: "Text effect", type: "select",
+              options: [{ value: "none", label: "None" }, { value: "shadow", label: "Drop shadow" },
+                  { value: "outline", label: "Outline" }, { value: "glow", label: "Glow" }],
+              tooltip: "Helps the text read over a busy game without a background" },
+            { key: "ap_effect_color", label: "Effect color", type: "color", tooltip: "Color of the shadow, outline or glow" },
+            { key: "ap_row_background", label: "Line background", type: "color", tooltip: "Fill behind each line. Empty for none." },
+            { key: "ap_row_alt_background", label: "Every other line", type: "color",
+              tooltip: "A second fill for every other line (stripes). Empty uses Line background." },
+            { key: "ap_row_padding", label: "Line padding (px)", type: "number", min: 0, max: 200, tooltip: "Space inside each line" },
+            { key: "ap_row_gap", label: "Space between lines (px)", type: "number", min: 0, max: 200, tooltip: "Gap between lines" },
+            { key: "ap_row_radius", label: "Line corners (px)", type: "number", min: 0, max: 400, tooltip: "Rounds each line's corners" },
+            { key: "ap_separator", label: "Separator lines", type: "checkbox", tooltip: "A thin line under each message" },
+            { key: "ap_separator_color", label: "Separator color", type: "color", tooltip: "Color of the separator lines" },
+            { key: "ap_separator_width", label: "Separator width (px)", type: "number", min: 0, max: 40,
+              tooltip: "Thickness of the separator lines" },
+            { key: "border_radius", label: "Corner radius", type: "number", min: 0, max: 400,
+              tooltip: "Rounds the block's corners in pixels" },
+            { key: "ap_animation", label: "New line animation", type: "select",
+              options: [{ value: "none", label: "None" }, { value: "fade", label: "Fade in" },
+                  { value: "slide", label: "Slide in" }, { value: "pop", label: "Pop" }],
+              tooltip: "How a new line appears" }
+        ].concat(TEXT_STYLE_SCHEMA),
         live_chart: [
             { key: "chart_title", label: "Title", type: "text", tooltip: "Small heading on the left. Empty hides it." },
             { key: "chart_style", label: "Chart type", type: "select",
@@ -1336,6 +1429,22 @@
             settings: [["Options", ["vq_rows", "show_notes", "hide_closed"]]], groups: pgText(["accent_color"]) },
         ad_countdown: { content: ["warn_format", "break_format"],
             settings: [["Options", ["show_bar"]]], groups: pgText(["accent_color"]) },
+        archipelago_feed: {
+            settings: [
+                ["Lines", ["ap_newest", "ap_max_lines", "ap_line_format", "ap_show_location", "ap_show_time",
+                    "ap_line_lifetime_s", "ap_wrap"]],
+                ["Messages to show", ["ap_show_items", "ap_show_self_items", "ap_show_hints", "ap_show_goals",
+                    "ap_show_countdown", "ap_show_chat", "ap_show_joins", "ap_show_server", "ap_show_cheats"]],
+                ["Which items", ["ap_only_mine", "ap_min_class", "ap_hide_traps"]]],
+            groups: [
+                ["Look", ["ap_preset"]],
+                ["Text", PG_TEXT.concat(["ap_text_effect", "ap_effect_color"])],
+                ["Alignment & spacing", PG_ALIGN],
+                ["Player & item colors", ["ap_self_color", "ap_player_color", "ap_progression_color", "ap_progression_bold",
+                    "ap_useful_color", "ap_filler_color", "ap_trap_color", "ap_location_color", "ap_entrance_color"]],
+                ["Lines & background", ["background_color", "border_radius", "ap_row_background", "ap_row_alt_background",
+                    "ap_row_padding", "ap_row_gap", "ap_row_radius", "ap_separator", "ap_separator_color", "ap_separator_width"]],
+                ["Animation", ["ap_animation"]]] },
         live_chart: { content: ["chart_title", "value_format"],
             groups: pgText(["accent_color"], [["Chart", ["chart_style", "window_s", "y_min", "y_max", "show_minmax"]]]) },
         cam_frame: { content: ["frame_label"], groups: [
@@ -1473,6 +1582,7 @@
         bar_race: "Bits race",
         plinko: "Plinko",
         live_chart: "Live chart",
+        archipelago_feed: "Archipelago console",
         viewer_queue: "Viewer queue",
         ad_countdown: "Ad countdown",
         cam_frame: "Cam frame",
@@ -1507,7 +1617,7 @@
         { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
         { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "game_panel"] },
         { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race"] },
-        { group: "Chat & community", types: ["list", "viewer_queue", "qa_card", "song_queue", "credits"] },
+        { group: "Chat & community", types: ["list", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
         { group: "Layout", types: ["container", "shape", "divider", "gradient", "cam_frame"] }
     ];
     var stagePreviewIntervals = [];
@@ -4463,6 +4573,7 @@
         now_playing: { bar_color: true },
         game_panel: { bar_color: true, goal_bar_color: true },
         list: { row_background: true },
+        archipelago_feed: { ap_row_background: true, ap_row_alt_background: true },
         divider: { color: true }
     };
     var SOLID_ONLY_TYPES = { qr: true };
@@ -7420,6 +7531,10 @@
             paintLiveChartPreview(node, el);
             return;
         }
+        if (el.type === "archipelago_feed") {
+            paintArchipelagoPreview(node, el);
+            return;
+        }
         if (el.type === "cam_frame") {
             paintCamFramePreview(node, el);
             return;
@@ -7738,6 +7853,38 @@
     }
 
     /* Live chart: a sample line; the overlay plots its feed's numbers. */
+    /* Drawn by archipelago_feed.js, the same code the overlay uses, with sample lines. */
+    function paintArchipelagoPreview(node, el) {
+        var AP = window.SporeArchipelagoFeed;
+        if (!AP) {
+            node.textContent = "Archipelago console";
+            return;
+        }
+        AP.ensureStyles(document);
+        var props = el.props || {};
+        var cfg = AP.config(function (key) { return props[key]; });
+        node.classList.add("spore-archipelago_feed");
+        node.style.display = "flex";
+        node.style.flexDirection = "column";
+        node.style.overflow = "hidden";
+        AP.applyVars(node, cfg);
+        AP.fill(node, AP.SAMPLES, cfg);
+        var rows = node.querySelector(".spore-ap-rows");
+        if (rows && !rows.children.length) {
+            rows.textContent = "No sample lines match these message settings.";
+            rows.style.opacity = "0.6";
+        }
+        node.title = "Preview shows sample lines. The overlay shows your room's messages (Settings \u2192 Archipelago).";
+    }
+
+    function applyArchipelagoPreset(el, name) {
+        var AP = window.SporeArchipelagoFeed;
+        var preset = AP && AP.PRESETS && AP.PRESETS[name];
+        if (!preset) { return; }
+        el.props = el.props || {};
+        Object.keys(preset.props).forEach(function (k) { el.props[k] = preset.props[k]; });
+    }
+
     function paintLiveChartPreview(node, el) {
         var p = el.props || {};
         var accent = p.accent_color || "#a855f7";
@@ -16078,7 +16225,7 @@
                     el.type === "instant_replay" || el.type === "song_queue" ||
                     el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" || el.type === "plinko" ||
                     el.type === "live_chart" || el.type === "cam_frame" || el.type === "viewer_queue" || el.type === "ad_countdown" ||
-                    el.type === "poll" || el.type === "prediction") {
+                    el.type === "archipelago_feed" || el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
                 applyWidgetVerticalAlign(node, el);
             }
@@ -17316,7 +17463,13 @@
             } else {
                 el.props[entry.key] = ctrl.value;
             }
+            var lookPicked = el.type === "archipelago_feed" && entry.key === "ap_preset";
+            if (lookPicked) { applyArchipelagoPreset(el, ctrl.value); }
             propChange(function () {});
+            if (lookPicked) {
+                // The look changed other fields; show their new values.
+                renderProperties();
+            }
             if (el.type === "clock" && entry.key === "timezone") {
                 // The offset field only exists while timezone is "offset".
                 renderProperties();
@@ -19205,7 +19358,7 @@
        after a follow or sub makes no sense, so those two starter recipes aren't offered. */
     var RULE_DRIVEN_WIDGETS = ["poll", "prediction", "now_playing", "emote_rain", "train_meter", "leaderboard",
         "subathon_timer", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue",
-        "viewer_queue", "ad_countdown", "live_chart", "list"];
+        "viewer_queue", "ad_countdown", "live_chart", "list", "archipelago_feed"];
     var RULE_SHOW_RECIPES = ["show_follow", "show_sub"];
 
     /* A line under a recipe's name: what it does and when ("Add to the counter · on follow alerts"). */
@@ -19896,7 +20049,7 @@
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
                     type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
                     type === "bar_race" || type === "plinko" || type === "instant_replay" || type === "song_queue" ||
-                    type === "cam_frame" || type === "viewer_queue" || type === "ad_countdown") {
+                    type === "cam_frame" || type === "viewer_queue" || type === "ad_countdown" || type === "archipelago_feed") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "live_chart") {
                 var chartFeed = newFeedFor(el, {});

@@ -24,6 +24,7 @@ dependencies = [
     "requests>=2.32.3",
     "twitchapi>=4.5.0",
     "websocket-client>=1.8.0",
+    "websockets>=14.0",
     "gevent>=25.5.1",
     "pynput>=1.7.7",
     "pystray>=0.19.5",

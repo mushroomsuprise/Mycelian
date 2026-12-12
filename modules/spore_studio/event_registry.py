@@ -326,6 +326,30 @@ _EVENTS: List[Dict[str, Any]] = [
         ],
     },
     {
+        "event": "archipelago_message",
+        "label": "Archipelago message",
+        "alert_system": "either",
+        "description": (
+            "Each line of your Archipelago multiworld room's console (Settings → Archipelago): items "
+            "found and sent, hints, goals, chat and more. Item fields are empty for other kinds of messages."
+        ),
+        "payload": [
+            {"key": "text", "label": "Whole line", "type": "string",
+             "examples": ["Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)"]},
+            {"key": "category", "label": "Kind of message", "type": "string",
+             "examples": ["item", "self_item", "hint", "goal", "chat", "join", "countdown", "server", "cheat"]},
+            {"key": "sender", "label": "Player who found it (or who spoke)", "type": "string", "examples": ["Mossling"]},
+            {"key": "receiver", "label": "Player who gets the item", "type": "string", "examples": ["Brightcap"]},
+            {"key": "item", "label": "Item", "type": "string", "examples": ["Glowberry Tonic"]},
+            {"key": "item_class", "label": "Item class", "type": "string",
+             "examples": ["progression", "useful", "filler", "trap"]},
+            {"key": "location", "label": "Location", "type": "string", "examples": ["Mossy Hollow Chest"]},
+            {"key": "involves_self", "label": "Involves my slot", "type": "boolean"},
+            {"key": "receiver_self", "label": "I get the item", "type": "boolean"},
+            {"key": "message", "label": "Chat message", "type": "string"},
+        ],
+    },
+    {
         "event": "instant_replay",
         "label": "Instant replay",
         "alert_system": "either",

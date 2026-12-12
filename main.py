@@ -650,6 +650,13 @@ if __name__ == "__main__":
 
             service_manager.register("heart_rate", _start_heart_rate, priority=8)
 
+            def _start_archipelago():
+                from modules.archipelago_service import start_archipelago_service
+
+                start_archipelago_service()
+
+            service_manager.register("archipelago", _start_archipelago, priority=8)
+
             def _start_ad_manager():
                 from modules.ad_manager import get_ad_manager
 

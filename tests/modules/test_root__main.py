@@ -792,6 +792,7 @@ def test_startup_registers_services_by_priority(startup):
         ("discord", 7, True),
         ("obs", 5, False),
         ("heart_rate", 8, False),
+        ("archipelago", 8, False),
         ("ad_manager", 8, False),
         ("kick", 7, False),
         ("connection_monitor", 8, False),

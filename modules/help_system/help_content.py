@@ -485,7 +485,7 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         title='Blocks Reference',
         category=HelpCategory.SPORE_STUDIO,
         summary='Every block in the Add panel, grouped as the panel groups them: what it does, its Content settings, the rule it starts with, its recipes and actions',
-        keywords=['instant replay', 'replay buffer', 'emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'q&a card', 'questions', 'trivia', 'marble race', 'bits race', 'plinko', 'mini-games', 'live chart', 'chart', 'graph', 'cam frame', 'webcam frame', 'camera border', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio', 'add panel', 'starting rule', 'recipes', 'rules', 'start from a recipe', 'actions', 'burst confetti', 'game panel', 'data display', 'layer group'],
+        keywords=['instant replay', 'replay buffer', 'emote rain', 'emotes', 'subathon', 'subathon timer', 'shoutout', 'raid shoutout', 'q&a card', 'questions', 'trivia', 'marble race', 'bits race', 'plinko', 'mini-games', 'live chart', 'chart', 'graph', 'cam frame', 'webcam frame', 'camera border', 'leaderboard', 'top cheerers', 'credits', 'end credits', 'train meter', 'hype train', 'sub train', 'follow train', 'widget', 'blocks', 'list', 'wheel', 'qr', 'embed', 'now playing', 'stat card', 'poll', 'progress bar', 'confetti', 'highlight', 'spore studio', 'add panel', 'starting rule', 'recipes', 'rules', 'start from a recipe', 'actions', 'burst confetti', 'game panel', 'data display', 'layer group', 'archipelago', 'archipelago console', 'multiworld'],
         related_topics=['spore_studio_design', 'spore_studio_examples', 'spore_studio_counters', 'spore_studio_data_feed', 'spore_studio_data_sources', 'spore_studio_bindings', 'spore_studio_advanced_js'],
     ),
     'spore_studio_bindings': HelpTopic(
@@ -644,6 +644,15 @@ HELP_TOPICS: Dict[str, HelpTopic] = {
         summary='Show your live BPM on stream, use it in chat and react to it with connectors.',
         keywords=['heart rate', 'bpm', 'pulsoid', 'hyperate', 'pulse', 'watch', 'chest strap'],
         related_topics=['spore_studio_data_feed', 'connector_triggers', 'chatbot_variables'],
+    ),
+    'archipelago': HelpTopic(
+        id='archipelago',
+        title='Archipelago (multiworld console)',
+        category=HelpCategory.SETTINGS,
+        summary="Show your Archipelago room's console on stream: who found which item for whom, hints and goals.",
+        keywords=['archipelago', 'multiworld', 'randomizer', 'rando', 'ap', 'item feed', 'text client', 'slot',
+                  'room', 'archipelago.gg', 'hints', 'items'],
+        related_topics=['spore_studio_widgets', 'spore_studio_data_feed', 'settings_overview'],
     ),
     'games_tracker': HelpTopic(
         id='games_tracker',

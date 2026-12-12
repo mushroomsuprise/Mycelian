@@ -100,6 +100,13 @@
             tip: "A ranked list of your top supporters by bits, gift subs, subs, donations, raids, chat messages, redeems or watch streaks.",
             synonyms: ["top", "rank", "ranking", "top cheerers", "top gifters", "scoreboard", "mvp", "best"]
         },
+        archipelago_feed: {
+            description: "Your Archipelago room's console: items found and sent.",
+            tip: "Shows who found which item for whom in your Archipelago multiworld, like the Text Client, plus hints, goals "
+                + "and chat if you want them. Set up your room in Settings \u2192 Archipelago.",
+            synonyms: ["archipelago", "multiworld", "randomizer", "rando", "ap", "items", "item feed", "item log", "text client",
+                "console", "log", "sent", "found", "hints"]
+        },
         live_chart: {
             description: "A live line chart, like heart rate.",
             tip: "Draws a live number over time as a line, area or bar chart, like your heart rate.",
@@ -397,6 +404,17 @@
                 return c(20, y, 5.5, "", FILL(row[0])) + t(20, y + 2.6, 7, "", String(i + 1), MID + HEAVY + FILL("#1f2937")) +
                     r(31, y - 2.5, row[1], 5, 2.5, "bt-fg", ' opacity="' + (0.75 - i * 0.15) + '"') +
                     t(106, y + 3, 8, "bt-mute", row[2], END + BOLD);
+            }).join("");
+        },
+        archipelago_feed: function () {
+            var rows = [["#ee00ee", 22, "#00eeee", 26, "#00ff7f", 30], ["#fafad2", 18, "#af99ef", 30, "#00ff7f", 24],
+                ["#ee00ee", 20, "#6d8be8", 22, "#00ff7f", 34]];
+            return r(12, 8, 96, 44, 4, "", FILL("#0b0f1a")) + rows.map(function (row, i) {
+                var y = 13 + i * 13;
+                var x2 = 17 + row[1] + 3, x3 = x2 + row[3] + 3;
+                return r(17, y, row[1], 5, 2, "", FILL(row[0])) + r(x2, y, row[3], 5, 2, "", FILL(row[2])) +
+                    r(x3, y, Math.min(row[5], 104 - x3), 5, 2, "", FILL(row[4]) + ' opacity="0.8"') +
+                    r(12, y + 9, 96, 1, 0, "", FILL("#1b2a4a"));
             }).join("");
         },
         live_chart: function () {

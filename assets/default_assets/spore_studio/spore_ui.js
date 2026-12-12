@@ -109,7 +109,8 @@
         counter: "hash", progress_bar: "progress", data_display: "braces", game_panel: "gamepad",
         emote_rain: "smile", subathon_timer: "hourglass", train_meter: "train", leaderboard: "trophy",
         credits: "scroll", shoutout_card: "megaphone", instant_replay: "film", song_queue: "music", qa_card: "question", qa_queue: "question", trivia: "question",
-        marble_race: "dice", bar_race: "flag", plinko: "plinko", live_chart: "chart", cam_frame: "camframe", viewer_queue: "list", ad_countdown: "timer"
+        marble_race: "dice", bar_race: "flag", plinko: "plinko", live_chart: "chart", cam_frame: "camframe", viewer_queue: "list", ad_countdown: "timer",
+        archipelago_feed: "globe"
     };
 
     function icon(name, extraClass) {

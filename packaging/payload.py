@@ -46,12 +46,13 @@ TEMPLATE_STEMS = (
     "stream_health",
     "queue_dock",
     "ads_dock",
+    "archipelago",
 )
 
 # Spore Studio sidecars shipped with their built-in templates (needed to open them in
 # Spore Studio and, for poll, to list the overlay in Chatbot -> Polls).
 SPORE_SIDECARS = ("bitcounter", "giveaway", "poll", "steam_achievements", "predictions",
-                  "starting_soon", "be_right_back", "stream_ending")
+                  "starting_soon", "be_right_back", "stream_ending", "archipelago")
 
 # Directories copied in full on every install (Inno ``ignoreversion``).
 ALWAYS_DIRS = (

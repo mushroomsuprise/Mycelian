@@ -1,0 +1,463 @@
+{
+    "template_name": "archipelago",
+    "spore_studio": true,
+    "alert_system": "instant",
+    "elements": [
+        {
+            "type": "separator",
+            "label": "Canvas"
+        },
+        {
+            "type": "number",
+            "id": "DesignWidth",
+            "label": "Design Width",
+            "value": 760,
+            "min": 50,
+            "max": 7680,
+            "description": "Logical canvas width in pixels."
+        },
+        {
+            "type": "number",
+            "id": "DesignHeight",
+            "label": "Design Height",
+            "value": 300,
+            "min": 50,
+            "max": 4320,
+            "description": "Logical canvas height in pixels."
+        },
+        {
+            "type": "text",
+            "id": "TemplateTitle",
+            "label": "Title",
+            "value": "archipelago",
+            "description": "Browser title for this overlay."
+        },
+        {
+            "type": "number",
+            "id": "Duration",
+            "label": "Duration",
+            "value": 5.0,
+            "min": 0.1,
+            "max": 600,
+            "step": 0.1,
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
+        },
+        {
+            "type": "checkbox",
+            "id": "Queued",
+            "label": "Queued",
+            "value": false,
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
+        },
+        {
+            "type": "separator",
+            "label": "Archipelago console"
+        },
+        {
+            "type": "color",
+            "id": "console_color",
+            "label": "console color",
+            "value": "#ffffff",
+            "description": "Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_background_color",
+            "label": "console background color",
+            "value": "rgba(0,0,0,0.85)",
+            "description": "Background Color for 'console'."
+        },
+        {
+            "type": "select",
+            "id": "console_font_family",
+            "label": "console font family",
+            "value": "Roboto-Regular.ttf",
+            "description": "Font Family for 'console'.",
+            "options_from": "fonts",
+            "options": []
+        },
+        {
+            "type": "select",
+            "id": "console_font_weight",
+            "label": "console font weight",
+            "value": "normal",
+            "description": "Font Weight for 'console'.",
+            "options": [
+                "normal",
+                "bold"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "console_font_size",
+            "label": "console font size",
+            "value": 22,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'console' (pixels)."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_items",
+            "label": "console show items",
+            "value": true,
+            "description": "Show Items for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_self_items",
+            "label": "console show self items",
+            "value": true,
+            "description": "Show Self Items for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_hints",
+            "label": "console show hints",
+            "value": true,
+            "description": "Show Hints for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_goals",
+            "label": "console show goals",
+            "value": true,
+            "description": "Show Goals for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_countdown",
+            "label": "console show countdown",
+            "value": true,
+            "description": "Show Countdown for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_chat",
+            "label": "console show chat",
+            "value": false,
+            "description": "Show Chat for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_joins",
+            "label": "console show joins",
+            "value": false,
+            "description": "Show Joins for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_server",
+            "label": "console show server",
+            "value": false,
+            "description": "Show Server for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_cheats",
+            "label": "console show cheats",
+            "value": false,
+            "description": "Show Cheats for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_only_mine",
+            "label": "console only mine",
+            "value": false,
+            "description": "Only Mine for 'console'."
+        },
+        {
+            "type": "select",
+            "id": "console_ap_min_class",
+            "label": "console min class",
+            "value": "all",
+            "description": "Min Class for 'console'.",
+            "options": [
+                "all",
+                "useful",
+                "progression"
+            ]
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_hide_traps",
+            "label": "console hide traps",
+            "value": false,
+            "description": "Hide Traps for 'console'."
+        },
+        {
+            "type": "select",
+            "id": "console_ap_line_format",
+            "label": "console line format",
+            "value": "client",
+            "description": "Line Format for 'console'.",
+            "options": [
+                "client",
+                "arrow",
+                "receiver"
+            ]
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_location",
+            "label": "console show location",
+            "value": true,
+            "description": "Show Location for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_show_time",
+            "label": "console show time",
+            "value": false,
+            "description": "Show Time for 'console'."
+        },
+        {
+            "type": "number",
+            "id": "console_ap_max_lines",
+            "label": "console max lines",
+            "value": 10.0,
+            "description": "Max Lines for 'console'."
+        },
+        {
+            "type": "select",
+            "id": "console_ap_newest",
+            "label": "console newest",
+            "value": "bottom",
+            "description": "Newest for 'console'.",
+            "options": [
+                "bottom",
+                "top"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "console_ap_line_lifetime_s",
+            "label": "console line lifetime s",
+            "value": 0.0,
+            "description": "Line Lifetime S for 'console'."
+        },
+        {
+            "type": "select",
+            "id": "console_ap_animation",
+            "label": "console animation",
+            "value": "slide",
+            "description": "Animation for 'console'.",
+            "options": [
+                "none",
+                "fade",
+                "slide",
+                "pop"
+            ]
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_wrap",
+            "label": "console wrap",
+            "value": true,
+            "description": "Wrap for 'console'."
+        },
+        {
+            "type": "number",
+            "id": "console_ap_row_padding",
+            "label": "console row padding",
+            "value": 4.0,
+            "description": "Row Padding for 'console'."
+        },
+        {
+            "type": "number",
+            "id": "console_ap_row_gap",
+            "label": "console row gap",
+            "value": 0.0,
+            "description": "Row Gap for 'console'."
+        },
+        {
+            "type": "number",
+            "id": "console_ap_row_radius",
+            "label": "console row radius",
+            "value": 0.0,
+            "description": "Row Radius for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_row_background",
+            "label": "console row background",
+            "value": "",
+            "description": "Row Background for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_row_alt_background",
+            "label": "console row alt background",
+            "value": "",
+            "description": "Row Alt Background for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_separator",
+            "label": "console separator",
+            "value": true,
+            "description": "Separator for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_separator_color",
+            "label": "console separator color",
+            "value": "#1b2a4a",
+            "description": "Separator Color for 'console'."
+        },
+        {
+            "type": "number",
+            "id": "console_ap_separator_width",
+            "label": "console separator width",
+            "value": 2.0,
+            "description": "Separator Width for 'console'."
+        },
+        {
+            "type": "select",
+            "id": "console_ap_text_effect",
+            "label": "console text effect",
+            "value": "none",
+            "description": "Text Effect for 'console'.",
+            "options": [
+                "none",
+                "shadow",
+                "outline",
+                "glow"
+            ]
+        },
+        {
+            "type": "color",
+            "id": "console_ap_effect_color",
+            "label": "console effect color",
+            "value": "#000000",
+            "description": "Effect Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_self_color",
+            "label": "console self color",
+            "value": "#ee00ee",
+            "description": "Self Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_player_color",
+            "label": "console player color",
+            "value": "#9b9300",
+            "description": "Player Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_progression_color",
+            "label": "console progression color",
+            "value": "#af99ef",
+            "description": "Progression Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_useful_color",
+            "label": "console useful color",
+            "value": "#6d8be8",
+            "description": "Useful Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_filler_color",
+            "label": "console filler color",
+            "value": "#00eeee",
+            "description": "Filler Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_trap_color",
+            "label": "console trap color",
+            "value": "#fa8072",
+            "description": "Trap Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_location_color",
+            "label": "console location color",
+            "value": "#00ff7f",
+            "description": "Location Color for 'console'."
+        },
+        {
+            "type": "color",
+            "id": "console_ap_entrance_color",
+            "label": "console entrance color",
+            "value": "#6495ed",
+            "description": "Entrance Color for 'console'."
+        },
+        {
+            "type": "checkbox",
+            "id": "console_ap_progression_bold",
+            "label": "console progression bold",
+            "value": false,
+            "description": "Progression Bold for 'console'."
+        }
+    ],
+    "streamdeck_options": {
+        "description": "",
+        "actions": {}
+    },
+    "preview_mocks": [
+        {
+            "event": "instant_alert",
+            "label": "Random instant alert"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Follow",
+            "alert_type": "follow"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Sub",
+            "alert_type": "sub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Resub",
+            "alert_type": "resub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift sub",
+            "alert_type": "giftsub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Bits",
+            "alert_type": "bit"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Raid",
+            "alert_type": "raid"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Donation",
+            "alert_type": "donation"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Points",
+            "alert_type": "point"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Streak",
+            "alert_type": "streak"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Hype train",
+            "alert_type": "hype_train"
+        },
+        {
+            "event": "archipelago_message",
+            "label": "Archipelago message"
+        }
+    ]
+}

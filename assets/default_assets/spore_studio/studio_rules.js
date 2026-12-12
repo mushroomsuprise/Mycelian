@@ -47,6 +47,7 @@
         ad_schedule_update: "The ad schedule changes",
         song_requests_update: "Song requests change",
         heart_rate_update: "Your heart rate updates",
+        archipelago_message: "Your Archipelago room has a new message",
         instant_replay: "An instant replay is saved",
         qa_update: "The Q&A queue changes",
         prediction_state: "The prediction changes",
@@ -148,6 +149,7 @@
         ad_schedule_update: "The next Twitch ad and any ad break in progress, every few seconds while the ad manager is on.",
         song_requests_update: "A song request is added, starts playing, is skipped or is removed.",
         heart_rate_update: "Your live heart rate, about once a second.",
+        archipelago_message: "A line of your Archipelago room's console: an item found or sent, a hint, a goal, chat.",
         instant_replay: "Instant replay saves a clip from OBS.",
         qa_update: "The Q&A queue changes: a question is asked, approved, shown or hidden.",
         prediction_state: "A Twitch prediction starts, gets channel points, locks or ends.",
@@ -184,6 +186,7 @@
         steam_achievement_unlocked: "Games, music & more", game_tracker_event: "Games, music & more",
         game_tracker_game: "Games, music & more", game_tracker_games: "Games, music & more",
         game_tracker_update: "Games, music & more", heart_rate_update: "Games, music & more",
+        archipelago_message: "Games, music & more",
         dock_notify: "Other"
     };
 

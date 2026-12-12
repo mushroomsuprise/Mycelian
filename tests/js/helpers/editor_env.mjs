@@ -19,7 +19,7 @@ import { ROOT } from "./env.mjs";
 export const API = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "js", "fixtures", "studio_api.json"), "utf8"));
 
 export const ELEMENT_TYPES = ["text", "counter", "data_display", "image", "video", "audio", "container", "progress_bar", "shape",
-    "divider", "gradient", "marquee", "clock", "timer", "list", "wheel", "now_playing", "qr", "embed", "stat_card", "confetti", "poll", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue", "live_chart", "cam_frame", "viewer_queue", "ad_countdown"];
+    "divider", "gradient", "marquee", "clock", "timer", "list", "wheel", "now_playing", "qr", "embed", "stat_card", "confetti", "poll", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue", "live_chart", "cam_frame", "viewer_queue", "ad_countdown", "archipelago_feed"];
 
 export function blankModel(name = "zz_test", extra = {}) {
     return Object.assign({
@@ -69,7 +69,7 @@ export async function bootEditor(opts = {}) {
     const fetch = makeFetch(routes);
     const localStorage = Object.assign({ "mycelian-spore-last-template": opts.template || "" }, opts.localStorage || {});
     const { win, internals } = makeStudioWindow({
-        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "template_export.js", "studio_shell.js", "canvas_tools.js", "studio_settings.js", "block_catalog.js", "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"],
+        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "template_export.js", "studio_shell.js", "canvas_tools.js", "studio_settings.js", "block_catalog.js", "archipelago_feed.js", "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"],
         fetch, localStorage, url: opts.url || "http://127.0.0.1:5000/spore-studio" + (opts.template ? "?template=" + encodeURIComponent(opts.template) : ""),
         confirm: opts.confirm, prompt: opts.prompt, extra: opts.extra, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight,
     });

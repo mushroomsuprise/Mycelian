@@ -1,0 +1,269 @@
+{
+  "advanced_js": "",
+  "alert_system": "instant",
+  "canvas_transforms": [],
+  "design": {
+    "height": 300,
+    "width": 760
+  },
+  "duration_seconds": 5,
+  "dynamic_controls": {
+    "elements": []
+  },
+  "elements": [
+    {
+      "animations": {
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out",
+        "anim_in": "none",
+        "anim_in_ms": 300,
+        "anim_out": "none",
+        "anim_out_ms": 300,
+        "anim_chain": []
+      },
+      "bindings": [],
+      "category": "Archipelago console",
+      "data_feed": [
+        {
+          "actions": [
+            {
+              "amount": "result",
+              "fixed": 1,
+              "options": {},
+              "target": "ap_add",
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "enabled": true,
+          "filters": {
+            "alert_type": "any",
+            "alert_types": [],
+            "cooldown_ms": 0,
+            "dedupe_ms": 0,
+            "match": "all",
+            "max_per_minute": 0,
+            "rules": [],
+            "skip_first": 0,
+            "tier": "any",
+            "users_allow": "",
+            "users_block": ""
+          },
+          "id": "feed1",
+          "label": "Show the room's messages",
+          "source": {
+            "events": [
+              "archipelago_message"
+            ],
+            "kind": "event",
+            "refresh_ms": 0,
+            "refresh_on": [],
+            "template_output": {
+              "event": "",
+              "match": {},
+              "template": ""
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            }
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "v": 2,
+          "value": {
+            "fallback": "",
+            "max": "",
+            "min": "",
+            "number": "",
+            "round": "",
+            "split_field": "",
+            "text": ""
+          }
+        }
+      ],
+      "id": "console",
+      "output_settings": {},
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "props": {
+        "ap_animation": "slide",
+        "ap_effect_color": "#000000",
+        "ap_entrance_color": "#6495ed",
+        "ap_filler_color": "#00eeee",
+        "ap_hide_traps": false,
+        "ap_line_format": "client",
+        "ap_line_lifetime_s": 0,
+        "ap_location_color": "#00ff7f",
+        "ap_max_lines": 10,
+        "ap_min_class": "all",
+        "ap_newest": "bottom",
+        "ap_only_mine": false,
+        "ap_player_color": "#9b9300",
+        "ap_preset": "text_client",
+        "ap_progression_bold": false,
+        "ap_progression_color": "#af99ef",
+        "ap_row_alt_background": "",
+        "ap_row_background": "",
+        "ap_row_gap": 0,
+        "ap_row_padding": 4,
+        "ap_row_radius": 0,
+        "ap_self_color": "#ee00ee",
+        "ap_separator": true,
+        "ap_separator_color": "#1b2a4a",
+        "ap_separator_width": 2,
+        "ap_show_chat": false,
+        "ap_show_cheats": false,
+        "ap_show_countdown": true,
+        "ap_show_goals": true,
+        "ap_show_hints": true,
+        "ap_show_items": true,
+        "ap_show_joins": false,
+        "ap_show_location": true,
+        "ap_show_self_items": true,
+        "ap_show_server": false,
+        "ap_show_time": false,
+        "ap_text_effect": "none",
+        "ap_trap_color": "#fa8072",
+        "ap_useful_color": "#6d8be8",
+        "ap_wrap": true,
+        "background_color": "rgba(0,0,0,0.85)",
+        "color": "#ffffff",
+        "font_family": "Roboto-Regular.ttf",
+        "font_size": 22,
+        "font_weight": "normal"
+      },
+      "size": {
+        "h": 300,
+        "w": 760
+      },
+      "transforms": [],
+      "type": "archipelago_feed",
+      "source_settings_expose": {
+        "ap_preset": true,
+        "ap_newest": true,
+        "ap_max_lines": true,
+        "ap_line_format": true,
+        "ap_show_location": true,
+        "ap_show_time": true,
+        "ap_line_lifetime_s": true,
+        "ap_wrap": true,
+        "ap_show_items": true,
+        "ap_show_self_items": true,
+        "ap_show_hints": true,
+        "ap_show_goals": true,
+        "ap_show_countdown": true,
+        "ap_show_chat": true,
+        "ap_show_joins": true,
+        "ap_show_server": true,
+        "ap_show_cheats": true,
+        "ap_only_mine": true,
+        "ap_min_class": true,
+        "ap_hide_traps": true,
+        "ap_self_color": true,
+        "ap_player_color": true,
+        "ap_progression_color": true,
+        "ap_progression_bold": true,
+        "ap_useful_color": true,
+        "ap_filler_color": true,
+        "ap_trap_color": true,
+        "ap_location_color": true,
+        "ap_entrance_color": true,
+        "ap_text_effect": true,
+        "ap_effect_color": true,
+        "ap_row_background": true,
+        "ap_row_alt_background": true,
+        "ap_row_padding": true,
+        "ap_row_gap": true,
+        "ap_row_radius": true,
+        "ap_separator": true,
+        "ap_separator_color": true,
+        "ap_separator_width": true,
+        "border_radius": true,
+        "ap_animation": true,
+        "font_size": true,
+        "color": true,
+        "font_family": true,
+        "font_weight": true,
+        "font_style": true,
+        "text_underline": true,
+        "text_strikethrough": true,
+        "letter_spacing": true,
+        "line_height_px": true,
+        "text_align": true,
+        "vertical_align": true,
+        "background_color": true
+      }
+    }
+  ],
+  "preview_mocks": [
+    {
+      "event": "instant_alert",
+      "label": "Random instant alert"
+    },
+    {
+      "alert_type": "follow",
+      "event": "instant_alert",
+      "label": "Follow"
+    },
+    {
+      "alert_type": "sub",
+      "event": "instant_alert",
+      "label": "Sub"
+    },
+    {
+      "alert_type": "resub",
+      "event": "instant_alert",
+      "label": "Resub"
+    },
+    {
+      "alert_type": "giftsub",
+      "event": "instant_alert",
+      "label": "Gift sub"
+    },
+    {
+      "alert_type": "bit",
+      "event": "instant_alert",
+      "label": "Bits"
+    },
+    {
+      "alert_type": "raid",
+      "event": "instant_alert",
+      "label": "Raid"
+    },
+    {
+      "alert_type": "donation",
+      "event": "instant_alert",
+      "label": "Donation"
+    },
+    {
+      "alert_type": "point",
+      "event": "instant_alert",
+      "label": "Points"
+    },
+    {
+      "alert_type": "streak",
+      "event": "instant_alert",
+      "label": "Streak"
+    },
+    {
+      "alert_type": "hype_train",
+      "event": "instant_alert",
+      "label": "Hype train"
+    },
+    {
+      "event": "archipelago_message",
+      "label": "Archipelago message"
+    }
+  ],
+  "queued": false,
+  "rules_version": 2,
+  "streamdeck_options": {
+    "actions": {},
+    "description": ""
+  },
+  "template_name": "archipelago"
+}

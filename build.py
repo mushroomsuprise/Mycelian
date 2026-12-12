@@ -710,6 +710,9 @@ def get_hidden_imports(current_os):
             "urllib3.util",
             "urllib3.util.retry",
             "websockets",
+            # Archipelago feed: sync client with permessage-deflate (imported inside a function).
+            "websockets.sync.client",
+            "websockets.extensions.permessage_deflate",
             "websocket",
             "websocket_client",
             "ssl",

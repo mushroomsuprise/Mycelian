@@ -2138,3 +2138,63 @@ test("a formula that is just one missing field gives no value; anything more cou
     assert.equal(I("{bpm} + 1", {}).value, 1);
     assert.equal(I("if({gift_qty} > 0, {gift_qty}, 1)", {}).value, 1);
 });
+
+/* ------------------------------------------------------------------ Archipelago feed */
+
+const AP_LIB = "assets/default_assets/spore_studio/archipelago_feed.js";
+const AP_HTML = '<div id="ap" data-spore-type="archipelago_feed" data-spore-ap-max-lines="3" data-spore-ap-newest="bottom" ' +
+    'data-spore-ap-self-color="#123456"><div class="spore-ap-rows"></div></div>';
+const apMsg = (id, extra) => Object.assign({ id, type: "ItemSend", category: "item", sender: "Mossling", receiver: "Brightcap",
+    item: "Item " + id, item_class: "filler", location: "Chest" }, extra || {});
+
+test("archipelago feed: asks for the backlog, fills it, then adds live lines once", () => {
+    const s = setup({ html: AP_HTML, before: (win) => loadScript(win, AP_LIB, { expose: false }) });
+    const el = s.doc.getElementById("ap");
+    s.I.sporeBindArchipelago([el]);
+    assert.deepEqual(s.socket.emitted.filter((e) => e[0] === "archipelago_request_backlog").length, 1);
+    assert.equal(el.style.getPropertyValue("--ap-self"), "#123456");
+    s.socket._recv("archipelago_backlog", { messages: [apMsg(1), apMsg(2)], status: {} });
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 2);
+    s.socket._recv("archipelago_message", apMsg(2));
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 2, "a line the backlog drew isn't added again");
+    s.socket._recv("archipelago_message", apMsg(3));
+    s.socket._recv("archipelago_message", apMsg(4, { category: "chat" }));
+    assert.deepEqual(el.querySelectorAll(".spore-ap-row").map((r) => r.textContent),
+        ["Mossling sent Item 1 to Brightcap (Chest)", "Mossling sent Item 2 to Brightcap (Chest)", "Mossling sent Item 3 to Brightcap (Chest)"]);
+    s.socket._recv("connect");
+    assert.equal(s.socket.emitted.filter((e) => e[0] === "archipelago_request_backlog").length, 2, "asks again after a reconnect");
+    s.socket._recv("archipelago_backlog", { messages: [] }); // the app restarted: ids start over
+    s.socket._recv("archipelago_message", apMsg(1));
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 1);
+    s.socket._recv("archipelago_backlog", null);
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 0);
+});
+
+test("archipelago feed: a rule drives it through Add a line; Clear the console empties it", () => {
+    const s = setup({ html: AP_HTML, before: (win) => {
+        loadScript(win, AP_LIB, { expose: false });
+        win.__sporeFeeds = [{ id: "f1", elementId: "ap", enabled: true, actions: [{ target: "ap_add" }] }];
+    } });
+    const el = s.doc.getElementById("ap");
+    s.I.sporeBindArchipelago([el]);
+    s.socket._recv("archipelago_message", apMsg(1));
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 0, "no built-in listener when a rule adds lines");
+    s.I.sporeFeedTargets.ap_add({}, el, {}, apMsg(1));
+    s.I.sporeFeedTargets.ap_add({}, el, {}, null);
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 1);
+    s.I.sporeFeedTargets.ap_clear({}, el);
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 0);
+    s.I.sporeBindArchipelago([]);
+});
+
+test("archipelago feed: loads its script on first use and replays what waited", () => {
+    const s = setup({ html: AP_HTML });
+    const el = s.doc.getElementById("ap");
+    s.I.sporeArchipelagoAdd(el, apMsg(1));
+    s.I.sporeArchipelagoAdd(el, apMsg(2));
+    const tags = s.doc.querySelectorAll('script[src$="archipelago_feed.js"]');
+    assert.equal(tags.length, 1);
+    loadScript(s.win, AP_LIB, { expose: false });
+    tags[0].onload();
+    assert.equal(el.querySelectorAll(".spore-ap-row").length, 2);
+});

@@ -696,6 +696,21 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         lambda pools: {"bpm": random.randint(72, 150), "min": 64, "max": 151, "avg": 96, "connected": True,
                        "fresh": True, "provider": "pulsoid", "status": "connected"},
     ),
+    "archipelago_message": (
+        "archipelago_message",
+        lambda pools: random.choice([
+            {"id": 0, "ts": time.time(), "type": "ItemSend", "category": "item", "text":
+             "Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)", "sender": "Mossling",
+             "receiver": "Brightcap", "item": "Glowberry Tonic", "item_class": "filler", "item_flags": 0,
+             "location": "Mossy Hollow Chest", "sender_self": True, "receiver_self": False,
+             "self_find": False, "involves_self": True, "segments": []},
+            {"id": 0, "ts": time.time(), "type": "ItemSend", "category": "self_item", "text":
+             "Inkcap found their Lantern Shard (Tidepool Cave Ledge)", "sender": "Inkcap", "receiver": "Inkcap",
+             "item": "Lantern Shard", "item_class": "progression", "item_flags": 1,
+             "location": "Tidepool Cave Ledge", "sender_self": False, "receiver_self": False, "self_find": True,
+             "involves_self": False, "segments": []},
+        ]),
+    ),
     "instant_replay": (
         "instant_replay",
         lambda pools: {"url": "", "id": "preview", "file_name": "Replay 2026-03-14 19-30-00.mp4", "preview": True},

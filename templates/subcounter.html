@@ -3620,6 +3620,80 @@
         });
     }
 
+    /* ----- Archipelago feed -----
+       The console of an Archipelago multiworld room (modules/archipelago_service.py): who found
+       which item for whom, hints, goals. Rows, filters and styles come from archipelago_feed.js,
+       which the editor's preview uses too; it is loaded here on first use. On load and after a
+       reconnect the overlay asks for the recent lines (archipelago_request_backlog), so a refresh
+       or scene switch isn't blank. */
+
+    var SPORE_AP_SCRIPT = '/assets/default_assets/spore_studio/archipelago_feed.js';
+
+    function sporeArchipelagoLib(done) {
+        if (window.SporeArchipelagoFeed) { done(window.SporeArchipelagoFeed); return; }
+        var waiting = window.__sporeApWaiting = window.__sporeApWaiting || [];
+        waiting.push(done);
+        if (waiting.length > 1 || !document.createElement) { return; }
+        var tag = document.createElement('script');
+        tag.src = SPORE_AP_SCRIPT;
+        tag.onload = function () {
+            var list = (window.__sporeApWaiting || []).slice();
+            window.__sporeApWaiting = [];
+            list.forEach(function (fn) { if (window.SporeArchipelagoFeed) { fn(window.SporeArchipelagoFeed); } });
+        };
+        (document.head || document.body).appendChild(tag);
+    }
+
+    function sporeArchipelagoConfig(el) {
+        var AP = window.SporeArchipelagoFeed;
+        if (!el._sporeApCfg) {
+            el._sporeApCfg = AP.config(function (key) { return sporeAttr(el, AP.attrName(key), undefined); });
+            AP.applyVars(el, el._sporeApCfg);
+        }
+        return el._sporeApCfg;
+    }
+
+    /* One live line. Lines the backlog already drew (same or lower id) are skipped. */
+    function sporeArchipelagoAdd(el, msg) {
+        if (!el || !msg || typeof msg !== 'object') { return; }
+        sporeArchipelagoLib(function (AP) {
+            var id = Number(msg.id) || 0;
+            if (id && id <= (el._sporeApLastId || 0)) { return; }
+            if (id) { el._sporeApLastId = id; }
+            AP.push(el, msg, sporeArchipelagoConfig(el));
+        });
+    }
+
+    function sporeArchipelagoFill(el, msgs) {
+        sporeArchipelagoLib(function (AP) {
+            msgs = Array.isArray(msgs) ? msgs : [];
+            var last = 0;
+            msgs.forEach(function (m) { last = Math.max(last, Number(m && m.id) || 0); });
+            el._sporeApLastId = last;
+            AP.fill(el, msgs, sporeArchipelagoConfig(el));
+        });
+    }
+
+    /* Rules can drive a feed (Add a line); without one the block listens on its own. */
+    function sporeBindArchipelago(els) {
+        if (!els.length) { return; }
+        sporeArchipelagoLib(function () { els.forEach(sporeArchipelagoConfig); });
+        if (typeof socket === 'undefined' || !socket || !socket.on) { return; }
+        socket.on('archipelago_backlog', function (data) {
+            var msgs = (data && data.messages) || [];
+            els.forEach(function (el) { sporeArchipelagoFill(el, msgs); });
+        });
+        var builtin = els.filter(function (el) { return !sporeFeedDrives(el.id, 'ap_add'); });
+        if (builtin.length) {
+            socket.on('archipelago_message', function (msg) {
+                builtin.forEach(function (el) { sporeArchipelagoAdd(el, msg); });
+            });
+        }
+        var ask = function () { if (socket.emit) { socket.emit('archipelago_request_backlog', {}); } };
+        ask();
+        socket.on('connect', ask);
+    }
+
     function sporePaintQr(el) {
         var host = el.querySelector('.spore-qr-host');
         if (!host) { return; }
@@ -6369,6 +6443,7 @@
             if (sporeFeedDrives(gamePanels[gp].id, 'repaint')) { gamePanelFeeds = true; }
         }
         sporeBindGamePanels(Array.prototype.slice.call(gamePanels), gamePanelFeeds);
+        sporeBindArchipelago(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="archipelago_feed"]')));
         var qrs = document.querySelectorAll('[data-spore-type="qr"]');
         for (var q = 0; q < qrs.length; q++) { sporePaintQr(qrs[q]); }
         var polls = document.querySelectorAll('[data-spore-type="poll"]');
@@ -6638,6 +6713,11 @@
         plinko_show: function (feed, el, item, raw) { sporePlinkoPaint(el, raw); },
         chart_add: function (feed, el, item) { sporeChartAdd(el, item.value); },
         chart_clear: function (feed, el) { sporeChartClear(el); },
+        ap_add: function (feed, el, item, raw) { sporeArchipelagoAdd(el, raw); },
+        ap_clear: function (feed, el) {
+            var rows = el.querySelector('.spore-ap-rows');
+            if (rows) { rows.textContent = ''; }
+        },
         frame_pulse: function (feed, el, item, raw, opt) { opt = opt || {}; sporeFramePulse(el, opt.color, opt.duration_ms); },
         frame_glow_on: function (feed, el) { el.classList.add('is-glow'); },
         frame_glow_off: function (feed, el) { el.classList.remove('is-glow'); },

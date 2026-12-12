@@ -151,6 +151,54 @@ def _apply_counter_format_tokens(
     return text
 
 
+# Archipelago feed block: (prop, Source Settings kind, default[, select options]). Every prop
+# becomes a data-spore-ap-* attribute that archipelago_feed.js reads; the defaults match its
+# DEFAULTS and the editor's DEFAULT_PROPS.archipelago_feed (tests compare them).
+_AP_FIELDS: Tuple[Tuple[Any, ...], ...] = (
+    ("ap_show_items", "checkbox", True),
+    ("ap_show_self_items", "checkbox", True),
+    ("ap_show_hints", "checkbox", True),
+    ("ap_show_goals", "checkbox", True),
+    ("ap_show_countdown", "checkbox", True),
+    ("ap_show_chat", "checkbox", False),
+    ("ap_show_joins", "checkbox", False),
+    ("ap_show_server", "checkbox", False),
+    ("ap_show_cheats", "checkbox", False),
+    ("ap_only_mine", "checkbox", False),
+    ("ap_min_class", "select", "all", ["all", "useful", "progression"]),
+    ("ap_hide_traps", "checkbox", False),
+    ("ap_line_format", "select", "client", ["client", "arrow", "receiver"]),
+    ("ap_show_location", "checkbox", True),
+    ("ap_show_time", "checkbox", False),
+    ("ap_max_lines", "number", 10),
+    ("ap_newest", "select", "bottom", ["bottom", "top"]),
+    ("ap_line_lifetime_s", "number", 0),
+    ("ap_animation", "select", "slide", ["none", "fade", "slide", "pop"]),
+    ("ap_wrap", "checkbox", True),
+    ("ap_row_padding", "number", 4),
+    ("ap_row_gap", "number", 0),
+    ("ap_row_radius", "number", 0),
+    ("ap_row_background", "color", ""),
+    ("ap_row_alt_background", "color", ""),
+    ("ap_separator", "checkbox", True),
+    ("ap_separator_color", "color", "#1b2a4a"),
+    ("ap_separator_width", "number", 2),
+    ("ap_text_effect", "select", "none", ["none", "shadow", "outline", "glow"]),
+    ("ap_effect_color", "color", "#000000"),
+    ("ap_self_color", "color", "#ee00ee"),
+    ("ap_player_color", "color", "#fafad2"),
+    ("ap_progression_color", "color", "#af99ef"),
+    ("ap_useful_color", "color", "#6d8be8"),
+    ("ap_filler_color", "color", "#00eeee"),
+    ("ap_trap_color", "color", "#fa8072"),
+    ("ap_location_color", "color", "#00ff7f"),
+    ("ap_entrance_color", "color", "#6495ed"),
+    ("ap_progression_bold", "checkbox", False),
+)
+# Editor-only: the "Look" picker fills other props; it never reaches the overlay.
+_AP_EDITOR_ONLY = ("ap_preset",)
+
+
 _NON_STYLE_PROP_KEYS = frozenset(
     {
         "text",
@@ -386,7 +434,7 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "motion",
         "burst_emotes",
     }
-)
+) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY)
 
 
 def _font_family_bound(element: Any) -> bool:
@@ -1711,6 +1759,27 @@ def _render_widget_element(
             + '<div class="spore-np-artist"></div>'
             + '<div class="spore-np-bar"><div class="spore-np-fill"></div></div>'
             + "</div></div>"
+        )
+
+    if etype == "archipelago_feed":
+        attrs = []
+        for key, kind, default, *_opts in _AP_FIELDS:
+            if kind == "checkbox":
+                value: Any = _on_attr(props, key, default)
+            elif kind == "number":
+                value = _num_or(props.get(key), default)
+            else:
+                raw = props.get(key)
+                value = default if raw is None else str(raw)
+                if _opts and value not in _opts[0]:
+                    value = default
+            attr = "data-spore-ap-" + key[len("ap_"):].replace("_", "-")
+            attrs.append(f'{attr}="{_widget_jinja(eid, key, value)}"')
+        return (
+            open_tag
+            + 'data-spore-type="archipelago_feed" '
+            + " ".join(attrs)
+            + '><div class="spore-ap-rows"></div></div>'
         )
 
     if etype == "game_panel":
@@ -3460,6 +3529,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
 
 # (key, kind) or (key, "select", options)
 _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
+    "archipelago_feed": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in _AP_FIELDS],
     "list": [
         ("max_items", "number"),
         ("newest", "select", ["top", "bottom"]),
@@ -3780,12 +3850,14 @@ def _append_widget_config_fields(
                 stored = 0
         else:
             stored = "" if value is None else str(value)
+        # The Archipelago console's props carry an internal "ap_" prefix; labels leave it out.
+        words = (key[len("ap_"):] if etype == "archipelago_feed" and key.startswith("ap_") else key).replace("_", " ")
         field = {
             "type": kind,
             "id": f"{eid}_{key}",
-            "label": f"{label_base} {key.replace('_', ' ')}",
+            "label": f"{label_base} {words}",
             "value": stored,
-            "description": f"{key.replace('_', ' ').title()} for '{label_base}'.",
+            "description": f"{words.title()} for '{label_base}'.",
         }
         if kind == "select" and extra and list(extra[0]) == list(_CSS_EASINGS):
             field["label"] = f"{label_base}: how the spin slows down" if etype == "wheel" else f"{label_base}: how it moves"

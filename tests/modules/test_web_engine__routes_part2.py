@@ -565,6 +565,20 @@ def test_giveaway_and_poll_state(engine, sio, monkeypatch):
     assert call(sio, "poll_request_state", {}) == {}
 
 
+def test_archipelago_backlog_replay(engine, sio, monkeypatch):
+    from modules import archipelago_service
+
+    svc = SimpleNamespace(get_backlog=lambda: [{"id": 1, "text": "Mossling sent X to Brightcap"}],
+                          snapshot=lambda: {"status": "connected"})
+    monkeypatch.setattr(archipelago_service, "get_archipelago_service", lambda: svc)
+    payload = {"messages": [{"id": 1, "text": "Mossling sent X to Brightcap"}], "status": {"status": "connected"}}
+    assert call(sio, "archipelago_request_backlog") == payload
+    flush(engine)
+    assert [(e["name"], e["args"][0]) for e in sio.get_received()] == [("archipelago_backlog", payload)]
+    monkeypatch.setattr(archipelago_service, "get_archipelago_service", _boom)
+    assert call(sio, "archipelago_request_backlog") == {}
+
+
 def test_prediction_state(engine, sio, monkeypatch):
     import sys
     import types

@@ -617,6 +617,43 @@ def test_render_widget_emote_rain():
     assert keys <= tc._NON_STYLE_PROP_KEYS
 
 
+def test_render_widget_archipelago_feed():
+    html = _widget("archipelago_feed", {"ap_newest": "top", "ap_max_lines": "x", "ap_min_class": "bogus",
+                                        "ap_show_chat": "on", "ap_self_color": "#123456", "ap_row_background": None})
+    assert 'data-spore-type="archipelago_feed"' in html
+    assert html.endswith('><div class="spore-ap-rows"></div></div>')
+    assert 'data-spore-ap-newest="{{ w_ap_newest|default("top") }}"' in html
+    assert 'data-spore-ap-max-lines="{{ w_ap_max_lines|default(10) }}"' in html  # invalid number -> default
+    assert 'data-spore-ap-min-class="{{ w_ap_min_class|default("all") }}"' in html  # unknown option -> default
+    assert 'data-spore-ap-show-chat="{{ w_ap_show_chat|default("true")|string|lower }}"' in html
+    assert 'data-spore-ap-show-joins="{{ w_ap_show_joins|default("false")|string|lower }}"' in html
+    assert 'data-spore-ap-self-color="{{ w_ap_self_color|default("#123456") }}"' in html
+    assert 'data-spore-ap-row-background="{{ w_ap_row_background|default("") }}"' in html
+    assert html.count("data-spore-ap-") == len(tc._AP_FIELDS)
+    fields = tc._WIDGET_CONFIG_FIELDS["archipelago_feed"]
+    assert [f[0] for f in fields] == [f[0] for f in tc._AP_FIELDS]
+    assert ("ap_newest", "select", ["bottom", "top"]) in fields and ("ap_max_lines", "number") in fields
+    keys = {f[0] for f in fields} | set(tc._AP_EDITOR_ONLY)
+    assert keys <= tc._NON_STYLE_PROP_KEYS  # never leaks into the inline style as raw CSS
+    css = dict(tc._css_kv({"ap_preset": "cards", "ap_row_gap": 4, "color": "#fff"}))
+    assert css == {"color": "#fff"}
+
+
+def test_archipelago_feed_source_settings_fields():
+    out = []
+    element = {"id": "feed", "type": "archipelago_feed",
+               "props": {"ap_newest": "top", "ap_max_lines": 6, "ap_show_chat": True, "ap_min_class": "useful"},
+               "source_settings_expose": {"ap_self_color": False}}
+    tc._append_widget_config_fields(out, element, "feed")
+    by_id = {row["id"]: row for row in out}
+    assert by_id["feed_ap_newest"]["type"] == "select" and by_id["feed_ap_newest"]["options"] == ["bottom", "top"]
+    assert by_id["feed_ap_newest"]["value"] == "top"
+    assert by_id["feed_ap_max_lines"]["value"] == 6.0 and by_id["feed_ap_show_chat"]["value"] is True
+    assert "feed_ap_self_color" not in by_id
+    assert by_id["feed_ap_newest"]["label"] == "feed newest"
+    assert by_id["feed_ap_show_chat"]["description"] == "Show Chat for 'feed'."
+
+
 def test_render_widget_wheel(fonts):
     html = _widget("wheel", {"spin_ms": "bad", "variance": "no", "result_font_family": "Renogare"},
                    wheel_segments=[{"label": "A"}, "junk", {"label": 5, "color": "#123456"}])

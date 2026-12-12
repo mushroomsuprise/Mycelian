@@ -9117,6 +9117,21 @@ class WebEngine:
             )
             return {"paused": ALERTS_PAUSED}
 
+        @self.socketio.on("archipelago_request_backlog")
+        def handle_archipelago_request_backlog(data=None):
+            """Replay the Archipelago feed's recent lines and status to a refreshed overlay."""
+            client_sid = request.sid
+            try:
+                from .archipelago_service import get_archipelago_service
+
+                svc = get_archipelago_service()
+                payload = {"messages": svc.get_backlog(), "status": svc.snapshot()}
+                self.safe_emit("archipelago_backlog", payload, to=client_sid)
+                return payload
+            except Exception as e:
+                logger.debug("archipelago_request_backlog failed: %s", e)
+                return {}
+
         @self.socketio.on("giveaway_request_state")
         def handle_giveaway_request_state(data=None):
             """Replay current giveaway overlay state on connect/refresh."""

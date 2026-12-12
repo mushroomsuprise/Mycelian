@@ -1421,7 +1421,7 @@ _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_
                            "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
                            "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race",
                            "plinko", "instant_replay", "song_queue",
-                           "live_chart", "cam_frame", "viewer_queue", "ad_countdown"})
+                           "live_chart", "cam_frame", "viewer_queue", "ad_countdown", "archipelago_feed"})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

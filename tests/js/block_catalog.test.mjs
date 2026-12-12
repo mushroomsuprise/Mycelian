@@ -30,7 +30,7 @@ const LABELS = {
     gradient: "Gradient", image: "Image", marquee: "Marquee", progress_bar: "Progress bar", shape: "Shape",
     embed: "Embed", list: "List", now_playing: "Now playing", game_panel: "Game panel", qr: "QR code",
     stat_card: "Stat card", poll: "Poll", prediction: "Prediction", text: "Text", timer: "Timer", video: "Video",
-    wheel: "Wheel",
+    wheel: "Wheel", archipelago_feed: "Archipelago console",
 };
 
 const PALETTE = [
@@ -39,7 +39,7 @@ const PALETTE = [
     { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
     { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "game_panel"] },
     { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race"] },
-    { group: "Chat & community", types: ["list", "viewer_queue", "qa_card", "song_queue", "credits"] },
+    { group: "Chat & community", types: ["list", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
     { group: "Layout", types: ["container", "shape", "divider", "gradient", "cam_frame"] },
 ];
 
@@ -190,7 +190,7 @@ test("score(): case, extra spaces, dashes and underscores don't matter", () => {
 });
 
 test("score(): one letter only finds names and tiny synonyms, not every description", () => {
-    assert.deepEqual(types("a").sort(), ["ad_countdown", "audio"]);
+    assert.deepEqual(types("a").sort(), ["ad_countdown", "archipelago_feed", "audio"]);
     assert.ok(!types("e").includes("text"), "'e' is inside 'Text' but doesn't start it");
 });
 

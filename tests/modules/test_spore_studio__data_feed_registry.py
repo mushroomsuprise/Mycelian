@@ -665,6 +665,7 @@ def test_recipes_are_valid_v2_feeds_without_problems():
 def test_categorize_event():
     assert dfr.categorize_event("next_alert") == "alerts"
     assert dfr.categorize_event("heart_rate_update") == "heart"
+    assert dfr.categorize_event("archipelago_message") == "archipelago"
     assert dfr.categorize_event("whatever") == "other"
 
 
@@ -830,3 +831,20 @@ def test_style_action_says_which_property_and_value_and_labels_are_plain():
     labels = [o["label"] for rows in dfr.get_data_catalog()["targets"].values() for t in rows for o in t.get("options", [])]
     for bad in ("Volume override (0-1)", "Fill slices from field", "Land on field"):
         assert bad not in labels
+
+
+def test_archipelago_feed_block_registration():
+    from modules.spore_studio import event_registry
+
+    assert "archipelago_feed" in dfr.BLOCK_TYPES
+    assert [t["id"] for t in dfr.BLOCK_TARGETS["archipelago_feed"]] == ["ap_add", "ap_clear"]
+    assert dfr.DEFAULT_TARGET["archipelago_feed"] == "ap_add"
+    assert dfr.DEFAULT_SOURCE_EVENTS["archipelago_feed"] == ["archipelago_message"]
+    feed = dfr.default_feed("archipelago_feed")
+    assert feed["label"] == "Show the room's messages"
+    model = {"elements": [{"id": "e", "type": "archipelago_feed", "data_feed": [dict(feed, source={
+        "kind": "event", "events": ["archipelago_message"]})]}]}
+    assert dfr.feed_problems(model) == []
+    events = {e["event"]: e for e in event_registry.get_event_registry()["events"]}
+    keys = {p["key"] for p in events["archipelago_message"]["payload"]}
+    assert {"text", "category", "sender", "receiver", "item", "item_class", "location", "involves_self"} <= keys
