@@ -109,6 +109,8 @@ def donation_fingerprint(name: str, amount: float, currency: str, message: str) 
 
 
 def normalize_streamlabs_donation(item: dict) -> dict:
+    from .alert_images import first_url
+
     name = str(item.get("name") or item.get("from") or "").strip() or "Anonymous"
     message = item.get("message") or ""
     if message is None:
@@ -126,7 +128,9 @@ def normalize_streamlabs_donation(item: dict) -> dict:
         if numeric:
             break
     created = _numeric_id(item.get("created_at"))
+    avatar = first_url(item.get("avatar"), item.get("profile_image_url"))
     return {
+        **({"images": {"avatar": avatar}} if avatar else {}),
         "username": name,
         "amount": amount,
         "currency": currency,
@@ -604,6 +608,7 @@ class StreamlabsClient:
             message=donation["message"],
             source="streamlabs",
             event_id=donation["event_id"],
+            **({"images": donation["images"]} if donation.get("images") else {}),
         )
 
     def _poll_loop(self) -> None:

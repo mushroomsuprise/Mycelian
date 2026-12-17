@@ -223,7 +223,7 @@ def _send_twitch_instant_alert(alert_data: dict) -> None:
     if not _twitch_alerts_enabled():
         return
     if isinstance(alert_data, dict):
-        alert_data = stamp_current(dict(alert_data))
+        alert_data = stamp_current(dict(alert_data), platform=True)
     try:
         if (
             hasattr(web_engine, "web_engine_instance")
@@ -1180,6 +1180,12 @@ def _apply_late_gift_duration(alert: alertutils.AlertObj, months: int) -> None:
         )
     except Exception as e:
         logger.debug("Could not update gift duration in the feed for %s: %s", alert_id, e)
+    try:
+        engine = getattr(web_engine, "web_engine_instance", None)
+        if engine is not None:
+            engine.giftsub_duration_update(alert_id, months)
+    except Exception as e:
+        logger.debug("Could not tell overlays the gift duration for %s: %s", alert_id, e)
 
 
 def _emit_giftsub_alert_and_instant(alert: alertutils.AlertObj) -> None:
@@ -3867,10 +3873,13 @@ class Twitch_API:
         user_login = getattr(ev, "chatter_user_login", None) or username
         sub_meta = getattr(ev, "sub", None)
         tier_raw = None
+        is_prime = False
         if sub_meta is not None:
             if isinstance(sub_meta, dict):
                 tier_raw = sub_meta.get("sub_tier") or sub_meta.get("tier")
+                is_prime = sub_meta.get("is_prime") is True
             else:
+                is_prime = getattr(sub_meta, "is_prime", None) is True
                 tier_raw = getattr(sub_meta, "sub_tier", None) or getattr(
                     sub_meta, "tier", None
                 )
@@ -3885,6 +3894,7 @@ class Twitch_API:
             user_msg=user_msg,
             emotes=_subscription_message_emotes(message),
             duration_months=_duration_months_of(sub_meta),
+            is_prime=is_prime,
         )
 
     def _emit_modiversary_notice(self, ev) -> None:
@@ -3937,6 +3947,7 @@ class Twitch_API:
         user_msg: Optional[str] = None,
         emotes=None,
         duration_months: int = 0,
+        is_prime: bool = False,
     ) -> None:
         """Emit alert/feed/stats/chatbot/connector for a first-time sub.
 
@@ -3995,6 +4006,7 @@ class Twitch_API:
                     "type": "sub",
                     "username": username,
                     "tier": tier,
+                    "is_prime": bool(is_prime),
                     "message": user_msg,
                     "emotes": alert.emotes,
                     "duration_months": duration_months,

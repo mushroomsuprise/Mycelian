@@ -124,6 +124,14 @@ def _tip_amount(value: Any) -> float:
         return 0.0
 
 
+def _with_avatar(tip: dict, *links: Any) -> dict:
+    """*tip* plus the donor's picture link as ``images``, when StreamElements sent one."""
+    from .alert_images import first_url
+
+    avatar = first_url(*links)
+    return {**tip, "images": {"avatar": avatar}} if avatar else tip
+
+
 def normalize_realtime_tip(payload: Any) -> Optional[dict]:
     """Pull a cash tip out of a realtime ``event`` or overlay ``event:test`` packet.
 
@@ -152,13 +160,13 @@ def normalize_realtime_tip(payload: Any) -> Optional[dict]:
         tip_id = str(
             event.get("_id") or nested.get("_id") or payload.get("_id") or ""
         ).strip()
-        return {
+        return _with_avatar({
             "username": str(username).strip() or "Anonymous",
             "amount": _tip_amount(event.get("amount", nested.get("amount"))),
             "currency": currency,
             "message": str(message or ""),
             "event_id": tip_id,
-        }
+        }, event.get("avatar"), nested.get("avatar"))
     if event_type != "tip":
         return None
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
@@ -166,13 +174,13 @@ def normalize_realtime_tip(payload: Any) -> Optional[dict]:
     message = data.get("message") or ""
     currency = str(data.get("currency") or payload.get("currency") or "").strip().upper()
     tip_id = str(data.get("_id") or payload.get("_id") or payload.get("activityId") or "").strip()
-    return {
+    return _with_avatar({
         "username": str(username).strip() or "Anonymous",
         "amount": _tip_amount(data.get("amount", payload.get("amount"))),
         "currency": currency,
         "message": str(message or ""),
         "event_id": tip_id,
-    }
+    }, data.get("avatar"))
 
 
 def classify_tip(data: Any) -> str:
@@ -201,13 +209,13 @@ def normalize_streamelements_tip(data: dict) -> dict:
         amount = 0.0
     currency = str(donation.get("currency") or "USD").strip().upper() or "USD"
     tip_id = str(data.get("_id") or data.get("transactionId") or "").strip()
-    return {
+    return _with_avatar({
         "username": username,
         "amount": amount,
         "currency": currency,
         "message": str(message),
         "event_id": tip_id,
-    }
+    }, user.get("avatar"), donation.get("avatar"))
 
 
 class TipGate:
@@ -530,6 +538,7 @@ class StreamElementsClient:
             message=donation["message"],
             source="streamelements",
             event_id=event_id,
+            **({"images": donation["images"]} if donation.get("images") else {}),
         )
 
     def _realtime_loop(self) -> None:

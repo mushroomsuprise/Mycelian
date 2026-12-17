@@ -7659,7 +7659,7 @@ class WebEngine:
         try:
             if custom is not None:
                 for sid in sid_list:
-                    self.safe_emit(str(event_name), custom, to=sid)
+                    self.safe_emit(str(event_name), self._preview_alert(str(event_name), custom, sid), to=sid)
                 return True, None, str(event_name)
             from .spore_studio import preview_mocks as _pm
 
@@ -7671,7 +7671,7 @@ class WebEngine:
                 return False, f"No mock payload defined for '{event_name}'.", None
             socket_event, body = spec
             for sid in sid_list:
-                self.safe_emit(socket_event, body, to=sid)
+                self.safe_emit(socket_event, self._preview_alert(socket_event, body, sid), to=sid)
             return True, None, str(socket_event)
         except Exception as e:
             logger.error("emit_preview_mock failed: %s", e, exc_info=True)
@@ -12374,6 +12374,9 @@ class WebEngine:
         Args:
             alert_data (dict): Alert data to send as JSON
         """
+        from . import alert_images
+
+        alert_data = alert_images.remembered(alert_data)
         ok = self.safe_emit("next_alert", alert_data)
         if ok and logger.isEnabledFor(logging.DEBUG):
             logger.debug("Sent next_alert: %s", alert_data)
@@ -12398,10 +12401,75 @@ class WebEngine:
         Args:
             alert_data (dict): Alert data to send as JSON for instant alerts
         """
+        alert_data = self._with_alert_images(self._with_alert_media(alert_data))
         ok = self.safe_emit("instant_alert", alert_data)
         if ok and logger.isEnabledFor(logging.DEBUG):
             logger.debug("Sent instant_alert: %s", alert_data)
         return ok
+
+    @staticmethod
+    def _with_alert_media(alert_data):
+        """Add ``alert_media`` (``gif_dir`` / ``gif_name``): the picture set for this alert.
+
+        Read from the stored alert, so it is the alert that was picked for this event; an alert
+        with a random picture folder picks one here, so the queued alert can show another. A
+        failed lookup never holds up the alert.
+        """
+        if not isinstance(alert_data, dict) or "alert_media" in alert_data:
+            return alert_data
+        try:
+            media = None
+            alert_id = str(alert_data.get("alert_id") or "")
+            manager = getattr(alertutils, "alert_state_manager", None)
+            stored = manager.get_stored_alert_by_id(alert_id) if alert_id and manager is not None else None
+            if isinstance(stored, dict):
+                from . import alert_rules
+
+                alert_rules.pick_random_visual(stored)
+                if stored.get("gif_name"):
+                    media = {"gif_dir": stored.get("gif_dir") or "", "gif_name": stored["gif_name"]}
+            if not media:
+                media = alertutils.resolve_chat_alert_media(alert_data)
+            if isinstance(media, dict) and media.get("gif_name"):
+                return {**alert_data, "alert_media": {
+                    "gif_dir": str(media.get("gif_dir") or ""), "gif_name": str(media["gif_name"])}}
+        except Exception as e:
+            logger.debug("No alert media for instant_alert: %s", e)
+        return alert_data
+
+    def _with_alert_images(self, alert_data, to: Optional[str] = None, avatar_name: str = ""):
+        """Add ``images``: the service's own picture links (avatar, cheermote, badge...).
+
+        Links that have to be looked up first follow in an ``alert_images`` event.
+        """
+        from . import alert_images
+
+        return alert_images.attach(
+            alert_data,
+            lambda alert_id, images: self.safe_emit(
+                "alert_images", {"alert_id": alert_id, "images": images}, to=to),
+            avatar_name=avatar_name)
+
+    def _preview_alert(self, event: str, body: Any, sid: str) -> Any:
+        """A preview button's alert with real pictures: the channel's art and the streamer's avatar."""
+        if event not in ("instant_alert", "next_alert") or not isinstance(body, dict):
+            return body
+        try:
+            from . import twitch
+
+            name = str(getattr(getattr(twitch.get_twitch_api(), "user", None), "login", "") or "")
+            if not name:  # nobody signed in: never look up a made-up viewer
+                return body
+            alert_id = body.get("alert_id") or f"preview-{time.time_ns()}"
+            return self._with_alert_images({**body, "alert_id": alert_id}, sid, name)
+        except Exception as e:
+            logger.debug("No pictures for a preview alert: %s", e)
+            return body
+
+    def giftsub_duration_update(self, alert_id: str, duration_months: int) -> bool:
+        """Tell overlays how many months an already shown gift covers (Twitch says it late)."""
+        return self.safe_emit("giftsub_duration_update", {
+            "alert_id": str(alert_id or ""), "duration_months": int(duration_months or 0)})
 
     def new_message(self, message_data):
         """

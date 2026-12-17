@@ -2,7 +2,7 @@
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Add</span></span></span>
-  <span>{{icon:widgets}} 42 blocks in 7 groups</span>
+  <span>{{icon:widgets}} 43 blocks in 7 groups</span>
 </div>
 
 <h2>The Add panel</h2>
@@ -33,7 +33,7 @@
 <thead><tr><th>Group</th><th>Blocks</th></tr></thead>
 <tbody>
 <tr><td><a href="#hx-text-numbers">Text &amp; numbers</a></td><td>Text, Counter, Data display, Stat card, Marquee, Clock, Timer, Subathon timer</td></tr>
-<tr><td><a href="#hx-alerts-effects">Alerts &amp; effects</a></td><td>Confetti, Emote rain, Shoutout card, Instant replay, Ad countdown</td></tr>
+<tr><td><a href="#hx-alerts-effects">Alerts &amp; effects</a></td><td>Confetti, Emote rain, Shoutout card, Instant replay, Ad countdown, Hype Cup</td></tr>
 <tr><td><a href="#hx-goals-meters">Goals &amp; meters</a></td><td>Progress bar, Train meter, Leaderboard, Live chart</td></tr>
 <tr><td><a href="#hx-media">Media</a></td><td>Image, Video, Audio, Embed, QR code, Now playing, Game panel</td></tr>
 <tr><td><a href="#hx-chat-games">Chat games</a></td><td>Poll, Prediction, Wheel, Trivia, Marble race, Plinko, Bits race</td></tr>
@@ -137,6 +137,7 @@
 <tr><td>Progress bar</td><td>Set the current value, Set the goal (max)</td></tr>
 <tr><td>Live chart</td><td>Add a point, Clear the chart</td></tr>
 <tr><td>Archipelago console</td><td>Add a line, Clear the console</td></tr>
+<tr><td>Hype Cup</td><td>Drop the alert's marbles, Empty the cup, Shake the cup, Drop small marbles, Break the cup</td></tr>
 <tr><td>Cam frame</td><td>Pulse the frame, Start glowing, Stop glowing, Beat with a heart rate, Change the frame color</td></tr>
 <tr><td>Other widgets</td><td>The one that paints them (<em>Show the poll</em>, <em>Show the trivia game</em>…) and the extras listed under each block below</td></tr>
 <tr><td>Clock, Container, Shape, Divider, Gradient</td><td>Only the actions every block has</td></tr>
@@ -273,6 +274,21 @@
   <li><strong>Reacts with</strong>: starts with the rule <em>Count down to ads</em> (Ad schedule update, <em>Show the ad countdown</em>).</li>
 </ul>
 <p>It needs the ad manager turned on in <a href="help:chatbot_ads">Chatbot → Ads</a>.</p>
+
+<h3>Hype Cup</h3>
+<p>A cup that fills up as viewers support you. Every follow, sub, gift, cheer, tip and raid drops a marble into it: cheermotes for bits, sub badges for subs, profile pictures for follows and raids. Marbles bounce, push each other aside and settle like real ones, and a really big one breaks the cup. 480 × 630, or start from the ready-made <strong>hype_cup</strong> template (1920 × 1080).</p>
+<p>Only the cup and its marbles show; everything around them is see-through. The whole template is their space: marbles bounce off its top and sides and fall out through the bottom. Put the cup anywhere on it.</p>
+<ul>
+  <li><strong>Style → Cup</strong>: Jar, Mug, Trophy, Bowl, or <strong>My own</strong> from a picture behind and a picture in front of the marbles. Glass tint, strength and outline.</li>
+  <li><strong>Style → Marble pictures</strong>: <strong>The service's own</strong> (the cheermote, badge, reward icon, sticker or profile picture that comes with the event), <strong>The alert's own image or GIF</strong> from Alert Settings, or <strong>My own picture</strong>. Every event can also have its own choice.</li>
+  <li><strong>Settings → What drops marbles</strong>: each kind of event and each service on or off, with <strong>All on</strong> and <strong>All off</strong>. Channel points start off.</li>
+  <li><strong>One group per event</strong>: size, weight, smallest amount, and whether the amount becomes one bigger marble or many marbles. <strong>Amount tiers</strong> give bits, tips and raids another picture, size and weight from an amount on. Subs, resubs and gift subs each set what a tier, several months paid upfront and several gifts do.</li>
+  <li><strong>Settings → When full</strong>: spills over the rim, empties and counts a full cup, drops the oldest marbles, or takes no more.</li>
+  <li><strong>Settings → Breaking</strong>: the amount that breaks the cup is in each event's group (a tip of 100, 10,000 bits or 20 gift subs at first; 0 is never). An event at or above it always breaks the cup. Here you set how it looks, how full the cup has to be, and what stays.</li>
+  <li><strong>Settings → Fill goal</strong>: a line on the cup, with confetti when the marbles reach it.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Alerts drop marbles</em> (Instant alert). Other actions: <em>Empty the cup</em>, <em>Shake the cup</em>, <em>Drop small marbles</em>, <em>Break the cup</em>. The ready-made template has Stream Deck keys for empty, shake and break.</li>
+</ul>
+<p>The preview has buttons for every amount, sub, gift and break, shaped like the real events. Their marbles never reach your live cup. While the marbles lie still the block does no work at all; for a lighter cup lower <strong>Most marbles at once</strong> or set <strong>Frames per second</strong> to 30. Marbles stay after a refresh and the cup starts empty after some hours without events (<strong>Settings → Saving</strong>).</p>
 
 <h2>Goals &amp; meters</h2>
 

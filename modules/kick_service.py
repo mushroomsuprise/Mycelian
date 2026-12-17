@@ -26,6 +26,7 @@ import copy
 import hashlib
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -136,6 +137,19 @@ def badges_text(identity: Dict[str, Any]) -> Tuple[str, int]:
     return ",".join(out), months
 
 
+def _gift_images(sender: Dict[str, Any], gift: Dict[str, Any]) -> Dict[str, Any]:
+    """``images`` for a Kicks gift: the gift's own picture and the sender's, when Kick names them."""
+    from .alert_images import KICK_GIFT_URL, first_url
+
+    gift_id = str(gift.get("gift_id") or gift.get("id") or "")
+    images = {
+        "avatar": first_url(sender.get("profile_picture"), sender.get("profile_pic")),
+        "gift": KICK_GIFT_URL.format(id=gift_id.replace("_", "-")) if re.fullmatch(r"[A-Za-z0-9_-]+", gift_id) else "",
+    }
+    images = {k: v for k, v in images.items() if v}
+    return {"images": images} if images else {}
+
+
 def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
     """(kind, fields) for the realtime events Mycelian uses, or None."""
     d = _loads(data)
@@ -169,7 +183,8 @@ def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
         gift = d.get("gift") or {}
         return "kicks", {"username": str(sender.get("username") or d.get("username") or ""),
                          "amount": int(gift.get("amount") or d.get("amount") or 0),
-                         "gift_name": str(gift.get("name") or ""), "message": str(d.get("message") or "")}
+                         "gift_name": str(gift.get("name") or ""), "message": str(d.get("message") or ""),
+                         **_gift_images(sender, gift)}
     if name == "StreamerIsLive":
         live = d.get("livestream") or {}
         return "online", {"title": str(live.get("session_title") or "")}
@@ -515,6 +530,8 @@ class KickService:
             ev.amount = float(amount)
             alert("bits", amount=max(1, amount), message=info.get("message", ""), feed_label="Kicks",
                   badge_type="bits", amt_cheered=amount, feed_message=f"{user} sent {amount} Kicks!")
+            if info.get("images") and payloads["alert"].get("instant"):
+                payloads["alert"]["instant"]["images"] = info["images"]
             fields_ = {"username": user, "amount": amount, "gift_name": info.get("gift_name", ""),
                        "message": info.get("message", "")}
             connector("kick_kicks_gifted", fields_)
@@ -614,6 +631,26 @@ class KickService:
                 self.settings.account_name = name
         self._persist()
         return name
+
+    def fetch_avatar(self, username: str) -> str:
+        """A viewer's profile picture link, or "". Blocking: two calls (name to id, id to picture)."""
+        token = self._valid_token(False)
+        slug = str(username or "").strip().lower().replace("_", "-")
+        if not token or not re.fullmatch(r"[a-z0-9-]{1,40}", slug):
+            return ""
+
+        def rows(path: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+            resp = self._http().get(f"{API}/{path}", params=params, timeout=15,
+                                    headers={"Authorization": f"Bearer {token}"})
+            data = (resp.json() or {}).get("data") if resp.status_code == 200 else None
+            return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
+
+        channel = next(iter(rows("channels", {"slug": slug})), {})
+        user_id = channel.get("broadcaster_user_id")
+        if not user_id:
+            return ""
+        user = next((r for r in rows("users", {"id": user_id}) if str(r.get("user_id")) == str(user_id)), {})
+        return str(user.get("profile_picture") or "")
 
     def disconnect_account(self, bot: bool = False) -> None:
         prefix = "bot_" if bot else ""

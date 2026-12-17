@@ -2198,3 +2198,61 @@ test("archipelago feed: loads its script on first use and replays what waited", 
     tags[0].onload();
     assert.equal(el.querySelectorAll(".spore-ap-row").length, 2);
 });
+
+/* ------------------------------------------------------------------ Hype Cup */
+
+const HC_LIB = "assets/default_assets/spore_studio/hype_cup.js";
+const HC_HTML = '<div id="cup" data-spore-type="hype_cup" style="width: 480px; height: 630px"></div>';
+const marbles = (el) => el._sporeCup.sim.marbles.concat(el._sporeCup.sim.queue);
+
+test("hype cup: without a rule it listens on its own; late pictures and months reach it", () => {
+    const s = setup({ html: HC_HTML, before: (win) => loadScript(win, HC_LIB, { expose: false }) });
+    const el = s.doc.getElementById("cup");
+    s.I.sporeBindHypeCups([el]);
+    s.socket._recv("instant_alert", { type: "follow", username: "Ann", alert_id: "f", platform: "twitch" });
+    s.socket._recv("instant_alert", { type: "giftsub", gift_qty: 2, tier: 1, alert_id: "g" });
+    assert.equal(marbles(el).length, 3);
+    s.socket._recv("alert_images", { alert_id: "f", images: { avatar: "https://cdn.example/ann.png" } });
+    assert.equal(marbles(el)[0].art[0].u, "https://cdn.example/ann.png");
+    const r = marbles(el)[1].r;
+    s.socket._recv("giftsub_duration_update", { alert_id: "g", duration_months: 6 });
+    assert.ok(marbles(el)[1].r > r);
+    for (const event of ["alert_images", "giftsub_duration_update", "instant_alert"]) { s.socket._recv(event, null); }
+    assert.equal(s.socket.emitted.filter((e) => /twitch|streamer/.test(e[0])).length, 0, "asks Twitch for nothing");
+    s.socket._recv("hype_cup_preview", { action: "fill", count: 9 });
+    assert.equal(marbles(el).length, 3, "preview buttons only work in the preview");
+    s.I.sporeBindHypeCups([]);
+});
+
+test("hype cup: rules drive it (drop, fill, empty, shake, break), and then it doesn't listen twice", () => {
+    const s = setup({ html: HC_HTML, before: (win) => {
+        loadScript(win, HC_LIB, { expose: false });
+        win.__sporeFeeds = [{ id: "f1", elementId: "cup", enabled: true, actions: [{ target: "cup_drop" }] }];
+    } });
+    const el = s.doc.getElementById("cup"), T = s.I.sporeFeedTargets;
+    s.I.sporeBindHypeCups([el]);
+    const alert = { type: "donation", donation_amount: 5, alert_id: "t" };
+    s.socket._recv("instant_alert", alert);
+    assert.equal(marbles(el).length, 0);
+    T.cup_drop({}, el, {}, alert);
+    T.cup_drop({}, el, {}, null);
+    assert.equal(marbles(el).length, 1);
+    T.cup_fill({}, el, {}, null, { count: 4 });
+    assert.equal(marbles(el).length, 5);
+    T.cup_shake({}, el, {}, null);
+    T.cup_empty({}, el, {}, null);
+    T.cup_break({}, el, {}, null);
+    assert.equal(marbles(el).filter((m) => m.force).length, 1);
+});
+
+test("hype cup: loads its script on first use and replays what waited", () => {
+    const s = setup({ html: HC_HTML });
+    const el = s.doc.getElementById("cup");
+    s.I.sporeBindHypeCups([el]);
+    s.socket._recv("instant_alert", { type: "follow", username: "Ann", alert_id: "f" });
+    const tags = s.doc.querySelectorAll('script[src$="hype_cup.js"]');
+    assert.equal(tags.length, 1);
+    loadScript(s.win, HC_LIB, { expose: false });
+    tags[0].onload();
+    assert.equal(marbles(el).length, 1);
+});

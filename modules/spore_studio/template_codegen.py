@@ -40,6 +40,7 @@ from .fonts_registry import (
     is_font_filename,
     resolve_font_filename,
 )
+from .hype_cup_fields import HYPE_CUP_FIELDS, field_label, group_start
 from .overlay_recovery_inject import inject_overlay_recovery
 from .spore_data_codegen import (
     DESIGN_CANVAS_MIN_PX,
@@ -434,7 +435,7 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "motion",
         "burst_emotes",
     }
-) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY)
+) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY) | frozenset(f[0] for f in HYPE_CUP_FIELDS)
 
 
 def _font_family_bound(element: Any) -> bool:
@@ -1380,6 +1381,24 @@ def _result_font_css_family(element: Dict[str, Any], props: Dict[str, Any]) -> s
     return font_css_family_name(filename)
 
 
+def _field_attrs(eid: str, props: Dict[str, Any], fields: Tuple[Tuple[Any, ...], ...]) -> str:
+    """``data-spore-*`` attributes for a widget whose settings are a field table: one per prop,
+    each a Source Settings value (``ap_max_lines`` -> ``data-spore-ap-max-lines``)."""
+    attrs = []
+    for key, kind, default, *opts in fields:
+        if kind == "checkbox":
+            value: Any = _on_attr(props, key, default)
+        elif kind == "number":
+            value = _num_or(props.get(key), default)
+        else:
+            raw = props.get(key)
+            value = default if raw is None else str(raw)
+            if opts and value not in opts[0]:
+                value = default
+        attrs.append(f'data-spore-{key.replace("_", "-")}="{_widget_jinja(eid, key, value)}"')
+    return " ".join(attrs)
+
+
 def _num_or(value: Any, default: float) -> Any:
     """Return ``value`` as a number, or ``default`` when it is blank or invalid."""
     try:
@@ -1762,25 +1781,16 @@ def _render_widget_element(
         )
 
     if etype == "archipelago_feed":
-        attrs = []
-        for key, kind, default, *_opts in _AP_FIELDS:
-            if kind == "checkbox":
-                value: Any = _on_attr(props, key, default)
-            elif kind == "number":
-                value = _num_or(props.get(key), default)
-            else:
-                raw = props.get(key)
-                value = default if raw is None else str(raw)
-                if _opts and value not in _opts[0]:
-                    value = default
-            attr = "data-spore-ap-" + key[len("ap_"):].replace("_", "-")
-            attrs.append(f'{attr}="{_widget_jinja(eid, key, value)}"')
         return (
             open_tag
             + 'data-spore-type="archipelago_feed" '
-            + " ".join(attrs)
+            + _field_attrs(eid, props, _AP_FIELDS)
             + '><div class="spore-ap-rows"></div></div>'
         )
+
+    if etype == "hype_cup":
+        # hype_cup.js fills the block (cup, marbles, names) when the overlay loads.
+        return open_tag + 'data-spore-type="hype_cup" ' + _field_attrs(eid, props, HYPE_CUP_FIELDS) + "></div>"
 
     if etype == "game_panel":
         keys = props.get("game_keys") or ""
@@ -3530,6 +3540,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
 # (key, kind) or (key, "select", options)
 _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     "archipelago_feed": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in _AP_FIELDS],
+    "hype_cup": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in HYPE_CUP_FIELDS],
     "list": [
         ("max_items", "number"),
         ("newest", "select", ["top", "bottom"]),
@@ -3835,7 +3846,10 @@ def _append_widget_config_fields(
     label_base = str(element.get("id") or eid)
     # Shared style props (color, font size, ...) may already be exported above.
     taken = {row.get("id") for row in elements_out}
+    section = ""
     for key, kind, *extra in fields:
+        if etype == "hype_cup":
+            section = group_start(key) or section
         if not _expose_field(element, key):
             continue
         if f"{eid}_{key}" in taken:
@@ -3859,6 +3873,13 @@ def _append_widget_config_fields(
             "value": stored,
             "description": f"{words.title()} for '{label_base}'.",
         }
+        if etype == "hype_cup":
+            # Too many settings for one list: a section per event and topic, with plain labels.
+            if section:
+                elements_out.append({"type": "separator", "label": f"{label_base}: {section}"})
+                section = ""
+            field["label"] = field_label(key)
+            field["description"] = f"{field_label(key)} ({label_base})."
         if kind == "select" and extra and list(extra[0]) == list(_CSS_EASINGS):
             field["label"] = f"{label_base}: how the spin slows down" if etype == "wheel" else f"{label_base}: how it moves"
             field["description"] = _easing_description(f"'{label_base}'" + (" spins" if etype == "wheel" else ""))

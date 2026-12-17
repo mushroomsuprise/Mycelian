@@ -36,7 +36,10 @@ test("every block type: each schema field shows exactly once, in Content or Styl
         const style = body(s, "Style");
         for (const entry of s.E.ELEMENT_PROP_SCHEMA[type]) {
             const all = host(s).querySelectorAll('[data-prop="' + entry.key + '"]');
-            assert.equal(all.length, 1, type + "." + entry.key + " shows once on the Design tab");
+            // `when`: the field only shows while another setting gives it a purpose.
+            const hidden = Object.keys(entry.when || {}).some((k) => !entry.when[k].includes(el.props[k]));
+            assert.equal(all.length, hidden ? 0 : 1, type + "." + entry.key + (hidden ? " is hidden" : " shows once on the Design tab"));
+            if (hidden) { continue; }
             const inContent = entry.group === s.E.CONTENT_GROUP || !!entry.in_content;
             const where = inContent ? content : style;
             assert.ok(where && where.contains(all[0]), type + "." + entry.key + " sits in " + (inContent ? "Content" : "Style"));

@@ -30,12 +30,12 @@ const LABELS = {
     gradient: "Gradient", image: "Image", marquee: "Marquee", progress_bar: "Progress bar", shape: "Shape",
     embed: "Embed", list: "List", now_playing: "Now playing", game_panel: "Game panel", qr: "QR code",
     stat_card: "Stat card", poll: "Poll", prediction: "Prediction", text: "Text", timer: "Timer", video: "Video",
-    wheel: "Wheel", archipelago_feed: "Archipelago console",
+    wheel: "Wheel", archipelago_feed: "Archipelago console", hype_cup: "Hype Cup",
 };
 
 const PALETTE = [
     { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer"] },
-    { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown"] },
+    { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown", "hype_cup"] },
     { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
     { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "game_panel"] },
     { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race"] },

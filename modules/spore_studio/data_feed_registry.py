@@ -517,6 +517,16 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
                 "Use with Archipelago message."),
         _target("ap_clear", "Clear the console", "Removes every line.", accepts="trigger"),
     ],
+    "hype_cup": [
+        _target("cup_drop", "Drop the alert's marbles",
+                "Drops marbles for the alert, following the block's settings for that kind of event. Use with Instant alert "
+                "(or Alert, to drop when the alert plays)."),
+        _target("cup_empty", "Empty the cup", "The marbles fall out through the bottom.", accepts="trigger"),
+        _target("cup_shake", "Shake the cup", "Tosses the marbles around.", accepts="trigger"),
+        _target("cup_fill", "Drop small marbles", "Drops a handful of small mixed marbles.", accepts="trigger",
+                options=[_opt("count", "Marbles", "number", default=30, tooltip="How many to drop, 1 to 200")]),
+        _target("cup_break", "Break the cup", "A heavy coin breaks the cup, whatever the break settings say.", accepts="trigger"),
+    ],
     "live_chart": [
         _target("chart_add", "Add a point", "Plots this rule's number at the current time.", amount="number", describe="Plot {amount}"),
         _target("chart_clear", "Clear the chart", "Removes every point.", accepts="trigger"),
@@ -628,6 +638,7 @@ DEFAULT_TARGET: Dict[str, str] = {
     "plinko": "plinko_show",
     "live_chart": "chart_add",
     "archipelago_feed": "ap_add",
+    "hype_cup": "cup_drop",
     "viewer_queue": "viewer_queue_show",
     "ad_countdown": "ad_countdown_show",
     "cam_frame": "frame_pulse",
@@ -653,6 +664,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "plinko": ["minigame_update"],
     "live_chart": ["heart_rate_update"],
     "archipelago_feed": ["archipelago_message"],
+    "hype_cup": ["instant_alert"],
     "viewer_queue": ["viewer_queue_update"],
     "ad_countdown": ["ad_schedule_update"],
     "now_playing": ["spotify_data_update"],
@@ -661,7 +673,7 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 
 BLOCK_TYPES = (
     "ad_countdown", "archipelago_feed", "audio", "bar_race", "cam_frame", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
-    "emote_rain", "game_panel", "gradient", "image", "instant_replay", "leaderboard", "list", "live_chart", "marble_race", "marquee", "now_playing",
+    "emote_rain", "game_panel", "gradient", "hype_cup", "image", "instant_replay", "leaderboard", "list", "live_chart", "marble_race", "marquee", "now_playing",
     "plinko", "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "stat_card", "subathon_timer",
     "text", "timer", "train_meter", "trivia", "video", "viewer_queue", "wheel",
 )
@@ -767,6 +779,16 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
     "shoutout_card": [
         _out("shown", "shoutout_shown", "shown", "The shoutout card appeared.",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("username", "Username")]),
+    ],
+    "hype_cup": [
+        _out("full", "cup_full", "full", "The marbles reached the rim (with how often that has happened).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("count", "Cups filled so far", "number")]),
+        _out("broken", "cup_broken", "broken", "A big drop broke the cup.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("count", "Cups broken so far", "number")]),
+        _out("goal_reached", "cup_goal_reached", "goal reached", "Marbles stayed above the goal line.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("label", "Goal label"), _p("percent", "Goal height (%)", "number")]),
+        _out("emptied", "cup_emptied", "emptied", "The cup was emptied.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("count", "Cups filled so far", "number")]),
     ],
     "subathon_timer": [
         _out("time_added", "subathon_time_added", "time added", "Time was added (seconds added and time left).",
@@ -1087,6 +1109,7 @@ STARTING_RULE_LABELS: Dict[str, str] = {
     "ad_countdown": "Count down to ads",
     "live_chart": "Plot my heart rate",
     "archipelago_feed": "Show room messages",
+    "hype_cup": "Alerts drop marbles",
     "stat_card": "Show the statistic",
     "data_display": "Latest alert's name",
     "game_panel": "Show the game",

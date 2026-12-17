@@ -51,13 +51,15 @@ def build_donation(
     event_id: str = "",
     enqueue: bool = True,
     is_supersticker: bool = False,
+    images: Optional[Dict[str, str]] = None,
+    sticker_id: str = "",
 ) -> Tuple[object, Dict[str, Any]]:
     """The donation alert matched in the user's currency, and the event-bus payloads for it.
 
     Returns ``(alert, payloads)``: the chatbot DONATION event, the connector ``donation``
     trigger and Statistics always; with ``enqueue`` also the alert (stored, queued, instant
     alert and Activity Feed). A failed queue shows a notice and skips the instant alert and
-    the feed row.
+    the feed row. *images* are picture links the service sent (see :mod:`alert_images`).
     """
     donor = (username or "").strip() or "Anonymous"
     note = (message or "").strip()
@@ -127,7 +129,11 @@ def build_donation(
         payloads["alert"] = {
             "obj": alert,
             "stored": stored,
-            "instant": _instant_payload(alert, source, phrase),
+            "instant": dict(
+                _instant_payload(alert, source, phrase),
+                **({"images": images} if images else {}),
+                **({"sticker_id": sticker_id} if sticker_id else {}),
+            ),
             "feed": _feed_kwargs(alert, phrase),
             "abort_on_enqueue_failure": True,
             "on_enqueue_failure": lambda exc: _notify_enqueue_failure(exc, source, phrase, donor, alert_id),
@@ -145,6 +151,7 @@ def emit_donation_alert(
     event_id: str = "",
     enqueue: bool = True,
     is_supersticker: bool = False,
+    images: Optional[Dict[str, str]] = None,
 ) -> Optional[object]:
     """Match a donation alert in the user's currency and show it.
 
@@ -167,6 +174,7 @@ def emit_donation_alert(
         event_id=event_id,
         enqueue=enqueue,
         is_supersticker=is_supersticker,
+        images=images,
     )
     report = publish(Event(
         source,

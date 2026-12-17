@@ -278,6 +278,8 @@
             ap_location_color: "#00ff7f", ap_entrance_color: "#6495ed", ap_progression_bold: false,
             font_size: 22, color: "#ffffff", font_family: "Arial", background_color: "rgba(0,0,0,0.85)"
         },
+        hype_cup: Object.assign({ font_size: 42, color: "#ffffff", font_family: "Arial", font_weight: "bold" },
+            (window.SporeHypeCup && window.SporeHypeCup.DEFAULTS) || {}),
         live_chart: { chart_title: "Heart rate", chart_style: "area", window_s: 300, value_format: "{value} BPM",
             show_minmax: true, y_min: "", y_max: "", accent_color: "#f43f5e", font_size: 22, color: "#ffffff", font_family: "Arial" },
         cam_frame: { frame_style: "neon", frame_width: 8, frame_radius: 18, frame_color: "#a855f7", react_color: "#facc15",
@@ -499,6 +501,7 @@
         plinko: { w: 620, h: 680 },
         live_chart: { w: 420, h: 180 },
         archipelago_feed: { w: 760, h: 300 },
+        hype_cup: { w: 480, h: 630 },
         viewer_queue: { w: 380, h: 340 },
         ad_countdown: { w: 420, h: 90 },
         cam_frame: { w: 640, h: 360 },
@@ -944,6 +947,11 @@
               tooltip: "A bar that shows the time left" },
             { key: "accent_color", label: "Bar color", type: "color", tooltip: "Color of the time-left bar before the ad (it turns green during the ad)" }
         ].concat(TEXT_STYLE_SCHEMA),
+        // Its own file: hype_cup_editor.js. No background: only the cup and its marbles show.
+        hype_cup: ((window.SporeHypeCupEditor && window.SporeHypeCupEditor.SCHEMA) || []).concat(
+            TEXT_STYLE_SCHEMA.filter(function (e) {
+                return ["background_color", "text_align", "vertical_align", "line_height_px"].indexOf(e.key) < 0;
+            })),
         archipelago_feed: [
             { key: "ap_preset", label: "Look", type: "select",
               options: [{ value: "text_client", label: "Text Client" }, { value: "clean", label: "Clean" },
@@ -1445,6 +1453,12 @@
                 ["Lines & background", ["background_color", "border_radius", "ap_row_background", "ap_row_alt_background",
                     "ap_row_padding", "ap_row_gap", "ap_row_radius", "ap_separator", "ap_separator_color", "ap_separator_width"]],
                 ["Animation", ["ap_animation"]]] },
+        // fold: many settings, so each group opens and closes on its own.
+        hype_cup: {
+            fold: true,
+            settings: (window.SporeHypeCupEditor && window.SporeHypeCupEditor.SETTINGS) || [],
+            groups: ((window.SporeHypeCupEditor && window.SporeHypeCupEditor.GROUPS) || []).concat([
+                ["Text", PG_TEXT.concat(["letter_spacing"])]]) },
         live_chart: { content: ["chart_title", "value_format"],
             groups: pgText(["accent_color"], [["Chart", ["chart_style", "window_s", "y_min", "y_max", "show_minmax"]]]) },
         cam_frame: { content: ["frame_label"], groups: [
@@ -1583,6 +1597,7 @@
         plinko: "Plinko",
         live_chart: "Live chart",
         archipelago_feed: "Archipelago console",
+        hype_cup: "Hype Cup",
         viewer_queue: "Viewer queue",
         ad_countdown: "Ad countdown",
         cam_frame: "Cam frame",
@@ -1613,7 +1628,7 @@
        words and thumbnails for each card live in block_catalog.js. */
     var BLOCK_PALETTE = [
         { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer"] },
-        { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown"] },
+        { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown", "hype_cup"] },
         { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
         { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "game_panel"] },
         { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race"] },
@@ -7535,6 +7550,10 @@
             paintArchipelagoPreview(node, el);
             return;
         }
+        if (el.type === "hype_cup") {
+            paintHypeCupPreview(node, el);
+            return;
+        }
         if (el.type === "cam_frame") {
             paintCamFramePreview(node, el);
             return;
@@ -7875,6 +7894,19 @@
             rows.style.opacity = "0.6";
         }
         node.title = "Preview shows sample lines. The overlay shows your room's messages (Settings \u2192 Archipelago).";
+    }
+
+    /* Drawn by hype_cup.js, the same code the overlay uses: a few sample marbles at rest. */
+    function paintHypeCupPreview(node, el) {
+        var HC = window.SporeHypeCup;
+        if (!HC) {
+            node.textContent = "Hype Cup";
+            return;
+        }
+        var props = el.props || {}, size = el.size || {};
+        node.style.overflow = "visible";
+        HC.paintPreview(node, HC.config(function (key) { return props[key]; }), { w: Number(size.w) || 480, h: Number(size.h) || 630 });
+        node.title = "Sample marbles. Open the preview and use its test buttons to see drops, a full cup and a break.";
     }
 
     function applyArchipelagoPreset(el, name) {
@@ -16225,7 +16257,7 @@
                     el.type === "instant_replay" || el.type === "song_queue" ||
                     el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" || el.type === "plinko" ||
                     el.type === "live_chart" || el.type === "cam_frame" || el.type === "viewer_queue" || el.type === "ad_countdown" ||
-                    el.type === "archipelago_feed" || el.type === "poll" || el.type === "prediction") {
+                    el.type === "archipelago_feed" || el.type === "hype_cup" || el.type === "poll" || el.type === "prediction") {
                 paintWidgetPreview(node, el);
                 applyWidgetVerticalAlign(node, el);
             }
@@ -17337,6 +17369,16 @@
         return n;
     }
 
+    /* An entry's `when` ({other key: [values]}) hides it while another setting makes it pointless. */
+    function schemaEntryShown(el, entry) {
+        if (!entry.when) { return true; }
+        var props = el.props || {}, defaults = DEFAULT_PROPS[el.type] || {};
+        return Object.keys(entry.when).every(function (key) {
+            var v = props[key] === undefined ? defaults[key] : props[key];
+            return entry.when[key].indexOf(v) >= 0;
+        });
+    }
+
     function appendSchemaProperty(host, el, entry, textMode, imageSrcMode) {
         if (TEXT_LIKE_TYPES[el.type] && textMode !== "static" && entry.key === "text") {
             return;
@@ -17352,6 +17394,7 @@
                 ((el.props && el.props.game_source) || "selected") !== "selected") {
             return;
         }
+        if (!schemaEntryShown(el, entry)) { return; }
         var current = el.props && el.props[entry.key];
         var tip = entry.tooltip || "";
 
@@ -17360,6 +17403,19 @@
             renderStage();
             pushHistoryDebounced();
             modelTouch();
+            // Other fields show or hide with this one (their `when`).
+            if (entry.redraw) { renderProperties(); }
+        }
+
+        var ownControl = window.SporeHypeCupEditor && window.SporeHypeCupEditor.CONTROLS[entry.type];
+        if (ownControl) {
+            var built = ownControl(entry, current, function (v) {
+                el.props = el.props || {};
+                el.props[entry.key] = v;
+                propChange(function () {});
+            }, { images: templateImageAssets, imagePicker: buildImageSrcPicker, props: el.props || {} });
+            host.appendChild(formRowPropWithExpose(el, entry.key, entry.label, built, tip));
+            return;
         }
 
         if (el.type === "image" && entry.key === "src") {
@@ -17962,13 +18018,48 @@
         return wrap;
     }
 
+    /* Which folding groups are open, by block type and group name (kept while the panel redraws). */
+    var openPropFolds = {};
+
+    /* The same group as a heading that opens and closes, for blocks with very many settings. */
+    function propFoldNode(el, name) {
+        var key = el.type + "|" + name, HCE = window.SporeHypeCupEditor;
+        var wrap = document.createElement("details");
+        wrap.className = "ss-prop-group ss-prop-group--fold";
+        wrap.dataset.group = name;
+        wrap.open = !!openPropFolds[key];
+        wrap.addEventListener("toggle", function () { openPropFolds[key] = wrap.open; });
+        var head = document.createElement("summary");
+        head.className = "ss-prop-group__title";
+        head.textContent = name;
+        var onKey = el.type === "hype_cup" && HCE && HCE.OFF_WHEN[name];
+        if (onKey && el.props && el.props[onKey] === false) {
+            var off = document.createElement("span");
+            off.className = "ss-prop-group__off";
+            off.textContent = "off";
+            head.appendChild(off);
+        }
+        wrap.appendChild(head);
+        return wrap;
+    }
+
     /* A block's schema fields, one sub-heading per named group (see PROP_GROUPS). */
     function renderPropGroups(body, el, groups, textMode, imageSrcMode) {
+        var fold = !!(PROP_GROUPS[el.type] && PROP_GROUPS[el.type].fold);
         groups.forEach(function (group) {
             var wrap = body;
             if (group.name) {
-                wrap = propGroupNode(group.name);
+                wrap = fold ? propFoldNode(el, group.name) : propGroupNode(group.name);
                 body.appendChild(wrap);
+                var extra = fold && el.type === "hype_cup" && window.SporeHypeCupEditor.groupHead(group.name, function (keys, on) {
+                    el.props = el.props || {};
+                    keys.forEach(function (k) { el.props[k] = on; });
+                    renderStage();
+                    pushHistoryDebounced();
+                    modelTouch();
+                    renderProperties();
+                });
+                if (extra) { wrap.appendChild(extra); }
             }
             renderPropEntries(wrap, el, group.entries, group.name, textMode, imageSrcMode);
             // Every field of the group is hidden right now (a local clock's offset): drop the heading too.
@@ -19358,7 +19449,7 @@
        after a follow or sub makes no sense, so those two starter recipes aren't offered. */
     var RULE_DRIVEN_WIDGETS = ["poll", "prediction", "now_playing", "emote_rain", "train_meter", "leaderboard",
         "subathon_timer", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue",
-        "viewer_queue", "ad_countdown", "live_chart", "list", "archipelago_feed"];
+        "viewer_queue", "ad_countdown", "live_chart", "list", "archipelago_feed", "hype_cup"];
     var RULE_SHOW_RECIPES = ["show_follow", "show_sub"];
 
     /* A line under a recipe's name: what it does and when ("Add to the counter · on follow alerts"). */
@@ -20049,7 +20140,8 @@
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
                     type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
                     type === "bar_race" || type === "plinko" || type === "instant_replay" || type === "song_queue" ||
-                    type === "cam_frame" || type === "viewer_queue" || type === "ad_countdown" || type === "archipelago_feed") {
+                    type === "cam_frame" || type === "viewer_queue" || type === "ad_countdown" || type === "archipelago_feed" ||
+                    type === "hype_cup") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "live_chart") {
                 var chartFeed = newFeedFor(el, {});
@@ -21299,6 +21391,12 @@
         dlg.removeAttribute("hidden");
         if (!wasOpen) { state.previewSessionGen = (state.previewSessionGen || 0) + 1; }
         syncPreviewButton(true);
+        /* A block with many test buttons gets room for them, and the whole template in view. */
+        var roomy = ((state.model && state.model.preview_mocks) || []).some(function (a) { return !!a.group; });
+        if (roomy && !dlg.classList.contains("ss-preview-dialog--roomy")) {
+            dlg.classList.add("ss-preview-dialog--roomy");
+            state.previewZoomFit = true;
+        }
         clampPreviewDialog();
         applyPreviewLayout();
         refreshPreview(true);
@@ -21438,7 +21536,10 @@
 
         var mocks = (state.model && state.model.preview_mocks) || [];
         if (state.model && !state.model.legacy && mocks.length) {
-            var alertMocks = mocks.filter(_isAlertPreviewMock);
+            /* Buttons a block brings along, in groups of their own (Hype Cup: Amounts, Subs, Break...). */
+            var ownGroups = [];
+            mocks.forEach(function (a) { if (a.group && ownGroups.indexOf(a.group) < 0) { ownGroups.push(a.group); } });
+            var alertMocks = mocks.filter(function (a) { return !a.group && _isAlertPreviewMock(a); });
             /* A rule's Stream Deck key has its button in the Stream Deck group below already. */
             var keyEvents = {};
             var keySpecs = (state.model.streamdeck_options && state.model.streamdeck_options.actions) || {};
@@ -21446,7 +21547,7 @@
                 if (keySpecs[k] && keySpecs[k].event) { keyEvents[keySpecs[k].event] = true; }
             });
             var otherMocks = mocks.filter(function (a) {
-                return !_isAlertPreviewMock(a) && !(a.data && keyEvents[a.event]);
+                return !a.group && !_isAlertPreviewMock(a) && !(a.data && keyEvents[a.event]);
             });
             if (alertMocks.length) {
                 _appendPreviewMockButtons(_previewMockGroup(host, "Alerts:"), alertMocks);
@@ -21454,6 +21555,9 @@
             if (otherMocks.length) {
                 _appendPreviewMockButtons(_previewMockGroup(host, "Other:"), otherMocks);
             }
+            ownGroups.forEach(function (name) {
+                _appendPreviewMockButtons(_previewMockGroup(host, name + ":"), mocks.filter(function (a) { return a.group === name; }));
+            });
         } else if (state.model && state.model.legacy) {
             var events = state.registry.events || [];
             if (events.length === 0) {

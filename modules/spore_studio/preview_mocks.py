@@ -948,7 +948,73 @@ def derive_preview_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
     actions.extend(_rule_source_mocks(model, {a["event"] for a in actions}))
+    actions.extend(_hype_cup_mocks(model))
     return actions
+
+
+def _hype_cup_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Test buttons for a Hype Cup block, in groups, shaped like the alerts that really arrive."""
+    from .hype_cup_fields import HYPE_CUP_FIELDS
+
+    cup = next((e for e in model.get("elements") or [] if isinstance(e, dict) and e.get("type") == "hype_cup"), None)
+    if cup is None:
+        return []
+    props = {f[0]: f[2] for f in HYPE_CUP_FIELDS}
+    props.update(cup.get("props") if isinstance(cup.get("props"), dict) else {})
+    event = "instant_alert"
+    for feed in cup.get("data_feed") or []:
+        if not isinstance(feed, dict) or not isinstance(feed.get("source"), dict):
+            continue
+        if any(isinstance(a, dict) and a.get("target") == "cup_drop" for a in feed.get("actions") or []):
+            event = next((n for n in feed["source"].get("events") or [] if n in _ALERT_SOCKET_EVENTS), event)
+    media = {"gif_dir": "assets/default_assets/images", "gif_name": "cheer10000.gif"}
+    out: List[Dict[str, Any]] = []
+
+    def drop(group: str, label: str, **fields: Any) -> None:
+        data = {"username": "TestViewer", "platform": "twitch", "alert_media": dict(media), **fields}
+        out.append({"event": event, "label": label, "group": group, "data": data})
+
+    def tip(group: str, label: str, amount: float) -> None:
+        drop(group, label, type="donation", donation_amount=amount, currency="USD", donation_text=f"${amount:,.2f}",
+             platform="streamlabs")
+
+    def control(group: str, label: str, action: str, **fields: Any) -> None:
+        out.append({"event": "hype_cup_preview", "label": label, "group": group, "data": {"action": action, **fields}})
+
+    for amount in (1, 5, 20, 50):
+        tip("Amounts", f"${amount}", float(amount))
+    for bits in (1, 100, 1000, 5000, 10000):
+        drop("Amounts", f"{bits:,} bit{'' if bits == 1 else 's'}", type="cheer", amt_cheered=bits)
+
+    for tier in (1, 2, 3):
+        drop("Subs", f"Tier {tier}", type="sub", tier=tier)
+    drop("Subs", "Prime", type="sub", tier=1, is_prime=True)
+    drop("Subs", "6 months paid", type="sub", tier=1, duration_months=6)
+    drop("Subs", "Tier 3 × 12 months", type="sub", tier=3, duration_months=12)
+    drop("Subs", "Resub, 24 months", type="resub", tier=1, cumulative_months=24)
+    drop("Subs", "Gift 5", type="giftsub", tier=1, gift_qty=5)
+    drop("Subs", "Gift 1 tier 3", type="giftsub", tier=3, gift_qty=1)
+    drop("Subs", "Gift 5 tier 2 × 3 months", type="giftsub", tier=2, gift_qty=5, duration_months=3)
+
+    modes = {props.get("hc_art")} | {v for k, v in props.items() if k.startswith("hc_") and k.endswith("_art")}
+    if "media" in modes:
+        drop("Alert image", "With an image", type="follow")
+        drop("Alert image", "Without an image", type="follow", alert_media={})
+
+    try:
+        limit = float(props.get("hc_tip_break") or 0)
+    except (TypeError, ValueError):
+        limit = 0.0
+    if props.get("hc_break") is not False:
+        control("Break", "Fill with small marbles", "fill", count=60)
+        if limit > 0 and props.get("hc_break_by") != "impact":
+            tip("Break", f"Tip ${limit:,.2f} (breaks)", limit)
+            tip("Break", f"Tip ${limit - 0.01:,.2f} (doesn't)", round(limit - 0.01, 2))
+        control("Break", "Break now", "break")
+    control("Cup", "Fill", "fill", count=40)
+    control("Cup", "Empty", "empty")
+    control("Cup", "Shake", "shake")
+    return out
 
 
 def _rule_source_mocks(model: Dict[str, Any], taken: set) -> List[Dict[str, Any]]:

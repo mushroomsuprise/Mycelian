@@ -76,7 +76,7 @@ def test_alert_sink_stores_queues_and_feeds_with_event_id(bus, monkeypatch):
     assert queued == [obj] and obj.event_id == ev.event_id
     assert vars(obj)["event_id"] == ev.event_id  # reaches the next_alert payload
     assert stored == [("A1", {"source": "kick", "event_id": ev.event_id})]
-    assert instant == [{"type": "follow", "event_id": ev.event_id}]
+    assert instant == [{"type": "follow", "event_id": ev.event_id, "platform": "kick"}]
     assert feed == [{"alert_type": "Follow", "message": "x", "event_id": ev.event_id}]
 
 

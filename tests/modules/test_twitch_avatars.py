@@ -264,3 +264,11 @@ def test_timeout_without_a_message_names_the_error(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING, logger="modules.twitch_avatars"):
         ta._fetch_batch(["a"])
     assert caplog.records[-1].getMessage() == "Twitch profile picture lookup failed: TimeoutError"
+
+
+def test_fetch_avatar_waits_for_the_lookup_and_cached_avatar_tells_unknown_from_none(monkeypatch):
+    monkeypatch.setattr(ta, "_fetch_batch", lambda batch: {"ann": "https://cdn.example/ann"})
+    assert ta.cached_avatar("Ann") is None
+    assert ta.fetch_avatar("Ann") == "https://cdn.example/ann" == ta.cached_avatar("ANN")
+    assert ta.fetch_avatar("bob") == "" and ta.cached_avatar("bob") == ""
+    assert ta.cached_avatar("not a login!") == ""

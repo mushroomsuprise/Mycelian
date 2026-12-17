@@ -793,7 +793,18 @@ def test_superchat(client, collab, donations):
     t, d = collab["chatbot"][0]
     assert t == EventType.YOUTUBE_SUPERCHAT and d["formatted_amount"] == "€5.00" and d["donation_message"] == "gg"
     assert donations == [{"username": "Donor", "amount": 5.0, "currency": "EUR", "message": "gg",
-                          "source": "youtube", "event_id": "E1", "enqueue": True, "is_supersticker": False}]
+                          "source": "youtube", "event_id": "E1", "enqueue": True, "is_supersticker": False,
+                          "images": {}, "sticker_id": ""}]
+
+
+def test_sender_pictures_and_the_sticker_id_ride_along(client, collab, donations):
+    author = {"displayName": "Fan", "profileImageUrl": "https://yt3.example/fan"}
+    client._route_live_chat_message({"id": "S1", "authorDetails": author, "snippet": {
+        "type": "superStickerEvent", "superStickerDetails": {"superStickerMetadata": {"stickerId": "cat_love"}}}})
+    assert donations[0]["images"] == {"avatar": "https://yt3.example/fan"}
+    assert donations[0]["sticker_id"] == "cat_love"
+    payload = client._alert_payload(alertutils.AlertObj(), {"type": "sub"}, {}, {"avatar": "https://a"})
+    assert payload["instant"] == {"type": "sub", "images": {"avatar": "https://a"}}
 
 
 def test_supersticker_alt_text_and_defaults(client, collab, donations):

@@ -1958,6 +1958,8 @@ class YouTubeClient:
             self._emit_youtube_chat_message(item, username, user_id)
             return
         item_id = str(item.get("id") or "")
+        if author.get("profileImageUrl"):
+            snippet = {**snippet, "profileImageUrl": author["profileImageUrl"]}
         if msg_type == "newSponsorEvent":
             self._emit_membership_sub_alert(username, snippet, event_id=item_id)
             return
@@ -1990,12 +1992,21 @@ class YouTubeClient:
         """YouTube chatbot events reply where they always have (YouTube when nothing is set)."""
         return {"events": list(events), "origin": "youtube", "add_origin": False, "default_targets": ["youtube"]}
 
-    def _alert_payload(self, alert, instant: Dict[str, Any], feed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    @staticmethod
+    def _author_images(snippet: Dict[str, Any]) -> Dict[str, str]:
+        """The sender's picture, which the router put in *snippet*, as alert ``images``."""
+        picture = str(snippet.get("profileImageUrl") or "")
+        return {"avatar": picture} if picture else {}
+
+    def _alert_payload(self, alert, instant: Dict[str, Any], feed: Dict[str, Any],
+                       images: Optional[Dict[str, str]] = None) -> Optional[Dict[str, Any]]:
         """Store, queue, instant alert and feed row; None when YouTube alerts are off."""
         if not self._alerts_enabled():
             return None
         stored = dict(alert.__dict__)
         stored["source"] = "youtube"
+        if images:
+            instant = {**instant, "images": images}
         return {"obj": alert, "stored": stored, "instant": instant, "feed": feed}
 
     @staticmethod
@@ -2197,7 +2208,7 @@ class YouTubeClient:
             username=username,
         )
         self._publish("member", event_id, username, {
-            "alert": self._alert_payload(alert, instant, feed),
+            "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
         }, message=message)
@@ -2293,7 +2304,7 @@ class YouTubeClient:
             username=username,
         )
         self._publish("member_milestone", event_id, username, {
-            "alert": self._alert_payload(alert, instant, feed),
+            "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
         }, message=message)
@@ -2371,7 +2382,7 @@ class YouTubeClient:
             username=username,
         )
         self._publish("gift_member", event_id, username, {
-            "alert": self._alert_payload(alert, instant, feed),
+            "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
         }, amount=float(qty), message=message)
@@ -2452,6 +2463,8 @@ class YouTubeClient:
                 event_id=event_id,
                 enqueue=self._alerts_enabled(),
                 is_supersticker=is_sticker,
+                images=self._author_images(snippet),
+                sticker_id=str((details.get("superStickerMetadata") or {}).get("stickerId") or ""),
             )
             connectors += (donation.get("connector") or {}).get("events", [])
             chatbot_events += (donation.get("chatbot_events") or {}).get("events", [])

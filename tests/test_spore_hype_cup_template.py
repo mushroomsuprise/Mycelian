@@ -1,0 +1,125 @@
+# Copyright (c) 2024-2026 Mycelian
+# SPDX-License-Identifier: MIT
+"""The stock Hype Cup template: one cup on a see-through 1080p canvas, its rules and Stream Deck
+keys, its Source Settings and the installer payload; and the same defaults in Python and the browser."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from jinja2 import Environment  # noqa: E402
+
+from modules.spore_studio import data_feed_registry as dfr  # noqa: E402
+from modules.spore_studio import preview_mocks  # noqa: E402
+from modules.spore_studio.hype_cup_fields import HYPE_CUP_FIELDS  # noqa: E402
+from modules.spore_studio.spore_data_codegen import inject_data_runtime_block  # noqa: E402
+
+NAME = "hype_cup"
+STUDIO = ROOT / "assets/default_assets/spore_studio"
+
+
+def _sidecar():
+    return json.loads((ROOT / f"templates/_spore/{NAME}.spore.json").read_text(encoding="utf-8"))
+
+
+def _config():
+    return json.loads((ROOT / f"templates/template_configs/{NAME}.json").read_text(encoding="utf-8"))
+
+
+def _html():
+    return (ROOT / f"templates/{NAME}.html").read_text(encoding="utf-8")
+
+
+def _js_defaults():
+    src = (STUDIO / "hype_cup.js").read_text(encoding="utf-8")
+    return json.loads(re.search(r"HC-DEFAULTS-BEGIN \*/\s*var DEFAULTS = (\{.*?\});", src, re.S).group(1))
+
+
+def test_defaults_are_the_same_in_python_and_the_browser():
+    assert {f[0]: f[2] for f in HYPE_CUP_FIELDS} == _js_defaults()
+
+
+def test_template_is_spore_current_and_transparent():
+    sidecar, html = _sidecar(), _html()
+    assert sidecar["template_name"] == NAME and sidecar["alert_system"] == "instant"
+    assert sidecar["design"] == {"width": 1920, "height": 1080}
+    assert "SPORE_STUDIO:dom-begin" in html and "sporeBindHypeCups" in html
+    assert inject_data_runtime_block(html) == html  # carries the current data runtime
+    assert re.search(r"\bbody \{[^}]*background: transparent", html)
+    assert "background" not in re.search(r'<div id="cup"[^>]*? style="([^"]*)"', html).group(1)
+    assert "background_color" not in sidecar["elements"][0]["props"]
+
+
+def test_one_cup_with_the_default_settings():
+    (el,) = _sidecar()["elements"]
+    assert el["type"] == NAME and el["id"] == "cup"
+    for key, value in _js_defaults().items():
+        assert el["props"][key] == value, key
+    x, y, w, h = el["position"]["x"], el["position"]["y"], el["size"]["w"], el["size"]["h"]
+    assert x + w / 2 == 960 and y + h <= 1080
+
+
+def test_rules_drop_marbles_and_answer_the_stream_deck_keys():
+    sidecar = _sidecar()
+    assert dfr.feed_problems(sidecar) == []
+    feeds = sidecar["elements"][0]["data_feed"]
+    assert [f["actions"][0]["target"] for f in feeds] == ["cup_drop", "cup_empty", "cup_shake", "cup_break"]
+    assert feeds[0]["source"]["events"] == ["instant_alert"]
+    keys = sidecar["streamdeck_options"]["actions"]
+    assert [f["source"]["streamdeck_action"] for f in feeds[1:]] == list(keys)
+    assert _config()["streamdeck_options"]["actions"].keys() == keys.keys()
+
+
+def test_overlay_renders_with_its_source_settings():
+    html, config = _html(), _config()
+    values = {e["id"]: e.get("value") for e in config["elements"] if isinstance(e, dict) and e.get("id")}
+    assert {"cup_" + f[0] for f in HYPE_CUP_FIELDS} <= values.keys()
+    tag = re.search(r'<div id="cup"[^>]*>', Environment().from_string(html).render(**values)).group(0)
+    assert 'data-spore-hc-cup="jar"' in tag and 'data-spore-hc-tip-break="100.0"' in tag
+    values.update(cup_hc_cup="mug", cup_hc_tip_break=25)
+    tag = re.search(r'<div id="cup"[^>]*>', Environment().from_string(html).render(**values)).group(0)
+    assert 'data-spore-hc-cup="mug"' in tag and 'data-spore-hc-tip-break="25"' in tag
+
+
+def test_preview_buttons_follow_the_block():
+    sidecar = _sidecar()
+    mocks = [m for m in preview_mocks.derive_preview_mocks(sidecar) if m.get("group")]
+    assert [g for g in dict.fromkeys(m["group"] for m in mocks)] == ["Amounts", "Subs", "Break", "Cup"]
+    by_label = {m["label"]: m for m in mocks}
+    assert by_label["Tip $100.00 (breaks)"]["data"]["donation_amount"] == 100
+    assert by_label["Tip $99.99 (doesn't)"]["data"]["donation_amount"] == 99.99
+    assert by_label["10,000 bits"]["event"] == "instant_alert"
+    assert all(m["data"].get("alert_media") for m in mocks if m["event"] == "instant_alert")
+
+    el = sidecar["elements"][0]
+    el["props"].update(hc_tip_break=0, hc_follow_art="media")
+    el["data_feed"][0]["source"]["events"] = ["next_alert"]
+    mocks = [m for m in preview_mocks.derive_preview_mocks(sidecar) if m.get("group")]
+    labels = {m["label"] for m in mocks}
+    assert not any(label.startswith("Tip $") for label in labels) and "Without an image" in labels
+    assert {m["event"] for m in mocks} == {"next_alert", "hype_cup_preview"}
+    el["props"]["hc_break"] = False
+    assert "Break" not in {m.get("group") for m in preview_mocks.derive_preview_mocks(sidecar)}
+    sidecar["elements"] = []
+    assert not [m for m in preview_mocks.derive_preview_mocks(sidecar) if m.get("group")]
+
+
+def test_installer_payload_ships_it():
+    spec = importlib.util.spec_from_file_location("mycelian_payload_hc", ROOT / "packaging" / "payload.py")
+    payload = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(payload)
+    assert NAME in payload.TEMPLATE_STEMS and NAME in payload.SPORE_SIDECARS
+    paths = {str(rel).replace("\\", "/") for rel, _action in payload.iter_payload_files(ROOT)}
+    icons = {f"assets/default_assets/spore_studio/hype_cup/{p.name}" for p in (STUDIO / "hype_cup").glob("*.svg")}
+    assert len(icons) == 11
+    assert {f"templates/{NAME}.html", f"templates/_spore/{NAME}.spore.json", f"templates/template_configs/{NAME}.json",
+            "assets/default_assets/spore_studio/hype_cup.js",
+            "assets/default_assets/spore_studio/hype_cup_editor.js"} | icons <= paths

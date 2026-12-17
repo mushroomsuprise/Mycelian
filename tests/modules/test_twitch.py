@@ -754,6 +754,7 @@ def test_apply_late_gift_duration(pipeline, monkeypatch):
     assert alert.duration_months == 6
     assert pipeline.stored == [("A1", {"a": 1, "duration_months": 6})]
     assert pipeline.updates == [("A1", {"duration_months": 6, "message": "M"})]
+    pipeline.engine.giftsub_duration_update.assert_called_once_with("A1", 6)
 
 
 def test_apply_late_gift_duration_errors_and_disabled(pipeline, monkeypatch):

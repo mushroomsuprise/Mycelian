@@ -1,0 +1,2270 @@
+{
+    "template_name": "hype_cup",
+    "spore_studio": true,
+    "alert_system": "instant",
+    "elements": [
+        {
+            "type": "separator",
+            "label": "Canvas"
+        },
+        {
+            "type": "number",
+            "id": "DesignWidth",
+            "label": "Design Width",
+            "value": 1920,
+            "min": 50,
+            "max": 7680,
+            "description": "Logical canvas width in pixels."
+        },
+        {
+            "type": "number",
+            "id": "DesignHeight",
+            "label": "Design Height",
+            "value": 1080,
+            "min": 50,
+            "max": 4320,
+            "description": "Logical canvas height in pixels."
+        },
+        {
+            "type": "text",
+            "id": "TemplateTitle",
+            "label": "Title",
+            "value": "hype_cup",
+            "description": "Browser title for this overlay."
+        },
+        {
+            "type": "number",
+            "id": "Duration",
+            "label": "Duration",
+            "value": 5.0,
+            "min": 0.1,
+            "max": 600,
+            "step": 0.1,
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
+        },
+        {
+            "type": "checkbox",
+            "id": "Queued",
+            "label": "Queued",
+            "value": false,
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
+        },
+        {
+            "type": "separator",
+            "label": "Hype Cup"
+        },
+        {
+            "type": "color",
+            "id": "cup_color",
+            "label": "cup color",
+            "value": "#ffffff",
+            "description": "Color for 'cup'."
+        },
+        {
+            "type": "select",
+            "id": "cup_font_family",
+            "label": "cup font family",
+            "value": "Arial",
+            "description": "Font Family for 'cup'.",
+            "options_from": "fonts",
+            "options": []
+        },
+        {
+            "type": "select",
+            "id": "cup_font_weight",
+            "label": "cup font weight",
+            "value": "bold",
+            "description": "Font Weight for 'cup'.",
+            "options": [
+                "normal",
+                "bold"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_font_size",
+            "label": "cup font size",
+            "value": 42,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'cup' (pixels)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Cup"
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_cup",
+            "label": "Cup",
+            "value": "jar",
+            "description": "Cup (cup).",
+            "options": [
+                "jar",
+                "mug",
+                "goblet",
+                "bowl",
+                "custom"
+            ]
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_tint",
+            "label": "Glass tint",
+            "value": "",
+            "description": "Glass tint (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_glass",
+            "label": "Glass strength (%)",
+            "value": 100.0,
+            "description": "Glass strength (%) (cup)."
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_outline_color",
+            "label": "Outline color",
+            "value": "",
+            "description": "Outline color (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_outline_width",
+            "label": "Outline width",
+            "value": 7.0,
+            "description": "Outline width (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_custom_back",
+            "label": "Own cup: picture behind the marbles",
+            "value": "",
+            "description": "Own cup: picture behind the marbles (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_custom_front",
+            "label": "Own cup: picture in front of the marbles",
+            "value": "",
+            "description": "Own cup: picture in front of the marbles (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_custom_shape",
+            "label": "Own cup: inside shape",
+            "value": "straight",
+            "description": "Own cup: inside shape (cup).",
+            "options": [
+                "jar",
+                "straight",
+                "tapered",
+                "round"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_custom_width",
+            "label": "Own cup: inside width (%)",
+            "value": 80.0,
+            "description": "Own cup: inside width (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_custom_rim",
+            "label": "Own cup: rim, from the top (%)",
+            "value": 5.0,
+            "description": "Own cup: rim, from the top (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_custom_floor",
+            "label": "Own cup: floor, from the bottom (%)",
+            "value": 5.0,
+            "description": "Own cup: floor, from the bottom (%) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: When full"
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_full",
+            "label": "A full cup",
+            "value": "spill",
+            "description": "A full cup (cup).",
+            "options": [
+                "spill",
+                "empty",
+                "oldest",
+                "stop"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_max_marbles",
+            "label": "Most marbles at once",
+            "value": 150.0,
+            "description": "Most marbles at once (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_marble_minutes",
+            "label": "Remove marbles after (minutes)",
+            "value": 0.0,
+            "description": "Remove marbles after (minutes) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Breaking"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_break",
+            "label": "Big drops break the cup",
+            "value": true,
+            "description": "Big drops break the cup (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_break_by",
+            "label": "What breaks it",
+            "value": "amount",
+            "description": "What breaks it (cup).",
+            "options": [
+                "amount",
+                "impact"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_break_strength",
+            "label": "Weight x speed needed",
+            "value": 22.0,
+            "description": "Weight x speed needed (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_break_min_fill",
+            "label": "Only when at least this full (%)",
+            "value": 0.0,
+            "description": "Only when at least this full (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_blast",
+            "label": "Blast force (%)",
+            "value": 100.0,
+            "description": "Blast force (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_shards",
+            "label": "Glass shards",
+            "value": 52.0,
+            "description": "Glass shards (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_break_flash",
+            "label": "Flash",
+            "value": true,
+            "description": "Flash (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_break_shake",
+            "label": "Shake",
+            "value": true,
+            "description": "Shake (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_after",
+            "label": "What stays in the new cup",
+            "value": "marble",
+            "description": "What stays in the new cup (cup).",
+            "options": [
+                "marble",
+                "nothing"
+            ]
+        },
+        {
+            "type": "separator",
+            "label": "cup: Template edges"
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_wall_bounce",
+            "label": "Bounce off the template's edges",
+            "value": 0.7,
+            "description": "Bounce off the template's edges (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_side_walls",
+            "label": "Solid sides",
+            "value": true,
+            "description": "Solid sides (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_top_wall",
+            "label": "Solid top",
+            "value": true,
+            "description": "Solid top (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Platforms"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_from_twitch",
+            "label": "Twitch",
+            "value": true,
+            "description": "Twitch (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_from_youtube",
+            "label": "YouTube",
+            "value": true,
+            "description": "YouTube (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_from_kick",
+            "label": "Kick",
+            "value": true,
+            "description": "Kick (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_from_tips",
+            "label": "Tip services",
+            "value": true,
+            "description": "Tip services (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Marble pictures"
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_art",
+            "label": "Marble picture for all events",
+            "value": "twitch",
+            "description": "Marble picture for all events (cup).",
+            "options": [
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_own_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_no_media",
+            "label": "When an alert has no media",
+            "value": "twitch",
+            "description": "When an alert has no media (cup).",
+            "options": [
+                "twitch",
+                "own",
+                "none"
+            ]
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_crop",
+            "label": "Alert media and own pictures",
+            "value": "round",
+            "description": "Alert media and own pictures (cup).",
+            "options": [
+                "round",
+                "whole"
+            ]
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_look",
+            "label": "Marble look",
+            "value": "art",
+            "description": "Marble look (cup).",
+            "options": [
+                "art",
+                "glass"
+            ]
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_tier_ring",
+            "label": "Ring in the sub tier's color",
+            "value": true,
+            "description": "Ring in the sub tier's color (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_month_tag",
+            "label": "Months tag",
+            "value": true,
+            "description": "Months tag (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_animate",
+            "label": "Animate cheermotes and GIFs",
+            "value": false,
+            "description": "Animate cheermotes and GIFs (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Fill goal"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_goal",
+            "label": "Show the goal line",
+            "value": false,
+            "description": "Show the goal line (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_goal_height",
+            "label": "Height (%)",
+            "value": 80.0,
+            "description": "Height (%) (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_goal_label",
+            "label": "Label",
+            "value": "GOAL",
+            "description": "Label (cup)."
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_goal_color",
+            "label": "Color",
+            "value": "#4ade80",
+            "description": "Color (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_goal_party",
+            "label": "Celebrate",
+            "value": true,
+            "description": "Celebrate (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_goal_then",
+            "label": "Then",
+            "value": "nothing",
+            "description": "Then (cup).",
+            "options": [
+                "nothing",
+                "empty"
+            ]
+        },
+        {
+            "type": "separator",
+            "label": "cup: Follows"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_follow_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_follow_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_follow_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_follow_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": true,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_follow_size",
+            "label": "Size (px)",
+            "value": 48.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_follow_weight",
+            "label": "Weight",
+            "value": 1.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: New subs"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_sub_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_sub_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_sub_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_sub_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_sub_size",
+            "label": "Size (px)",
+            "value": 52.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_sub_weight",
+            "label": "Weight",
+            "value": 1.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_sub_tiers",
+            "label": "Tiers: tier | size x | weight x | marbles | picture",
+            "value": "prime | 1 | 1 | 1 |\n1 | 1 | 1 | 1 |\n2 | 1.25 | 2 | 1 |\n3 | 1.6 | 5 | 1 |",
+            "description": "Tiers: tier | size x | weight x | marbles | picture (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_sub_months",
+            "label": "Months paid upfront",
+            "value": "bigger",
+            "description": "Months paid upfront (cup).",
+            "options": [
+                "bigger",
+                "more",
+                "ignore"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_sub_month_size",
+            "label": "Bigger per extra month (%)",
+            "value": 5.5,
+            "description": "Bigger per extra month (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_sub_month_max",
+            "label": "Most months counted",
+            "value": 12.0,
+            "description": "Most months counted (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_sub_cap",
+            "label": "Most marbles per event",
+            "value": 12.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_sub_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 0.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Resubs"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_resub_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_resub_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_resub_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_resub_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_size",
+            "label": "Size (px)",
+            "value": 52.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_weight",
+            "label": "Weight",
+            "value": 1.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_resub_tiers",
+            "label": "Tiers: tier | size x | weight x | marbles | picture",
+            "value": "prime | 1 | 1 | 1 |\n1 | 1 | 1 | 1 |\n2 | 1.25 | 2 | 1 |\n3 | 1.6 | 5 | 1 |",
+            "description": "Tiers: tier | size x | weight x | marbles | picture (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_resub_months",
+            "label": "Months paid upfront",
+            "value": "bigger",
+            "description": "Months paid upfront (cup).",
+            "options": [
+                "bigger",
+                "more",
+                "ignore"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_month_size",
+            "label": "Bigger per extra month (%)",
+            "value": 5.5,
+            "description": "Bigger per extra month (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_month_max",
+            "label": "Most months counted",
+            "value": 12.0,
+            "description": "Most months counted (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_resub_total",
+            "label": "Total months subscribed",
+            "value": "ignore",
+            "description": "Total months subscribed (cup).",
+            "options": [
+                "ignore",
+                "grow",
+                "steps"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_total_size",
+            "label": "Bigger per month subscribed (%)",
+            "value": 1.0,
+            "description": "Bigger per month subscribed (%) (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_resub_steps",
+            "label": "Steps: months | size x | weight x | picture",
+            "value": "",
+            "description": "Steps: months | size x | weight x | picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_cap",
+            "label": "Most marbles per event",
+            "value": 12.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_resub_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 0.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Gift subs"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_gift_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_gift_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_gift_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_gift_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gift_size",
+            "label": "Size (px)",
+            "value": 52.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gift_weight",
+            "label": "Weight",
+            "value": 1.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_gift_tiers",
+            "label": "Tiers: tier | size x | weight x | marbles | picture",
+            "value": "prime | 1 | 1 | 1 |\n1 | 1 | 1 | 1 |\n2 | 1.25 | 2 | 1 |\n3 | 1.6 | 5 | 1 |",
+            "description": "Tiers: tier | size x | weight x | marbles | picture (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_gift_months",
+            "label": "Months paid upfront",
+            "value": "bigger",
+            "description": "Months paid upfront (cup).",
+            "options": [
+                "bigger",
+                "more",
+                "ignore"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gift_month_size",
+            "label": "Bigger per extra month (%)",
+            "value": 5.5,
+            "description": "Bigger per extra month (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gift_month_max",
+            "label": "Most months counted",
+            "value": 12.0,
+            "description": "Most months counted (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_gift_count",
+            "label": "Gift count",
+            "value": "more",
+            "description": "Gift count (cup).",
+            "options": [
+                "more",
+                "bigger",
+                "ignore"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gift_cap",
+            "label": "Most marbles per event",
+            "value": 50.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gift_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 20.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Bits"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_bits_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_bits_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_bits_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_bits_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_size",
+            "label": "Size (px)",
+            "value": 44.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_weight",
+            "label": "Weight",
+            "value": 1.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_min",
+            "label": "Smallest amount that drops a marble",
+            "value": 0.0,
+            "description": "Smallest amount that drops a marble (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_bits_mode",
+            "label": "Amount becomes (one marble or many)",
+            "value": "one",
+            "description": "Amount becomes (one marble or many) (cup).",
+            "options": [
+                "one",
+                "many"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_max_at",
+            "label": "Amount for the biggest marble",
+            "value": 10000.0,
+            "description": "Amount for the biggest marble (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_per",
+            "label": "One marble per (many marbles)",
+            "value": 100.0,
+            "description": "One marble per (many marbles) (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_bits_tiers",
+            "label": "Amount tiers: from | size | weight | picture",
+            "value": "",
+            "description": "Amount tiers: from | size | weight | picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_cap",
+            "label": "Most marbles per event",
+            "value": 25.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bits_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 10000.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Tips"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_tip_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_tip_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_tip_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_tip_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_size",
+            "label": "Size (px)",
+            "value": 50.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_weight",
+            "label": "Weight",
+            "value": 1.2,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_min",
+            "label": "Smallest amount that drops a marble",
+            "value": 0.0,
+            "description": "Smallest amount that drops a marble (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_tip_mode",
+            "label": "Amount becomes (one marble or many)",
+            "value": "one",
+            "description": "Amount becomes (one marble or many) (cup).",
+            "options": [
+                "one",
+                "many"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_max_at",
+            "label": "Amount for the biggest marble",
+            "value": 100.0,
+            "description": "Amount for the biggest marble (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_per",
+            "label": "One marble per (many marbles)",
+            "value": 1.0,
+            "description": "One marble per (many marbles) (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_tip_tiers",
+            "label": "Amount tiers: from | size | weight | picture",
+            "value": "0 | | | bronze\n10 | | | silver\n50 | | | gold",
+            "description": "Amount tiers: from | size | weight | picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_cap",
+            "label": "Most marbles per event",
+            "value": 25.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_tip_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 100.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Raids"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_raid_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_raid_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_raid_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_raid_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": true,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_size",
+            "label": "Size (px)",
+            "value": 60.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_weight",
+            "label": "Weight",
+            "value": 2.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_min",
+            "label": "Smallest amount that drops a marble",
+            "value": 0.0,
+            "description": "Smallest amount that drops a marble (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_raid_mode",
+            "label": "Amount becomes (one marble or many)",
+            "value": "one",
+            "description": "Amount becomes (one marble or many) (cup).",
+            "options": [
+                "one",
+                "many"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_max_at",
+            "label": "Amount for the biggest marble",
+            "value": 500.0,
+            "description": "Amount for the biggest marble (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_per",
+            "label": "One marble per (many marbles)",
+            "value": 10.0,
+            "description": "One marble per (many marbles) (cup)."
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_raid_tiers",
+            "label": "Amount tiers: from | size | weight | picture",
+            "value": "",
+            "description": "Amount tiers: from | size | weight | picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_cap",
+            "label": "Most marbles per event",
+            "value": 25.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_raid_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 0.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Channel points"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_points_on",
+            "label": "Drop marbles for this",
+            "value": false,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_points_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_points_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_points_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_size",
+            "label": "Size (px)",
+            "value": 44.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_weight",
+            "label": "Weight",
+            "value": 0.8,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_min",
+            "label": "Smallest amount that drops a marble",
+            "value": 0.0,
+            "description": "Smallest amount that drops a marble (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_points_mode",
+            "label": "Amount becomes (one marble or many)",
+            "value": "one",
+            "description": "Amount becomes (one marble or many) (cup).",
+            "options": [
+                "one",
+                "many"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_max_at",
+            "label": "Amount for the biggest marble",
+            "value": 50000.0,
+            "description": "Amount for the biggest marble (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_per",
+            "label": "One marble per (many marbles)",
+            "value": 1000.0,
+            "description": "One marble per (many marbles) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_cap",
+            "label": "Most marbles per event",
+            "value": 25.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_points_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 0.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Watch streaks"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_streak_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_streak_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_streak_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_streak_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_size",
+            "label": "Size (px)",
+            "value": 46.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_weight",
+            "label": "Weight",
+            "value": 1.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_min",
+            "label": "Smallest amount that drops a marble",
+            "value": 0.0,
+            "description": "Smallest amount that drops a marble (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_streak_mode",
+            "label": "Amount becomes (one marble or many)",
+            "value": "one",
+            "description": "Amount becomes (one marble or many) (cup).",
+            "options": [
+                "one",
+                "many"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_max_at",
+            "label": "Amount for the biggest marble",
+            "value": 50.0,
+            "description": "Amount for the biggest marble (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_per",
+            "label": "One marble per (many marbles)",
+            "value": 1.0,
+            "description": "One marble per (many marbles) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_cap",
+            "label": "Most marbles per event",
+            "value": 25.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_streak_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 0.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Hype trains"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_train_on",
+            "label": "Drop marbles for this",
+            "value": true,
+            "description": "Drop marbles for this (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_train_art",
+            "label": "Marble picture",
+            "value": "same",
+            "description": "Marble picture (cup).",
+            "options": [
+                "same",
+                "twitch",
+                "media",
+                "own"
+            ]
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_train_image",
+            "label": "Own picture",
+            "value": "",
+            "description": "Own picture (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_train_avatar",
+            "label": "Show the viewer's profile picture",
+            "value": false,
+            "description": "Show the viewer's profile picture (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_size",
+            "label": "Size (px)",
+            "value": 60.0,
+            "description": "Size (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_weight",
+            "label": "Weight",
+            "value": 2.0,
+            "description": "Weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_min",
+            "label": "Smallest amount that drops a marble",
+            "value": 0.0,
+            "description": "Smallest amount that drops a marble (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_train_mode",
+            "label": "Amount becomes (one marble or many)",
+            "value": "one",
+            "description": "Amount becomes (one marble or many) (cup).",
+            "options": [
+                "one",
+                "many"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_max_at",
+            "label": "Amount for the biggest marble",
+            "value": 10.0,
+            "description": "Amount for the biggest marble (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_per",
+            "label": "One marble per (many marbles)",
+            "value": 1.0,
+            "description": "One marble per (many marbles) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_cap",
+            "label": "Most marbles per event",
+            "value": 25.0,
+            "description": "Most marbles per event (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_train_break",
+            "label": "Breaks the cup at (0 is never)",
+            "value": 0.0,
+            "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Physics and limits"
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_min_size",
+            "label": "Smallest marble (px)",
+            "value": 28.0,
+            "description": "Smallest marble (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_max_size",
+            "label": "Largest marble (px)",
+            "value": 150.0,
+            "description": "Largest marble (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_gravity",
+            "label": "Gravity (%)",
+            "value": 100.0,
+            "description": "Gravity (%) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bounce",
+            "label": "Bounce",
+            "value": 0.45,
+            "description": "Bounce (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_heavy_bounce",
+            "label": "Bounce of heavy marbles (x)",
+            "value": 1.0,
+            "description": "Bounce of heavy marbles (x) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_friction",
+            "label": "Friction (%)",
+            "value": 50.0,
+            "description": "Friction (%) (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_drop_from",
+            "label": "Drop from",
+            "value": "center",
+            "description": "Drop from (cup).",
+            "options": [
+                "center",
+                "random"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_drop_gap",
+            "label": "Time between drops (ms)",
+            "value": 120.0,
+            "description": "Time between drops (ms) (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_fps",
+            "label": "Frames per second",
+            "value": "60",
+            "description": "Frames per second (cup).",
+            "options": [
+                "60",
+                "30"
+            ]
+        },
+        {
+            "type": "separator",
+            "label": "cup: Text"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_popup",
+            "label": "Name popup",
+            "value": true,
+            "description": "Name popup (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_popup_text",
+            "label": "Popup text",
+            "value": "{username} {amount}",
+            "description": "Popup text (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_popup_seconds",
+            "label": "Popup time (seconds)",
+            "value": 2.5,
+            "description": "Popup time (seconds) (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_show_count",
+            "label": "Show the marble counter",
+            "value": false,
+            "description": "Show the marble counter (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_count_text",
+            "label": "Counter text",
+            "value": "{count} marbles",
+            "description": "Counter text (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_show_filled",
+            "label": "Show cups filled",
+            "value": false,
+            "description": "Show cups filled (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_filled_text",
+            "label": "Cups filled text",
+            "value": "Cups filled: {filled}",
+            "description": "Cups filled text (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_show_broken",
+            "label": "Show cups broken",
+            "value": false,
+            "description": "Show cups broken (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_broken_text",
+            "label": "Cups broken text",
+            "value": "Cups broken: {broken}",
+            "description": "Cups broken text (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Sound"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_drop_sound",
+            "label": "Landing sound",
+            "value": false,
+            "description": "Landing sound (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_drop_file",
+            "label": "Landing sound file",
+            "value": "",
+            "description": "Landing sound file (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_drop_volume",
+            "label": "Landing volume (%)",
+            "value": 40.0,
+            "description": "Landing volume (%) (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_break_sound",
+            "label": "Breaking sound",
+            "value": true,
+            "description": "Breaking sound (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_break_file",
+            "label": "Breaking sound file",
+            "value": "",
+            "description": "Breaking sound file (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_break_volume",
+            "label": "Breaking volume (%)",
+            "value": 40.0,
+            "description": "Breaking volume (%) (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Saving"
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_keep",
+            "label": "Keep marbles after a refresh",
+            "value": true,
+            "description": "Keep marbles after a refresh (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_reset_hours",
+            "label": "Start empty after (hours without activity, 0 is never)",
+            "value": 8.0,
+            "description": "Start empty after (hours without activity, 0 is never) (cup)."
+        }
+    ],
+    "streamdeck_options": {
+        "description": "Empty, shake or break the Hype Cup.",
+        "actions": {
+            "empty_cup": {
+                "name": "Empty cup",
+                "description": "The marbles fall out.",
+                "event": "hype_cup_empty_cup",
+                "default_data": {}
+            },
+            "shake_cup": {
+                "name": "Shake cup",
+                "description": "Tosses the marbles around.",
+                "event": "hype_cup_shake_cup",
+                "default_data": {}
+            },
+            "break_cup": {
+                "name": "Break cup",
+                "description": "Bursts the cup.",
+                "event": "hype_cup_break_cup",
+                "default_data": {}
+            }
+        }
+    },
+    "preview_mocks": [
+        {
+            "event": "instant_alert",
+            "label": "Random instant alert"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Follow",
+            "alert_type": "follow"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Sub",
+            "alert_type": "sub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Resub",
+            "alert_type": "resub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift sub",
+            "alert_type": "giftsub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Bits",
+            "alert_type": "bit"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Raid",
+            "alert_type": "raid"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Donation",
+            "alert_type": "donation"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Points",
+            "alert_type": "point"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Streak",
+            "alert_type": "streak"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Hype train",
+            "alert_type": "hype_train"
+        },
+        {
+            "event": "hype_cup_empty_cup",
+            "label": "Stream Deck: Empty cup",
+            "data": {}
+        },
+        {
+            "event": "hype_cup_shake_cup",
+            "label": "Stream Deck: Shake cup",
+            "data": {}
+        },
+        {
+            "event": "hype_cup_break_cup",
+            "label": "Stream Deck: Break cup",
+            "data": {}
+        },
+        {
+            "event": "instant_alert",
+            "label": "$1",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "streamlabs",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "donation",
+                "donation_amount": 1.0,
+                "currency": "USD",
+                "donation_text": "$1.00"
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "$5",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "streamlabs",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "donation",
+                "donation_amount": 5.0,
+                "currency": "USD",
+                "donation_text": "$5.00"
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "$20",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "streamlabs",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "donation",
+                "donation_amount": 20.0,
+                "currency": "USD",
+                "donation_text": "$20.00"
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "$50",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "streamlabs",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "donation",
+                "donation_amount": 50.0,
+                "currency": "USD",
+                "donation_text": "$50.00"
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "1 bit",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "cheer",
+                "amt_cheered": 1
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "100 bits",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "cheer",
+                "amt_cheered": 100
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "1,000 bits",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "cheer",
+                "amt_cheered": 1000
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "5,000 bits",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "cheer",
+                "amt_cheered": 5000
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "10,000 bits",
+            "group": "Amounts",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "cheer",
+                "amt_cheered": 10000
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Tier 1",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "sub",
+                "tier": 1
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Tier 2",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "sub",
+                "tier": 2
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Tier 3",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "sub",
+                "tier": 3
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Prime",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "sub",
+                "tier": 1,
+                "is_prime": true
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "6 months paid",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "sub",
+                "tier": 1,
+                "duration_months": 6
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Tier 3 × 12 months",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "sub",
+                "tier": 3,
+                "duration_months": 12
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Resub, 24 months",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "resub",
+                "tier": 1,
+                "cumulative_months": 24
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift 5",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "giftsub",
+                "tier": 1,
+                "gift_qty": 5
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift 1 tier 3",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "giftsub",
+                "tier": 3,
+                "gift_qty": 1
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift 5 tier 2 × 3 months",
+            "group": "Subs",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "giftsub",
+                "tier": 2,
+                "gift_qty": 5,
+                "duration_months": 3
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Fill with small marbles",
+            "group": "Break",
+            "data": {
+                "action": "fill",
+                "count": 60
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Tip $100.00 (breaks)",
+            "group": "Break",
+            "data": {
+                "username": "TestViewer",
+                "platform": "streamlabs",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "donation",
+                "donation_amount": 100.0,
+                "currency": "USD",
+                "donation_text": "$100.00"
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Tip $99.99 (doesn't)",
+            "group": "Break",
+            "data": {
+                "username": "TestViewer",
+                "platform": "streamlabs",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "donation",
+                "donation_amount": 99.99,
+                "currency": "USD",
+                "donation_text": "$99.99"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Break now",
+            "group": "Break",
+            "data": {
+                "action": "break"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Fill",
+            "group": "Cup",
+            "data": {
+                "action": "fill",
+                "count": 40
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Empty",
+            "group": "Cup",
+            "data": {
+                "action": "empty"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Shake",
+            "group": "Cup",
+            "data": {
+                "action": "shake"
+            }
+        }
+    ],
+    "outputs": {
+        "cup_full": {
+            "event": "cup_full",
+            "label": "Full (Cup)",
+            "description": "The marbles reached the rim (with how often that has happened).",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "count",
+                    "label": "Cups filled so far",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        },
+        "cup_broken": {
+            "event": "cup_broken",
+            "label": "Broken (Cup)",
+            "description": "A big drop broke the cup.",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "count",
+                    "label": "Cups broken so far",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        },
+        "cup_goal_reached": {
+            "event": "cup_goal_reached",
+            "label": "Goal reached (Cup)",
+            "description": "Marbles stayed above the goal line.",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "label",
+                    "label": "Goal label",
+                    "type": "string"
+                },
+                {
+                    "key": "percent",
+                    "label": "Goal height (%)",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        },
+        "cup_emptied": {
+            "event": "cup_emptied",
+            "label": "Emptied (Cup)",
+            "description": "The cup was emptied.",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "count",
+                    "label": "Cups filled so far",
+                    "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Copyright (c) 2024-2026 Mycelian. SPDX-License-Identifier: MIT -->
+  <defs><radialGradient id="g" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#8ea2ff"/><stop offset="1" stop-color="#3a2fc4"/></radialGradient></defs>
+  <circle cx="64" cy="64" r="62" fill="url(#g)"/>
+  <path d="M42 26h44a8 8 0 0 1 8 8v44a10 10 0 0 1-10 10H44a10 10 0 0 1-10-10V34a8 8 0 0 1 8-8z" fill="#fff"/>
+  <path d="M43 38h42v20H43z" fill="#4338ca"/>
+  <circle cx="48" cy="74" r="5" fill="#4338ca"/><circle cx="80" cy="74" r="5" fill="#4338ca"/>
+  <path d="M48 90l-8 14M80 90l8 14" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M20 52a46 46 0 0 1 32-33" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+</svg>

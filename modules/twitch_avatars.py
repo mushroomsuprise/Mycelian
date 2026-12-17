@@ -119,6 +119,29 @@ def cached_avatars(names: Iterable[str]) -> Dict[str, str]:
     return out
 
 
+def cached_avatar(name: str) -> Optional[str]:
+    """The picture URL when known, "" when there is none, None when it has to be looked up."""
+    login = login_for(name)
+    if not login:
+        return ""
+    with _lock:
+        _load_locked()
+        entry = _cache.get(login)
+    return entry[0] if entry and _fresh(entry, time.time()) else None
+
+
+def fetch_avatar(name: str, timeout: float = 20.0) -> str:
+    """The picture URL, waiting for the lookup (never call this on the server thread)."""
+    request_avatars([name])
+    login, until = login_for(name), time.time() + timeout
+    while time.time() < until:
+        with _lock:
+            if login not in _pending:
+                break
+        time.sleep(0.1)
+    return cached_avatar(name) or ""
+
+
 def request_avatars(names: Iterable[str], on_update: Optional[Callable[[], None]] = None) -> bool:
     """Fetch pictures not known yet in a background thread. True when a fetch started."""
     now = time.time()

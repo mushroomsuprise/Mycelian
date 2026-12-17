@@ -1098,6 +1098,117 @@
      ]
     }
    ],
+   "hype_cup": [
+    {
+     "default_enabled": true,
+     "description": "The marbles reached the rim (with how often that has happened).",
+     "event": "cup_full",
+     "id": "full",
+     "label": "full",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "count",
+       "label": "Cups filled so far",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "A big drop broke the cup.",
+     "event": "cup_broken",
+     "id": "broken",
+     "label": "broken",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "count",
+       "label": "Cups broken so far",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "Marbles stayed above the goal line.",
+     "event": "cup_goal_reached",
+     "id": "goal_reached",
+     "label": "goal reached",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "label",
+       "label": "Goal label",
+       "type": "string"
+      },
+      {
+       "key": "percent",
+       "label": "Goal height (%)",
+       "type": "number"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "The cup was emptied.",
+     "event": "cup_emptied",
+     "id": "emptied",
+     "label": "emptied",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "count",
+       "label": "Cups filled so far",
+       "type": "number"
+      }
+     ]
+    }
+   ],
    "instant_replay": [
     {
      "default_enabled": true,
@@ -2612,6 +2723,64 @@
      "events": [
       "instant_alert",
       "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
+   "hype_cup": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "cup_drop",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "Alerts drop marbles",
+    "source": {
+     "events": [
+      "instant_alert"
      ],
      "kind": "event",
      "refresh_ms": 0,
@@ -4188,6 +4357,9 @@
    "game_panel": [
     "game_tracker_game"
    ],
+   "hype_cup": [
+    "instant_alert"
+   ],
    "instant_replay": [
     "instant_replay"
    ],
@@ -4252,6 +4424,7 @@
    "embed": "set_embed_url",
    "emote_rain": "emote_rain_chat",
    "game_panel": "repaint",
+   "hype_cup": "cup_drop",
    "image": "set_src",
    "instant_replay": "replay_play",
    "leaderboard": "leaderboard_refresh",
@@ -6441,6 +6614,119 @@
     "templates": [
      "bitcounter",
      "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The marbles reached the rim (with how often that has happened).",
+    "event": "cup_full",
+    "label": "Hype cup \u2013 Full (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups filled so far",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "A big drop broke the cup.",
+    "event": "cup_broken",
+    "label": "Hype cup \u2013 Broken (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups broken so far",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Marbles stayed above the goal line.",
+    "event": "cup_goal_reached",
+    "label": "Hype cup \u2013 Goal reached (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "label",
+      "label": "Goal label",
+      "type": "string"
+     },
+     {
+      "key": "percent",
+      "label": "Goal height (%)",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The cup was emptied.",
+    "event": "cup_emptied",
+    "label": "Hype cup \u2013 Emptied (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups filled so far",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
     ]
    },
    {
@@ -8880,6 +9166,7 @@
    "data_display": "Latest alert's name",
    "emote_rain": "Rain emotes from chat",
    "game_panel": "Show the game",
+   "hype_cup": "Alerts drop marbles",
    "instant_replay": "Play instant replays",
    "leaderboard": "Refresh on every alert",
    "list": "Every alert adds a row",
@@ -15189,6 +15476,466 @@
     }
    ],
    "gradient": [
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
+   "hype_cup": [
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "",
+     "description": "Drops marbles for the alert, following the block's settings for that kind of event. Use with Instant alert (or Alert, to drop when the alert plays).",
+     "id": "cup_drop",
+     "label": "Drop the alert's marbles",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "The marbles fall out through the bottom.",
+     "id": "cup_empty",
+     "label": "Empty the cup",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Tosses the marbles around.",
+     "id": "cup_shake",
+     "label": "Shake the cup",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Drops a handful of small mixed marbles.",
+     "id": "cup_fill",
+     "label": "Drop small marbles",
+     "options": [
+      {
+       "default": 30,
+       "key": "count",
+       "label": "Marbles",
+       "tooltip": "How many to drop, 1 to 200",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "A heavy coin breaks the cup, whatever the break settings say.",
+     "id": "cup_break",
+     "label": "Break the cup",
+     "options": [],
+     "units": []
+    },
     {
      "accepts": "trigger",
      "amount": null,
@@ -26716,6 +27463,143 @@
     "template_label": "Bitcounter"
    },
    {
+    "description": "The marbles reached the rim (with how often that has happened).",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_full",
+    "generated": true,
+    "id": "hype_cup:cup_full",
+    "label": "Full (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_full",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups filled so far",
+      "type": "number"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
+    "description": "A big drop broke the cup.",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_broken",
+    "generated": true,
+    "id": "hype_cup:cup_broken",
+    "label": "Broken (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_broken",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups broken so far",
+      "type": "number"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
+    "description": "Marbles stayed above the goal line.",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_goal_reached",
+    "generated": true,
+    "id": "hype_cup:cup_goal_reached",
+    "label": "Goal reached (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_goal_reached",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "label",
+      "label": "Goal label",
+      "type": "string"
+     },
+     {
+      "key": "percent",
+      "label": "Goal height (%)",
+      "type": "number"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
+    "description": "The cup was emptied.",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_emptied",
+    "generated": true,
+    "id": "hype_cup:cup_emptied",
+    "label": "Emptied (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_emptied",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups filled so far",
+      "type": "number"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
     "description": "Winners when the poll ends.",
     "element_id": "poll1",
     "element_type": "poll",
@@ -30089,6 +30973,119 @@
     "templates": [
      "bitcounter",
      "subcounter"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The marbles reached the rim (with how often that has happened).",
+    "event": "cup_full",
+    "label": "Hype cup \u2013 Full (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups filled so far",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "A big drop broke the cup.",
+    "event": "cup_broken",
+    "label": "Hype cup \u2013 Broken (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups broken so far",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Marbles stayed above the goal line.",
+    "event": "cup_goal_reached",
+    "label": "Hype cup \u2013 Goal reached (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "label",
+      "label": "Goal label",
+      "type": "string"
+     },
+     {
+      "key": "percent",
+      "label": "Goal height (%)",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The cup was emptied.",
+    "event": "cup_emptied",
+    "label": "Hype cup \u2013 Emptied (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "count",
+      "label": "Cups filled so far",
+      "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
     ]
    },
    {
@@ -35091,6 +36088,199 @@
     "angle",
     "gradient_kind"
    ],
+   "hype_cup": [
+    "hc_after",
+    "hc_animate",
+    "hc_art",
+    "hc_bits_art",
+    "hc_bits_avatar",
+    "hc_bits_break",
+    "hc_bits_cap",
+    "hc_bits_image",
+    "hc_bits_max_at",
+    "hc_bits_min",
+    "hc_bits_mode",
+    "hc_bits_on",
+    "hc_bits_per",
+    "hc_bits_size",
+    "hc_bits_tiers",
+    "hc_bits_weight",
+    "hc_blast",
+    "hc_bounce",
+    "hc_break",
+    "hc_break_by",
+    "hc_break_file",
+    "hc_break_flash",
+    "hc_break_min_fill",
+    "hc_break_shake",
+    "hc_break_sound",
+    "hc_break_strength",
+    "hc_break_volume",
+    "hc_broken_text",
+    "hc_count_text",
+    "hc_crop",
+    "hc_cup",
+    "hc_custom_back",
+    "hc_custom_floor",
+    "hc_custom_front",
+    "hc_custom_rim",
+    "hc_custom_shape",
+    "hc_custom_width",
+    "hc_drop_file",
+    "hc_drop_from",
+    "hc_drop_gap",
+    "hc_drop_sound",
+    "hc_drop_volume",
+    "hc_filled_text",
+    "hc_follow_art",
+    "hc_follow_avatar",
+    "hc_follow_image",
+    "hc_follow_on",
+    "hc_follow_size",
+    "hc_follow_weight",
+    "hc_fps",
+    "hc_friction",
+    "hc_from_kick",
+    "hc_from_tips",
+    "hc_from_twitch",
+    "hc_from_youtube",
+    "hc_full",
+    "hc_gift_art",
+    "hc_gift_avatar",
+    "hc_gift_break",
+    "hc_gift_cap",
+    "hc_gift_count",
+    "hc_gift_image",
+    "hc_gift_month_max",
+    "hc_gift_month_size",
+    "hc_gift_months",
+    "hc_gift_on",
+    "hc_gift_size",
+    "hc_gift_tiers",
+    "hc_gift_weight",
+    "hc_glass",
+    "hc_goal",
+    "hc_goal_color",
+    "hc_goal_height",
+    "hc_goal_label",
+    "hc_goal_party",
+    "hc_goal_then",
+    "hc_gravity",
+    "hc_heavy_bounce",
+    "hc_keep",
+    "hc_look",
+    "hc_marble_minutes",
+    "hc_max_marbles",
+    "hc_max_size",
+    "hc_min_size",
+    "hc_month_tag",
+    "hc_no_media",
+    "hc_outline_color",
+    "hc_outline_width",
+    "hc_own_image",
+    "hc_points_art",
+    "hc_points_avatar",
+    "hc_points_break",
+    "hc_points_cap",
+    "hc_points_image",
+    "hc_points_max_at",
+    "hc_points_min",
+    "hc_points_mode",
+    "hc_points_on",
+    "hc_points_per",
+    "hc_points_size",
+    "hc_points_weight",
+    "hc_popup",
+    "hc_popup_seconds",
+    "hc_popup_text",
+    "hc_raid_art",
+    "hc_raid_avatar",
+    "hc_raid_break",
+    "hc_raid_cap",
+    "hc_raid_image",
+    "hc_raid_max_at",
+    "hc_raid_min",
+    "hc_raid_mode",
+    "hc_raid_on",
+    "hc_raid_per",
+    "hc_raid_size",
+    "hc_raid_tiers",
+    "hc_raid_weight",
+    "hc_reset_hours",
+    "hc_resub_art",
+    "hc_resub_avatar",
+    "hc_resub_break",
+    "hc_resub_cap",
+    "hc_resub_image",
+    "hc_resub_month_max",
+    "hc_resub_month_size",
+    "hc_resub_months",
+    "hc_resub_on",
+    "hc_resub_size",
+    "hc_resub_steps",
+    "hc_resub_tiers",
+    "hc_resub_total",
+    "hc_resub_total_size",
+    "hc_resub_weight",
+    "hc_shards",
+    "hc_show_broken",
+    "hc_show_count",
+    "hc_show_filled",
+    "hc_side_walls",
+    "hc_streak_art",
+    "hc_streak_avatar",
+    "hc_streak_break",
+    "hc_streak_cap",
+    "hc_streak_image",
+    "hc_streak_max_at",
+    "hc_streak_min",
+    "hc_streak_mode",
+    "hc_streak_on",
+    "hc_streak_per",
+    "hc_streak_size",
+    "hc_streak_weight",
+    "hc_sub_art",
+    "hc_sub_avatar",
+    "hc_sub_break",
+    "hc_sub_cap",
+    "hc_sub_image",
+    "hc_sub_month_max",
+    "hc_sub_month_size",
+    "hc_sub_months",
+    "hc_sub_on",
+    "hc_sub_size",
+    "hc_sub_tiers",
+    "hc_sub_weight",
+    "hc_tier_ring",
+    "hc_tint",
+    "hc_tip_art",
+    "hc_tip_avatar",
+    "hc_tip_break",
+    "hc_tip_cap",
+    "hc_tip_image",
+    "hc_tip_max_at",
+    "hc_tip_min",
+    "hc_tip_mode",
+    "hc_tip_on",
+    "hc_tip_per",
+    "hc_tip_size",
+    "hc_tip_tiers",
+    "hc_tip_weight",
+    "hc_top_wall",
+    "hc_train_art",
+    "hc_train_avatar",
+    "hc_train_break",
+    "hc_train_cap",
+    "hc_train_image",
+    "hc_train_max_at",
+    "hc_train_min",
+    "hc_train_mode",
+    "hc_train_on",
+    "hc_train_per",
+    "hc_train_size",
+    "hc_train_weight",
+    "hc_wall_bounce"
+   ],
    "image": [
     "src"
    ],
@@ -35456,6 +36646,197 @@
    "gap",
    "gradient_kind",
    "gravity",
+   "hc_after",
+   "hc_animate",
+   "hc_art",
+   "hc_bits_art",
+   "hc_bits_avatar",
+   "hc_bits_break",
+   "hc_bits_cap",
+   "hc_bits_image",
+   "hc_bits_max_at",
+   "hc_bits_min",
+   "hc_bits_mode",
+   "hc_bits_on",
+   "hc_bits_per",
+   "hc_bits_size",
+   "hc_bits_tiers",
+   "hc_bits_weight",
+   "hc_blast",
+   "hc_bounce",
+   "hc_break",
+   "hc_break_by",
+   "hc_break_file",
+   "hc_break_flash",
+   "hc_break_min_fill",
+   "hc_break_shake",
+   "hc_break_sound",
+   "hc_break_strength",
+   "hc_break_volume",
+   "hc_broken_text",
+   "hc_count_text",
+   "hc_crop",
+   "hc_cup",
+   "hc_custom_back",
+   "hc_custom_floor",
+   "hc_custom_front",
+   "hc_custom_rim",
+   "hc_custom_shape",
+   "hc_custom_width",
+   "hc_drop_file",
+   "hc_drop_from",
+   "hc_drop_gap",
+   "hc_drop_sound",
+   "hc_drop_volume",
+   "hc_filled_text",
+   "hc_follow_art",
+   "hc_follow_avatar",
+   "hc_follow_image",
+   "hc_follow_on",
+   "hc_follow_size",
+   "hc_follow_weight",
+   "hc_fps",
+   "hc_friction",
+   "hc_from_kick",
+   "hc_from_tips",
+   "hc_from_twitch",
+   "hc_from_youtube",
+   "hc_full",
+   "hc_gift_art",
+   "hc_gift_avatar",
+   "hc_gift_break",
+   "hc_gift_cap",
+   "hc_gift_count",
+   "hc_gift_image",
+   "hc_gift_month_max",
+   "hc_gift_month_size",
+   "hc_gift_months",
+   "hc_gift_on",
+   "hc_gift_size",
+   "hc_gift_tiers",
+   "hc_gift_weight",
+   "hc_glass",
+   "hc_goal",
+   "hc_goal_color",
+   "hc_goal_height",
+   "hc_goal_label",
+   "hc_goal_party",
+   "hc_goal_then",
+   "hc_gravity",
+   "hc_heavy_bounce",
+   "hc_keep",
+   "hc_look",
+   "hc_marble_minutes",
+   "hc_max_marbles",
+   "hc_max_size",
+   "hc_min_size",
+   "hc_month_tag",
+   "hc_no_media",
+   "hc_outline_color",
+   "hc_outline_width",
+   "hc_own_image",
+   "hc_points_art",
+   "hc_points_avatar",
+   "hc_points_break",
+   "hc_points_cap",
+   "hc_points_image",
+   "hc_points_max_at",
+   "hc_points_min",
+   "hc_points_mode",
+   "hc_points_on",
+   "hc_points_per",
+   "hc_points_size",
+   "hc_points_weight",
+   "hc_popup",
+   "hc_popup_seconds",
+   "hc_popup_text",
+   "hc_raid_art",
+   "hc_raid_avatar",
+   "hc_raid_break",
+   "hc_raid_cap",
+   "hc_raid_image",
+   "hc_raid_max_at",
+   "hc_raid_min",
+   "hc_raid_mode",
+   "hc_raid_on",
+   "hc_raid_per",
+   "hc_raid_size",
+   "hc_raid_tiers",
+   "hc_raid_weight",
+   "hc_reset_hours",
+   "hc_resub_art",
+   "hc_resub_avatar",
+   "hc_resub_break",
+   "hc_resub_cap",
+   "hc_resub_image",
+   "hc_resub_month_max",
+   "hc_resub_month_size",
+   "hc_resub_months",
+   "hc_resub_on",
+   "hc_resub_size",
+   "hc_resub_steps",
+   "hc_resub_tiers",
+   "hc_resub_total",
+   "hc_resub_total_size",
+   "hc_resub_weight",
+   "hc_shards",
+   "hc_show_broken",
+   "hc_show_count",
+   "hc_show_filled",
+   "hc_side_walls",
+   "hc_streak_art",
+   "hc_streak_avatar",
+   "hc_streak_break",
+   "hc_streak_cap",
+   "hc_streak_image",
+   "hc_streak_max_at",
+   "hc_streak_min",
+   "hc_streak_mode",
+   "hc_streak_on",
+   "hc_streak_per",
+   "hc_streak_size",
+   "hc_streak_weight",
+   "hc_sub_art",
+   "hc_sub_avatar",
+   "hc_sub_break",
+   "hc_sub_cap",
+   "hc_sub_image",
+   "hc_sub_month_max",
+   "hc_sub_month_size",
+   "hc_sub_months",
+   "hc_sub_on",
+   "hc_sub_size",
+   "hc_sub_tiers",
+   "hc_sub_weight",
+   "hc_tier_ring",
+   "hc_tint",
+   "hc_tip_art",
+   "hc_tip_avatar",
+   "hc_tip_break",
+   "hc_tip_cap",
+   "hc_tip_image",
+   "hc_tip_max_at",
+   "hc_tip_min",
+   "hc_tip_mode",
+   "hc_tip_on",
+   "hc_tip_per",
+   "hc_tip_size",
+   "hc_tip_tiers",
+   "hc_tip_weight",
+   "hc_top_wall",
+   "hc_train_art",
+   "hc_train_avatar",
+   "hc_train_break",
+   "hc_train_cap",
+   "hc_train_image",
+   "hc_train_max_at",
+   "hc_train_min",
+   "hc_train_mode",
+   "hc_train_on",
+   "hc_train_per",
+   "hc_train_size",
+   "hc_train_weight",
+   "hc_wall_bounce",
    "heading_color",
    "heading_size",
    "hide_closed",

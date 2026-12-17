@@ -1143,3 +1143,47 @@ def test_pause_resume_toggle(engine, sio, monkeypatch):
     sio.emit("resume_alerts")
     sio.emit("toggle_alerts")
     assert toggles == [False, True, True]
+
+
+def test_instant_alert_carries_its_media_and_pictures(engine, monkeypatch):
+    from modules import alert_images, alertutils
+
+    sent = _capture_emits(engine, monkeypatch)
+    stored = {"A1": {"gif_dir": "assets/follow", "gif_name": "hi.gif"}, "A2": {}}
+    monkeypatch.setattr(alertutils, "alert_state_manager", SimpleNamespace(get_stored_alert_by_id=stored.get))
+    monkeypatch.setattr(alertutils, "resolve_chat_alert_media", lambda data: {"gif_dir": "d", "gif_name": "set.webm"})
+    late = []
+    monkeypatch.setattr(alert_images, "attach",
+                        lambda data, on_late=None, avatar_name="": late.append(on_late) or {**data, "images": {"badge": "https://b"}})
+    engine.instant_alert({"type": "follow", "alert_id": "A1"})
+    engine.instant_alert({"type": "follow", "alert_id": "A2"})
+    assert [s[1]["alert_media"]["gif_name"] for s in sent] == ["hi.gif", "set.webm"]
+    assert sent[0][1]["images"] == {"badge": "https://b"}
+    late[0]("A1", {"avatar": "https://a"})
+    assert sent[-1] == ("alert_images", {"alert_id": "A1", "images": {"avatar": "https://a"}}, None)
+
+    def broken(_id):
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(alertutils, "alert_state_manager", SimpleNamespace(get_stored_alert_by_id=broken))
+    engine.instant_alert({"type": "follow", "alert_id": "A1"})  # still goes out
+    assert "alert_media" not in sent[-1][1]
+    engine.giftsub_duration_update("A1", 6)
+    assert sent[-1] == ("giftsub_duration_update", {"alert_id": "A1", "duration_months": 6}, None)
+
+
+def test_preview_alerts_show_the_streamers_picture_not_a_strangers(engine, monkeypatch):
+    from modules import alert_images, twitch
+
+    sent = _capture_emits(engine, monkeypatch)
+    engine._register_preview_iframe_sid("tok", "s1")
+    names = []
+    monkeypatch.setattr(alert_images, "attach", lambda data, on_late=None, avatar_name="": names.append(avatar_name) or data)
+    monkeypatch.setattr(twitch, "get_twitch_api", lambda: SimpleNamespace(user=SimpleNamespace(login="streamer")))
+    body = {"type": "follow", "username": "TestViewer"}
+    engine.emit_preview_mock("tok", "instant_alert", body)
+    assert names == ["streamer"] and sent[-1][1]["alert_id"].startswith("preview-")
+    assert "alert_id" not in body
+    monkeypatch.setattr(twitch, "get_twitch_api", lambda: None)
+    engine.emit_preview_mock("tok", "instant_alert", body)
+    assert sent[-1] == ("instant_alert", body, "s1") and len(names) == 1

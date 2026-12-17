@@ -100,6 +100,13 @@
             tip: "A ranked list of your top supporters by bits, gift subs, subs, donations, raids, chat messages, redeems or watch streaks.",
             synonyms: ["top", "rank", "ranking", "top cheerers", "top gifters", "scoreboard", "mvp", "best"]
         },
+        hype_cup: {
+            description: "A cup that fills with marbles as viewers support you.",
+            tip: "Every follow, sub, cheer, tip and raid drops a marble: cheermotes, sub badges, avatars or your own pictures. "
+                + "Big ones are heavier, and a really big one breaks the cup.",
+            synonyms: ["hype cup", "tip jar", "tipjar", "jar", "cup", "mug", "glass", "goblet", "fishbowl", "marbles", "marble", "bits",
+                "cheermotes", "physics", "explode", "break"]
+        },
         archipelago_feed: {
             description: "Your Archipelago room's console: items found and sent.",
             tip: "Shows who found which item for whom in your Archipelago multiworld, like the Text Client, plus hints, goals "
@@ -405,6 +412,12 @@
                     r(31, y - 2.5, row[1], 5, 2.5, "bt-fg", ' opacity="' + (0.75 - i * 0.15) + '"') +
                     t(106, y + 3, 8, "bt-mute", row[2], END + BOLD);
             }).join("");
+        },
+        hype_cup: function () {
+            var balls = [[49, 45, 5.5, "#a78bfa"], [60, 46, 5, "#facc15"], [71, 45, 5.5, "#38bdf8"], [54, 36, 5, "#fb7185"],
+                [65, 36, 5.5, "#4ade80"], [60, 27, 4.5, "#a78bfa"]];
+            return c(60, 7, 4.5, "", FILL("#facc15")) + balls.map(function (b) { return c(b[0], b[1], b[2], "", FILL(b[3])); }).join("") +
+                p("M40 14 L44 50 Q44.5 53 48 53 H72 Q75.5 53 76 50 L80 14", "bt-stroke", ' fill="none" stroke-width="2" stroke-linecap="round"');
         },
         archipelago_feed: function () {
             var rows = [["#ee00ee", 22, "#00eeee", 26, "#00ff7f", 30], ["#fafad2", 18, "#af99ef", 30, "#00ff7f", 24],

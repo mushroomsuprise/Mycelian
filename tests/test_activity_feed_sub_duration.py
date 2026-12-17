@@ -247,6 +247,10 @@ def test_chat_notice_sub_passes_duration():
                          message=SimpleNamespace(text=""), system_message="")
     asyncio.run(twitch_module.Twitch_API._emit_new_sub_from_chat_notice(api, ev))
     assert api._emit_verified_new_sub.await_args.kwargs["duration_months"] == 6
+    assert api._emit_verified_new_sub.await_args.kwargs["is_prime"] is False
+    ev.sub = {"sub_tier": "1000", "is_prime": True}
+    asyncio.run(twitch_module.Twitch_API._emit_new_sub_from_chat_notice(api, ev))
+    assert api._emit_verified_new_sub.await_args.kwargs["is_prime"] is True
 
 
 def test_verified_new_sub_shows_duration_in_feed():
@@ -268,12 +272,13 @@ def test_verified_new_sub_shows_duration_in_feed():
     ):
         web.web_engine_instance = MagicMock()
         asyncio.run(twitch_module.Twitch_API._emit_verified_new_sub(
-            api, username="Ann", user_id="5", user_login="ann", tier=1, duration_months=6))
+            api, username="Ann", user_id="5", user_login="ann", tier=1, duration_months=6, is_prime=True))
     kwargs = add_feed.call_args.kwargs
     assert kwargs["duration_months"] == 6
     assert kwargs["message"] == "Ann subscribed for 6 months (Tier 1)!"
     assert alert.duration_months == 6
     assert instant.call_args.args[0]["duration_months"] == 6
+    assert instant.call_args.args[0]["is_prime"] is True
 
 
 def _sub_message_event(cumulative, duration):

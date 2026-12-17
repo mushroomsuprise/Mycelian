@@ -276,3 +276,26 @@ def test_host_and_kicks_pass_their_message(svc):
     svc.handle("kicks", {"username": "k", "amount": 50, "gift_name": "Hype", "message": "gg"})
     conns = {c["event_type"]: c for c in connectors(svc)}
     assert conns["kick_host"]["message"] == "hi" and conns["kick_kicks_gifted"]["message"] == "gg"
+
+
+def test_kicks_gift_pictures_reach_the_alert(svc):
+    kind, info = ks.parse_event("App\\Events\\KicksGifted", {
+        "sender": {"username": "k", "profile_picture": "https://kick.example/k.webp"},
+        "gift": {"gift_id": "hype_wave", "amount": 50, "name": "Hype"}})
+    assert kind == "kicks"
+    assert info["images"] == {"avatar": "https://kick.example/k.webp",
+                              "gift": "https://files.kick.com/kicks/gifts/hype-wave.webp"}
+    assert svc.build_event(kind, info).payloads["alert"]["instant"]["images"] == info["images"]
+    _, plain = ks.parse_event("KicksGifted", {"sender": {"username": "k"}, "gift": {"amount": 5, "gift_id": "../x"}})
+    assert "images" not in plain
+
+
+def test_fetch_avatar_goes_from_name_to_id_to_picture(svc):
+    s = svc.settings
+    assert svc.fetch_avatar("Some_Name") == ""  # not signed in
+    s.access_token, s.token_expires_at = "main", 9e12
+    svc.http.routes += [("GET", "/channels", lambda kw: Resp(200, {"data": [{"broadcaster_user_id": 9}]
+                                                                   if kw["params"] == {"slug": "some-name"} else []})),
+                        ("GET", "/users", Resp(200, {"data": [{"user_id": 9, "profile_picture": "https://kick.example/9"}]}))]
+    assert svc.fetch_avatar("Some_Name") == "https://kick.example/9"
+    assert svc.fetch_avatar("nobody") == "" and svc.fetch_avatar("not a name!") == ""

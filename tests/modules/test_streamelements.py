@@ -289,6 +289,15 @@ def test_normalize_realtime_tip_activity():
     assert anon["username"] == "Anonymous"
 
 
+def test_tips_bring_the_donors_picture():
+    link = "https://cdn.example/cy.png"
+    activity = se.normalize_realtime_tip({"type": "tip", "data": {"username": "Cy", "amount": 1, "avatar": link}})
+    emulate = se.normalize_realtime_tip({"listener": "tip-latest", "event": {"name": "Cy", "avatar": "//cdn.example/cy.png"}})
+    topic = se.normalize_streamelements_tip({"donation": {"user": {"username": "Cy", "avatar": link}}})
+    assert activity["images"] == emulate["images"] == topic["images"] == {"avatar": link}
+    assert "images" not in se.normalize_realtime_tip({"type": "tip", "data": {"avatar": "C:/x.png"}})
+
+
 @pytest.mark.parametrize(
     "data,expected",
     [

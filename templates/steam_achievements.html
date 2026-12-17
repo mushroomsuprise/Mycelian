@@ -3709,6 +3709,100 @@
         socket.on('connect', ask);
     }
 
+    /* ----- Hype Cup -----
+       Every follow, sub, cheer, tip and raid drops a marble into a cup; a big one breaks it. The
+       rules, physics and drawing are in hype_cup.js (shared with the editor's preview), loaded
+       here on first use. This part gives it alerts and a place to save. */
+
+    var SPORE_HC_SCRIPT = '/assets/default_assets/spore_studio/hype_cup.js';
+
+    /* Calls done(cup) once the block's cup exists (its script loads with the first cup). */
+    function sporeHypeCup(el, done) {
+        if (!el) { return; }
+        if (el._sporeCup) { if (done) { done(el._sporeCup); } return; }
+        function build() {
+            if (!window.SporeHypeCup) { return; }
+            if (!el._sporeCup) { el._sporeCup = sporeHypeCupBuild(el); }
+            if (done) { done(el._sporeCup); }
+        }
+        if (window.SporeHypeCup) { build(); return; }
+        var waiting = window.__sporeHcWaiting = window.__sporeHcWaiting || [];
+        waiting.push(build);
+        if (waiting.length > 1 || !document.createElement) { return; }
+        var tag = document.createElement('script');
+        tag.src = SPORE_HC_SCRIPT;
+        tag.onload = function () {
+            var list = (window.__sporeHcWaiting || []).slice();
+            window.__sporeHcWaiting = [];
+            list.forEach(function (fn) { fn(); });
+        };
+        (document.head || document.body).appendChild(tag);
+    }
+
+    function sporeHypeCupPreview() {
+        return /[?&]__preview_token=/.test((window.location && window.location.search) || '');
+    }
+
+    function sporeHypeCupBuild(el) {
+        var HC = window.SporeHypeCup;
+        var cfg = HC.config(function (key) {
+            var v = el.getAttribute(HC.attrName(key));
+            return v == null ? undefined : v;
+        });
+        var preview = sporeHypeCupPreview();
+        var path = 'spore_hype_cup/' + String(window.__sporeTemplateName || 'overlay').replace(/[^\w-]+/g, '_') + '__' + el.id;
+        return new HC.Cup(el, cfg, {
+            preview: preview,
+            layout: function () {
+                /* The block's place inside the template, which is also where marbles may fly. */
+                var root = document.getElementById('sporeRoot') || el.parentNode || el, st = el.style || {};
+                var w = el.offsetWidth || parseFloat(st.width) || 480, h = el.offsetHeight || parseFloat(st.height) || 600;
+                var x = 0, y = 0, node = el;
+                while (node && node !== root) { x += node.offsetLeft || 0; y += node.offsetTop || 0; node = node.offsetParent; }
+                if (!el.offsetWidth) { x = parseFloat(st.left) || 0; y = parseFloat(st.top) || 0; }
+                return { x: x, y: y, w: w, h: h, W: root.offsetWidth || x + w, H: root.offsetHeight || y + h };
+            },
+            emit: preview ? null : function (event, data) { sporeEmitOutput(event, el.id, data); },
+            load: preview || !cfg.hc_keep ? null : function (cb) { sporeDbGet(path, cb); },
+            save: preview ? null : function (doc) { sporeDbSet(path, doc); }
+        });
+    }
+
+    function sporeBindHypeCups(els) {
+        if (!els.length) { return; }
+        var live = typeof socket !== 'undefined' && socket && socket.on;
+        els.forEach(function (el) { sporeHypeCup(el); });
+        if (!live) { return; }
+        /* Without a rule that drops marbles the block listens on its own, whichever alert system the
+           template uses (the event name stands apart: the exporter tells the system by the handler). */
+        var alertEvent = 'instant_alert';
+        var builtin = els.filter(function (el) { return !sporeFeedDrives(el.id, 'cup_drop'); });
+        if (builtin.length) {
+            socket.on(alertEvent, function (alert) {
+                builtin.forEach(function (el) { sporeHypeCup(el, function (cup) { cup.drop(alert); }); });
+            });
+        }
+        /* Pictures that had to be looked up arrive a moment after their alert. */
+        socket.on('alert_images', function (data) {
+            els.forEach(function (el) { sporeHypeCup(el, function (cup) { cup.setImages(data && data.alert_id, data && data.images); }); });
+        });
+        socket.on('giftsub_duration_update', function (data) {
+            els.forEach(function (el) { sporeHypeCup(el, function (cup) { cup.setMonths(data && data.alert_id, data && data.duration_months); }); });
+        });
+        if (!sporeHypeCupPreview()) { return; }
+        /* The preview's Fill, Empty, Shake and Break buttons. */
+        socket.on('hype_cup_preview', function (data) {
+            els.forEach(function (el) { sporeHypeCup(el, function (cup) { sporeHypeCupDo(cup, data && data.action, data && data.count); }); });
+        });
+    }
+
+    function sporeHypeCupDo(cup, action, count) {
+        if (action === 'fill') { cup.fill(count); }
+        if (action === 'empty') { cup.empty(); }
+        if (action === 'shake') { cup.shake(); }
+        if (action === 'break') { cup.breakNow(); }
+    }
+
     function sporePaintQr(el) {
         var host = el.querySelector('.spore-qr-host');
         if (!host) { return; }
@@ -6459,6 +6553,7 @@
         }
         sporeBindGamePanels(Array.prototype.slice.call(gamePanels), gamePanelFeeds);
         sporeBindArchipelago(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="archipelago_feed"]')));
+        sporeBindHypeCups(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="hype_cup"]')));
         var qrs = document.querySelectorAll('[data-spore-type="qr"]');
         for (var q = 0; q < qrs.length; q++) { sporePaintQr(qrs[q]); }
         var polls = document.querySelectorAll('[data-spore-type="poll"]');
@@ -6733,6 +6828,11 @@
             var rows = el.querySelector('.spore-ap-rows');
             if (rows) { rows.textContent = ''; }
         },
+        cup_drop: function (feed, el, item, raw) { sporeHypeCup(el, function (cup) { cup.drop(raw); }); },
+        cup_empty: function (feed, el) { sporeHypeCup(el, function (cup) { cup.empty(); }); },
+        cup_shake: function (feed, el) { sporeHypeCup(el, function (cup) { cup.shake(); }); },
+        cup_fill: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.fill(opt && opt.count); }); },
+        cup_break: function (feed, el) { sporeHypeCup(el, function (cup) { cup.breakNow(); }); },
         frame_pulse: function (feed, el, item, raw, opt) { opt = opt || {}; sporeFramePulse(el, opt.color, opt.duration_ms); },
         frame_glow_on: function (feed, el) { el.classList.add('is-glow'); },
         frame_glow_off: function (feed, el) { el.classList.remove('is-glow'); },
@@ -6972,7 +7072,7 @@
        never counts twice (counters already ignored replays). */
     var SPORE_FEED_COUNTING = {
         counter_increment: 1, counter_decrement: 1, counter_set: 1, counter_reset: 1, counter_adjust: 1,
-        subathon_add: 1, train_add: 1, chart_add: 1, list_add: 1, list_replace: 1, wheel_add_segment: 1
+        subathon_add: 1, train_add: 1, chart_add: 1, cup_drop: 1, list_add: 1, list_replace: 1, wheel_add_segment: 1
     };
 
     var sporeFeedAmountOpts = { source: function (action) { return sporeFeedSourceAmount(action); } };

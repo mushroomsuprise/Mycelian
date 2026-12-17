@@ -1,0 +1,2386 @@
+/* Copyright (c) 2024-2026 Mycelian
+ * SPDX-License-Identifier: MIT
+ *
+ * Spore Studio Hype Cup: every follow, sub, cheer, tip and raid drops a marble into a cup. A big
+ * enough drop breaks the cup. Shared by overlays (spore_data_runtime.js hands it live alerts) and
+ * the editor's canvas preview.
+ *
+ *   SporeHypeCup.config(get)              options from get(key) (block props, or data-spore-hc-*
+ *                                         attributes through attrName(key))
+ *   SporeHypeCup.readEvent(payload)       one shape for live alerts and preview samples
+ *   SporeHypeCup.marblesFor(event, cfg)   the marbles that event drops
+ *   SporeHypeCup.Sim(options)             physics and breaking; no page needed (tests run it in Node)
+ *   SporeHypeCup.Cup(el, cfg, env)        the block: drawing, pictures, text, sound, saving
+ *   SporeHypeCup.paintPreview(node, ...)  a still cup for the editor's canvas
+ *
+ * Distances inside the simulation are "cup units": the ready-made cups are about 330 units tall,
+ * whatever their size on screen, so a resized cup behaves the same.
+ */
+(function (root) {
+    if (!root || root.SporeHypeCup) { return; }
+
+    /* Block defaults. Keep in step with HYPE_CUP_FIELDS (modules/spore_studio/hype_cup_fields.py);
+       tests compare the two. JSON between the markers. */
+    /* HC-DEFAULTS-BEGIN */
+    var DEFAULTS = {
+        "hc_cup": "jar",
+        "hc_tint": "",
+        "hc_glass": 100,
+        "hc_outline_color": "",
+        "hc_outline_width": 7,
+        "hc_custom_back": "",
+        "hc_custom_front": "",
+        "hc_custom_shape": "straight",
+        "hc_custom_width": 80,
+        "hc_custom_rim": 5,
+        "hc_custom_floor": 5,
+        "hc_full": "spill",
+        "hc_max_marbles": 150,
+        "hc_marble_minutes": 0,
+        "hc_break": true,
+        "hc_break_by": "amount",
+        "hc_break_strength": 22,
+        "hc_break_min_fill": 0,
+        "hc_blast": 100,
+        "hc_shards": 52,
+        "hc_break_flash": true,
+        "hc_break_shake": true,
+        "hc_after": "marble",
+        "hc_wall_bounce": 0.7,
+        "hc_side_walls": true,
+        "hc_top_wall": true,
+        "hc_from_twitch": true,
+        "hc_from_youtube": true,
+        "hc_from_kick": true,
+        "hc_from_tips": true,
+        "hc_art": "twitch",
+        "hc_own_image": "",
+        "hc_no_media": "twitch",
+        "hc_crop": "round",
+        "hc_look": "art",
+        "hc_tier_ring": true,
+        "hc_month_tag": true,
+        "hc_animate": false,
+        "hc_goal": false,
+        "hc_goal_height": 80,
+        "hc_goal_label": "GOAL",
+        "hc_goal_color": "#4ade80",
+        "hc_goal_party": true,
+        "hc_goal_then": "nothing",
+        "hc_follow_on": true,
+        "hc_follow_art": "same",
+        "hc_follow_image": "",
+        "hc_follow_avatar": true,
+        "hc_follow_size": 48,
+        "hc_follow_weight": 1,
+        "hc_sub_on": true,
+        "hc_sub_art": "same",
+        "hc_sub_image": "",
+        "hc_sub_avatar": false,
+        "hc_sub_size": 52,
+        "hc_sub_weight": 1,
+        "hc_sub_tiers": "prime | 1 | 1 | 1 |\n1 | 1 | 1 | 1 |\n2 | 1.25 | 2 | 1 |\n3 | 1.6 | 5 | 1 |",
+        "hc_sub_months": "bigger",
+        "hc_sub_month_size": 5.5,
+        "hc_sub_month_max": 12,
+        "hc_sub_cap": 12,
+        "hc_sub_break": 0,
+        "hc_resub_on": true,
+        "hc_resub_art": "same",
+        "hc_resub_image": "",
+        "hc_resub_avatar": false,
+        "hc_resub_size": 52,
+        "hc_resub_weight": 1,
+        "hc_resub_tiers": "prime | 1 | 1 | 1 |\n1 | 1 | 1 | 1 |\n2 | 1.25 | 2 | 1 |\n3 | 1.6 | 5 | 1 |",
+        "hc_resub_months": "bigger",
+        "hc_resub_month_size": 5.5,
+        "hc_resub_month_max": 12,
+        "hc_resub_total": "ignore",
+        "hc_resub_total_size": 1,
+        "hc_resub_steps": "",
+        "hc_resub_cap": 12,
+        "hc_resub_break": 0,
+        "hc_gift_on": true,
+        "hc_gift_art": "same",
+        "hc_gift_image": "",
+        "hc_gift_avatar": false,
+        "hc_gift_size": 52,
+        "hc_gift_weight": 1,
+        "hc_gift_tiers": "prime | 1 | 1 | 1 |\n1 | 1 | 1 | 1 |\n2 | 1.25 | 2 | 1 |\n3 | 1.6 | 5 | 1 |",
+        "hc_gift_months": "bigger",
+        "hc_gift_month_size": 5.5,
+        "hc_gift_month_max": 12,
+        "hc_gift_count": "more",
+        "hc_gift_cap": 50,
+        "hc_gift_break": 20,
+        "hc_bits_on": true,
+        "hc_bits_art": "same",
+        "hc_bits_image": "",
+        "hc_bits_avatar": false,
+        "hc_bits_size": 44,
+        "hc_bits_weight": 1,
+        "hc_bits_min": 0,
+        "hc_bits_mode": "one",
+        "hc_bits_max_at": 10000,
+        "hc_bits_per": 100,
+        "hc_bits_tiers": "",
+        "hc_bits_cap": 25,
+        "hc_bits_break": 10000,
+        "hc_tip_on": true,
+        "hc_tip_art": "same",
+        "hc_tip_image": "",
+        "hc_tip_avatar": false,
+        "hc_tip_size": 50,
+        "hc_tip_weight": 1.2,
+        "hc_tip_min": 0,
+        "hc_tip_mode": "one",
+        "hc_tip_max_at": 100,
+        "hc_tip_per": 1,
+        "hc_tip_tiers": "0 | | | bronze\n10 | | | silver\n50 | | | gold",
+        "hc_tip_cap": 25,
+        "hc_tip_break": 100,
+        "hc_raid_on": true,
+        "hc_raid_art": "same",
+        "hc_raid_image": "",
+        "hc_raid_avatar": true,
+        "hc_raid_size": 60,
+        "hc_raid_weight": 2,
+        "hc_raid_min": 0,
+        "hc_raid_mode": "one",
+        "hc_raid_max_at": 500,
+        "hc_raid_per": 10,
+        "hc_raid_tiers": "",
+        "hc_raid_cap": 25,
+        "hc_raid_break": 0,
+        "hc_points_on": false,
+        "hc_points_art": "same",
+        "hc_points_image": "",
+        "hc_points_avatar": false,
+        "hc_points_size": 44,
+        "hc_points_weight": 0.8,
+        "hc_points_min": 0,
+        "hc_points_mode": "one",
+        "hc_points_max_at": 50000,
+        "hc_points_per": 1000,
+        "hc_points_cap": 25,
+        "hc_points_break": 0,
+        "hc_streak_on": true,
+        "hc_streak_art": "same",
+        "hc_streak_image": "",
+        "hc_streak_avatar": false,
+        "hc_streak_size": 46,
+        "hc_streak_weight": 1,
+        "hc_streak_min": 0,
+        "hc_streak_mode": "one",
+        "hc_streak_max_at": 50,
+        "hc_streak_per": 1,
+        "hc_streak_cap": 25,
+        "hc_streak_break": 0,
+        "hc_train_on": true,
+        "hc_train_art": "same",
+        "hc_train_image": "",
+        "hc_train_avatar": false,
+        "hc_train_size": 60,
+        "hc_train_weight": 2,
+        "hc_train_min": 0,
+        "hc_train_mode": "one",
+        "hc_train_max_at": 10,
+        "hc_train_per": 1,
+        "hc_train_cap": 25,
+        "hc_train_break": 0,
+        "hc_min_size": 28,
+        "hc_max_size": 150,
+        "hc_gravity": 100,
+        "hc_bounce": 0.45,
+        "hc_heavy_bounce": 1,
+        "hc_friction": 50,
+        "hc_drop_from": "center",
+        "hc_drop_gap": 120,
+        "hc_fps": "60",
+        "hc_popup": true,
+        "hc_popup_text": "{username} {amount}",
+        "hc_popup_seconds": 2.5,
+        "hc_show_count": false,
+        "hc_count_text": "{count} marbles",
+        "hc_show_filled": false,
+        "hc_filled_text": "Cups filled: {filled}",
+        "hc_show_broken": false,
+        "hc_broken_text": "Cups broken: {broken}",
+        "hc_drop_sound": false,
+        "hc_drop_file": "",
+        "hc_drop_volume": 40,
+        "hc_break_sound": true,
+        "hc_break_file": "",
+        "hc_break_volume": 40,
+        "hc_keep": true,
+        "hc_reset_hours": 8
+    };
+    /* HC-DEFAULTS-END */
+
+    var EVENTS = ['follow', 'sub', 'resub', 'gift', 'bits', 'tip', 'raid', 'points', 'streak', 'train'];
+    var EVENT_LABELS = {
+        follow: 'Follow', sub: 'New sub', resub: 'Resub', gift: 'Gift subs', bits: 'Bits', tip: 'Tip',
+        raid: 'Raid', points: 'Channel points', streak: 'Watch streak', train: 'Hype train'
+    };
+    var ART_BASE = '/assets/default_assets/spore_studio/hype_cup/';
+    var CHEER_BASE = '/assets/default_assets/images/cheer';
+    var CHEER_STEPS = [100000, 10000, 5000, 1000, 100, 1];
+    var TICK_MS = 1000 / 60;
+
+    /* ----- Options ----- */
+
+    function attrName(key) { return 'data-spore-' + String(key).replace(/_/g, '-'); }
+
+    function config(get) {
+        var cfg = {};
+        Object.keys(DEFAULTS).forEach(function (key) {
+            var def = DEFAULTS[key];
+            var raw = get ? get(key) : undefined;
+            if (raw === undefined || raw === null) { cfg[key] = def; return; }
+            if (typeof def === 'boolean') {
+                cfg[key] = typeof raw === 'string' ? !/^(false|0|no|off|)$/i.test(raw.trim()) : !!raw;
+            } else if (typeof def === 'number') {
+                var n = raw === '' ? NaN : Number(raw);
+                cfg[key] = isFinite(n) ? n : def;
+            } else {
+                cfg[key] = String(raw);
+            }
+        });
+        return cfg;
+    }
+
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    function num(v, fallback) {
+        if (v === null || v === undefined || v === '') { return fallback; }
+        var digits = typeof v === 'number' ? v : String(v).replace(/[^0-9.\-]/g, '');
+        var n = digits === '' ? NaN : Number(digits);
+        return isFinite(n) ? n : fallback;
+    }
+
+    /* A table setting ("10 | 60 | 2 | silver" per line) as arrays of trimmed cells. */
+    function parseRows(text) {
+        return String(text || '').split(/\r?\n/).map(function (line) {
+            return line.split('|').map(function (c) { return c.trim(); });
+        }).filter(function (cells) { return cells[0] !== ''; });
+    }
+
+    /* ----- Alerts to events ----- */
+
+    var KINDS = {
+        follow: 'follow', sub: 'sub', subscribe: 'sub', new_sub: 'sub', resub: 'resub',
+        giftsub: 'gift', gift_sub: 'gift', subgift: 'gift',
+        cheer: 'bits', bit: 'bits', bits: 'bits',
+        donation: 'tip', tip: 'tip', superchat: 'tip', super_chat: 'tip',
+        raid: 'raid', point: 'points', points: 'points', channel_points: 'points',
+        streak: 'streak', watch_streak: 'streak',
+        hype_train: 'train', hype_train_start: 'train', hype_train_end: 'train'
+    };
+
+    function firstNum(values) {
+        for (var i = 0; i < values.length; i++) {
+            var n = num(values[i], null);
+            if (n) { return n; }
+        }
+        return 0;
+    }
+
+    function mediaUrl(dir, name) {
+        var n = String(name || '').trim();
+        if (!n) { return ''; }
+        if (/^https?:\/\//i.test(n)) { return n; }
+        var d = String(dir || '').trim();
+        var full = (d ? d.replace(/[\\/]+$/, '') + '/' : '') + n.replace(/^[\\/]+/, '');
+        if (/^https?:\/\//i.test(full)) { return full; }
+        return '/' + full.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(function (part) {
+            var plain = part;
+            try { plain = decodeURIComponent(part); } catch (e) { /* a name with a bare % */ }
+            return encodeURIComponent(plain);
+        }).join('/');
+    }
+
+    /* The links a service sent with its alert: avatar, cheermote, badge, reward, emote, sticker, gift. */
+    function readImages(images) {
+        var out = {};
+        Object.keys(images && typeof images === 'object' ? images : {}).forEach(function (k) {
+            if (typeof images[k] === 'string' && /^(https:\/\/|\/)/i.test(images[k])) { out[k] = images[k]; }
+        });
+        return out;
+    }
+
+    /* Live alerts and the preview's samples name the same things differently; both end up here. */
+    function readEvent(p) {
+        if (!p || typeof p !== 'object') { return null; }
+        var kind = KINDS[String(p.alert_type || p.alerttype || p.type || '').toLowerCase()];
+        if (!kind) { return null; }
+        var source = String(p.platform || p.source || '').toLowerCase();
+        var ev = {
+            kind: kind,
+            id: String(p.alert_id || p.event_id || ''),
+            user: String(p.username || p.user_name || p.conductor_name || p.display_name || ''),
+            platform: source === 'youtube' || source === 'kick' ? source
+                : (kind === 'tip' ? 'tips' : 'twitch'),
+            anonymous: !!p.anonymous,
+            amount: 0, tier: 1, prime: false, months: 1, total: 0, qty: 1,
+            currency: String(p.currency || 'USD'), text: '', media: '', images: readImages(p.images)
+        };
+        var media = p.alert_media && typeof p.alert_media === 'object' ? p.alert_media : p;
+        ev.media = mediaUrl(media.gif_dir, media.gif_name);
+        if (kind === 'bits') { ev.amount = firstNum([p.amt_cheered, p.amount, p.bits, p.quantity]); }
+        if (kind === 'tip') {
+            ev.amount = firstNum([p.donation_amount, p.amount]);
+            ev.text = String(p.donation_text || '');
+        }
+        if (kind === 'raid') { ev.amount = firstNum([p.raider_count, p.viewers, p.amount]); }
+        if (kind === 'points') { ev.amount = firstNum([p.point_cost, p.cost, p.amount]); ev.text = String(p.alert_name || p.title || ''); }
+        if (kind === 'streak') { ev.amount = firstNum([p.streak_count, p.amount]); }
+        if (kind === 'train') { ev.amount = firstNum([p.level, p.hype_train_level]) || 1; }
+        if (kind === 'sub' || kind === 'resub' || kind === 'gift') {
+            var t = String(p.tier === undefined || p.tier === null ? '' : p.tier).toLowerCase();
+            var tn = num(t, 1);
+            ev.tier = clamp(Math.floor(tn >= 1000 ? tn / 1000 : tn) || 1, 1, 3);
+            ev.prime = kind === 'sub' && (p.is_prime === true || t === 'prime');
+            ev.months = Math.max(1, firstNum([p.duration_months]) || 1);
+            ev.total = firstNum([p.cumulative_months, p.resub_month, p.months]);
+            if (kind === 'gift') { ev.qty = Math.max(1, firstNum([p.gift_qty, p.quantity, p.amount]) || 1); }
+            ev.amount = kind === 'gift' ? ev.qty : (kind === 'resub' ? Math.max(ev.total, ev.months) : ev.months);
+        }
+        return ev;
+    }
+
+    function eventAllowed(ev, cfg) {
+        return !!(ev && cfg['hc_' + ev.kind + '_on'] && cfg['hc_from_' + ev.platform]);
+    }
+
+    function money(amount, currency) {
+        try {
+            return new Intl.NumberFormat(undefined, {
+                style: 'currency', currency: currency || 'USD',
+                minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2
+            }).format(amount);
+        } catch (e) { return String(amount); }
+    }
+
+    function plural(n, one, many) { return n.toLocaleString() + ' ' + (n === 1 ? one : many); }
+
+    /* What {amount} reads in the name popup. */
+    function amountText(ev) {
+        var tier = ev.tier > 1 ? 'tier ' + ev.tier + ' ' : '';
+        switch (ev.kind) {
+        case 'follow': return 'followed';
+        case 'sub': return ev.prime ? 'Prime sub' : (tier ? 'tier ' + ev.tier + ' sub' : 'new sub') + (ev.months > 1 ? ' × ' + ev.months + ' months' : '');
+        case 'resub': return tier + (ev.total > 1 ? 'resub, ' + ev.total + ' months' : 'resub');
+        case 'gift': return '+' + plural(ev.qty, tier + 'gift sub', tier + 'gift subs') + (ev.months > 1 ? ' × ' + ev.months + ' months' : '');
+        case 'bits': return '+' + plural(ev.amount, 'bit', 'bits');
+        case 'tip': return '+' + (ev.text || money(ev.amount, ev.currency));
+        case 'raid': return 'raid with ' + plural(ev.amount, 'viewer', 'viewers');
+        case 'points': return ev.text || '+' + plural(ev.amount, 'point', 'points');
+        case 'streak': return plural(ev.amount, 'stream', 'streams') + ' in a row';
+        case 'train': return 'hype train level ' + ev.amount;
+        default: return '';
+        }
+    }
+
+    function popupText(ev, cfg) {
+        var user = ev.user || (ev.anonymous ? 'Anonymous' : '');
+        if (ev.kind === 'train' && !ev.user) { user = ''; }
+        return String(cfg.hc_popup_text || '').split('{username}').join(user)
+            .split('{amount}').join(amountText(ev)).split('{event}').join(EVENT_LABELS[ev.kind])
+            .replace(/\s+/g, ' ').trim();
+    }
+
+    /* ----- Events to marbles ----- */
+
+    /* The last row whose first number is at or below the amount. */
+    function pickStep(rows, amount) {
+        var best = null;
+        var bestFrom = -Infinity;
+        rows.forEach(function (r) {
+            var from = num(r[0], null);
+            if (from !== null && from <= amount && from >= bestFrom) { best = r; bestFrom = from; }
+        });
+        return best;
+    }
+
+    /* A picture cell: bronze, silver, gold... for a bundled one, or a path / link. */
+    var ICONS = {
+        bronze: 'coin_bronze', silver: 'coin_silver', gold: 'coin_gold', heart: 'heart', raid: 'raid',
+        points: 'points', flame: 'flame', star: 'star', gift: 'gift', train: 'train', crown: 'crown'
+    };
+
+    function pictureArt(text) {
+        var t = String(text || '').trim();
+        if (!t) { return null; }
+        var icon = ICONS[t.toLowerCase()];
+        return icon ? { t: 'icon', n: icon } : { t: 'img', u: t };
+    }
+
+    /* What the service itself shows for this event (a link from the alert), then a bundled picture
+       for when there is none or it doesn't load. */
+    function serviceArt(ev) {
+        var pics = ev.images || {}, chain = [];
+        ['sticker', 'gift', 'emote', 'cheermote', 'badge', 'reward'].forEach(function (k) {
+            if (!pics[k]) { return; }
+            chain.push(k === 'cheermote' && pics.cheermote_moving ? { t: 'url', u: pics[k], m: pics.cheermote_moving } : { t: 'url', u: pics[k] });
+        });
+        if (ev.kind === 'bits' && ev.platform === 'twitch') { chain.push({ t: 'cheer', a: ev.amount }); }
+        chain.push({ t: 'icon', n: bundledIcon(ev) });
+        return chain;
+    }
+
+    function bundledIcon(ev) {
+        switch (ev.kind) {
+        case 'sub': return ev.prime ? 'crown' : 'star';
+        case 'resub': return 'star';
+        case 'tip': case 'bits': return ev.amount >= 50 ? 'coin_gold' : (ev.amount >= 10 ? 'coin_silver' : 'coin_bronze');
+        case 'streak': return 'flame';
+        case 'follow': return 'heart';
+        default: return ev.kind; // gift, train, points, raid
+        }
+    }
+
+    /* The marble's picture: {main, next...}. null when the event drops nothing (no alert media). */
+    function artFor(ev, cfg, rowImage) {
+        var p = 'hc_' + ev.kind + '_';
+        var mode = cfg[p + 'art'];
+        if (!mode || mode === 'same') { mode = cfg.hc_art; }
+        var own = pictureArt(rowImage) || pictureArt(cfg[p + 'image']);
+        var general = pictureArt(cfg.hc_own_image);
+        var chain = [];
+        if (mode === 'media') {
+            if (ev.media) {
+                chain.push({ t: 'media', u: ev.media });
+            } else if (cfg.hc_no_media === 'none') {
+                return null;
+            } else if (cfg.hc_no_media === 'own' && (own || general)) {
+                chain.push(own || general);
+            }
+        } else if (mode === 'own' && !own && general) {
+            chain.push(general);
+        }
+        /* The viewer's picture and a Super Sticker come before the coins of the amount table. */
+        if (mode !== 'own' && mode !== 'media' && !pictureArt(cfg[p + 'image'])) {
+            if (cfg[p + 'avatar'] && ev.images.avatar && !ev.anonymous) { chain.push({ t: 'avatar', u: ev.images.avatar }); }
+            if (ev.images.sticker) { chain.push({ t: 'url', u: ev.images.sticker }); }
+        }
+        if (own) { chain.push(own); }
+        return chain.concat(serviceArt(ev));
+    }
+
+    function subRules(ev, cfg, out) {
+        var p = 'hc_' + ev.kind + '_';
+        var want = ev.prime ? 'prime' : String(ev.tier);
+        var row = parseRows(cfg[p + 'tiers']).filter(function (r) { return r[0].toLowerCase() === want; })[0] || [];
+        var size = num(row[1], 1);
+        var weight = num(row[2], 1);
+        var count = Math.max(0, Math.round(num(row[3], 1)));
+        var image = row[4] || '';
+        var months = Math.min(ev.months, Math.max(1, cfg[p + 'month_max']));
+        out.tag = '';
+        if (months > 1) {
+            if (cfg[p + 'months'] === 'bigger') {
+                size *= 1 + (months - 1) * cfg[p + 'month_size'] / 100;
+                weight *= months;
+                out.tag = ev.months + 'mo';
+            } else if (cfg[p + 'months'] === 'more') {
+                count *= months;
+            }
+        }
+        if (ev.kind === 'gift' && ev.qty > 1) {
+            if (cfg.hc_gift_count === 'more') {
+                count *= ev.qty;
+            } else if (cfg.hc_gift_count === 'bigger') {
+                size *= 1 + Math.min(0.9, (ev.qty - 1) * 0.06);
+                weight *= ev.qty;
+            }
+        }
+        if (ev.kind === 'resub' && ev.total > 1) {
+            if (cfg.hc_resub_total === 'grow') {
+                size *= 1 + Math.min(120, ev.total - 1) * cfg.hc_resub_total_size / 100;
+            } else if (cfg.hc_resub_total === 'steps') {
+                var step = pickStep(parseRows(cfg.hc_resub_steps), ev.total);
+                if (step) {
+                    size *= num(step[1], 1);
+                    weight *= num(step[2], 1);
+                    image = step[3] || image;
+                }
+            }
+        }
+        out.size *= size;
+        out.weight *= weight;
+        out.count = count;
+        out.image = image;
+        out.tier = ev.tier;
+    }
+
+    function amountRules(ev, cfg, out) {
+        var p = 'hc_' + ev.kind + '_';
+        var lo = Math.max(0, cfg[p + 'min']);
+        if (ev.amount < lo) { out.count = 0; return; }
+        if (cfg[p + 'mode'] === 'many') {
+            out.count = Math.max(1, Math.floor(ev.amount / Math.max(0.01, cfg[p + 'per'])));
+        } else {
+            /* The square root lets small amounts show a difference too. */
+            var span = Math.max(0.01, cfg[p + 'max_at'] - lo);
+            var t = Math.sqrt(clamp((ev.amount - lo) / span, 0, 1));
+            var biggest = Math.max(out.size, cfg.hc_max_size);
+            var grown = out.size + (biggest - out.size) * t;
+            out.weight *= Math.pow(grown / out.size, 3);
+            out.size = grown;
+        }
+        var row = cfg[p + 'tiers'] ? pickStep(parseRows(cfg[p + 'tiers']), ev.amount) : null;
+        if (row) {
+            out.size = num(row[1], out.size);
+            out.weight = num(row[2], out.weight);
+            out.image = row[3] || '';
+        }
+    }
+
+    /* True when this event is worth enough to break the cup (the set amount, whatever it drops). */
+    function breaksCup(ev, cfg) {
+        var at = cfg['hc_' + ev.kind + '_break'];
+        return !!(cfg.hc_break && cfg.hc_break_by === 'amount' && at > 0 && ev.amount >= at);
+    }
+
+    /* [{size (px across), weight, art, tier, tag, breaks, id}]; empty when the event drops nothing. */
+    function marblesFor(ev, cfg) {
+        if (!eventAllowed(ev, cfg)) { return []; }
+        var p = 'hc_' + ev.kind + '_';
+        var out = { size: Math.max(1, cfg[p + 'size']), weight: Math.max(0.05, cfg[p + 'weight']), count: 1, image: '', tier: 1, tag: '' };
+        if (ev.kind === 'sub' || ev.kind === 'resub' || ev.kind === 'gift') {
+            subRules(ev, cfg, out);
+        } else if (cfg[p + 'mode']) {
+            amountRules(ev, cfg, out);
+        }
+        var art = artFor(ev, cfg, out.image);
+        var cap = ev.kind === 'follow' ? 1 : Math.max(1, Math.round(cfg[p + 'cap']));
+        var count = art ? Math.min(cap, Math.round(out.count)) : 0;
+        var lo = Math.min(cfg.hc_min_size, cfg.hc_max_size);
+        var hi = Math.max(cfg.hc_min_size, cfg.hc_max_size);
+        var marbles = [];
+        for (var i = 0; i < count; i++) {
+            marbles.push({
+                size: clamp(out.size, lo, hi), weight: Math.max(0.05, out.weight), art: art, tier: out.tier,
+                tag: out.tag, breaks: i === 0 && breaksCup(ev, cfg), id: ev.id, kind: ev.kind
+            });
+        }
+        return marbles;
+    }
+
+    /* ----- Cups -----
+       half: inner wall from rim to floor as [half width, y]; the other side is its mirror.
+       box: the cup's outline with handles and foot [left, top, right, bottom], what fits the block. */
+    function bowlCurve() {
+        var pts = [[94, 60], [90, 78]];
+        for (var i = 0; i < 19; i++) {
+            var a = -0.93 + i * (1.18 + 0.93) / 18;
+            pts.push([152 * Math.cos(a), 212 + 150 * Math.sin(a)]);
+        }
+        pts.push([0, 352]);
+        return pts;
+    }
+
+    var CUPS = {
+        jar: { half: [[88, 40], [88, 66], [118, 100], [120, 330], [104, 352], [0, 354]], box: [-126, 28, 126, 360] },
+        mug: { half: [[116, 40], [108, 336], [98, 350], [0, 352]], box: [-122, 28, 192, 358] },
+        goblet: { half: [[124, 40], [122, 110], [108, 170], [78, 222], [36, 250], [0, 256]], box: [-176, 28, 176, 358] },
+        bowl: { half: bowlCurve(), box: [-160, 48, 160, 368] }
+    };
+
+    /* Inside shapes for uploaded cups: [share of the half width, share of the height]. */
+    var SHAPES = {
+        straight: [[1, 0], [1, 0.95], [0.92, 1], [0, 1]],
+        tapered: [[1, 0], [0.76, 0.95], [0.68, 1], [0, 1]],
+        jar: [[0.73, 0], [0.73, 0.08], [0.98, 0.19], [1, 0.92], [0.87, 0.99], [0, 1]],
+        round: (function () {
+            return bowlCurve().map(function (p) { return [p[0] / 152, (p[1] - 60) / 292]; });
+        }())
+    };
+
+    /* The cup a block shows, in cup units. aspect: block width / height (uploaded cups fill the block). */
+    function cupFor(cfg, aspect) {
+        var name = cfg.hc_cup;
+        if (name !== 'custom') {
+            name = CUPS[name] ? name : 'jar';
+            return { name: name, half: CUPS[name].half, box: CUPS[name].box };
+        }
+        var h = 330;
+        var w = h * clamp(aspect || 0.8, 0.2, 5);
+        var inner = w / 2 * clamp(cfg.hc_custom_width, 10, 100) / 100;
+        var top = h * clamp(cfg.hc_custom_rim, 0, 90) / 100;
+        var floor = Math.max(top + 30, h * (1 - clamp(cfg.hc_custom_floor, 0, 90) / 100));
+        return {
+            name: 'custom',
+            half: (SHAPES[cfg.hc_custom_shape] || SHAPES.straight).map(function (p) {
+                return [p[0] * inner, top + p[1] * (floor - top)];
+            }),
+            box: [-w / 2, 0, w / 2, h]
+        };
+    }
+
+    function cupOutline(half) {
+        var left = half.map(function (p) { return [-p[0], p[1]]; });
+        var right = half.map(function (p) { return [p[0], p[1]]; }).reverse();
+        return left.concat(right.slice(1));
+    }
+
+    /* ----- Simulation ----- */
+
+    var GRAVITY = 1500;
+    var MAX_SPEED = 3200;
+    var WALL = 4;
+    var QUIET_TICKS = 40;
+
+    /* Cut the half of polygon P that is nearer to b than to a. */
+    function clipHalf(P, a, b) {
+        var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = b[0] - a[0], ny = b[1] - a[1];
+        var out = [];
+        for (var i = 0; i < P.length; i++) {
+            var p = P[i], q = P[(i + 1) % P.length];
+            var u = (p[0] - mx) * nx + (p[1] - my) * ny;
+            var v = (q[0] - mx) * nx + (q[1] - my) * ny;
+            if (u <= 0) { out.push(p); }
+            if (u * v < 0) {
+                var t = u / (u - v);
+                out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+            }
+        }
+        return out;
+    }
+
+    /* Voronoi pieces of the cup's box, small ones around the hit. */
+    function shatter(hit, box, count, rng) {
+        var w = box[2] - box[0], h = box[3] - box[1];
+        var seeds = [];
+        var near = Math.round(count * 0.38);
+        for (var i = 0; i < count; i++) {
+            if (i < near) {
+                var a = rng() * Math.PI * 2, d = 12 + rng() * 95;
+                seeds.push([hit[0] + Math.cos(a) * d, hit[1] + Math.sin(a) * d]);
+            } else {
+                seeds.push([box[0] + rng() * w, box[1] + rng() * h]);
+            }
+        }
+        var pad = 8;
+        return seeds.map(function (s, si) {
+            var P = [[box[0] - pad, box[1] - pad], [box[2] + pad, box[1] - pad], [box[2] + pad, box[3] + pad], [box[0] - pad, box[3] + pad]];
+            for (var j = 0; j < seeds.length && P.length; j++) {
+                if (j !== si) { P = clipHalf(P, s, seeds[j]); }
+            }
+            return P;
+        }).filter(function (P) { return P.length > 2; });
+    }
+
+    function makeRng(seed) {
+        var s = (seed % 2147483646) + 1;
+        return function () { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    }
+
+    /*
+     * o: cup {half, box}; arena {l, r, t, b} (the template's edges); rng; on(type, data); and
+     * gravity, bounce, heavyBounce, friction, wallBounce, sideWalls, topWall, dropFrom, gapTicks,
+     * full, maxMarbles, breakOn, breakBy, breakStrength, minFill, blast, shards, after,
+     * goal, goalHeight, goalThen.
+     * on() types: spawn, land, crack, boom, newcup, broken, full, emptied, goal, missed.
+     */
+    function Sim(o) {
+        this.o = Object.assign({
+            gravity: 1, bounce: 0.45, heavyBounce: 1, friction: 0.5, wallBounce: 0.7, sideWalls: true, topWall: true,
+            dropFrom: 'center', gapTicks: 0, full: 'spill', maxMarbles: 150, breakOn: true, breakBy: 'amount',
+            breakStrength: 22, minFill: 0, blast: 1, shards: 52, after: 'marble', goal: false, goalHeight: 0.8,
+            goalThen: 'nothing'
+        }, o || {});
+        this.rng = this.o.rng || Math.random;
+        this.marbles = [];
+        this.queue = [];
+        this.shards = [];
+        this.state = 'ok';
+        this.t = 0;
+        this.still = 0;
+        this.cool = 0;
+        this.fullTicks = 0;
+        this.isFull = false;
+        this.goalTicks = 0;
+        this.goalDone = false;
+        this.wobble = 0;
+        this.cupY = 0;
+        this.pairs = [];
+        this.setCup(this.o.cup || { half: CUPS.jar.half, box: CUPS.jar.box }, this.o.arena || { l: -600, r: 600, t: -330, b: 390 });
+    }
+
+    Sim.prototype.emit = function (type, data) { if (this.o.on) { this.o.on(type, data); } };
+
+    Sim.prototype.setCup = function (cup, arena) {
+        this.cup = cup;
+        var pts = cupOutline(cup.half);
+        this.segs = [];
+        for (var i = 1; i < pts.length; i++) {
+            var ex = pts[i][0] - pts[i - 1][0], ey = pts[i][1] - pts[i - 1][1];
+            this.segs.push({ x: pts[i - 1][0], y: pts[i - 1][1], ex: ex, ey: ey, len2: ex * ex + ey * ey,
+                y0: Math.min(pts[i - 1][1], pts[i][1]), y1: Math.max(pts[i - 1][1], pts[i][1]),
+                x0: Math.min(pts[i - 1][0], pts[i][0]), x1: Math.max(pts[i - 1][0], pts[i][0]) });
+        }
+        this.rim = cup.half[0][1];
+        this.neck = cup.half[0][0];
+        this.floor = cup.half[cup.half.length - 1][1];
+        this.wide = cup.half.reduce(function (m, p) { return Math.max(m, p[0]); }, 0);
+        /* A cup that hangs over an edge of the template keeps its marbles: that edge moves out. */
+        this.arena = {
+            l: Math.min(arena.l, -this.wide - 10), r: Math.max(arena.r, this.wide + 10),
+            t: Math.min(arena.t, this.rim - 40), b: Math.max(arena.b, this.floor + 10)
+        };
+    };
+
+    /* The widest marble that still falls through the rim. */
+    Sim.prototype.maxRadius = function () { return this.neck * 0.62; };
+
+    /* d: {r, w, breaks, ...}; anything else on it travels with the marble. */
+    Sim.prototype.add = function (d, first) {
+        d.r = clamp(d.r, 5, this.maxRadius());
+        d.w = Math.max(0.05, d.w);
+        this.still = 0;
+        /* What breaks the cup never waits behind a long line of small marbles. */
+        if (first || d.breaks) { this.queue.unshift(d); } else { this.queue.push(d); }
+    };
+
+    Sim.prototype.wake = function () { this.still = 0; };
+
+    /* 0 (empty) to 1 (heaped up to the rim), from marbles that lie in the cup. */
+    Sim.prototype.fill = function () {
+        var top = this.floor, B = this.marbles;
+        for (var i = 0; i < B.length; i++) {
+            var b = B[i];
+            /* One still on its way down (high above the rim, nothing touched yet) doesn't count. */
+            if (b.touch && b.y > this.rim - 60 && b.y - b.r < top && Math.abs(b.vy) < 60 && b.y < this.floor &&
+                    Math.abs(b.x) < this.wide) { top = b.y - b.r; }
+        }
+        return clamp((this.floor - top) / (this.floor - this.rim), 0, 1);
+    };
+
+    Sim.prototype.removeOldest = function () {
+        if (!this.marbles.length) { return; }
+        var at = 0;
+        for (var i = 1; i < this.marbles.length; i++) {
+            if (this.marbles[i].born < this.marbles[at].born) { at = i; }
+        }
+        this.marbles.splice(at, 1);
+        this.still = 0;
+    };
+
+    Sim.prototype.feed = function () {
+        if (this.state !== 'ok' || !this.queue.length) { return; }
+        if (this.cool > 0) { this.cool--; return; }
+        var o = this.o, d = this.queue[0];
+        var x = d.re || d.breaks ? 0 : (this.rng() - 0.5) * this.neck * (o.dropFrom === 'random' || d.pour ? 1.3 : 0.5);
+        var reach = this.neck - d.r * 0.6;
+        x = clamp(x, -Math.max(0, reach), Math.max(0, reach));
+        var y = this.arena.t - d.r;
+        for (var i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i];
+            /* Poured marbles fall side by side at one speed, so they only need a gap of their own size. */
+            var both = d.pour && b.pour, room = b.r + d.r + (both ? 6 : this.neck * 0.35);
+            if (Math.abs(b.y - y) < room && Math.abs(both ? b.x - x : b.x) < room) { return; }
+        }
+        if (!d.breaks && !d.re) {
+            if (o.full === 'stop' && (this.isFull || this.marbles.length >= o.maxMarbles)) {
+                this.queue.shift();
+                this.emit('missed', d);
+                return;
+            }
+            if (o.full === 'empty' && this.marbles.length >= o.maxMarbles) { this.reachFull(); return; }
+            if (o.full === 'oldest' && this.isFull) { this.removeOldest(); }
+        }
+        while (this.marbles.length >= o.maxMarbles) { this.removeOldest(); }
+        this.queue.shift();
+        this.still = 0;
+        this.cool = d.pour ? 0 : o.gapTicks;
+        this.serial = (this.serial || 0) + 1;
+        var m = Object.assign({}, d, { x: x, y: y, vx: 0, vy: 0, a: this.rng() * Math.PI * 2, born: this.serial, inside: false, touch: false });
+        this.marbles.push(m);
+        this.emit('spawn', m);
+    };
+
+    /* Open the floor; the cup is ready again once the marbles are gone. */
+    Sim.prototype.empty = function () {
+        this.still = 0;
+        if (this.state === 'ok') { this.state = 'emptying'; this.t = 0; }
+    };
+
+    Sim.prototype.shake = function () {
+        if (this.state !== 'ok') { return; }
+        this.still = 0;
+        this.wobble = 26;
+        for (var i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i];
+            b.vy -= 380 + this.rng() * 420;
+            b.vx += (this.rng() - 0.5) * 500;
+        }
+    };
+
+    Sim.prototype.reachFull = function () {
+        this.isFull = true;
+        this.fullTicks = 0;
+        this.emit('full', {});
+        if (this.o.full === 'empty') { this.empty(); }
+    };
+
+    /* Nothing moves and nothing waits: the page can stop drawing until the next drop. */
+    Sim.prototype.asleep = function () {
+        return this.state === 'ok' && !this.queue.length && this.still >= QUIET_TICKS && this.wobble <= 0 &&
+            !(this.fullTicks > 0 && !this.isFull) && !(this.goalTicks > 0 && !this.goalDone);
+    };
+
+    /* One 60th of a second. False when there was nothing to do. */
+    Sim.prototype.tick = function () {
+        if (this.asleep()) { return false; }
+        this.t++;
+        if (this.wobble > 0) { this.wobble--; }
+        this.feed();
+        this.step();
+        var B = this.marbles, fast = 0, i;
+        for (i = 0; i < B.length; i++) {
+            var v = B[i].vx * B[i].vx + B[i].vy * B[i].vy;
+            if (v > fast) { fast = v; }
+            if (B[i].grow) { this.growMarble(B[i]); fast = Infinity; }
+        }
+        if (fast > 36) { this.still = 0; } else { this.still++; }
+        if (this.state === 'ok') { this.checkHits(); }
+        if (this.state === 'ok') { this.checkLevels(); }
+        if (this.state === 'crack' && this.t >= 9) { this.explode(); }
+        if (this.state === 'boom') { this.moveShards(); }
+        if (this.state === 'newcup') { this.bringCup(); }
+        if (this.state === 'emptying') { this.finishEmpty(); }
+        return true;
+    };
+
+    Sim.prototype.growMarble = function (b) {
+        b.r = Math.min(b.grow, b.r * 1.04 + 0.1);
+        if (b.r >= b.grow) { b.grow = 0; }
+    };
+
+    /* A marble's first touch: the landing sound, and the test for breaking the cup. */
+    Sim.prototype.checkHits = function () {
+        var o = this.o;
+        for (var i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i];
+            if (b.hit || !b.touch) { continue; }
+            b.hit = true;
+            this.emit('land', b);
+            if (!o.breakOn || b.re) { continue; }
+            var impact = b.w * Math.max(700, b.speed || 0) / 1000;
+            var breaks = b.breaks ? b.force || this.fill() >= o.minFill
+                : o.breakBy === 'impact' && impact >= o.breakStrength && this.fill() >= Math.max(0.45, o.minFill);
+            if (breaks) { this.crack(b); return; }
+        }
+    };
+
+    Sim.prototype.crack = function (b) {
+        this.state = 'crack';
+        this.t = 0;
+        this.big = b;
+        this.hit = [b.x, b.y + b.r];
+        this.cells = shatter([b.x, b.y + b.r + 40], this.cup.box, clamp(Math.round(this.o.shards), 8, 120), this.rng);
+        this.emit('crack', b);
+    };
+
+    /* Full cup and goal line: only marbles that stay there count, not one falling past. */
+    Sim.prototype.checkLevels = function () {
+        var level = this.fill();
+        if (level < 0.85) { this.isFull = false; }
+        if (level >= 0.97 && !this.isFull) {
+            if (++this.fullTicks >= 30) { this.reachFull(); }
+        } else { this.fullTicks = 0; }
+        if (!this.o.goal) { return; }
+        if (level < this.o.goalHeight - 0.08) { this.goalDone = false; }
+        if (level >= this.o.goalHeight && !this.goalDone) {
+            if (++this.goalTicks >= 60) {
+                this.goalDone = true;
+                this.goalTicks = 0;
+                this.emit('goal', {});
+                if (this.o.goalThen === 'empty' && this.state === 'ok') { this.empty(); }
+            }
+        } else { this.goalTicks = 0; }
+    };
+
+    Sim.prototype.finishEmpty = function () {
+        var left = false;
+        for (var i = 0; i < this.marbles.length; i++) {
+            if (this.marbles[i].y - this.marbles[i].r < this.floor + 12) { left = true; break; }
+        }
+        if ((!left && this.t > 20) || this.t > 240) {
+            if (left) { this.marbles = []; }
+            this.state = 'ok';
+            this.isFull = false;
+            this.goalDone = false;
+            this.still = 0;
+            this.emit('emptied', {});
+        }
+    };
+
+    /* Up and outward from the cup's floor, so marbles bounce around before they fall out of sight. */
+    Sim.prototype.explode = function () {
+        var rng = this.rng, big = this.big, power = this.o.blast, floor = this.floor, i;
+        var px = big.x;
+        this.state = 'boom';
+        this.t = 0;
+        this.blastAt = [big.x, big.y + big.r * 0.5];
+        for (i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i];
+            if (b === big) { b.vy = -260 * power; continue; }
+            var dx = (b.x - px) * 1.5 + (rng() - 0.5) * 60;
+            var dy = b.y - (floor + 70);
+            var d = Math.hypot(dx, dy) || 1;
+            var f = (1250 * power * (0.65 + rng() * 0.7) / (1 + d / 900)) / Math.sqrt(Math.max(0.5, b.w));
+            b.vx += dx / d * f;
+            b.vy = Math.min(0, b.vy) * 0.3 + dy / d * f;
+        }
+        this.shards = this.cells.map(function (c) {
+            var x = 0, y = 0;
+            c.forEach(function (p) { x += p[0] / c.length; y += p[1] / c.length; });
+            var sx = (x - px) * 1.3, sy = y - (floor + 90);
+            var len = Math.hypot(sx, sy) || 1;
+            var f = 900 * power * (0.5 + rng() * 0.7);
+            return { cell: c, ox: x, oy: y, x: x, y: y, a: 0, vx: sx / len * f, vy: sy / len * f, va: (rng() - 0.5) * 11 };
+        });
+        this.emit('boom', big);
+    };
+
+    Sim.prototype.moveShards = function () {
+        var g = GRAVITY * this.o.gravity / 60, A = this.arena;
+        for (var i = 0; i < this.shards.length; i++) {
+            var s = this.shards[i];
+            s.vy += g;
+            s.x += s.vx / 60;
+            s.y += s.vy / 60;
+            s.a += s.va / 60;
+            this.bounceOffEdges(s, 14, this.o.wallBounce * 0.8);
+        }
+        this.shards = this.shards.filter(function (s) { return s.y < A.b + 60; });
+        if (this.t <= 125) { return; }
+        this.shards = [];
+        this.state = 'newcup';
+        this.t = 0;
+        this.cupY = -2000;
+        this.emit('newcup', {});
+    };
+
+    /* A fresh cup drops in from above; the marble that broke the last one lands in it. */
+    Sim.prototype.bringCup = function () {
+        var away = this.floor - this.arena.t + 60;
+        this.cupY = -away * Math.pow(1 - Math.min(1, this.t / 22), 2);
+        if (this.t < 30) { return; }
+        this.cupY = 0;
+        this.state = 'ok';
+        this.still = 0;
+        this.isFull = false;
+        this.goalDone = false;
+        var big = this.big;
+        this.big = null;
+        this.emit('broken', {});
+        if (!big) { return; }
+        var at = this.marbles.indexOf(big);
+        if (this.o.after === 'marble' && !big.force) {
+            if (at < 0) { this.add(Object.assign({}, big, { re: true, breaks: false, hit: false, touch: false, speed: 0 }), true); }
+        } else if (at >= 0) {
+            this.marbles.splice(at, 1);
+        }
+    };
+
+    Sim.prototype.bounceOffEdges = function (b, r, e) {
+        var A = this.arena, o = this.o;
+        if (o.sideWalls) {
+            if (b.x - r < A.l) { b.x = A.l + r; if (b.vx < 0) { b.vx *= -e; } }
+            if (b.x + r > A.r) { b.x = A.r - r; if (b.vx > 0) { b.vx *= -e; } }
+        }
+        if (b.y - r >= A.t) { b.inside = true; } else if (b.inside && o.topWall) {
+            b.y = A.t + r;
+            if (b.vy < 0) { b.vy *= -e; }
+        }
+    };
+
+    /* Marbles that may touch during this tick, as index pairs (a sweep over x). */
+    Sim.prototype.findPairs = function () {
+        var B = this.marbles, P = this.pairs, I = [], i, j;
+        P.length = 0;
+        for (i = 0; i < B.length; i++) { I.push(i); }
+        I.sort(function (m, n) { return (B[m].x - B[m].r) - (B[n].x - B[n].r); });
+        for (i = 0; i < I.length; i++) {
+            var a = B[I[i]], far = a.x + a.r + 24;
+            for (j = i + 1; j < I.length; j++) {
+                var b = B[I[j]];
+                if (b.x - b.r > far) { break; }
+                if (Math.abs(b.y - a.y) < a.r + b.r + 24) { P.push(I[i], I[j]); }
+            }
+        }
+    };
+
+    Sim.prototype.step = function () {
+        var B = this.marbles, n = B.length, o = this.o, i, q, it, s;
+        if (!n) { return; }
+        var open = this.state === 'boom' || this.state === 'emptying' || this.state === 'newcup';
+        var fastest = 0;
+        for (i = 0; i < n; i++) {
+            var v2 = B[i].vx * B[i].vx + B[i].vy * B[i].vy;
+            if (v2 > fastest) { fastest = v2; }
+        }
+        /* Slow piles need fewer steps; fast marbles need more to never skip through the glass. */
+        var subs = fastest < 40000 ? 2 : (fastest < 490000 ? 3 : 4);
+        var dt = 1 / 60 / subs, gdt = GRAVITY * o.gravity * dt;
+        var slowGrip = 1 - 0.12 * o.friction, fastGrip = 1 - 0.008 * o.friction;
+        this.findPairs();
+        var P = this.pairs, segs = this.segs, wide = this.wide, rim = this.rim, floor = this.floor;
+        for (s = 0; s < subs; s++) {
+            var hits = null;
+            for (i = 0; i < n; i++) {
+                var m = B[i];
+                m.nx = 0; m.ny = 0;
+                m.ux = m.vx; m.uy = m.vy;
+                m.vy += gdt;
+                m.px = m.x; m.py = m.y;
+                m.x += m.vx * dt;
+                m.y += m.vy * dt;
+            }
+            for (it = 0; it < 4; it++) {
+                for (q = 0; q < P.length; q += 2) {
+                    var a = B[P[q]], b = B[P[q + 1]], dx = b.x - a.x, reach = a.r + b.r;
+                    if (dx > reach || dx < -reach) { continue; }
+                    var dy = b.y - a.y, d2 = dx * dx + dy * dy;
+                    if (d2 >= reach * reach || d2 < 1e-6) { continue; }
+                    var d = Math.sqrt(d2), wa = 1 / a.w, wb = 1 / b.w;
+                    if (it === 0) {
+                        var hx = dx / d, hy = dy / d, v = (b.ux - a.ux) * hx + (b.uy - a.uy) * hy;
+                        if (!a.hit || !b.hit) { this.touch(a); this.touch(b); }
+                        if (v < -160) { (hits = hits || []).push([a, b, hx, hy, v]); }
+                    }
+                    var k = (reach - d) / d / (wa + wb);
+                    a.x -= dx * k * wa; a.y -= dy * k * wa;
+                    b.x += dx * k * wb; b.y += dy * k * wb;
+                }
+                if (open) { continue; }
+                for (i = 0; i < n; i++) {
+                    var c = B[i], lim = c.r + WALL;
+                    if (c.x > wide + lim || c.x < -wide - lim || c.y < rim - lim || c.y > floor + lim) { continue; }
+                    for (q = 0; q < segs.length; q++) {
+                        var g = segs[q];
+                        if (c.y < g.y0 - lim || c.y > g.y1 + lim || c.x < g.x0 - lim || c.x > g.x1 + lim) { continue; }
+                        var u = ((c.x - g.x) * g.ex + (c.y - g.y) * g.ey) / g.len2;
+                        u = u < 0 ? 0 : (u > 1 ? 1 : u);
+                        var wx = c.x - g.x - u * g.ex, wy = c.y - g.y - u * g.ey, wd = Math.sqrt(wx * wx + wy * wy);
+                        if (wd >= lim || wd < 1e-6) { continue; }
+                        wx /= wd; wy /= wd;
+                        c.x += wx * (lim - wd);
+                        c.y += wy * (lim - wd);
+                        if (!c.nx && !c.ny) { c.nx = wx; c.ny = wy; if (!c.hit) { this.touch(c); } }
+                    }
+                }
+            }
+            for (i = 0; i < n; i++) { this.settle(B[i], dt, slowGrip, fastGrip); }
+            if (hits) { this.rebound(hits); }
+        }
+        var A = this.arena;
+        this.marbles = B.filter(function (b) {
+            return b.y - b.r < A.b + 40 && (o.sideWalls || (b.x + b.r > A.l - 40 && b.x - b.r < A.r + 40));
+        });
+    };
+
+    Sim.prototype.touch = function (b) {
+        if (b.touch) { return; }
+        b.touch = true;
+        b.speed = Math.hypot(b.ux, b.uy);
+    };
+
+    /* Speeds from where each marble ended up, plus bounce and grip on the glass. */
+    Sim.prototype.settle = function (b, dt, slowGrip, fastGrip) {
+        b.vx = (b.x - b.px) / dt * 0.998;
+        b.vy = (b.y - b.py) / dt * 0.998;
+        if (b.nx || b.ny) {
+            var nx = b.nx, ny = b.ny;
+            var e = Math.min(0.85, this.o.bounce * (b.w >= 8 ? this.o.heavyBounce : 1));
+            var into = b.ux * nx + b.uy * ny, out = b.vx * nx + b.vy * ny;
+            if (into < -90) {
+                var add = -e * into - out;
+                if (add > 0) { b.vx += nx * add; b.vy += ny * add; }
+            }
+            var along = -b.vx * ny + b.vy * nx;
+            var lost = along * (1 - (Math.abs(along) < 40 ? slowGrip : fastGrip));
+            b.vx += ny * lost;
+            b.vy -= nx * lost;
+        }
+        var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+        if (sp > MAX_SPEED) { b.vx *= MAX_SPEED / sp; b.vy *= MAX_SPEED / sp; }
+        b.a += b.vx * dt / b.r;
+        this.bounceOffEdges(b, b.r, this.o.wallBounce);
+    };
+
+    Sim.prototype.rebound = function (hits) {
+        var e = Math.min(0.85, this.o.bounce) * 0.6;
+        for (var i = 0; i < hits.length; i++) {
+            var a = hits[i][0], b = hits[i][1], nx = hits[i][2], ny = hits[i][3], v = hits[i][4];
+            var wa = 1 / a.w, wb = 1 / b.w;
+            var rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+            var j = (-e * v - rel) / (wa + wb);
+            if (j <= 0) { continue; }
+            a.vx -= nx * j * wa; a.vy -= ny * j * wa;
+            b.vx += nx * j * wb; b.vy += ny * j * wb;
+        }
+    };
+
+    /* ----- Pictures -----
+       Shared by every cup on the page. Until a picture has loaded (or when it can't), a marble
+       shows the next one in its chain, which ends in a bundled one. */
+    var pictures = {};
+    var watchers = [];
+
+    function picturesChanged() {
+        watchers = watchers.filter(function (cup) { return !cup.dead; });
+        watchers.forEach(function (cup) { cup.redraw(); });
+    }
+
+    function rootDocument() { return root.document; }
+
+    function newCanvas(w, h) {
+        var c = rootDocument().createElement('canvas');
+        c.width = Math.max(1, Math.ceil(w));
+        c.height = Math.max(1, Math.ceil(h));
+        return c;
+    }
+
+    /* The circle around what is actually visible in a picture, so square badges and pictures with
+       empty margins both fill their marble without sticking out. */
+    function visibleCircle(src, w, h) {
+        var guess = { cx: w / 2, cy: h / 2, rad: Math.hypot(w, h) / 2 * 0.86 };
+        try {
+            var n = 64, k = n / Math.max(w, h), c = newCanvas(n, n), g = c.getContext('2d');
+            g.drawImage(src, 0, 0, w * k, h * k);
+            var px = g.getImageData(0, 0, n, n).data, x0 = n, y0 = n, x1 = -1, y1 = -1, pts = [];
+            for (var y = 0; y < n; y++) {
+                for (var x = 0; x < n; x++) {
+                    if (px[(y * n + x) * 4 + 3] < 40) { continue; }
+                    pts.push([x + 0.5, y + 0.5]);
+                    if (x < x0) { x0 = x; } if (x > x1) { x1 = x; }
+                    if (y < y0) { y0 = y; } if (y > y1) { y1 = y; }
+                }
+            }
+            if (!pts.length) { return guess; }
+            var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, far = 0;
+            pts.forEach(function (p) { far = Math.max(far, Math.hypot(p[0] - cx, p[1] - cy)); });
+            return { cx: cx / k, cy: cy / k, rad: Math.max(1, far / k) };
+        } catch (e) {
+            return guess; // another site's picture: the browser doesn't let us look at it
+        }
+    }
+
+    function loadPicture(url) {
+        var pic = pictures[url];
+        if (pic) { return pic; }
+        pic = pictures[url] = { url: url, state: 'loading', src: null, w: 0, h: 0, fit: null };
+        function ready(src, w, h) {
+            if (!w || !h) { pic.state = 'bad'; picturesChanged(); return; }
+            /* One still frame, shrunk once: big GIFs and videos cost nothing after this. */
+            var k = Math.min(1, 512 / Math.max(w, h)), c = newCanvas(w * k, h * k);
+            c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+            pic.src = c;
+            pic.w = c.width;
+            pic.h = c.height;
+            pic.fit = visibleCircle(c, c.width, c.height);
+            pic.state = 'ok';
+            picturesChanged();
+        }
+        function failed() { pic.state = 'bad'; picturesChanged(); }
+        if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) {
+            var video = rootDocument().createElement('video');
+            video.muted = true;
+            video.preload = 'auto';
+            video.onloadeddata = function () {
+                ready(video, video.videoWidth, video.videoHeight);
+                video.removeAttribute('src');
+                video.load();
+            };
+            video.onerror = function () { if (pic.state === 'loading') { failed(); } };
+            video.src = url;
+            return pic;
+        }
+        function load(readable) {
+            var img = new root.Image();
+            if (readable) { img.crossOrigin = 'anonymous'; }
+            img.onload = function () { ready(img, img.naturalWidth || 128, img.naturalHeight || 128); };
+            img.onerror = function () { if (readable) { load(false); } else { failed(); } };
+            img.src = url;
+        }
+        load(/^https?:/i.test(url));
+        return pic;
+    }
+
+    function icon(name) { return ART_BASE + name + '.svg'; }
+
+    /* Where one entry of a marble's picture chain is loaded from. */
+    function artUrl(art) {
+        if (art.t === 'icon') { return icon(art.n); }
+        if (art.t === 'cheer') {
+            var step = CHEER_STEPS.filter(function (from) { return from <= Math.max(1, art.a); })[0];
+            return CHEER_BASE + step + '.gif';
+        }
+        return String(art.u || '');
+    }
+
+    function animatedUrl(art) {
+        if (art.t === 'url') { return art.m || ''; }
+        if (art.t === 'cheer') { return artUrl(art); }
+        return (art.t === 'media' || art.t === 'img') && /\.gif(\?|#|$)/i.test(art.u) ? art.u : '';
+    }
+
+    /* The best picture of a chain that is loaded now; asks for the better ones on the way. */
+    function pictureFor(chain) {
+        for (var i = 0; i < (chain || []).length; i++) {
+            var url = artUrl(chain[i]), pic = url ? loadPicture(url) : null;
+            if (pic && pic.state === 'ok') { return { pic: pic, art: chain[i] }; }
+        }
+        return null;
+    }
+
+    /* ----- Drawing the cup ----- */
+
+    function rgba(text, fallback, alpha) {
+        var t = String(text || '').trim(), m, c = null;
+        if ((m = /^#([0-9a-f]{3,8})$/i.exec(t))) {
+            var h = m[1];
+            if (h.length < 6) { h = h.split('').map(function (x) { return x + x; }).join(''); }
+            c = [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+        } else if ((m = /^rgba?\(([^)]+)\)$/i.exec(t))) {
+            c = m[1].split(/[\s,\/]+/).slice(0, 3).map(Number);
+        }
+        if (!c || c.some(isNaN)) { c = fallback; }
+        return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.round(clamp(alpha, 0, 1) * 1000) / 1000 + ')';
+    }
+
+    function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+    }
+
+    function smoothPath(c, pts) {
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (var i = 1; i < pts.length - 1; i++) { c.arcTo(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 14); }
+        c.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    }
+
+    function cupInk(cup, cfg) {
+        var gold = cup.name === 'goblet', glass = clamp(cfg.hc_glass, 0, 400) / 100;
+        var line = cfg.hc_outline_color;
+        return {
+            gold: gold, width: clamp(cfg.hc_outline_width, 0, 40), glass: glass,
+            fill: rgba(cfg.hc_tint, gold ? [255, 205, 90] : [190, 220, 255], (cfg.hc_tint ? 0.22 : (gold ? 0.16 : 0.13)) * glass),
+            shine: function (a) { return rgba('', [255, 255, 255], a * glass); },
+            soft: line ? rgba(line, [255, 255, 255], 0.6) : (gold ? '#e8ab25' : 'rgba(215,235,255,.55)'),
+            sharp: line ? rgba(line, [255, 255, 255], 0.95) : (gold ? '#ffe9a8' : 'rgba(255,255,255,.9)'),
+            metal: line || ''
+        };
+    }
+
+    function drawCupBack(c, cup, ink) {
+        var w = cup.half[0][0], rim = cup.half[0][1];
+        smoothPath(c, cupOutline(cup.half));
+        c.closePath();
+        c.fillStyle = ink.fill;
+        c.fill();
+        c.beginPath();
+        c.ellipse(0, rim, w + 3, 9, 0, Math.PI, 0);
+        c.lineWidth = ink.width * 0.57;
+        c.strokeStyle = ink.soft;
+        if (ink.width) { c.stroke(); }
+        if (cup.name === 'mug') {
+            c.beginPath();
+            c.moveTo(112, 95);
+            c.bezierCurveTo(205, 80, 205, 285, 106, 268);
+            c.lineWidth = 24;
+            c.strokeStyle = rgba(ink.metal, [190, 220, 255], 0.28);
+            c.stroke();
+            c.lineWidth = Math.max(1, ink.width * 0.43);
+            c.strokeStyle = ink.sharp;
+            [-12, 12].forEach(function (o) {
+                c.beginPath();
+                c.moveTo(112, 95 + o);
+                c.bezierCurveTo(205 - o, 80 + o, 205 - o, 285 - o, 106, 268 - o);
+                c.stroke();
+            });
+        }
+        if (!ink.gold) { return; }
+        var g = c.createLinearGradient(-70, 0, 70, 0);
+        g.addColorStop(0, ink.metal || '#9a6408');
+        g.addColorStop(0.35, ink.metal ? rgba('', [255, 255, 255], 0.9) : '#ffe08a');
+        g.addColorStop(0.6, ink.metal || '#e0a11b');
+        g.addColorStop(1, ink.metal || '#8a5604');
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(-34, 252);
+        c.quadraticCurveTo(-8, 272, -10, 308);
+        c.quadraticCurveTo(-18, 334, -72, 342);
+        c.lineTo(-72, 356);
+        c.lineTo(72, 356);
+        c.lineTo(72, 342);
+        c.quadraticCurveTo(18, 334, 10, 308);
+        c.quadraticCurveTo(8, 272, 34, 252);
+        c.closePath();
+        c.fill();
+        c.lineWidth = 9;
+        c.strokeStyle = ink.metal || '#e0a11b';
+        [-1, 1].forEach(function (s) {
+            c.beginPath();
+            c.moveTo(s * 124, 70);
+            c.bezierCurveTo(s * 185, 60, s * 170, 170, s * 104, 178);
+            c.stroke();
+        });
+    }
+
+    function drawCupFront(c, cup, ink) {
+        var pts = cupOutline(cup.half), w = cup.half[0][0], rim = cup.half[0][1], i;
+        c.save();
+        smoothPath(c, pts);
+        c.closePath();
+        c.clip();
+        var g = c.createLinearGradient(-150, 0, 150, 0);
+        g.addColorStop(0, ink.shine(0.34));
+        g.addColorStop(0.22, ink.shine(0.05));
+        g.addColorStop(0.8, ink.shine(0));
+        g.addColorStop(1, ink.shine(0.26));
+        c.fillStyle = g;
+        c.fillRect(cup.box[0], 0, cup.box[2] - cup.box[0], 400);
+        c.fillStyle = ink.shine(0.3);
+        roundRect(c, -w * 0.8, rim + 60, 13, 130, 6);
+        c.fill();
+        roundRect(c, -w * 0.8, rim + 200, 13, 20, 6);
+        c.fill();
+        if (cup.name === 'mug') {
+            c.strokeStyle = ink.shine(0.16);
+            c.lineWidth = 3;
+            for (i = -2; i < 3; i++) {
+                c.beginPath();
+                c.moveTo(i * 42, 80);
+                c.lineTo(i * 40, 330);
+                c.stroke();
+            }
+        }
+        c.restore();
+        if (!ink.width) { return; }
+        smoothPath(c, pts);
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.lineWidth = ink.width;
+        c.strokeStyle = ink.soft;
+        c.stroke();
+        c.lineWidth = ink.width * 0.29;
+        c.strokeStyle = ink.sharp;
+        c.stroke();
+        c.beginPath();
+        c.ellipse(0, rim, w + 3, 9, 0, 0, Math.PI);
+        c.lineWidth = ink.width * 0.71;
+        c.strokeStyle = ink.gold && !ink.metal ? '#ffd45e' : ink.sharp;
+        c.stroke();
+        if (cup.name === 'jar') {
+            c.lineWidth = ink.width * 0.43;
+            c.strokeStyle = ink.soft;
+            [52, 62].forEach(function (y) {
+                c.beginPath();
+                c.ellipse(0, y, w + 4, 8, 0, 0, Math.PI);
+                c.stroke();
+            });
+        }
+    }
+
+    /* An uploaded cup picture, as large as fits the block, standing on its bottom edge. */
+    function drawCupPicture(c, cup, url) {
+        var pic = loadPicture(url);
+        if (pic.state !== 'ok') { return false; }
+        var b = cup.box, w = b[2] - b[0], h = b[3] - b[1], k = Math.min(w / pic.w, h / pic.h);
+        c.drawImage(pic.src, -pic.w * k / 2, b[3] - pic.h * k, pic.w * k, pic.h * k);
+        return true;
+    }
+
+    /* ----- Drawing a marble ----- */
+
+    var RING = { 2: '#dfe6f2', 3: '#ffc93c' };
+    var PLAIN = 'rgba(200,215,255,.35)'; // until a picture has loaded
+
+    /* One marble's finished look, drawn once per picture and size and reused every frame. */
+    function marbleSprite(found, R, o) {
+        var c = newCanvas(R * 2 + 4, R * 2 + 4), g = c.getContext('2d'), q = R;
+        g.translate(R + 2, R + 2);
+        if (o.glass) {
+            g.beginPath();
+            g.arc(0, 0, R, 0, 7);
+            g.fillStyle = 'rgba(150,190,255,.20)';
+            g.fill();
+            q = R * 0.76;
+        }
+        var ring = o.ring && RING[o.ring];
+        var rw = ring ? Math.max(2, R * 0.13) : 0;
+        if (ring && !o.glass) { q -= rw; }
+        if (!found) {
+            g.beginPath();
+            g.arc(0, 0, q, 0, 7);
+            g.fillStyle = PLAIN;
+            g.fill();
+        } else {
+            var pic = found.pic, t = found.art.t, k;
+            if (t === 'avatar' || ((t === 'media' || t === 'img') && o.round)) {
+                g.save();
+                g.beginPath();
+                g.arc(0, 0, q, 0, 7);
+                g.clip();
+                k = 2 * q / Math.min(pic.w, pic.h);
+                g.drawImage(pic.src, -pic.w * k / 2, -pic.h * k / 2, pic.w * k, pic.h * k);
+                g.restore();
+                if (!ring) {
+                    g.beginPath();
+                    g.arc(0, 0, q - Math.max(1, R * 0.03), 0, 7);
+                    g.lineWidth = Math.max(1, R * 0.06);
+                    g.strokeStyle = 'rgba(255,255,255,.75)';
+                    g.stroke();
+                }
+            } else {
+                k = q / pic.fit.rad;
+                g.drawImage(pic.src, -pic.fit.cx * k, -pic.fit.cy * k, pic.w * k, pic.h * k);
+            }
+        }
+        if (ring) {
+            g.beginPath();
+            g.arc(0, 0, R - rw / 2, 0, 7);
+            g.lineWidth = rw;
+            g.strokeStyle = ring;
+            g.stroke();
+        }
+        return c;
+    }
+
+    /* The clear marble's highlights don't turn with it, so they are a sprite of their own. */
+    function glassSprite(R) {
+        var c = newCanvas(R * 2 + 4, R * 2 + 4), g = c.getContext('2d');
+        g.translate(R + 2, R + 2);
+        var f = g.createRadialGradient(-R * 0.3, -R * 0.4, R * 0.1, 0, 0, R);
+        f.addColorStop(0, 'rgba(255,255,255,.28)');
+        f.addColorStop(0.6, 'rgba(255,255,255,0)');
+        f.addColorStop(1, 'rgba(20,30,80,.35)');
+        g.beginPath();
+        g.arc(0, 0, R, 0, 7);
+        g.fillStyle = f;
+        g.fill();
+        g.beginPath();
+        g.arc(0, 0, R - 0.75, 0, 7);
+        g.lineWidth = 1.5;
+        g.strokeStyle = 'rgba(255,255,255,.6)';
+        g.stroke();
+        g.beginPath();
+        g.ellipse(-R * 0.4, -R * 0.6, R * 0.3, R * 0.13, -0.6, 0, 7);
+        g.fillStyle = 'rgba(255,255,255,.8)';
+        g.fill();
+        return c;
+    }
+
+    function tagSprite(text, R) {
+        var size = Math.max(9, Math.round(R * 0.5)), font = '800 ' + size + 'px Arial, Helvetica, sans-serif';
+        var m = newCanvas(1, 1).getContext('2d');
+        m.font = font;
+        var w = Math.ceil(m.measureText(text).width + size * 0.8), h = Math.ceil(size * 1.3);
+        var c = newCanvas(w + 2, h + 2), g = c.getContext('2d');
+        roundRect(g, 1, 1, w, h, h / 2 - 0.5);
+        g.fillStyle = '#101117';
+        g.fill();
+        g.lineWidth = 1.2;
+        g.strokeStyle = '#ffffff';
+        g.stroke();
+        g.font = font;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#ffffff';
+        g.fillText(text, w / 2 + 1, h / 2 + 1.5);
+        return c;
+    }
+
+    /* ----- Sound ----- */
+
+    var audio = null, audioRest = 0;
+
+    /* Opening the sound device can take over 100 ms, so a cup with built-in sounds opens it soon
+     * after loading and not in the middle of a break. It is paused whenever nothing is playing. */
+    function audioContext() {
+        var AC = root.AudioContext || root.webkitAudioContext;
+        if (!audio && AC) { audio = new AC(); }
+        if (!audio) { return null; }
+        if (audio.state === 'suspended' && audio.resume) { quietly(audio.resume()); }
+        clearTimeout(audioRest);
+        audioRest = setTimeout(function () { if (audio.suspend) { quietly(audio.suspend()); } }, 3000);
+        return audio;
+    }
+
+    function quietly(promise) {
+        if (promise && promise.catch) { promise.catch(function () { /* the browser blocks sound until a click */ }); }
+    }
+
+    function playFile(url, volume) {
+        if (!root.Audio) { return; }
+        var a = new root.Audio(url);
+        a.volume = clamp(volume / 100, 0, 1);
+        quietly(a.play());
+    }
+
+    function ping(ctx, at, freq, length, gain) {
+        var osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(gain, at);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + length);
+    }
+
+    /* Built-in sounds, made on the spot: a clink, and glass breaking. */
+    function clink(volume, heavy) {
+        var ctx = audioContext();
+        if (!ctx) { return; }
+        ping(ctx, ctx.currentTime, (heavy ? 900 : 1900) + Math.random() * 600, 0.12, 0.35 * volume / 100);
+    }
+
+    function crash(volume) {
+        var ctx = audioContext();
+        if (!ctx) { return; }
+        var t = ctx.currentTime, len = Math.floor(ctx.sampleRate * 0.7), v = volume / 100;
+        var buffer = ctx.createBuffer(1, len, ctx.sampleRate), d = buffer.getChannelData(0);
+        for (var i = 0; i < len; i++) { d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.5); }
+        var src = ctx.createBufferSource(), high = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = buffer;
+        high.type = 'highpass';
+        high.frequency.value = 2200;
+        g.gain.value = 0.9 * v;
+        src.connect(high);
+        high.connect(g);
+        g.connect(ctx.destination);
+        src.start(t);
+        for (i = 0; i < 12; i++) { ping(ctx, t + Math.random() * 0.5, 2200 + Math.random() * 4200, 0.1 + Math.random() * 0.2, 0.16 * v); }
+    }
+
+    /* ----- The block ----- */
+
+    var CSS = [
+        '.spore-hype_cup { overflow: visible !important; }',
+        '.spore-hc-layer { position: absolute; pointer-events: none; }',
+        '.spore-hc-moving { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }',
+        '.spore-hc-moving img { position: absolute; left: 0; top: 0; object-fit: contain; will-change: transform; }',
+        '.spore-hc-popups { position: absolute; left: 50%; width: 0; height: 0; pointer-events: none; }',
+        '.spore-hc-popup { position: absolute; bottom: 0; left: 0; transform: translate(-50%, 0); white-space: nowrap; line-height: 1.2;',
+        '  text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); animation: spore-hc-popup var(--hc-popup, 2.5s) ease-out both; }',
+        '@keyframes spore-hc-popup { 0% { opacity: 0; transform: translate(-50%, 24px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }',
+        '  20% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -40px) scale(1); } }',
+        '.spore-hc-counts { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; white-space: nowrap; line-height: 1.3;',
+        '  text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); pointer-events: none; }'
+    ].join('\n');
+
+    function ensureStyles(doc) {
+        doc = doc || rootDocument();
+        if (!doc || doc.getElementById('spore-hype-cup-css')) { return; }
+        var tag = doc.createElement('style');
+        tag.id = 'spore-hype-cup-css';
+        tag.textContent = CSS;
+        (doc.head || doc.documentElement).appendChild(tag);
+    }
+
+    /*
+     * env: layout() -> {x, y, w, h, W, H} (the block inside the template, in template pixels);
+     *      emit(event, data); save(doc); load(callback); preview (test page:
+     *      nothing is saved, repeated alert ids are fine); still (editor canvas: one picture).
+     */
+    function Cup(el, cfg, env) {
+        var self = this;
+        this.el = el;
+        this.cfg = cfg;
+        this.env = env || {};
+        this.stats = { total: 0, filled: 0, broken: 0, missed: 0 };
+        this.sprites = {};
+        this.spriteCount = 0;
+        this.seen = {};
+        this.seenIds = [];
+        this.recent = {};
+        this.recentIds = [];
+        this.sparks = [];
+        this.movers = [];
+        this.flash = 0;
+        this.raf = 0;
+        this.last = 0;
+        this.owed = 0;
+        this.ready = !this.env.load;
+        this.build();
+        /* The editor draws its canvas anew all the time: forget the cups that are gone from it. */
+        this.made = Date.now();
+        watchers = watchers.filter(function (c) {
+            return !c.dead && !(c.env.still && c.el.isConnected === false && Date.now() - c.made > 2000);
+        });
+        watchers.push(this);
+        if (this.env.still) { return; }
+        this.onVisible = function () { self.visibilityChanged(); };
+        el.ownerDocument.addEventListener('visibilitychange', this.onVisible);
+        if (cfg.hc_marble_minutes > 0) {
+            this.ageTimer = setInterval(function () { self.dropOld(); }, 5000);
+        }
+        if (this.env.load) {
+            this.env.load(function (doc) { self.restore(doc); self.ready = true; self.wake(); });
+        }
+        if ((cfg.hc_break_sound && !cfg.hc_break_file) || (cfg.hc_drop_sound && !cfg.hc_drop_file)) {
+            this.soundTimer = setTimeout(audioContext, 600);
+        }
+        this.redraw();
+    }
+
+    Cup.prototype.hidden = function () {
+        var d = this.el.ownerDocument;
+        return !!(d && d.visibilityState === 'hidden');
+    };
+
+    Cup.prototype.build = function () {
+        var cfg = this.cfg, el = this.el, doc = el.ownerDocument, self = this;
+        ensureStyles(doc);
+        var L = this.env.layout ? this.env.layout() : { x: 0, y: 0, w: 480, h: 600, W: 480, H: 600 };
+        this.L = L;
+        el.textContent = '';
+        this.counts = null;
+        var textH = 0;
+        if (cfg.hc_show_count || cfg.hc_show_filled || cfg.hc_show_broken) {
+            this.counts = doc.createElement('div');
+            this.counts.className = 'spore-hc-counts';
+            var fs = 0;
+            try { fs = parseFloat(doc.defaultView.getComputedStyle(el).fontSize); } catch (e) { fs = 0; }
+            textH = Math.min(L.h * 0.4, (fs || 28) * 1.45);
+        }
+        var cupH = Math.max(20, L.h - textH);
+        this.cup = cupFor(cfg, L.w / cupH);
+        var box = this.cup.box;
+        var s = this.s = Math.min(L.w / (box[2] - box[0]), cupH / (box[3] - box[1]));
+        this.X = L.x + L.w / 2 - s * (box[0] + box[2]) / 2;
+        this.Y = L.y + cupH - s * box[3];
+        /* The still preview only draws around the block; a live cup draws on the whole template. */
+        this.view = this.env.still ? { x: L.x - 110, y: L.y - 40, w: L.w + 220, h: L.h + 60 } : { x: 0, y: 0, w: L.W, h: L.H };
+        this.dpr = clamp((doc.defaultView && doc.defaultView.devicePixelRatio) || 1, 1, 2);
+        this.canvas = this.layer();
+        this.c = this.canvas.getContext('2d');
+        this.f = this.c;
+        if (cfg.hc_animate && !this.env.still) {
+            this.moving = doc.createElement('div');
+            this.moving.className = 'spore-hc-layer';
+            this.place(this.moving);
+            this.moving.style.overflow = 'hidden';
+            el.appendChild(this.moving);
+            this.front = this.layer();
+            this.f = this.front.getContext('2d');
+        }
+        this.popups = doc.createElement('div');
+        this.popups.className = 'spore-hc-popups';
+        this.popups.style.top = (this.Y + s * (this.cup.half[0][1] - 26) - L.y) + 'px';
+        this.popups.style.left = (this.X - L.x) + 'px';
+        this.popups.style.setProperty('--hc-popup', clamp(cfg.hc_popup_seconds, 0.5, 30) + 's');
+        el.appendChild(this.popups);
+        if (this.counts) { el.appendChild(this.counts); }
+        this.sim = new Sim({
+            cup: this.cup,
+            arena: { l: -this.X / s, r: (L.W - this.X) / s, t: -this.Y / s, b: (L.H - this.Y) / s },
+            gravity: clamp(cfg.hc_gravity, 10, 400) / 100, bounce: clamp(cfg.hc_bounce, 0, 0.85),
+            heavyBounce: clamp(cfg.hc_heavy_bounce, 0, 3), friction: clamp(cfg.hc_friction, 0, 100) / 100,
+            wallBounce: clamp(cfg.hc_wall_bounce, 0, 0.95), sideWalls: cfg.hc_side_walls, topWall: cfg.hc_top_wall,
+            dropFrom: cfg.hc_drop_from, gapTicks: Math.round(clamp(cfg.hc_drop_gap, 0, 10000) / TICK_MS),
+            full: cfg.hc_full, maxMarbles: Math.round(clamp(cfg.hc_max_marbles, 1, 400)),
+            breakOn: cfg.hc_break, breakBy: cfg.hc_break_by, breakStrength: Math.max(1, cfg.hc_break_strength),
+            minFill: clamp(cfg.hc_break_min_fill, 0, 100) / 100, blast: clamp(cfg.hc_blast, 10, 300) / 100,
+            shards: cfg.hc_shards, after: cfg.hc_after, goal: cfg.hc_goal,
+            goalHeight: clamp(cfg.hc_goal_height, 5, 100) / 100, goalThen: cfg.hc_goal_then,
+            rng: this.env.rng, on: function (type, data) { self.simEvent(type, data); }
+        });
+        this.paintCup();
+        this.updateCounts();
+    };
+
+    Cup.prototype.place = function (node) {
+        var v = this.view;
+        node.style.left = (v.x - this.L.x) + 'px';
+        node.style.top = (v.y - this.L.y) + 'px';
+        node.style.width = v.w + 'px';
+        node.style.height = v.h + 'px';
+    };
+
+    Cup.prototype.layer = function () {
+        var c = this.el.ownerDocument.createElement('canvas');
+        c.className = 'spore-hc-layer';
+        c.width = Math.max(1, Math.round(this.view.w * this.dpr));
+        c.height = Math.max(1, Math.round(this.view.h * this.dpr));
+        this.place(c);
+        this.el.appendChild(c);
+        return c;
+    };
+
+    /* The glass, drawn once: its back (behind the marbles) and its front. */
+    Cup.prototype.paintCup = function () {
+        var cfg = this.cfg, cup = this.cup, k = this.s * this.dpr, b = cup.box, pad = 14, self = this;
+        this.cupAt = [b[0] - pad, b[1] - pad, b[2] - b[0] + pad * 2, b[3] - b[1] + pad * 2];
+        function sheet(draw) {
+            var c = newCanvas(self.cupAt[2] * k, self.cupAt[3] * k), g = c.getContext('2d');
+            g.scale(k, k);
+            g.translate(-self.cupAt[0], -self.cupAt[1]);
+            draw(g);
+            return c;
+        }
+        var ink = cupInk(cup, cfg), own = cup.name === 'custom', shown = false;
+        this.cupBack = sheet(function (g) {
+            if (own) { shown = !!cfg.hc_custom_back && drawCupPicture(g, cup, cfg.hc_custom_back); } else { drawCupBack(g, cup, ink); }
+        });
+        this.cupFront = sheet(function (g) {
+            if (own && cfg.hc_custom_front) { shown = drawCupPicture(g, cup, cfg.hc_custom_front) || shown; }
+            if (!own) { drawCupFront(g, cup, ink); return; }
+            if (!shown) { drawCupBack(g, cup, ink); drawCupFront(g, cup, ink); }
+            if (self.env.still) {
+                /* In the editor only: where the inside walls are, to line them up with the picture. */
+                smoothPath(g, cupOutline(cup.half));
+                g.setLineDash([8, 6]);
+                g.lineWidth = 2;
+                g.strokeStyle = '#f472b6';
+                g.stroke();
+            }
+        });
+        this.cutShards = null;
+    };
+
+    /* Each shard is its piece of the cup, cut out once when the cup breaks. */
+    Cup.prototype.cut = function () {
+        var k = this.s * this.dpr, at = this.cupAt, cup = this.cup, self = this;
+        var pieces = this.sim.shards.map(function (s) {
+            var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            s.cell.forEach(function (p) {
+                x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+            });
+            var c = newCanvas((x1 - x0) * k + 2, (y1 - y0) * k + 2), g = c.getContext('2d');
+            g.scale(k, k);
+            g.translate(-x0, -y0);
+            g.beginPath();
+            s.cell.forEach(function (p, i) { if (i) { g.lineTo(p[0], p[1]); } else { g.moveTo(p[0], p[1]); } });
+            g.closePath();
+            g.save();
+            g.clip();
+            g.drawImage(self.cupBack, at[0], at[1], at[2], at[3]);
+            g.drawImage(self.cupFront, at[0], at[1], at[2], at[3]);
+            g.restore();
+            /* Bright broken edges, only where there is glass. */
+            smoothPath(g, cupOutline(cup.half));
+            g.closePath();
+            g.clip();
+            g.beginPath();
+            s.cell.forEach(function (p, i) { if (i) { g.lineTo(p[0], p[1]); } else { g.moveTo(p[0], p[1]); } });
+            g.closePath();
+            g.fillStyle = 'rgba(200,225,255,.20)';
+            g.fill();
+            g.lineWidth = 3;
+            g.strokeStyle = 'rgba(255,255,255,.9)';
+            g.stroke();
+            s.img = c;
+            s.ax = x0 - s.ox;
+            s.ay = y0 - s.oy;
+            return s;
+        });
+        return pieces;
+    };
+
+    Cup.prototype.radius = function (px) { return px / 2 / this.s; };
+
+    /* ----- Drops ----- */
+
+    Cup.prototype.remember = function (id) {
+        if (!id || this.env.preview) { return false; }
+        if (this.seen[id]) { return true; }
+        this.seen[id] = true;
+        this.seenIds.push(id);
+        if (this.seenIds.length > 300) { delete this.seen[this.seenIds.shift()]; }
+        return false;
+    };
+
+    /* One alert. Returns how many marbles it dropped. */
+    Cup.prototype.drop = function (payload) {
+        var ev = readEvent(payload), self = this;
+        if (!eventAllowed(ev, this.cfg) || this.remember(ev.id)) { return 0; }
+        var list = marblesFor(ev, this.cfg);
+        if (!list.length) { return 0; }
+        if (ev.id) {
+            this.recent[ev.id] = { ev: ev, count: list.length };
+            this.recentIds.push(ev.id);
+            if (this.recentIds.length > 60) { delete this.recent[this.recentIds.shift()]; }
+        }
+        pictureFor(list[0].art);
+        list.forEach(function (m, i) {
+            self.queueMarble(m, i === 0 && self.cfg.hc_popup ? popupText(ev, self.cfg) : '');
+        });
+        this.wake();
+        return list.length;
+    };
+
+    Cup.prototype.queueMarble = function (m, popup, first) {
+        this.sim.add({
+            r: this.radius(m.size), w: m.weight, art: m.art, tier: m.tier || 1, tag: m.tag || '', breaks: !!m.breaks,
+            force: !!m.force, pour: !!m.pour, id: m.id || '', popup: popup || '', at: Date.now()
+        }, first);
+    };
+
+    /* Twitch tells how many months a gift bomb paid for after its alert: resize or add marbles. */
+    Cup.prototype.setMonths = function (id, months) {
+        var known = this.recent[String(id || '')], self = this;
+        months = Math.round(num(months, 0));
+        if (!known || months <= 1 || known.ev.months === months) { return; }
+        known.ev.months = months;
+        var list = marblesFor(known.ev, this.cfg);
+        if (!list.length) { return; }
+        this.sim.queue.concat(this.sim.marbles).forEach(function (b) {
+            if (b.id !== known.ev.id || b.re) { return; }
+            var r = Math.min(self.radius(list[0].size), self.sim.maxRadius());
+            if (b.born && r > b.r) { b.grow = r; } else { b.r = r; }
+            b.w = list[0].weight;
+            b.tag = list[0].tag;
+        });
+        list.slice(known.count).forEach(function (m) { m.breaks = false; self.queueMarble(m, ''); });
+        known.count = Math.max(known.count, list.length);
+        this.wake();
+    };
+
+    /* Pictures the service needed a moment for (an avatar, the first badge): put them on the marbles. */
+    Cup.prototype.setImages = function (id, images) {
+        var known = this.recent[String(id || '')], found = readImages(images);
+        if (!known || !Object.keys(found).length) { return; }
+        known.ev.images = Object.assign({}, known.ev.images, found);
+        var list = marblesFor(known.ev, this.cfg);
+        if (!list.length) { return; }
+        this.sim.queue.concat(this.sim.marbles).forEach(function (b) { if (b.id === known.ev.id) { b.art = list[0].art; } });
+        pictureFor(list[0].art);
+        this.redraw();
+    };
+
+    Cup.prototype.empty = function () { this.sim.queue = []; this.sim.empty(); this.wake(); };
+    Cup.prototype.shake = function () { this.sim.shake(); this.wake(); };
+
+    /* Small mixed marbles, to see a full cup (a rule or the preview's Fill button). */
+    Cup.prototype.fill = function (count) {
+        var n = Math.round(clamp(num(count, 40), 1, 200)), rng = this.sim.rng;
+        var lo = Math.max(10, Math.min(this.cfg.hc_min_size, this.cfg.hc_max_size));
+        for (var i = 0; i < n; i++) {
+            var e = SAMPLES[Math.floor(rng() * SAMPLES.length)];
+            var size = lo * (1 + rng() * 0.5), r = this.radius(size);
+            this.queueMarble({ size: size, weight: r * r / 200, art: serviceArt(readEvent(e)), pour: true }, '');
+        }
+        this.wake();
+    };
+
+    Cup.prototype.breakNow = function () {
+        this.queueMarble({
+            size: Math.max(this.cfg.hc_max_size * 0.6, 60), weight: 45, art: [{ t: 'icon', n: 'coin_gold' }], breaks: true, force: true
+        }, '', true);
+        this.wake();
+    };
+
+    Cup.prototype.dropOld = function () {
+        var limit = Date.now() - this.cfg.hc_marble_minutes * 60000, before = this.sim.marbles.length;
+        this.sim.marbles = this.sim.marbles.filter(function (b) { return !(b.at < limit); });
+        if (this.sim.marbles.length !== before) { this.wake(); }
+    };
+
+    /* ----- What the simulation tells us ----- */
+
+    Cup.prototype.simEvent = function (type, d) {
+        var cfg = this.cfg, self = this;
+        if (this.env.still) { return; }
+        if (type === 'spawn') {
+            if (!d.re) { this.stats.total++; }
+            if (d.popup) { this.popup(d.popup); }
+        } else if (type === 'land') {
+            var now = Date.now();
+            if (cfg.hc_drop_sound && now - (this.clinked || 0) > 70) {
+                this.clinked = now;
+                if (cfg.hc_drop_file) { playFile(cfg.hc_drop_file, cfg.hc_drop_volume); } else { clink(cfg.hc_drop_volume, d.w >= 8); }
+            }
+        } else if (type === 'boom') {
+            this.stats.broken++;
+            this.cut();
+            this.flash = 0;
+            if (cfg.hc_break_sound) {
+                if (cfg.hc_break_file) { playFile(cfg.hc_break_file, cfg.hc_break_volume); } else { crash(cfg.hc_break_volume); }
+            }
+            this.send('cup_broken', { count: this.stats.broken });
+        } else if (type === 'full') {
+            this.stats.filled++;
+            this.send('cup_full', { count: this.stats.filled });
+        } else if (type === 'emptied') {
+            this.send('cup_emptied', { count: this.stats.filled });
+        } else if (type === 'goal') {
+            if (cfg.hc_goal_party) { this.party(); this.popup(cfg.hc_goal_label || 'Goal!'); }
+            this.send('cup_goal_reached', { label: cfg.hc_goal_label, percent: cfg.hc_goal_height });
+        } else if (type === 'missed') {
+            this.stats.missed++;
+            if (d.popup) { this.popup(d.popup); }
+        }
+        if (this.counts) { setTimeout(function () { self.updateCounts(); }, 0); }
+    };
+
+    Cup.prototype.send = function (event, data) { if (this.env.emit) { this.env.emit(event, data); } };
+
+    Cup.prototype.popup = function (text) {
+        var host = this.popups, seconds = clamp(this.cfg.hc_popup_seconds, 0.5, 30);
+        if (!text || !host) { return; }
+        var node = this.el.ownerDocument.createElement('div');
+        node.className = 'spore-hc-popup';
+        node.textContent = text;
+        /* Earlier names move up a line. */
+        Array.prototype.slice.call(host.children).forEach(function (n) {
+            n.__line = (n.__line || 0) + 1;
+            n.style.bottom = n.__line * 1.25 + 'em';
+        });
+        host.appendChild(node);
+        while (host.children.length > 4) { host.removeChild(host.firstChild); }
+        setTimeout(function () { if (node.parentNode) { node.parentNode.removeChild(node); } }, seconds * 1000);
+    };
+
+    Cup.prototype.updateCounts = function () {
+        if (!this.counts) { return; }
+        var cfg = this.cfg, v = { count: this.sim.marbles.length, total: this.stats.total, filled: this.stats.filled, broken: this.stats.broken };
+        if (this.env.still) { v = { count: this.sim.marbles.length, total: 128, filled: 3, broken: 1 }; }
+        var parts = [];
+        if (cfg.hc_show_count) { parts.push(cfg.hc_count_text); }
+        if (cfg.hc_show_filled) { parts.push(cfg.hc_filled_text); }
+        if (cfg.hc_show_broken) { parts.push(cfg.hc_broken_text); }
+        var text = parts.join(' \u00b7 ');
+        Object.keys(v).forEach(function (k) { text = text.split('{' + k + '}').join(v[k].toLocaleString()); });
+        if (this.counts.textContent !== text) { this.counts.textContent = text; }
+    };
+
+    Cup.prototype.party = function () {
+        var colors = ['#f472b6', '#facc15', '#4ade80', '#60a5fa', '#c084fc'];
+        for (var i = 0; i < 70; i++) {
+            this.sparks.push({
+                x: (Math.random() - 0.5) * this.cup.half[0][0] * 2, y: this.cup.half[0][1], vx: (Math.random() - 0.5) * 700,
+                vy: -500 - Math.random() * 600, a: Math.random() * 6, life: 80 + Math.random() * 50, c: colors[i % colors.length]
+            });
+        }
+    };
+
+    /* ----- The loop: runs only while something moves ----- */
+
+    Cup.prototype.wake = function () {
+        var self = this;
+        this.sim.wake();
+        this.clean = false;
+        if (this.env.still || this.dead) { return; }
+        if (this.hidden()) { this.saveSoon(); return; }
+        if (this.raf || !this.ready) { return; }
+        this.last = 0;
+        this.owed = 0;
+        this.raf = root.requestAnimationFrame(function (t) { self.frame(t); });
+    };
+
+    Cup.prototype.frame = function (now) {
+        var self = this;
+        this.raf = 0;
+        if (this.dead || this.hidden()) { return; }
+        if (this.last && String(this.cfg.hc_fps) === '30' && now - this.last < 31) {
+            this.raf = root.requestAnimationFrame(function (t) { self.frame(t); });
+            return;
+        }
+        this.owed += this.last ? Math.min(100, now - this.last) : TICK_MS;
+        this.last = now;
+        var ran = 0, busy = true;
+        while (this.owed > TICK_MS - 1 && ran < 4) {
+            this.owed = Math.max(0, this.owed - TICK_MS);
+            ran++;
+            busy = this.tick();
+        }
+        if (ran === 4) { this.owed = 0; } // a slow computer slows the cup down instead of piling up work
+        if (ran) { this.draw(); }
+        if (busy) {
+            this.raf = root.requestAnimationFrame(function (t) { self.frame(t); });
+        } else {
+            this.rest();
+        }
+    };
+
+    Cup.prototype.tick = function () {
+        var moved = this.sim.tick(), i;
+        if (this.sim.state === 'boom') { this.flash++; }
+        for (i = this.sparks.length - 1; i >= 0; i--) {
+            var p = this.sparks[i];
+            p.vy += 1000 / 60;
+            p.x += p.vx / 60;
+            p.y += p.vy / 60;
+            p.a += 0.15;
+            if (--p.life <= 0) { this.sparks.splice(i, 1); }
+        }
+        return moved || this.sparks.length > 0;
+    };
+
+    Cup.prototype.rest = function () {
+        this.draw();
+        this.updateCounts();
+        this.saveSoon();
+    };
+
+    Cup.prototype.visibilityChanged = function () {
+        if (this.hidden()) {
+            if (this.raf) { root.cancelAnimationFrame(this.raf); this.raf = 0; }
+            this.saveSoon();
+        } else { this.wake(); }
+    };
+
+    /* A picture arrived, or the cup was just built: one new frame, unless the loop draws anyway. */
+    Cup.prototype.redraw = function () {
+        var self = this;
+        if (this.dead || this.drawSoon) { return; }
+        this.drawSoon = true;
+        root.setTimeout(function () {
+            self.drawSoon = false;
+            if (self.dead) { return; }
+            if (self.env.still && self.el.isConnected === false) { self.dead = true; return; }
+            self.sprites = {};
+            self.spriteCount = 0;
+            if (self.cup.name === 'custom') { self.paintCup(); }
+            if (!self.raf) { self.draw(); }
+        }, 0);
+    };
+
+    /* ----- Drawing a frame ----- */
+
+    Cup.prototype.spriteFor = function (b) {
+        var r = b.grow || b.r, R = Math.max(2, Math.round(r * this.s * this.dpr));
+        var key = R + '|' + (b.tier || 1) + '|' + (b.artKey || (b.artKey = JSON.stringify(b.art || [])));
+        var hit = this.sprites[key];
+        if (hit) { return hit; }
+        if (this.spriteCount > 250) { this.sprites = {}; this.spriteCount = 0; }
+        var found = pictureFor(b.art);
+        this.spriteCount++;
+        hit = this.sprites[key] = {
+            R: R, found: found, img: marbleSprite(found, R, {
+                glass: this.cfg.hc_look === 'glass', round: this.cfg.hc_crop !== 'whole', ring: this.cfg.hc_tier_ring ? b.tier : 0
+            })
+        };
+        return hit;
+    };
+
+    Cup.prototype.cached = function (key, make) {
+        if (!this.sprites[key]) { this.sprites[key] = make(); this.spriteCount++; }
+        return this.sprites[key];
+    };
+
+    /* Clear what the last frame painted rather than the whole template. */
+    Cup.prototype.clear = function (c, area) {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        if (area) { c.clearRect(area[0], area[1], area[2] - area[0], area[3] - area[1]); }
+    };
+
+    Cup.prototype.draw = function () {
+        var sim = this.sim, k = this.s * this.dpr, c = this.c, f = this.f, self = this;
+        var ox = (this.X - this.view.x) * this.dpr, oy = (this.Y - this.view.y) * this.dpr;
+        var W = this.canvas.width, H = this.canvas.height;
+        this.clear(c, this.painted);
+        if (f !== c) { this.clear(f, this.painted); }
+        var dx = 0, dy = 0, state = sim.state;
+        if (this.cfg.hc_break_shake && state === 'crack') { dx = (Math.random() - 0.5) * 5; dy = (Math.random() - 0.5) * 5; }
+        if (this.cfg.hc_break_shake && state === 'boom' && sim.t < 22) {
+            dx = (Math.random() - 0.5) * (22 - sim.t) * 0.5;
+            dy = (Math.random() - 0.5) * (22 - sim.t) * 0.5;
+        }
+        if (sim.wobble > 0) { dx += Math.sin(sim.wobble * 1.3) * sim.wobble * 0.28; }
+        var at = this.cupAt, hasCup = state !== 'boom';
+        var x0 = at[0], y0 = at[1] + Math.min(0, sim.cupY), x1 = at[0] + at[2], y1 = at[1] + at[3];
+        function base(g) { g.setTransform(k, 0, 0, k, ox + dx * k, oy + dy * k); }
+        function reach(x, y, r) {
+            if (x - r < x0) { x0 = x - r; } if (x + r > x1) { x1 = x + r; }
+            if (y - r < y0) { y0 = y - r; } if (y + r > y1) { y1 = y + r; }
+        }
+        base(c);
+        if (hasCup) { c.drawImage(this.cupBack, at[0], at[1] + sim.cupY, at[2], at[3]); }
+        if (this.cfg.hc_break_flash && state === 'boom' && sim.t < 16) {
+            var p = sim.blastAt, al = 1 - sim.t / 16, g = c.createRadialGradient(p[0], p[1], 5, p[0], p[1], 210);
+            g.addColorStop(0, 'rgba(255,250,215,' + al * 0.95 + ')');
+            g.addColorStop(0.35, 'rgba(255,205,90,' + al * 0.5 + ')');
+            g.addColorStop(1, 'rgba(255,170,60,0)');
+            c.fillStyle = g;
+            c.fillRect(p[0] - 215, p[1] - 215, 430, 430);
+            reach(p[0], p[1], 216);
+        }
+        var glass = this.cfg.hc_look === 'glass', movers = 0;
+        sim.marbles.forEach(function (b) {
+            var sp = self.spriteFor(b), R = b.r, half = R * (sp.R + 2) / sp.R;
+            var cos = Math.cos(b.a) * k, sin = Math.sin(b.a) * k, mx = ox + (b.x + dx) * k, my = oy + (b.y + dy) * k;
+            reach(b.x, b.y, R * 1.35 + 2);
+            if (self.moving && movers < 40 && self.animate(b, sp, movers)) { movers++; } else {
+                c.setTransform(cos, sin, -sin, cos, mx, my);
+                c.drawImage(sp.img, -half, -half, half * 2, half * 2);
+            }
+            if (glass) {
+                c.setTransform(k, 0, 0, k, mx, my);
+                c.drawImage(self.cached('glass' + sp.R, function () { return glassSprite(sp.R); }), -half, -half, half * 2, half * 2);
+            }
+            if (b.tag && self.cfg.hc_month_tag) {
+                var tag = self.cached('tag' + sp.R + b.tag, function () { return tagSprite(b.tag, sp.R); });
+                c.setTransform(1, 0, 0, 1, mx, my);
+                c.drawImage(tag, -tag.width / 2, sp.R * 0.45);
+                reach(b.x, b.y + R * 0.8, Math.max(tag.width, tag.height) / k / 2 + 2);
+            }
+        });
+        this.parkMovers(movers);
+        base(f);
+        if (hasCup) { f.drawImage(this.cupFront, at[0], at[1] + sim.cupY, at[2], at[3]); }
+        if (this.cfg.hc_goal && hasCup && sim.cupY === 0) { this.drawGoal(f, reach); }
+        if (state === 'crack') { this.drawCracks(f); }
+        if (state === 'boom') { this.drawShards(f, base, reach); }
+        this.sparks.forEach(function (s) {
+            f.setTransform(Math.cos(s.a) * k, Math.sin(s.a) * k, -Math.sin(s.a) * k, Math.cos(s.a) * k, ox + s.x * k, oy + s.y * k);
+            f.globalAlpha = Math.min(1, s.life / 25);
+            f.fillStyle = s.c;
+            f.fillRect(-4, -2.5, 8, 5);
+            reach(s.x, s.y, 8);
+        });
+        f.globalAlpha = 1;
+        var m = 4 + 14 * this.dpr; // room for the shake
+        this.painted = [Math.max(0, Math.floor(ox + x0 * k - m)), Math.max(0, Math.floor(oy + y0 * k - m)),
+            Math.min(W, Math.ceil(ox + x1 * k + m)), Math.min(H, Math.ceil(oy + y1 * k + m))];
+    };
+
+    /* "Animate cheermotes": a canvas can't play a GIF, so a moving marble is a real picture on top
+       of it, swapped for the still one as soon as it slows down. */
+    Cup.prototype.animate = function (b, sp, slot) {
+        if (!sp.found || b.vx * b.vx + b.vy * b.vy < 900) { return false; }
+        var url = animatedUrl(sp.found.art);
+        if (!url) { return false; }
+        var img = this.movers[slot];
+        if (!img) {
+            img = this.movers[slot] = this.el.ownerDocument.createElement('img');
+            img.alt = '';
+            this.moving.appendChild(img);
+        }
+        if (img.__url !== url) { img.__url = url; img.src = url; }
+        var size = b.r * 2 * this.s, service = sp.found.art.t === 'url' || sp.found.art.t === 'cheer';
+        img.style.display = 'block';
+        img.style.width = img.style.height = size + 'px';
+        img.style.borderRadius = !service &&  this.cfg.hc_crop !== 'whole' ? '50%' : '0';
+        img.style.objectFit = !service &&  this.cfg.hc_crop !== 'whole' ? 'cover' : 'contain';
+        img.style.transform = 'translate(' + (this.X - this.view.x + b.x * this.s - size / 2) + 'px,' +
+            (this.Y - this.view.y + b.y * this.s - size / 2) + 'px) rotate(' + b.a + 'rad)';
+        return true;
+    };
+
+    Cup.prototype.parkMovers = function (used) {
+        for (var i = used; i < this.movers.length; i++) {
+            if (this.movers[i].style.display !== 'none') { this.movers[i].style.display = 'none'; }
+        }
+    };
+
+    Cup.prototype.drawGoal = function (c, reach) {
+        var cfg = this.cfg, half = this.cup.half, rim = half[0][1], floor = half[half.length - 1][1];
+        var y = floor - (floor - rim) * clamp(cfg.hc_goal_height, 5, 100) / 100, w = half[0][0], i;
+        for (i = 1; i < half.length; i++) {
+            if (y >= half[i - 1][1] && y <= half[i][1]) {
+                var t = (y - half[i - 1][1]) / Math.max(0.01, half[i][1] - half[i - 1][1]);
+                w = half[i - 1][0] + (half[i][0] - half[i - 1][0]) * t;
+            }
+        }
+        var color = rgba(cfg.hc_goal_color, [74, 222, 128], 1);
+        c.save();
+        c.setLineDash([9, 6]);
+        c.lineWidth = 3;
+        c.strokeStyle = color;
+        c.beginPath();
+        c.moveTo(-w, y);
+        c.lineTo(w + 14, y);
+        c.stroke();
+        c.setLineDash([]);
+        var text = String(cfg.hc_goal_label || '');
+        if (text) {
+            c.font = '700 14px Arial, Helvetica, sans-serif';
+            var tw = c.measureText(text).width;
+            c.fillStyle = color;
+            roundRect(c, w + 14, y - 12, tw + 18, 24, 11.9);
+            c.fill();
+            c.fillStyle = 'rgba(5,12,20,.92)';
+            c.textBaseline = 'middle';
+            c.fillText(text, w + 23, y + 1);
+            reach(w + 23 + tw, y, 16);
+        }
+        c.restore();
+    };
+
+    Cup.prototype.drawCracks = function (c) {
+        var sim = this.sim;
+        c.save();
+        smoothPath(c, cupOutline(this.cup.half));
+        c.closePath();
+        c.clip();
+        c.beginPath();
+        c.arc(sim.hit[0], sim.hit[1] + 40, 40 + sim.t * 30, 0, 7);
+        c.clip();
+        c.beginPath();
+        sim.cells.forEach(function (P) {
+            P.forEach(function (p, i) { if (i) { c.lineTo(p[0], p[1]); } else { c.moveTo(p[0], p[1]); } });
+            c.closePath();
+        });
+        c.lineWidth = 2.6;
+        c.strokeStyle = 'rgba(255,255,255,.95)';
+        c.stroke();
+        c.restore();
+    };
+
+    Cup.prototype.drawShards = function (c, base, reach) {
+        var sim = this.sim, k = this.s * this.dpr, p = sim.blastAt;
+        sim.shards.forEach(function (s) {
+            if (!s.img) { return; }
+            base(c);
+            c.translate(s.x, s.y);
+            c.rotate(s.a);
+            c.drawImage(s.img, s.ax, s.ay, s.img.width / k, s.img.height / k);
+            reach(s.x, s.y, Math.hypot(s.img.width, s.img.height) / k + 2);
+        });
+        base(c);
+        if (!this.cfg.hc_break_flash || sim.t >= 20) { return; }
+        var r = 30 + sim.t * 17;
+        c.beginPath();
+        c.arc(p[0], p[1], r, 0, 7);
+        c.lineWidth = 7 * (1 - sim.t / 20) + 1;
+        c.strokeStyle = 'rgba(255,255,255,' + (1 - sim.t / 20) * 0.8 + ')';
+        c.stroke();
+        reach(p[0], p[1], r + 8);
+    };
+
+    /* ----- Saving ----- */
+
+    /* Same cup, same size: marbles can go back exactly where they were. */
+    Cup.prototype.shapeKey = function () {
+        return this.cup.name + '|' + this.s.toFixed(3) + '|' + this.cup.half.map(function (p) { return Math.round(p[0]) + ',' + Math.round(p[1]); }).join(' ');
+    };
+
+    Cup.prototype.saveSoon = function () {
+        var self = this;
+        if (!this.env.save || !this.ready || this.env.preview || !this.cfg.hc_keep) { return; }
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(function () { self.env.save(self.snapshot()); }, 400);
+    };
+
+    Cup.prototype.snapshot = function () {
+        var arts = [], index = {}, s = this.s;
+        function pack(b, placed) {
+            var key = JSON.stringify(b.art || []);
+            if (index[key] === undefined) { index[key] = arts.length; arts.push(b.art || []); }
+            var row = [Math.round(b.r * s * 20) / 10, Math.round(b.w * 100) / 100, index[key], b.tier || 1, b.tag || '', b.at || 0];
+            return placed ? row.concat([Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, Math.round(b.a * 100) / 100]) : row.concat([b.breaks ? 1 : 0]);
+        }
+        var floor = this.sim.floor, wide = this.sim.wide;
+        return {
+            v: 1, saved: Date.now(), shape: this.shapeKey(), arts: arts, stats: this.stats,
+            marbles: this.sim.marbles.filter(function (b) { return b.y < floor && Math.abs(b.x) < wide; }).map(function (b) { return pack(b, true); }),
+            waiting: this.sim.queue.map(function (b) { return pack(b, false); })
+        };
+    };
+
+    Cup.prototype.restore = function (doc) {
+        var cfg = this.cfg, self = this;
+        if (!doc || typeof doc !== 'object' || !cfg.hc_keep || !Array.isArray(doc.marbles)) { return; }
+        if (cfg.hc_reset_hours > 0 && Date.now() - num(doc.saved, 0) > cfg.hc_reset_hours * 3600000) { return; }
+        var arts = Array.isArray(doc.arts) ? doc.arts : [], same = doc.shape === this.shapeKey(), st = doc.stats || {};
+        ['total', 'filled', 'broken', 'missed'].forEach(function (k) { self.stats[k] = Math.max(0, num(st[k], 0)); });
+        function base(row) {
+            var art = Array.isArray(arts[row[2]]) ? arts[row[2]] : [];
+            return {
+                r: clamp(self.radius(num(row[0], 40)), 5, self.sim.maxRadius()), w: Math.max(0.05, num(row[1], 1)), art: art,
+                tier: num(row[3], 1), tag: String(row[4] || ''), at: num(row[5], 0) || Date.now()
+            };
+        }
+        doc.marbles.slice(0, this.sim.o.maxMarbles).forEach(function (row) {
+            var b = base(row);
+            if (same) {
+                self.sim.serial = (self.sim.serial || 0) + 1;
+                self.sim.marbles.push(Object.assign(b, {
+                    x: num(row[6], 0), y: num(row[7], 0), a: num(row[8], 0), vx: 0, vy: 0, born: self.sim.serial, inside: true, hit: true, touch: true
+                }));
+            } else { self.sim.add(Object.assign(b, { re: true })); }
+        });
+        (Array.isArray(doc.waiting) ? doc.waiting : []).slice(0, 400).forEach(function (row) {
+            self.sim.add(Object.assign(base(row), { breaks: !!row[6] }));
+        });
+        /* A cup that was already full stays "full": reloading must not count it again. */
+        this.sim.isFull = this.sim.fill() >= 0.97;
+        this.sim.goalDone = cfg.hc_goal && this.sim.fill() >= this.sim.o.goalHeight;
+        this.updateCounts();
+    };
+
+    Cup.prototype.destroy = function () {
+        this.dead = true;
+        if (this.raf) { root.cancelAnimationFrame(this.raf); this.raf = 0; }
+        clearInterval(this.ageTimer);
+        clearTimeout(this.soundTimer);
+        clearTimeout(this.saveTimer);
+        if (this.onVisible) { this.el.ownerDocument.removeEventListener('visibilitychange', this.onVisible); }
+    };
+
+    /* ----- Editor preview ----- */
+
+    var SAMPLES = [
+        { type: 'cheer', amt_cheered: 1 }, { type: 'cheer', amt_cheered: 100 }, { type: 'sub', tier: 1 }, { type: 'donation', donation_amount: 3 },
+        { type: 'follow', username: '' }, { type: 'cheer', amt_cheered: 1000 }, { type: 'donation', donation_amount: 20 },
+        { type: 'resub', tier: 2, cumulative_months: 14 }, { type: 'giftsub', tier: 1, gift_qty: 3 }, { type: 'raid', raider_count: 40 },
+        { type: 'sub', tier: 1 }, { type: 'cheer', amt_cheered: 5000 }, { type: 'streak', streak_count: 5 }, { type: 'sub', tier: 3, duration_months: 3 },
+        { type: 'donation', donation_amount: 60 }, { type: 'follow', username: '' }, { type: 'hype_train_start', level: 2 }, { type: 'points', point_cost: 500 }
+    ];
+    var settled = {};
+    var settledKeys = [];
+
+    /* A cup with sample marbles at rest. Where they settle is worked out once per set of options. */
+    function paintPreview(node, cfg, size) {
+        var still = Object.assign({}, cfg, { hc_break: false, hc_goal_then: 'nothing', hc_full: 'spill' });
+        var cup = new Cup(node, still, {
+            still: true, rng: makeRng(11),
+            layout: function () { return { x: 0, y: 0, w: size.w, h: size.h, W: size.w, H: size.h }; }
+        });
+        var key = JSON.stringify([cfg, size.w, size.h]), rest = settled[key];
+        if (!rest) {
+            SAMPLES.forEach(function (p) { marblesFor(readEvent(p), still).forEach(function (m) { cup.queueMarble(m, ''); }); });
+            cup.sim.queue = cup.sim.queue.slice(0, 40);
+            cup.sim.o.gapTicks = 0;
+            for (var i = 0; i < 1500 && cup.sim.tick(); i++) {
+                if (cup.sim.fill() > 0.72) { cup.sim.queue = []; } // enough to show, and the rest settles
+            }
+            rest = settled[key] = cup.sim.marbles.map(function (b) { return Object.assign({}, b); });
+            settledKeys.push(key);
+            if (settledKeys.length > 30) { delete settled[settledKeys.shift()]; }
+        }
+        cup.sim.marbles = rest.map(function (b) { return Object.assign({}, b); });
+        cup.updateCounts();
+        cup.draw();
+        return cup;
+    }
+
+    /* A small empty cup for the editor's cup picker. */
+    function cupThumb(name, w, h, props) {
+        var cfg = config(function (key) { return key === 'hc_cup' ? name : (props || {})[key]; });
+        var cup = cupFor(cfg, w / h), b = cup.box, c = newCanvas(w * 2, h * 2), g = c.getContext('2d');
+        if (!g) { return null; }
+        c.style.width = w + 'px';
+        c.style.height = h + 'px';
+        var k = Math.min(w * 2 / (b[2] - b[0] + 16), h * 2 / (b[3] - b[1] + 16));
+        g.translate(w - k * (b[0] + b[2]) / 2, h * 2 - k * (b[3] + 8));
+        g.scale(k, k);
+        var ink = cupInk(cup, cfg);
+        drawCupBack(g, cup, ink);
+        drawCupFront(g, cup, ink);
+        return c;
+    }
+
+    root.SporeHypeCup = {
+        DEFAULTS: DEFAULTS, EVENTS: EVENTS, EVENT_LABELS: EVENT_LABELS, CUPS: CUPS, SHAPES: SHAPES, ICONS: ICONS, SAMPLES: SAMPLES,
+        attrName: attrName, config: config, parseRows: parseRows, readEvent: readEvent, eventAllowed: eventAllowed,
+        marblesFor: marblesFor, breaksCup: breaksCup, popupText: popupText, amountText: amountText, mediaUrl: mediaUrl, artUrl: artUrl,
+        cupFor: cupFor, cupOutline: cupOutline, makeRng: makeRng, Sim: Sim, Cup: Cup,
+        ensureStyles: ensureStyles, paintPreview: paintPreview, cupThumb: cupThumb
+    };
+}(typeof window !== 'undefined' ? window : this));

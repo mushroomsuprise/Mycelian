@@ -164,7 +164,7 @@ class AlertSink(Sink):
 
                 engine = web_engine.web_engine_instance
                 if engine is not None:
-                    engine.instant_alert(ev.stamp(dict(instant)))
+                    engine.instant_alert(ev.stamp(dict(instant), platform=True))
             except Exception:
                 logger.debug("%s instant alert failed", ev.platform, exc_info=True)
         feed = payload.get("feed")

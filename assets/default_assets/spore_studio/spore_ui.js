@@ -90,6 +90,7 @@
         dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>',
         flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
         chart: '<path d="M3 20h18"/><path d="M4 16l4-5 4 3 4-7 4 4"/>',
+        cup: '<path d="M5 4h14l-1.6 15a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8L5 4Z"/><circle cx="10" cy="17" r="1.5"/><circle cx="14" cy="16.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/>',
         camframe: '<rect x="3" y="5" width="18" height="14" rx="3"/><rect x="6.5" y="8.5" width="11" height="7" rx="1.5"/>',
         plinko: '<circle cx="12" cy="5" r="1.2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><circle cx="6" cy="15" r="1.2"/><circle cx="12" cy="15" r="1.2"/><circle cx="18" cy="15" r="1.2"/><path d="M3 20h18M7 20v-2M12 20v-2M17 20v-2"/>',
         film_play: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
@@ -110,7 +111,7 @@
         emote_rain: "smile", subathon_timer: "hourglass", train_meter: "train", leaderboard: "trophy",
         credits: "scroll", shoutout_card: "megaphone", instant_replay: "film", song_queue: "music", qa_card: "question", qa_queue: "question", trivia: "question",
         marble_race: "dice", bar_race: "flag", plinko: "plinko", live_chart: "chart", cam_frame: "camframe", viewer_queue: "list", ad_countdown: "timer",
-        archipelago_feed: "globe"
+        archipelago_feed: "globe", hype_cup: "cup"
     };
 
     function icon(name, extraClass) {
