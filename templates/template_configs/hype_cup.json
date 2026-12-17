@@ -527,6 +527,13 @@
             "description": "Weight (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_follow_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: New subs"
         },
@@ -624,6 +631,13 @@
             "label": "Breaks the cup at (0 is never)",
             "value": 0.0,
             "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_sub_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
         },
         {
             "type": "separator",
@@ -751,6 +765,13 @@
             "description": "Breaks the cup at (0 is never) (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_resub_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: Gift subs"
         },
@@ -862,6 +883,13 @@
             "description": "Breaks the cup at (0 is never) (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_gift_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: Bits"
         },
@@ -965,6 +993,13 @@
             "label": "Breaks the cup at (0 is never)",
             "value": 10000.0,
             "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_bits_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
         },
         {
             "type": "separator",
@@ -1072,6 +1107,13 @@
             "description": "Breaks the cup at (0 is never) (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_tip_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: Raids"
         },
@@ -1177,6 +1219,13 @@
             "description": "Breaks the cup at (0 is never) (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_raid_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: Channel points"
         },
@@ -1273,6 +1322,13 @@
             "label": "Breaks the cup at (0 is never)",
             "value": 0.0,
             "description": "Breaks the cup at (0 is never) (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_points_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
         },
         {
             "type": "separator",
@@ -1373,6 +1429,13 @@
             "description": "Breaks the cup at (0 is never) (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_streak_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: Hype trains"
         },
@@ -1471,6 +1534,13 @@
             "description": "Breaks the cup at (0 is never) (cup)."
         },
         {
+            "type": "text",
+            "id": "cup_hc_train_text",
+            "label": "Popup text (empty uses the main popup text)",
+            "value": "",
+            "description": "Popup text (empty uses the main popup text) (cup)."
+        },
+        {
             "type": "separator",
             "label": "cup: Physics and limits"
         },
@@ -1565,10 +1635,106 @@
         },
         {
             "type": "number",
+            "id": "cup_hc_popup_message_max",
+            "label": "Longest viewer message (characters)",
+            "value": 60.0,
+            "description": "Longest viewer message (characters) (cup)."
+        },
+        {
+            "type": "number",
             "id": "cup_hc_popup_seconds",
             "label": "Popup time (seconds)",
             "value": 2.5,
             "description": "Popup time (seconds) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_popup_size",
+            "label": "Popup size (px)",
+            "value": 42.0,
+            "description": "Popup size (px) (cup)."
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_popup_color",
+            "label": "Popup color",
+            "value": "",
+            "description": "Popup color (cup)."
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_popup_amount_color",
+            "label": "Popup amount color",
+            "value": "",
+            "description": "Popup amount color (cup)."
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_popup_bg",
+            "label": "Popup background",
+            "value": "",
+            "description": "Popup background (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_popup_place",
+            "label": "Popup place (above, middle or below the cup)",
+            "value": "above",
+            "description": "Popup place (above, middle or below the cup) (cup).",
+            "options": [
+                "above",
+                "middle",
+                "below"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_popup_x",
+            "label": "Popup: move right (px)",
+            "value": 0.0,
+            "description": "Popup: move right (px) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_popup_y",
+            "label": "Popup: move down (px)",
+            "value": 0.0,
+            "description": "Popup: move down (px) (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_popup_anim",
+            "label": "Popup animation",
+            "value": "pop",
+            "description": "Popup animation (cup).",
+            "options": [
+                "pop",
+                "slide",
+                "fade",
+                "zoom",
+                "bounce",
+                "none"
+            ]
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_popup_dir",
+            "label": "Popup direction",
+            "value": "up",
+            "description": "Popup direction (cup).",
+            "options": [
+                "up",
+                "down",
+                "left",
+                "right"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_popup_lines",
+            "label": "Popups at once",
+            "value": 4.0,
+            "description": "Popups at once (cup)."
         },
         {
             "type": "checkbox",

@@ -7903,10 +7903,27 @@
             node.textContent = "Hype Cup";
             return;
         }
-        var props = el.props || {}, size = el.size || {};
         node.style.overflow = "visible";
-        HC.paintPreview(node, HC.config(function (key) { return props[key]; }), { w: Number(size.w) || 480, h: Number(size.h) || 630 });
+        // Its own layer, so it can be drawn again during a resize without touching the handles.
+        var host = document.createElement("div");
+        host.className = "ss-hc-host";
+        node.appendChild(host);
+        paintHypeCupInto(host, el);
         node.title = "Sample marbles. Open the preview and use its test buttons to see drops, a full cup and a break.";
+    }
+
+    function paintHypeCupInto(host, el) {
+        var HC = window.SporeHypeCup, props = el.props || {}, size = el.size || {};
+        HC.paintPreview(host, HC.config(function (key) { return props[key]; }), { w: Number(size.w) || 480, h: Number(size.h) || 630 });
+    }
+
+    /* While a Hype Cup block is resized, its cup and marbles follow at once, at most once a frame. */
+    function followHypeCupResize(node, el) {
+        var host = null;
+        Array.prototype.forEach.call(node.children, function (c) { if (c.classList.contains("ss-hc-host")) { host = c; } });
+        if (!host || !window.SporeHypeCup || host.__resizeFrame) { return; }
+        var paint = function () { host.__resizeFrame = 0; paintHypeCupInto(host, el); };
+        host.__resizeFrame = window.requestAnimationFrame ? window.requestAnimationFrame(paint) : (paint(), 0);
     }
 
     function applyArchipelagoPreset(el, name) {
@@ -16918,6 +16935,7 @@
                 syncPlacementFromPosition(modelEl, parLive);
             }
             if (modelEl.type === "container") { followContainerResize(); }
+            if (modelEl.type === "hype_cup") { followHypeCupResize(node, modelEl); }
             syncLayoutInputs(modelEl);
         }
         // Blocks anchored to a resized container's right, bottom or middle move with it.

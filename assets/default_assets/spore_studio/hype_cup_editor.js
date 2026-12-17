@@ -62,7 +62,7 @@
             { options: opts([["same", "Same as the others"]]).concat(PICTURE_OPTIONS) }));
         rows.push(row(p + "image", "Own picture", "hc_picture", "Shown instead of the service's picture. Empty keeps that one."));
         rows.push(row(p + "avatar", "Show the viewer's profile picture", "checkbox", "The picture that comes with the event from Twitch, YouTube, Kick or a tip service. Without one the marble shows its usual picture."));
-        rows.push(row(p + "size", "Size (px)", "number", "How wide a marble is on the template", { min: 10, max: 400 }));
+        rows.push(row(p + "size", "Size (px)", "number", "How wide a marble is when the cup has its stock size (480 x 630). Marbles grow and shrink with the cup.", { min: 10, max: 400 }));
         rows.push(row(p + "weight", "Weight", "number", "Heavy marbles push light ones aside and sink. 1 is normal, 10 is heavy.", { min: 0.1, max: 200, step: 0.1 }));
         if (D[p + "mode"] !== undefined) {
             rows.push(row(p + "min", "Smallest amount", "number", "Below this nothing drops. 0 is no minimum.", { min: 0, step: "any" }));
@@ -100,6 +100,8 @@
             rows.push(row(p + "cap", "Most marbles per event", "number", "However big the event is, no more marbles than this", { min: 1, max: 200 }));
             rows.push(row(p + "break", ev.breakLabel, "number", "At this amount or more the cup always breaks. 0 is never.", { min: 0, step: "any", when: { hc_break: ON, hc_break_by: ["amount"] } }));
         }
+        rows.push(row(p + "text", "Popup text", "text", "Only for " + ev.label.toLowerCase() + ". Empty uses the text in Name popup (Style).",
+            { redraw: true, when: { hc_popup: ON } }));
         group(SETTINGS, ev.label, rows);
         OFF_WHEN[ev.label] = p + "on";
     });
@@ -132,7 +134,7 @@
         row("hc_goal_then", "Then", "select", "", { options: opts([["nothing", "Keep the marbles"], ["empty", "Empty the cup"]]), when: { hc_goal: ON } })
     ]);
     group(SETTINGS, "Physics & limits", [
-        row("hc_min_size", "Smallest marble (px)", "number", "No marble is smaller, whatever the event", { min: 10, max: 400 }),
+        row("hc_min_size", "Smallest marble (px)", "number", "No marble is smaller, whatever the event. Sized like Size (px): marbles grow and shrink with the cup.", { min: 10, max: 400 }),
         row("hc_max_size", "Largest marble (px)", "number", "No marble is bigger. Marbles too wide for the rim are made to fit.", { min: 10, max: 400 }),
         row("hc_gravity", "Gravity (%)", "number", "Lower floats, higher slams", { min: 10, max: 400 }),
         row("hc_bounce", "Bounce", "number", "0 lands flat, 0.45 is lively, 0.85 is rubber", { min: 0, max: 0.85, step: 0.05 }),
@@ -185,10 +187,30 @@
         row("hc_month_tag", "Months tag", "checkbox", "A small tag such as 6mo on subs paid for several months"),
         row("hc_animate", "Animate cheermotes and GIFs", "checkbox", "Plays them while a marble moves. Uses more of your computer.")
     ]);
-    group(GROUPS, "Names & counters", [
-        row("hc_popup", "Show who it was", "checkbox", "A name pops up above the cup with each drop", { redraw: true }),
-        row("hc_popup_text", "Text", "text", "{username}, {amount} (“+100 bits”) and {event}", { when: { hc_popup: ON } }),
-        row("hc_popup_seconds", "For (seconds)", "number", "", { min: 0.5, max: 30, step: 0.5, when: { hc_popup: ON } }),
+    var POPUP = { hc_popup: ON };
+    group(GROUPS, "Name popup", [
+        row("hc_popup", "Show who it was", "checkbox", "A name pops up with each drop. The canvas shows a sample.", { redraw: true }),
+        row("hc_popup_text", "Message", "text", "{username}, {amount} (“+100 bits”), {event} and {message}, the viewer's own words. Each event can have its own in its group.",
+            { redraw: true, when: POPUP }),
+        row("hc_popup_message_max", "Longest viewer message", "number", "Characters of {message} shown; longer ones end in …. 0 hides it.",
+            { min: 0, max: 500, redraw: true, when: POPUP }),
+        row("hc_popup_size", "Size (px)", "number", "On the stock cup (480 x 630). It grows and shrinks with the cup.", { min: 4, max: 400, redraw: true, when: POPUP }),
+        row("hc_popup_lines", "Names at once", "number", "Earlier names move a line away from the cup; past this many the oldest goes.",
+            { min: 1, max: 20, when: POPUP }),
+        row("hc_popup_color", "Color", "color", "Empty uses the color under Text", { redraw: true, when: POPUP }),
+        row("hc_popup_amount_color", "Amount color", "color", "For {amount}. Empty is the same as the rest.", { redraw: true, when: POPUP }),
+        row("hc_popup_bg", "Background", "color", "A rounded box behind each name. Empty is none.", { redraw: true, when: POPUP }),
+        row("hc_popup_place", "Place", "select", "", { options: opts([["above", "Above the cup"], ["middle", "Over the cup"], ["below", "Below the cup"]]),
+            redraw: true, when: POPUP }),
+        row("hc_popup_x", "Move right (px)", "number", "Negative moves left. On the stock cup, like Size.", { min: -4000, max: 4000, redraw: true, when: POPUP }),
+        row("hc_popup_y", "Move down (px)", "number", "Negative moves up. On the stock cup, like Size.", { min: -4000, max: 4000, redraw: true, when: POPUP }),
+        row("hc_popup_anim", "Animation", "select", "", { options: opts([["pop", "Pop"], ["slide", "Slide"], ["fade", "Fade"], ["zoom", "Zoom"],
+            ["bounce", "Bounce"], ["none", "None"]]), when: POPUP }),
+        row("hc_popup_dir", "Direction", "select", "Which way names move as they come and go",
+            { options: opts([["up", "Up"], ["down", "Down"], ["left", "Left"], ["right", "Right"]]), when: { hc_popup: ON, hc_popup_anim: ["pop", "slide", "fade", "zoom", "bounce"] } }),
+        row("hc_popup_seconds", "For (seconds)", "number", "", { min: 0.5, max: 30, step: 0.5, when: POPUP })
+    ]);
+    group(GROUPS, "Counters", [
         row("hc_show_count", "Count the marbles", "checkbox", "A line under the cup", { redraw: true }),
         row("hc_count_text", "Marble counter", "text", "{count} in the cup now, {total} dropped so far", { when: { hc_show_count: ON } }),
         row("hc_show_filled", "Count full cups", "checkbox", "", { redraw: true }),

@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { plain } from "./helpers/env.mjs";
+import { fire, plain } from "./helpers/env.mjs";
 import { bootEditor, blankModel, buttonByText, setValue } from "./helpers/editor_env.mjs";
 
 async function cup() {
@@ -26,6 +26,26 @@ test("starts with the default settings, one rule and sample marbles on a see-thr
     assert.equal(el.data_feed.length, 1);
     const node = s.$('.ss-element[data-spore-id="' + el.id + '"]');
     assert.ok(node.querySelector("canvas"), "drawn by the same script as the overlay");
+});
+
+test("the cup and its marbles follow a resize while the handle is still held", async () => {
+    const { s, el } = await cup();
+    s.select(el.id);
+    const node = () => s.$('.ss-element[data-spore-id="' + el.id + '"]');
+    const host = () => node().children.find((c) => c.classList.contains("ss-hc-host"));
+    const width = () => host().querySelector("canvas").width;
+    const w0 = el.size.w, before = width(), drawn = host().__sporeHcPreview;
+    const handle = node().querySelector('[data-handle="se"]');
+    fire(s.win, handle, "mousedown", { button: 0, clientX: 100, clientY: 100 });
+    fire(s.win, s.doc, "mousemove", { clientX: 160, clientY: 180, buttons: 1 });
+    fire(s.win, s.doc, "mousemove", { clientX: 200, clientY: 230, buttons: 1 });
+    s.clock.tick(20);
+    assert.ok(el.size.w > w0, "resized");
+    assert.ok(width() > before, "the cup is drawn at the new size before the handle is let go");
+    assert.ok(drawn.dead, "the cup drawn before is let go");
+    assert.ok(node().querySelector('[data-handle="se"]'), "the handles stay");
+    fire(s.win, s.doc, "mouseup", { clientX: 200, clientY: 230 });
+    assert.ok(host().querySelector("canvas"));
 });
 
 test("every setting has one field, and every group name is used once", async () => {
@@ -62,6 +82,26 @@ test("fields only show while they matter", async () => {
     t.prop("hc_cup").querySelectorAll(".ss-hc-cup").find((b) => /My own/.test(b.textContent)).click();
     assert.equal(t.el.props.hc_cup, "custom");
     assert.ok(t.prop("hc_custom_back") && !t.prop("hc_tint"));
+});
+
+test("name popup settings: their own group, a text per event, and a sample on the canvas that follows them", async () => {
+    const t = await cup();
+    const E = t.s.win.SporeHypeCupEditor;
+    const names = plain(E.GROUPS.map((g) => g[0]));
+    assert.ok(names.includes("Name popup") && names.includes("Counters"));
+    for (const e of t.HC.EVENTS) { assert.ok(E.SCHEMA.some((r) => r.key === "hc_" + e + "_text"), e); }
+    const sample = () => t.s.$('.ss-element[data-spore-id="' + t.el.id + '"] .spore-hc-popups');
+    assert.match(sample().textContent, /Mossling \+100 bits/);
+    const before = parseFloat(sample().style.fontSize);
+    assert.ok(before > 0);
+    t.el.props.hc_popup_size = 21;
+    t.el.props.hc_popup_text = "{username} says {message}";
+    t.s.E.renderStage();
+    assert.ok(Math.abs(parseFloat(sample().style.fontSize) / before - 0.5) < 0.01, "half the size");
+    assert.equal(sample().textContent, "Mossling says Let's go!");
+    t.el.props.hc_popup = false;
+    t.s.E.renderStage();
+    assert.equal(sample().children.length, 0);
 });
 
 test("a table edits its text: change a box, add and remove rows", async () => {

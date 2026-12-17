@@ -262,6 +262,22 @@ test("popup text", () => {
     assert.equal(text({ type: "cheer", amt_cheered: 1, anonymous: true }), "Anonymous +1 bit");
 });
 
+test("popup text: each event's own text, the viewer's message, and the amount marked for its color", () => {
+    const text = (p, props, marked) => H.popupText(H.readEvent(p), cfgOf(props), marked);
+    const cheer = { type: "cheer", amt_cheered: 100, username: "Ann", message: "Cheer100 let's go Cheer1 team" };
+    assert.equal(text(cheer, { hc_popup_text: "{username}: {message}" }), "Ann: let's go team", "cheermotes are taken out");
+    assert.equal(text(cheer, { hc_popup_text: "{username} {amount}", hc_bits_text: "{username} cheered! {message}" }), "Ann cheered! let's go team");
+    assert.equal(text({ type: "follow", username: "Bo" }, { hc_bits_text: "x" }), "Bo followed", "another event's text isn't used");
+    assert.equal(text({ type: "donation", donation_amount: 5, username: "Cy", message: "a".repeat(80) }, { hc_popup_text: "{message}", hc_popup_message_max: 10 }),
+        "aaaaaaaaaa\u2026");
+    assert.equal(text({ type: "donation", donation_amount: 5, username: "Cy", message: "hi" }, { hc_popup_text: "{username}: {message}", hc_popup_message_max: 0 }), "Cy",
+        "0 hides the message, and the colon left at the end goes too");
+    assert.equal(text({ type: "donation", donation_amount: 5, username: "Cy", donation_message: "from the old field" }, { hc_popup_text: "{message}" }), "from the old field");
+    assert.equal(text({ type: "follow", username: "Ev\u0001il\nname" }, {}), "Evilname followed", "no control characters get through");
+    assert.equal(text({ type: "cheer", amt_cheered: 5, username: "Di" }, {}, true), "Di \u0001+5 bits\u0002");
+    assert.equal(text({ type: "cheer", amt_cheered: 5, username: "Di" }, {}), "Di +5 bits");
+});
+
 /* ------------------------------------------------------------------ physics */
 
 const ARENA = { l: -600, r: 600, t: -330, b: 390 };
@@ -562,6 +578,82 @@ test("block: the sound device opens soon after loading, not during a break, and 
     const off = audio({ hc_drop_sound: false, hc_break_sound: false });
     off.b.tick(5000);
     assert.deepEqual(off.log, []);
+});
+
+test("block: marbles grow and shrink with the cup, so a resized cup looks the same", () => {
+    for (const cup of [...CUP_NAMES, "custom"]) {
+        const at = (w, h) => block({ hc_cup: cup, hc_drop_sound: false, hc_break_sound: false }, { layout: () => ({ x: 100, y: 40, w, h, W: 1920, H: 1080 }) });
+        const stock = at(480, 630), big = at(960, 1260), small = at(240, 315);
+        for (const b of [stock, big, small]) {
+            b.cup.drop(TIP(5, { alert_id: "a" }));
+            b.cup.drop({ type: "cheer", amt_cheered: 100, alert_id: "b" });
+            b.tick(15000);
+        }
+        const r = (b) => Array.from(b.cup.sim.marbles, (m) => m.r.toFixed(6)).sort();
+        assert.deepEqual(r(big), r(stock), cup + ": same size inside the cup");
+        assert.deepEqual(r(small), r(stock), cup);
+        assert.ok(Math.abs(big.cup.s / stock.cup.s - 2) < 1e-9 && Math.abs(small.cup.s / stock.cup.s - 0.5) < 1e-9, cup + ": drawn twice and half as big");
+        const sizes = (b) => Array.from(b.cup.snapshot().marbles, (m) => m[0]).sort();
+        assert.deepEqual(sizes(big), sizes(stock), cup + ": saved as sizes on the stock cup");
+        assert.equal(stock.cup.popups.style.fontSize, "42px", cup + ": names at their size on the stock cup");
+        assert.equal(big.cup.popups.style.fontSize, "84px", cup + ": and twice as big on a cup twice the size");
+        assert.equal(small.cup.popups.style.fontSize, "21px", cup);
+        assert.ok(Math.abs(stock.cup.radius(44) * 2 * stock.cup.s - 44) < 1e-9, cup + ": a 44 px marble is 44 px on the stock cup");
+    }
+});
+
+test("block: name popups take their place, size, colors, animation and direction from the settings", () => {
+    const at = (props, w = 480, h = 630) => block(Object.assign({ hc_drop_sound: false, hc_break_sound: false }, props),
+        { layout: () => ({ x: 100, y: 40, w, h, W: 1920, H: 1080 }) });
+    const host = (b) => b.cup.popups;
+    const px = (v) => parseFloat(v);
+    const above = at({}), middle = at({ hc_popup_place: "middle" }), below = at({ hc_popup_place: "below" });
+    assert.ok(px(host(above).style.top) < px(host(middle).style.top) && px(host(middle).style.top) < px(host(below).style.top));
+    assert.ok(px(host(below).style.top) >= 630, "below the block");
+    assert.ok(host(middle).className.includes("spore-hc-at-middle"));
+    const moved = at({ hc_popup_x: 30, hc_popup_y: -20 }), movedBig = at({ hc_popup_x: 30, hc_popup_y: -20 }, 960, 1260), big = at({}, 960, 1260);
+    assert.equal(px(host(moved).style.left) - px(host(above).style.left), 30);
+    assert.equal(px(host(moved).style.top) - px(host(above).style.top), -20);
+    assert.equal(px(host(movedBig).style.left) - px(host(big).style.left), 60, "offsets grow with the cup too");
+    const look = at({ hc_popup_size: 30, hc_popup_color: "#ff0000", hc_popup_amount_color: "#00ff00", hc_popup_bg: "#000000",
+        hc_popup_anim: "slide", hc_popup_dir: "left", hc_popup_lines: 2 });
+    assert.equal(host(look).style.fontSize, "30px");
+    assert.equal(host(look).style.color, "#ff0000");
+    assert.equal(host(look).style.getPropertyValue("--hc-anim"), "spore-hc-slide");
+    assert.deepEqual([host(look).style.getPropertyValue("--mx"), host(look).style.getPropertyValue("--my")], ["-1", "0"]);
+    for (const id of ["a", "b", "c"]) { look.cup.drop({ type: "cheer", amt_cheered: 100, username: "Ann", alert_id: id }); look.tick(400); }
+    const shown = host(look).children;
+    assert.equal(shown.length, 2, "no more names at once than set");
+    const inner = shown[1].children[0];
+    assert.ok(inner.className.includes("spore-hc-boxed"));
+    assert.equal(inner.style.background, "#000000");
+    const amount = inner.children.find((n) => n.className === "spore-hc-popup__amount");
+    assert.equal(amount.textContent, "+100 bits");
+    assert.equal(amount.style.color, "#00ff00");
+    assert.equal(inner.textContent, "Ann +100 bits");
+    assert.ok(px(shown[0].style.bottom) > 0, "the earlier name moved up a line");
+    below.cup.drop({ type: "follow", username: "Ann", alert_id: "a" }); below.tick(400);
+    below.cup.drop({ type: "follow", username: "Bo", alert_id: "b" }); below.tick(400);
+    assert.ok(px(host(below).children[0].style.top) > 0 && !host(below).children[0].style.bottom, "below the cup, earlier names move down");
+    look.tick(5000);
+    assert.equal(host(look).children.length, 0, "gone after their time");
+    assert.equal(host(at({ hc_popup_anim: "none" })).style.getPropertyValue("--hc-anim"), "none");
+    assert.equal(host(at({ hc_popup_place: "nowhere", hc_popup_anim: "spin", hc_popup_dir: "sideways" })).className.includes("spore-hc-at-above"), true,
+        "unknown values fall back");
+});
+
+test("editor preview: a sample name sits where the popup will be, and stays", () => {
+    const { win, H: own } = load();
+    const el = win.document.createElement("div");
+    win.document.body.appendChild(el);
+    const cup = own.paintPreview(el, own.config((k) => ({ hc_popup_place: "below", hc_popup_size: 20 })[k]), { w: 480, h: 630 });
+    assert.ok(cup.popups.className.includes("spore-hc-still"));
+    assert.equal(cup.popups.style.fontSize, "20px");
+    assert.match(cup.popups.textContent, /Mossling \+100 bits/);
+    win.__clock.tick(60000);
+    assert.equal(cup.popups.children.length, 1);
+    const off = own.paintPreview(el, own.config((k) => ({ hc_popup: false })[k]), { w: 480, h: 630 });
+    assert.equal(off.popups.children.length, 0);
 });
 
 test("block: marbles, waiting drops and counts come back after a refresh; an old cup starts empty", () => {

@@ -2783,6 +2783,8 @@ select.ss-feed__recipes:focus,
 .ss-prop-group__off { font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.75; }
 
 /* Hype Cup's own controls: pictures, amount tables and the cup picker. */
+/* The cup on the canvas: a layer of its own, so it can be redrawn while the block is resized. */
+.ss-hc-host { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .ss-hc-picture { display: grid; gap: 4px; min-width: 0; }
 .ss-hc-picture > * { width: 100%; min-width: 0; }
 .ss-hc-table { display: grid; gap: 6px; min-width: 0; }

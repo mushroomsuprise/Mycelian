@@ -73,6 +73,7 @@
         "hc_follow_avatar": true,
         "hc_follow_size": 48,
         "hc_follow_weight": 1,
+        "hc_follow_text": "",
         "hc_sub_on": true,
         "hc_sub_art": "same",
         "hc_sub_image": "",
@@ -85,6 +86,7 @@
         "hc_sub_month_max": 12,
         "hc_sub_cap": 12,
         "hc_sub_break": 0,
+        "hc_sub_text": "",
         "hc_resub_on": true,
         "hc_resub_art": "same",
         "hc_resub_image": "",
@@ -100,6 +102,7 @@
         "hc_resub_steps": "",
         "hc_resub_cap": 12,
         "hc_resub_break": 0,
+        "hc_resub_text": "",
         "hc_gift_on": true,
         "hc_gift_art": "same",
         "hc_gift_image": "",
@@ -113,6 +116,7 @@
         "hc_gift_count": "more",
         "hc_gift_cap": 50,
         "hc_gift_break": 20,
+        "hc_gift_text": "",
         "hc_bits_on": true,
         "hc_bits_art": "same",
         "hc_bits_image": "",
@@ -126,6 +130,7 @@
         "hc_bits_tiers": "",
         "hc_bits_cap": 25,
         "hc_bits_break": 10000,
+        "hc_bits_text": "",
         "hc_tip_on": true,
         "hc_tip_art": "same",
         "hc_tip_image": "",
@@ -139,6 +144,7 @@
         "hc_tip_tiers": "0 | | | bronze\n10 | | | silver\n50 | | | gold",
         "hc_tip_cap": 25,
         "hc_tip_break": 100,
+        "hc_tip_text": "",
         "hc_raid_on": true,
         "hc_raid_art": "same",
         "hc_raid_image": "",
@@ -152,6 +158,7 @@
         "hc_raid_tiers": "",
         "hc_raid_cap": 25,
         "hc_raid_break": 0,
+        "hc_raid_text": "",
         "hc_points_on": false,
         "hc_points_art": "same",
         "hc_points_image": "",
@@ -164,6 +171,7 @@
         "hc_points_per": 1000,
         "hc_points_cap": 25,
         "hc_points_break": 0,
+        "hc_points_text": "",
         "hc_streak_on": true,
         "hc_streak_art": "same",
         "hc_streak_image": "",
@@ -176,6 +184,7 @@
         "hc_streak_per": 1,
         "hc_streak_cap": 25,
         "hc_streak_break": 0,
+        "hc_streak_text": "",
         "hc_train_on": true,
         "hc_train_art": "same",
         "hc_train_image": "",
@@ -188,6 +197,7 @@
         "hc_train_per": 1,
         "hc_train_cap": 25,
         "hc_train_break": 0,
+        "hc_train_text": "",
         "hc_min_size": 28,
         "hc_max_size": 150,
         "hc_gravity": 100,
@@ -199,7 +209,18 @@
         "hc_fps": "60",
         "hc_popup": true,
         "hc_popup_text": "{username} {amount}",
+        "hc_popup_message_max": 60,
         "hc_popup_seconds": 2.5,
+        "hc_popup_size": 42,
+        "hc_popup_color": "",
+        "hc_popup_amount_color": "",
+        "hc_popup_bg": "",
+        "hc_popup_place": "above",
+        "hc_popup_x": 0,
+        "hc_popup_y": 0,
+        "hc_popup_anim": "pop",
+        "hc_popup_dir": "up",
+        "hc_popup_lines": 4,
         "hc_show_count": false,
         "hc_count_text": "{count} marbles",
         "hc_show_filled": false,
@@ -322,8 +343,11 @@
                 : (kind === 'tip' ? 'tips' : 'twitch'),
             anonymous: !!p.anonymous,
             amount: 0, tier: 1, prime: false, months: 1, total: 0, qty: 1,
-            currency: String(p.currency || 'USD'), text: '', media: '', images: readImages(p.images)
+            currency: String(p.currency || 'USD'), text: '', media: '', images: readImages(p.images),
+            message: String(p.message || p.donation_message || p.user_input || '')
         };
+        /* Cheers start with their cheermotes (Cheer100); the words after them are the message. */
+        if (kind === 'bits') { ev.message = ev.message.replace(/(^|\s)[a-z]+\d+(?=\s|$)/gi, ' '); }
         var media = p.alert_media && typeof p.alert_media === 'object' ? p.alert_media : p;
         ev.media = mediaUrl(media.gif_dir, media.gif_name);
         if (kind === 'bits') { ev.amount = firstNum([p.amt_cheered, p.amount, p.bits, p.quantity]); }
@@ -381,12 +405,30 @@
         }
     }
 
-    function popupText(ev, cfg) {
-        var user = ev.user || (ev.anonymous ? 'Anonymous' : '');
+    /* Marks around {amount} in a popup, so it can have its own color. */
+    var AMOUNT_ON = '\u0001', AMOUNT_OFF = '\u0002';
+
+    /* The viewer's own words, on one line and no longer than the popup allows. */
+    function messageText(ev, cfg) {
+        var max = Math.round(clamp(num(cfg.hc_popup_message_max, 60), 0, 500));
+        var text = String(ev.message || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!max) { return ''; }
+        return text.length > max ? text.slice(0, max).replace(/\s+$/, '') + '\u2026' : text;
+    }
+
+    /* The event's own popup text, else the main one. marked: keep the marks around the amount. */
+    function popupText(ev, cfg, marked) {
+        var user = (ev.user || (ev.anonymous ? 'Anonymous' : '')).replace(/[\u0000-\u001f\u007f]/g, '');
         if (ev.kind === 'train' && !ev.user) { user = ''; }
-        return String(cfg.hc_popup_text || '').split('{username}').join(user)
-            .split('{amount}').join(amountText(ev)).split('{event}').join(EVENT_LABELS[ev.kind])
-            .replace(/\s+/g, ' ').trim();
+        var own = String(cfg['hc_' + ev.kind + '_text'] || '').trim();
+        var amount = amountText(ev).replace(/[\u0000-\u001f\u007f]/g, '');
+        var text = (own || String(cfg.hc_popup_text || '')).replace(/[\u0000-\u001f\u007f]/g, ' ')
+            .split('{username}').join(user).split('{event}').join(EVENT_LABELS[ev.kind])
+            .split('{message}').join(messageText(ev, cfg))
+            .split('{amount}').join(amount ? AMOUNT_ON + amount + AMOUNT_OFF : '')
+            .replace(/\s+/g, ' ').trim()
+            .replace(/[\s:,\-\u2013\u2014]+$/, '');
+        return marked ? text : text.split(AMOUNT_ON).join('').split(AMOUNT_OFF).join('');
     }
 
     /* ----- Events to marbles ----- */
@@ -1568,16 +1610,50 @@
 
     /* ----- The block ----- */
 
+    /* The stock template's cup block. Marble sizes are set for a cup drawn this big. */
+    var STOCK_W = 480, STOCK_H = 630;
+
+    /* How many pixels one cup unit is when the block has its stock size. */
+    function stockScale(cup, textH) {
+        var box = cup.box, h = Math.max(20, STOCK_H - textH);
+        /* An uploaded cup takes the block's shape, so only its height compares. */
+        if (cup.name === 'custom') { return h / (box[3] - box[1]); }
+        return Math.min(STOCK_W / (box[2] - box[0]), h / (box[3] - box[1]));
+    }
+
     var CSS = [
         '.spore-hype_cup { overflow: visible !important; }',
         '.spore-hc-layer { position: absolute; pointer-events: none; }',
         '.spore-hc-moving { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }',
         '.spore-hc-moving img { position: absolute; left: 0; top: 0; object-fit: contain; will-change: transform; }',
-        '.spore-hc-popups { position: absolute; left: 50%; width: 0; height: 0; pointer-events: none; }',
-        '.spore-hc-popup { position: absolute; bottom: 0; left: 0; transform: translate(-50%, 0); white-space: nowrap; line-height: 1.2;',
-        '  text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); animation: spore-hc-popup var(--hc-popup, 2.5s) ease-out both; }',
-        '@keyframes spore-hc-popup { 0% { opacity: 0; transform: translate(-50%, 24px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }',
-        '  20% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -40px) scale(1); } }',
+        /* Name popups. The outer box holds the place in the stack, the inner one moves. --mx and --my
+         * are the direction they move in, so one set of animations serves up, down, left and right. */
+        '.spore-hc-popups { position: absolute; width: 0; height: 0; pointer-events: none; --mx: 0; --my: -1; }',
+        '.spore-hc-popup { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; line-height: 1.2; text-align: center;',
+        '  transition: bottom .25s ease-out, top .25s ease-out; }',
+        '.spore-hc-at-above .spore-hc-popup { bottom: 0; }',
+        '.spore-hc-at-below .spore-hc-popup { top: 0; }',
+        '.spore-hc-at-middle .spore-hc-popup { bottom: 0; transform: translate(-50%, 50%); }',
+        '.spore-hc-popup__in { display: inline-block; text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9);',
+        '  animation: var(--hc-anim, spore-hc-pop) var(--hc-popup, 2.5s) ease-out both; }',
+        '.spore-hc-popup__in.spore-hc-boxed { padding: .12em .55em .18em; border-radius: .6em; }',
+        '.spore-hc-still .spore-hc-popup__in { animation: none; }',
+        '@keyframes spore-hc-pop { 0% { opacity: 0; transform: translate(calc(var(--mx) * -.6em), calc(var(--my) * -.6em)) scale(.8); }',
+        '  12% { opacity: 1; transform: translate(0, 0) scale(1.06); } 20% { transform: translate(0, 0) scale(1); } 75% { opacity: 1; }',
+        '  100% { opacity: 0; transform: translate(calc(var(--mx) * 1em), calc(var(--my) * 1em)) scale(1); } }',
+        '@keyframes spore-hc-slide { 0% { opacity: 0; transform: translate(calc(var(--mx) * -4em), calc(var(--my) * -4em)); }',
+        '  14% { opacity: 1; transform: translate(0, 0); } 82% { opacity: 1; transform: translate(0, 0); }',
+        '  100% { opacity: 0; transform: translate(calc(var(--mx) * 4em), calc(var(--my) * 4em)); } }',
+        '@keyframes spore-hc-fade { 0% { opacity: 0; transform: translate(calc(var(--mx) * -.3em), calc(var(--my) * -.3em)); }',
+        '  15% { opacity: 1; transform: translate(0, 0); } 80% { opacity: 1; }',
+        '  100% { opacity: 0; transform: translate(calc(var(--mx) * .3em), calc(var(--my) * .3em)); } }',
+        '@keyframes spore-hc-zoom { 0% { opacity: 0; transform: scale(.2); } 14% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); }',
+        '  80% { opacity: 1; transform: translate(0, 0) scale(1); }',
+        '  100% { opacity: 0; transform: translate(calc(var(--mx) * .6em), calc(var(--my) * .6em)) scale(1.3); } }',
+        '@keyframes spore-hc-bounce { 0% { opacity: 0; transform: translate(calc(var(--mx) * -3em), calc(var(--my) * -3em)); }',
+        '  10% { opacity: 1; transform: translate(0, 0); } 15% { transform: translate(calc(var(--mx) * -.7em), calc(var(--my) * -.7em)); }',
+        '  20% { transform: translate(0, 0); } 24% { transform: translate(calc(var(--mx) * -.25em), calc(var(--my) * -.25em)); }',
+        '  28% { transform: translate(0, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }',
         '.spore-hc-counts { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; white-space: nowrap; line-height: 1.3;',
         '  text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); pointer-events: none; }'
     ].join('\n');
@@ -1661,6 +1737,7 @@
         this.cup = cupFor(cfg, L.w / cupH);
         var box = this.cup.box;
         var s = this.s = Math.min(L.w / (box[2] - box[0]), cupH / (box[3] - box[1]));
+        this.unit = stockScale(this.cup, textH ? Math.min(STOCK_H * 0.4, textH) : 0);
         this.X = L.x + L.w / 2 - s * (box[0] + box[2]) / 2;
         this.Y = L.y + cupH - s * box[3];
         /* The still preview only draws around the block; a live cup draws on the whole template. */
@@ -1678,11 +1755,7 @@
             this.front = this.layer();
             this.f = this.front.getContext('2d');
         }
-        this.popups = doc.createElement('div');
-        this.popups.className = 'spore-hc-popups';
-        this.popups.style.top = (this.Y + s * (this.cup.half[0][1] - 26) - L.y) + 'px';
-        this.popups.style.left = (this.X - L.x) + 'px';
-        this.popups.style.setProperty('--hc-popup', clamp(cfg.hc_popup_seconds, 0.5, 30) + 's');
+        this.popups = this.popupHost(doc, L);
         el.appendChild(this.popups);
         if (this.counts) { el.appendChild(this.counts); }
         this.sim = new Sim({
@@ -1701,6 +1774,36 @@
         });
         this.paintCup();
         this.updateCounts();
+    };
+
+    var POPUP_PLACES = { above: 1, middle: 1, below: 1 };
+    var POPUP_ANIMS = { pop: 1, slide: 1, fade: 1, zoom: 1, bounce: 1, none: 1 };
+    var POPUP_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+    /* Where name popups go: above, inside or below the cup, nudged by the offsets. Their size and
+     * the offsets are for the stock cup, so they grow and shrink with it like the marbles. */
+    Cup.prototype.popupHost = function (doc, L) {
+        var cfg = this.cfg, s = this.s, half = this.cup.half, k = s / this.unit;
+        var place = POPUP_PLACES[cfg.hc_popup_place] ? cfg.hc_popup_place : 'above';
+        var anim = POPUP_ANIMS[cfg.hc_popup_anim] ? cfg.hc_popup_anim : 'pop';
+        var dir = POPUP_DIRS[cfg.hc_popup_dir] || POPUP_DIRS.up;
+        var size = clamp(num(cfg.hc_popup_size, 42), 4, 400) * k;
+        var rim = half[0][1], floor = half[half.length - 1][1];
+        var y = place === 'middle' ? this.Y + s * (rim + floor) / 2 - L.y
+            : place === 'below' ? L.h + size * 0.2 /* under the block, so under any counters too */
+            : this.Y + s * (rim - 26) - L.y;
+        var host = doc.createElement('div');
+        host.className = 'spore-hc-popups spore-hc-at-' + place + (this.env.still ? ' spore-hc-still' : '');
+        host.style.left = (this.X - L.x + num(cfg.hc_popup_x, 0) * k) + 'px';
+        host.style.top = (y + num(cfg.hc_popup_y, 0) * k) + 'px';
+        host.style.fontSize = Math.round(size * 100) / 100 + 'px';
+        if (cfg.hc_popup_color) { host.style.color = cfg.hc_popup_color; }
+        host.style.setProperty('--hc-popup', clamp(cfg.hc_popup_seconds, 0.5, 30) + 's');
+        host.style.setProperty('--hc-anim', anim === 'none' ? 'none' : 'spore-hc-' + anim);
+        host.style.setProperty('--mx', String(dir[0]));
+        host.style.setProperty('--my', String(dir[1]));
+        this.popupPlace = place;
+        return host;
     };
 
     Cup.prototype.place = function (node) {
@@ -1791,7 +1894,8 @@
         return pieces;
     };
 
-    Cup.prototype.radius = function (px) { return px / 2 / this.s; };
+    /* Marble sizes are pixels on a cup at its stock size, so marbles grow and shrink with the cup. */
+    Cup.prototype.radius = function (px) { return px / 2 / this.unit; };
 
     /* ----- Drops ----- */
 
@@ -1817,7 +1921,7 @@
         }
         pictureFor(list[0].art);
         list.forEach(function (m, i) {
-            self.queueMarble(m, i === 0 && self.cfg.hc_popup ? popupText(ev, self.cfg) : '');
+            self.queueMarble(m, i === 0 && self.cfg.hc_popup ? popupText(ev, self.cfg, true) : '');
         });
         this.wake();
         return list.length;
@@ -1932,16 +2036,35 @@
     Cup.prototype.popup = function (text) {
         var host = this.popups, seconds = clamp(this.cfg.hc_popup_seconds, 0.5, 30);
         if (!text || !host) { return; }
-        var node = this.el.ownerDocument.createElement('div');
+        var cfg = this.cfg, doc = this.el.ownerDocument, lines = Math.round(clamp(num(cfg.hc_popup_lines, 4), 1, 20));
+        var node = doc.createElement('div'), inner = doc.createElement('span');
         node.className = 'spore-hc-popup';
-        node.textContent = text;
-        /* Earlier names move up a line. */
+        inner.className = 'spore-hc-popup__in' + (cfg.hc_popup_bg ? ' spore-hc-boxed' : '');
+        if (cfg.hc_popup_bg) { inner.style.background = cfg.hc_popup_bg; }
+        /* Plain text only; the amount (between its marks) can have a color of its own. */
+        String(text).split(AMOUNT_ON).forEach(function (part, i) {
+            var cut = i ? part.split(AMOUNT_OFF) : [part];
+            if (cut.length > 1) {
+                var amount = doc.createElement('span');
+                amount.className = 'spore-hc-popup__amount';
+                amount.textContent = cut[0];
+                if (cfg.hc_popup_amount_color) { amount.style.color = cfg.hc_popup_amount_color; }
+                inner.appendChild(amount);
+                cut = cut.slice(1);
+            }
+            var rest = cut.join('');
+            if (rest) { inner.appendChild(doc.createTextNode(rest)); }
+        });
+        node.appendChild(inner);
+        /* Earlier names move a line away from the cup: up above and inside it, down below it. */
+        var step = cfg.hc_popup_bg ? 1.55 : 1.25, side = this.popupPlace === 'below' ? 'top' : 'bottom';
         Array.prototype.slice.call(host.children).forEach(function (n) {
             n.__line = (n.__line || 0) + 1;
-            n.style.bottom = n.__line * 1.25 + 'em';
+            n.style[side] = n.__line * step + 'em';
         });
         host.appendChild(node);
-        while (host.children.length > 4) { host.removeChild(host.firstChild); }
+        while (host.children.length > lines) { host.removeChild(host.firstChild); }
+        if (this.env.still) { return; }
         setTimeout(function () { if (node.parentNode) { node.parentNode.removeChild(node); } }, seconds * 1000);
     };
 
@@ -2268,11 +2391,11 @@
     };
 
     Cup.prototype.snapshot = function () {
-        var arts = [], index = {}, s = this.s;
+        var arts = [], index = {}, unit = this.unit;
         function pack(b, placed) {
             var key = JSON.stringify(b.art || []);
             if (index[key] === undefined) { index[key] = arts.length; arts.push(b.art || []); }
-            var row = [Math.round(b.r * s * 20) / 10, Math.round(b.w * 100) / 100, index[key], b.tier || 1, b.tag || '', b.at || 0];
+            var row = [Math.round(b.r * unit * 20) / 10, Math.round(b.w * 100) / 100, index[key], b.tier || 1, b.tag || '', b.at || 0];
             return placed ? row.concat([Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, Math.round(b.a * 100) / 100]) : row.concat([b.breaks ? 1 : 0]);
         }
         var floor = this.sim.floor, wide = this.sim.wide;
@@ -2338,11 +2461,16 @@
     /* A cup with sample marbles at rest. Where they settle is worked out once per set of options. */
     function paintPreview(node, cfg, size) {
         var still = Object.assign({}, cfg, { hc_break: false, hc_goal_then: 'nothing', hc_full: 'spill' });
-        var cup = new Cup(node, still, {
+        /* Painted again while the block is being resized: the cup drawn before is done with. */
+        if (node.__sporeHcPreview) { node.__sporeHcPreview.destroy(); }
+        var cup = node.__sporeHcPreview = new Cup(node, still, {
             still: true, rng: makeRng(11),
             layout: function () { return { x: 0, y: 0, w: size.w, h: size.h, W: size.w, H: size.h }; }
         });
-        var key = JSON.stringify([cfg, size.w, size.h]), rest = settled[key];
+        /* Marbles are sized in cup units, so the same pile fits a stock cup at any size and is
+         * settled once. An uploaded cup takes the block's shape, so its pile goes with that. */
+        var shape = cup.cup.name === 'custom' ? Math.round(size.w / size.h * 50) : 0;
+        var key = JSON.stringify([cfg, shape]), rest = settled[key];
         if (!rest) {
             SAMPLES.forEach(function (p) { marblesFor(readEvent(p), still).forEach(function (m) { cup.queueMarble(m, ''); }); });
             cup.sim.queue = cup.sim.queue.slice(0, 40);
@@ -2356,9 +2484,13 @@
         }
         cup.sim.marbles = rest.map(function (b) { return Object.assign({}, b); });
         cup.updateCounts();
+        /* A sample name, so its size, place and colors can be set on the canvas. */
+        if (cfg.hc_popup) { cup.popup(popupText(readEvent(PREVIEW_POPUP), still, true)); }
         cup.draw();
         return cup;
     }
+
+    var PREVIEW_POPUP = { type: 'cheer', amt_cheered: 100, username: 'Mossling', message: 'Cheer100 Let\'s go!' };
 
     /* A small empty cup for the editor's cup picker. */
     function cupThumb(name, w, h, props) {

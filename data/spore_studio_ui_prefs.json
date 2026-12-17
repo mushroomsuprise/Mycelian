@@ -2,7 +2,7 @@
   "mycelian-spore-canvas-outlines": "1",
   "mycelian-spore-canvas-snap": "1",
   "mycelian-spore-canvas-zoom": "{\"archipelago\":1.091216636607763}",
-  "mycelian-spore-inspector-sections": "{\"Content\":false,\"Style\":true}",
+  "mycelian-spore-inspector-sections": "{\"Content\":false,\"Style\":true,\"Outputs\":false}",
   "mycelian-spore-last-template": "hype_cup",
   "mycelian-spore-recent-blocks": "[\"archipelago_feed\"]",
   "mycelian-spore-tour-seen": true

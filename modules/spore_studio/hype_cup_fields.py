@@ -90,6 +90,8 @@ def _event_fields(ev: str) -> List[Field]:
         rows.append((p + "cap", "number", cap))
         breaks = AMOUNTS[ev][2] if ev in AMOUNTS else (20 if ev == "gift" else 0)
         rows.append((p + "break", "number", breaks))
+    # The name popup's text for this event; empty uses hc_popup_text.
+    rows.append((p + "text", "text", ""))
     return rows
 
 
@@ -163,7 +165,18 @@ def _fields() -> List[Field]:
         # Text
         ("hc_popup", "checkbox", True),
         ("hc_popup_text", "text", "{username} {amount}"),
+        ("hc_popup_message_max", "number", 60),
         ("hc_popup_seconds", "number", 2.5),
+        ("hc_popup_size", "number", 42),
+        ("hc_popup_color", "color", ""),
+        ("hc_popup_amount_color", "color", ""),
+        ("hc_popup_bg", "color", ""),
+        ("hc_popup_place", "select", "above", ["above", "middle", "below"]),
+        ("hc_popup_x", "number", 0),
+        ("hc_popup_y", "number", 0),
+        ("hc_popup_anim", "select", "pop", ["pop", "slide", "fade", "zoom", "bounce", "none"]),
+        ("hc_popup_dir", "select", "up", ["up", "down", "left", "right"]),
+        ("hc_popup_lines", "number", 4),
         ("hc_show_count", "checkbox", False),
         ("hc_count_text", "text", "{count} marbles"),
         ("hc_show_filled", "checkbox", False),
@@ -203,6 +216,7 @@ _EVENT_WORDS = {
     "months": "Months paid upfront", "month_size": "Bigger per extra month (%)", "month_max": "Most months counted",
     "count": "Gift count", "total": "Total months subscribed", "total_size": "Bigger per month subscribed (%)",
     "steps": "Steps: months | size x | weight x | picture",
+    "text": "Popup text (empty uses the main popup text)",
 }
 
 _WORDS = {
@@ -226,6 +240,11 @@ _WORDS = {
     "hc_bounce": "Bounce", "hc_heavy_bounce": "Bounce of heavy marbles (x)", "hc_friction": "Friction (%)",
     "hc_drop_from": "Drop from", "hc_drop_gap": "Time between drops (ms)", "hc_fps": "Frames per second",
     "hc_popup": "Name popup", "hc_popup_text": "Popup text", "hc_popup_seconds": "Popup time (seconds)",
+    "hc_popup_message_max": "Longest viewer message (characters)", "hc_popup_size": "Popup size (px)",
+    "hc_popup_color": "Popup color", "hc_popup_amount_color": "Popup amount color", "hc_popup_bg": "Popup background",
+    "hc_popup_place": "Popup place (above, middle or below the cup)", "hc_popup_x": "Popup: move right (px)",
+    "hc_popup_y": "Popup: move down (px)", "hc_popup_anim": "Popup animation", "hc_popup_dir": "Popup direction",
+    "hc_popup_lines": "Popups at once",
     "hc_show_count": "Show the marble counter", "hc_count_text": "Counter text", "hc_show_filled": "Show cups filled",
     "hc_filled_text": "Cups filled text", "hc_show_broken": "Show cups broken", "hc_broken_text": "Cups broken text",
     "hc_drop_sound": "Landing sound", "hc_drop_file": "Landing sound file", "hc_drop_volume": "Landing volume (%)",
