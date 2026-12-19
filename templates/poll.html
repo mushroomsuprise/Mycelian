@@ -3917,7 +3917,7 @@
        rules, physics and drawing are in hype_cup.js (shared with the editor's preview), loaded
        here on first use. This part gives it alerts and a place to save. */
 
-    var SPORE_HC_SCRIPT = '/assets/default_assets/spore_studio/hype_cup.js';
+    var SPORE_HC_SCRIPTS = ['/assets/default_assets/spore_studio/hype_cup_mods.js', '/assets/default_assets/spore_studio/hype_cup.js'];
 
     /* Calls done(cup) once the block's cup exists (its script loads with the first cup). */
     function sporeHypeCup(el, done) {
@@ -3932,14 +3932,21 @@
         var waiting = window.__sporeHcWaiting = window.__sporeHcWaiting || [];
         waiting.push(build);
         if (waiting.length > 1 || !document.createElement) { return; }
-        var tag = document.createElement('script');
-        tag.src = SPORE_HC_SCRIPT;
-        tag.onload = function () {
-            var list = (window.__sporeHcWaiting || []).slice();
-            window.__sporeHcWaiting = [];
-            list.forEach(function (fn) { fn(); });
-        };
-        (document.head || document.body).appendChild(tag);
+        /* The modifiers first (the cup works without them), then the cup itself. */
+        function next(i) {
+            if (i >= SPORE_HC_SCRIPTS.length) {
+                var list = (window.__sporeHcWaiting || []).slice();
+                window.__sporeHcWaiting = [];
+                list.forEach(function (fn) { fn(); });
+                return;
+            }
+            var tag = document.createElement('script');
+            tag.src = SPORE_HC_SCRIPTS[i];
+            tag.onload = function () { next(i + 1); };
+            tag.onerror = function () { next(i + 1); };
+            (document.head || document.body).appendChild(tag);
+        }
+        next(0);
     }
 
     function sporeHypeCupPreview() {
@@ -3995,15 +4002,19 @@
         if (!sporeHypeCupPreview()) { return; }
         /* The preview's Fill, Empty, Shake and Break buttons. */
         socket.on('hype_cup_preview', function (data) {
-            els.forEach(function (el) { sporeHypeCup(el, function (cup) { sporeHypeCupDo(cup, data && data.action, data && data.count); }); });
+            els.forEach(function (el) { sporeHypeCup(el, function (cup) { sporeHypeCupDo(cup, data || {}); }); });
         });
     }
 
-    function sporeHypeCupDo(cup, action, count) {
-        if (action === 'fill') { cup.fill(count); }
+    /* A preview button: fill, empty, shake, break, smash (with its style), or test a modifier. */
+    function sporeHypeCupDo(cup, data) {
+        var action = data.action;
+        if (action === 'fill') { cup.fill(data.count); }
         if (action === 'empty') { cup.empty(); }
         if (action === 'shake') { cup.shake(); }
         if (action === 'break') { cup.breakNow(); }
+        if (action === 'smash') { cup.act('smash', { style: data.style, user: data.username || 'TestViewer', reward: data.reward || '' }); }
+        if (action === 'mod_test' && cup.testMod) { cup.testMod(data.index); }
     }
 
     function sporePaintQr(el) {
@@ -7035,7 +7046,14 @@
         cup_empty: function (feed, el) { sporeHypeCup(el, function (cup) { cup.empty(); }); },
         cup_shake: function (feed, el) { sporeHypeCup(el, function (cup) { cup.shake(); }); },
         cup_fill: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.fill(opt && opt.count); }); },
-        cup_break: function (feed, el) { sporeHypeCup(el, function (cup) { cup.breakNow(); }); },
+        cup_break: function (feed, el, item, raw, opt) {
+            var style = (opt && opt.style) || 'coin';
+            sporeHypeCup(el, function (cup) { if (style === 'coin') { cup.breakNow(); } else { cup.act('smash', { style: style }); } });
+        },
+        cup_quake: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('quake', { amount: opt && opt.seconds }); }); },
+        cup_launch: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('launch', { amount: opt && opt.power }); }); },
+        cup_float: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('float', { amount: opt && opt.seconds }); }); },
+        cup_slowmo: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('slowmo', { amount: opt && opt.seconds }); }); },
         frame_pulse: function (feed, el, item, raw, opt) { opt = opt || {}; sporeFramePulse(el, opt.color, opt.duration_ms); },
         frame_glow_on: function (feed, el) { el.classList.add('is-glow'); },
         frame_glow_off: function (feed, el) { el.classList.remove('is-glow'); },

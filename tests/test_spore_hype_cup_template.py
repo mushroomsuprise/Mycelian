@@ -5,6 +5,7 @@ keys, its Source Settings and the installer payload; and the same defaults in Py
 
 from __future__ import annotations
 
+import html as html_lib
 import importlib.util
 import json
 import re
@@ -61,8 +62,12 @@ def test_template_is_spore_current_and_transparent():
 def test_one_cup_with_the_default_settings():
     (el,) = _sidecar()["elements"]
     assert el["type"] == NAME and el["id"] == "cup"
+    showcase = {"hc_rewards", "hc_mods"}  # the stock cup shows these off; a new block starts without them
     for key, value in _js_defaults().items():
-        assert el["props"][key] == value, key
+        if key not in showcase:
+            assert el["props"][key] == value, key
+    assert [r.split("|")[2].strip() for r in el["props"]["hc_rewards"].splitlines()] == ["smash", "quake", "float"]
+    assert [m["name"] for m in json.loads(el["props"]["hc_mods"])] == ["Tier 3 royal smash", "Gift bomb", "Meteor raid"]
     x, y, w, h = el["position"]["x"], el["position"]["y"], el["size"]["w"], el["size"]["h"]
     assert x + w / 2 == 960 and y + h <= 1080
 
@@ -84,6 +89,10 @@ def test_overlay_renders_with_its_source_settings():
     assert {"cup_" + f[0] for f in HYPE_CUP_FIELDS} <= values.keys()
     tag = re.search(r'<div id="cup"[^>]*>', Environment().from_string(html).render(**values)).group(0)
     assert 'data-spore-hc-cup="jar"' in tag and 'data-spore-hc-tip-break="100.0"' in tag
+    # Flask escapes the overlay (a .html template): the modifiers' JSON survives the attribute.
+    escaped = re.search(r'<div id="cup"[^>]*>', Environment(autoescape=True).from_string(html).render(**values)).group(0)
+    mods = html_lib.unescape(re.search(r'data-spore-hc-mods="([^"]*)"', escaped).group(1))
+    assert [m["name"] for m in json.loads(mods)] == ["Tier 3 royal smash", "Gift bomb", "Meteor raid"]
     values.update(cup_hc_cup="mug", cup_hc_tip_break=25)
     tag = re.search(r'<div id="cup"[^>]*>', Environment().from_string(html).render(**values)).group(0)
     assert 'data-spore-hc-cup="mug"' in tag and 'data-spore-hc-tip-break="25"' in tag
@@ -92,8 +101,15 @@ def test_overlay_renders_with_its_source_settings():
 def test_preview_buttons_follow_the_block():
     sidecar = _sidecar()
     mocks = [m for m in preview_mocks.derive_preview_mocks(sidecar) if m.get("group")]
-    assert [g for g in dict.fromkeys(m["group"] for m in mocks)] == ["Amounts", "Subs", "Break", "Cup"]
+    assert [g for g in dict.fromkeys(m["group"] for m in mocks)] == ["Amounts", "Subs", "Break", "Cup", "Rewards", "Smash", "Modifiers"]
     by_label = {m["label"]: m for m in mocks}
+    assert [(m["label"], m["data"]) for m in mocks if m["group"] == "Modifiers"] == [
+        ("Tier 3 royal smash", {"action": "mod_test", "index": 0}), ("Gift bomb", {"action": "mod_test", "index": 1}),
+        ("Meteor raid", {"action": "mod_test", "index": 2})]
+    smash = by_label["Smash the cup"]["data"]
+    assert smash["type"] == "points" and smash["alert_name"] == "Smash the cup" and smash["username"]
+    assert by_label["Giant hammer"] == {"event": "hype_cup_preview", "label": "Giant hammer", "group": "Smash",
+                                        "data": {"action": "smash", "style": "hammer", "reward": "Smash the cup"}}
     assert by_label["Tip $100.00 (breaks)"]["data"]["donation_amount"] == 100
     assert by_label["Tip $99.99 (doesn't)"]["data"]["donation_amount"] == 99.99
     assert by_label["10,000 bits"]["event"] == "instant_alert"
@@ -122,4 +138,4 @@ def test_installer_payload_ships_it():
     assert len(icons) == 11
     assert {f"templates/{NAME}.html", f"templates/_spore/{NAME}.spore.json", f"templates/template_configs/{NAME}.json",
             "assets/default_assets/spore_studio/hype_cup.js",
-            "assets/default_assets/spore_studio/hype_cup_editor.js"} | icons <= paths
+            "assets/default_assets/spore_studio/hype_cup_editor.js", "assets/default_assets/spore_studio/hype_cup_mods.js"} | icons <= paths

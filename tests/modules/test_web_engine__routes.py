@@ -1187,3 +1187,26 @@ def test_preview_alerts_show_the_streamers_picture_not_a_strangers(engine, monke
     monkeypatch.setattr(twitch, "get_twitch_api", lambda: None)
     engine.emit_preview_mock("tok", "instant_alert", body)
     assert sent[-1] == ("instant_alert", body, "s1") and len(names) == 1
+
+
+def test_hype_cup_reward_picker_lists_the_channels_rewards_cheapest_first(client, monkeypatch):
+    from modules import twitch
+
+    monkeypatch.setattr(twitch, "fetch_channel_point_rewards", lambda: {"status": "ok", "rewards": [
+        {"id": "b", "title": "Smash the cup", "cost": 5000, "image": "x"},
+        {"id": "a", "title": "Hydrate", "cost": "100"},
+        {"title": "no id"},
+    ]})
+    body = client.get("/api/spore-studio/point-rewards").get_json()
+    assert body == {"status": "ok", "rewards": [
+        {"id": "a", "title": "Hydrate", "cost": 100}, {"id": "b", "title": "Smash the cup", "cost": 5000}]}
+    assert client.get("/api/spore-studio/point-rewards", environ_base={"REMOTE_ADDR": "10.0.0.9"}).status_code == 403
+
+    monkeypatch.setattr(twitch, "fetch_channel_point_rewards", lambda: {"status": "not_connected", "rewards": []})
+    assert client.get("/api/spore-studio/point-rewards").get_json() == {"status": "not_connected", "rewards": []}
+
+    def broken():
+        raise RuntimeError("not ready")
+
+    monkeypatch.setattr(twitch, "fetch_channel_point_rewards", broken)
+    assert client.get("/api/spore-studio/point-rewards").get_json() == {"status": "error", "rewards": []}

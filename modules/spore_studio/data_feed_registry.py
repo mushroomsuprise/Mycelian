@@ -525,7 +525,19 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("cup_shake", "Shake the cup", "Tosses the marbles around.", accepts="trigger"),
         _target("cup_fill", "Drop small marbles", "Drops a handful of small mixed marbles.", accepts="trigger",
                 options=[_opt("count", "Marbles", "number", default=30, tooltip="How many to drop, 1 to 200")]),
-        _target("cup_break", "Break the cup", "A heavy coin breaks the cup, whatever the break settings say.", accepts="trigger"),
+        _target("cup_break", "Break the cup", "Breaks the cup, whatever the break settings say: a heavy coin, or a smash "
+                "(the same shows as channel point actions).", accepts="trigger",
+                options=[_opt("style", "How", "select", default="coin", options=[
+                    _choice("coin", "A heavy coin"), _choice("random", "Smash: surprise me"), _choice("wreck", "Smash: wrecking ball"),
+                    _choice("hammer", "Smash: giant hammer"), _choice("lightning", "Smash: lightning strike")])]),
+        _target("cup_quake", "Earthquake", "The cup rumbles and tosses its marbles for a while.", accepts="trigger",
+                options=[_opt("seconds", "Seconds", "number", default=3, min_=0.5, max_=60)]),
+        _target("cup_launch", "Launch the marbles", "Every marble jumps up, light ones highest.", accepts="trigger",
+                options=[_opt("power", "Power (%)", "number", default=100, min_=10, max_=500)]),
+        _target("cup_float", "Low gravity", "The marbles float for a while.", accepts="trigger",
+                options=[_opt("seconds", "Seconds", "number", default=5, min_=0.5, max_=120)]),
+        _target("cup_slowmo", "Slow motion", "Everything in the cup moves slowly for a while.", accepts="trigger",
+                options=[_opt("seconds", "Seconds", "number", default=3, min_=0.5, max_=60)]),
     ],
     "live_chart": [
         _target("chart_add", "Add a point", "Plots this rule's number at the current time.", amount="number", describe="Plot {amount}"),
@@ -789,6 +801,10 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("label", "Goal label"), _p("percent", "Goal height (%)", "number")]),
         _out("emptied", "cup_emptied", "emptied", "The cup was emptied.",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("count", "Cups filled so far", "number")]),
+        _out("reward_used", "cup_reward_used", "reward used", "A channel point reward in Channel point actions was redeemed.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("reward", "Reward"), _p("action", "Action"), _p("username", "Username")]),
+        _out("smashed", "cup_smashed", "smashed", "A wrecking ball, hammer or lightning smashed the cup.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("style", "Style"), _p("username", "Username")]),
     ],
     "subathon_timer": [
         _out("time_added", "subathon_time_added", "time added", "Time was added (seconds added and time left).",

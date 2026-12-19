@@ -835,11 +835,15 @@ def test_style_action_says_which_property_and_value_and_labels_are_plain():
 
 def test_hype_cup_block_registration():
     assert "hype_cup" in dfr.BLOCK_TYPES
-    assert [t["id"] for t in dfr.BLOCK_TARGETS["hype_cup"]] == ["cup_drop", "cup_empty", "cup_shake", "cup_fill", "cup_break"]
+    assert [t["id"] for t in dfr.BLOCK_TARGETS["hype_cup"]] == [
+        "cup_drop", "cup_empty", "cup_shake", "cup_fill", "cup_break", "cup_quake", "cup_launch", "cup_float", "cup_slowmo"]
+    styles = [c["id"] for c in next(t for t in dfr.BLOCK_TARGETS["hype_cup"] if t["id"] == "cup_break")["options"][0]["options"]]
+    assert styles == ["coin", "random", "wreck", "hammer", "lightning"]
     feed = dfr.default_feed("hype_cup")
     assert feed["source"]["events"] == ["instant_alert"] and feed["actions"][0]["target"] == "cup_drop"
     assert dfr.feed_problems({"elements": [{"id": "e", "type": "hype_cup", "data_feed": [feed]}]}) == []
-    assert [o["event"] for o in dfr.BLOCK_OUTPUTS["hype_cup"]] == ["cup_full", "cup_broken", "cup_goal_reached", "cup_emptied"]
+    assert [o["event"] for o in dfr.BLOCK_OUTPUTS["hype_cup"]] == [
+        "cup_full", "cup_broken", "cup_goal_reached", "cup_emptied", "cup_reward_used", "cup_smashed"]
 
 
 def test_archipelago_feed_block_registration():

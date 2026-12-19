@@ -20,6 +20,7 @@ to emit. Imports are lazy so this module stays import-cycle-safe.
 
 from __future__ import annotations
 
+import json
 import logging
 import random
 import time
@@ -1014,7 +1015,33 @@ def _hype_cup_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
     control("Cup", "Fill", "fill", count=40)
     control("Cup", "Empty", "empty")
     control("Cup", "Shake", "shake")
+
+    # One redemption per channel point row, shaped like Twitch's (works without Twitch connected).
+    for line in str(props.get("hc_rewards") or "").splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if not cells[0]:
+            continue
+        title = cells[0]
+        reward_id = cells[1] if len(cells) > 1 else ""
+        drop("Rewards", title, type="points", alert_name=title, twitch_reward_id=reward_id, point_cost=1000,
+             message="")
+    for style, label in (("wreck", "Wrecking ball"), ("hammer", "Giant hammer"), ("lightning", "Lightning strike")):
+        control("Smash", label, "smash", style=style, reward="Smash the cup")
+
+    # A Test button per modifier: one marble with it on, whatever its conditions (as hype_cup_mods.js reads them).
+    for index, mod in enumerate(_hype_cup_mods(props.get("hc_mods"))):
+        name = str(mod.get("name") or "").strip()[:60] or f"Modifier {index + 1}"
+        control("Modifiers", name, "mod_test", index=index)
     return out
+
+
+def _hype_cup_mods(text: Any) -> List[Dict[str, Any]]:
+    """The block's modifiers, like ``parse`` in hype_cup_mods.js: objects only, at most 50."""
+    try:
+        raw = json.loads(text) if isinstance(text, str) else text
+    except ValueError:
+        return []
+    return [m for m in raw if isinstance(m, dict)][:50] if isinstance(raw, list) else []
 
 
 def _rule_source_mocks(model: Dict[str, Any], taken: set) -> List[Dict[str, Any]]:

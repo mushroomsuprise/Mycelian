@@ -424,6 +424,28 @@ def _is_localhost_remote_addr(addr: Optional[str]) -> bool:
 _EDITOR_WRITE_PREFIXES = ("/api/spore-studio/", "/api/template-preview-settings/")
 
 
+def spore_studio_point_rewards() -> Dict[str, Any]:
+    """The channel's point rewards, for the Hype Cup editor's reward picker.
+
+    ``{"status": "ok" | "not_connected" | "not_unlocked" | "error", "rewards": [{id, title, cost}]}``;
+    ``rewards`` is empty unless the status is ``ok``.
+    """
+    try:
+        from . import twitch
+
+        result = twitch.fetch_channel_point_rewards()
+    except Exception as exc:  # the Twitch module may not be ready yet
+        logger.error("Point rewards for Spore Studio failed: %s", exc)
+        return {"status": "error", "rewards": []}
+    status = str(result.get("status") or "error")
+    rewards = []
+    for r in result.get("rewards") or []:
+        if isinstance(r, dict) and r.get("id"):
+            rewards.append({"id": str(r["id"]), "title": str(r.get("title") or ""), "cost": _int_or(r.get("cost"), 0)})
+    rewards.sort(key=lambda r: (r["cost"], r["title"].lower()))
+    return {"status": status, "rewards": rewards}
+
+
 def _int_or(value: Any, default: int) -> int:
     """A whole number from request input, or the default when it isn't one."""
     try:
@@ -3116,6 +3138,13 @@ class WebEngine:
                     500,
                     {"Content-Type": "application/json"},
                 )
+
+        @self.app.route("/api/spore-studio/point-rewards")
+        def serve_spore_studio_point_rewards():
+            """The channel's point rewards for the Hype Cup's Channel point actions: [{id, title, cost}]."""
+            if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
+                return ({"error": "forbidden"}, 403, {"Content-Type": "application/json"})
+            return spore_studio_point_rewards(), 200, {"Content-Type": "application/json"}
 
         @self.app.route("/api/spore-studio/notify", methods=["POST"])
         def proxy_spore_studio_notify():

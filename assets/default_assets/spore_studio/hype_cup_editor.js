@@ -125,6 +125,17 @@
         row("hc_break_shake", "Shake", "checkbox", "The cup shakes for a moment", { when: { hc_break: ON } }),
         row("hc_after", "What stays", "select", "", { options: opts([["marble", "The marble that broke it lands in the new cup"], ["nothing", "Nothing, the new cup is empty"]]), when: { hc_break: ON } })
     ]);
+    group(SETTINGS, "Channel point actions", [
+        row("hc_rewards", "Rewards", "hc_rewards", "When a viewer redeems one of these rewards the cup does its action, even with channel points off under What drops marbles."),
+        row("hc_reward_text", "Popup when used", "text", "{username} and {reward}. Empty shows nothing.", { when: { hc_popup: ON } }),
+        row("hc_smash_stamp", "Stamp on the cup", "checkbox", "A smash slams a stamp onto the middle of the cup, wherever the cup is", { redraw: true }),
+        row("hc_smash_text", "Stamp text", "text", "{username} and {reward}. Without a name, a last “by” is left out.", { when: { hc_smash_stamp: ON } }),
+        row("hc_smash_color", "Stamp color", "color", "", { when: { hc_smash_stamp: ON } }),
+        row("hc_smash_slowmo", "Smash in slow motion", "checkbox", "The moment of the hit plays slowly")
+    ]);
+    group(SETTINGS, "Modifiers", [
+        row("hc_mods", "Modifiers", "hc_mods", "If this, then that, for marbles: what an alert's marbles do when it meets the conditions. Try each with the preview's Modifiers buttons.")
+    ]);
     group(SETTINGS, "Fill goal", [
         row("hc_goal", "Show a goal line", "checkbox", "A line on the cup that marbles should reach", { redraw: true }),
         row("hc_goal_height", "Height (%)", "number", "0 is the bottom of the cup, 100 the rim", { min: 5, max: 100, when: { hc_goal: ON } }),
@@ -137,12 +148,26 @@
         row("hc_min_size", "Smallest marble (px)", "number", "No marble is smaller, whatever the event. Sized like Size (px): marbles grow and shrink with the cup.", { min: 10, max: 400 }),
         row("hc_max_size", "Largest marble (px)", "number", "No marble is bigger. Marbles too wide for the rim are made to fit.", { min: 10, max: 400 }),
         row("hc_gravity", "Gravity (%)", "number", "Lower floats, higher slams", { min: 10, max: 400 }),
-        row("hc_bounce", "Bounce", "number", "0 lands flat, 0.45 is lively, 0.85 is rubber", { min: 0, max: 0.85, step: 0.05 }),
-        row("hc_heavy_bounce", "Bounce of heavy marbles (×)", "number", "Multiplies Bounce for marbles of weight 8 and up", { min: 0, max: 3, step: 0.1 }),
         row("hc_friction", "Friction (%)", "number", "How fast rolling marbles come to rest", { min: 0, max: 100 }),
         row("hc_drop_gap", "Time between drops (ms)", "number", "A drop also waits until the one before is out of the way", { min: 0, max: 10000 }),
         row("hc_drop_from", "Drop from", "select", "", { options: opts([["center", "Above the middle"], ["random", "Anywhere across the rim"]]) }),
         row("hc_fps", "Frames per second", "select", "30 uses about half as much of your computer while marbles move. A still cup uses nothing.", { options: opts([["60", "60 (smooth)"], ["30", "30 (lighter)"]]) })
+    ]);
+    group(SETTINGS, "Bounciness", [
+        row("hc_bounce", "Bounce (weight 1)", "number", "How much speed a marble of weight 1 keeps when it bounces. 0 lands flat, 0.45 is lively, 0.85 is rubber.",
+            { min: 0, max: 0.85, step: 0.05 }),
+        row("hc_bounce_light", "Light marbles bounce (×)", "number", "Multiplies Bounce for the lightest marbles. 1.6 makes them hop around; 1 is the same as weight 1.",
+            { min: 0, max: 3, step: 0.1 }),
+        row("hc_bounce_heavy", "Heavy marbles bounce (×)", "number", "Multiplies Bounce for the heaviest marbles. 0.5 makes them land with a thud.",
+            { min: 0, max: 3, step: 0.1 }),
+        row("hc_weight_light", "Lightest at weight", "number", "Marbles this light or lighter get the full light bounce. Weights in between blend.",
+            { min: 0.05, max: 0.99, step: 0.05 }),
+        row("hc_weight_heavy", "Heaviest at weight", "number", "Marbles this heavy or heavier get the full heavy bounce and impact.",
+            { min: 1.1, max: 500, step: 0.5 }),
+        row("hc_impact", "Impact of heavy marbles (%)", "number", "Where a heavy marble lands it shoves the marbles around it. 0 is off, 300 is a bowling ball.",
+            { min: 0, max: 300 }),
+        row("hc_impact_shake", "Heavy landings shake the cup", "checkbox", "A short wobble, bigger for a harder hit"),
+        row("hc_impact_dust", "Dust where heavy marbles land", "checkbox", "A puff that rolls out from the landing")
     ]);
     group(SETTINGS, "Template edges", [
         row("hc_side_walls", "Solid sides", "checkbox", "Marbles bounce off the left and right edge of the template"),
@@ -329,6 +354,358 @@
         return wrap;
     }
 
+    /* ----- Channel point rewards: one card per reward ----- */
+
+    var ACTIONS = [["shake", "Shake the cup"], ["quake", "Earthquake"], ["smash", "Smash the cup"], ["launch", "Launch the marbles"],
+        ["float", "Low gravity"], ["slowmo", "Slow motion"], ["drop", "Drop small marbles"], ["empty", "Empty the cup"],
+        ["break", "Break the cup (heavy coin)"], ["mod", "Run a modifier"]];
+    /* What the amount box means for an action: [label, placeholder]. */
+    var AMOUNTS = { shake: ["Strength (1 to 3)", "1"], quake: ["Seconds", "3"], launch: ["Power (%)", "100"], float: ["Seconds", "5"],
+        slowmo: ["Seconds", "3"], drop: ["Marbles", "30"] };
+    var STYLES = [["random", "Surprise me"], ["wreck", "Wrecking ball"], ["hammer", "Giant hammer"], ["lightning", "Lightning strike"]];
+    var COLS = 7; // title | id | action | option | amount | cooldown | also drop
+
+    /* The channel's rewards, asked for once per editor: [{id, title, cost}]. */
+    var rewards = { list: null, status: "", waiting: [] };
+    function loadRewards(done) {
+        if (rewards.list) { done(); return; }
+        rewards.waiting.push(done);
+        if (rewards.waiting.length > 1) { return; }
+        function finish(list, status) {
+            rewards.list = list;
+            rewards.status = status;
+            var w = rewards.waiting;
+            rewards.waiting = [];
+            w.forEach(function (fn) { fn(); });
+        }
+        if (!root.fetch) { finish([], "error"); return; }
+        root.fetch("/api/spore-studio/point-rewards").then(function (r) { return r.json(); }).then(function (d) {
+            finish(Array.isArray(d && d.rewards) ? d.rewards : [], (d && d.status) || "error");
+        }, function () { finish([], "error"); });
+    }
+
+    function select(pairs, value, onChange) {
+        var sel = node("select");
+        pairs.forEach(function (p) {
+            var o = node("option", "", p[1]);
+            o.value = p[0];
+            if (p[0] === value) { o.selected = true; }
+            sel.appendChild(o);
+        });
+        sel.addEventListener("change", function () { onChange(sel.value); });
+        return sel;
+    }
+
+    function cell(label, control, kind) {
+        var c = node("label", "ss-hc-table__cell" + (kind ? " ss-hc-table__cell--" + kind : ""));
+        c.appendChild(node("span", "", label));
+        c.appendChild(control);
+        return c;
+    }
+
+    /* Names of the block's modifiers, for "Run a modifier". */
+    function modNames(props) {
+        var M = root.SporeHypeCupMods;
+        return M && M.parse ? M.parse(props && props.hc_mods).map(function (m) { return m.name; }).filter(Boolean) : [];
+    }
+
+    function rewardControl(entry, current, onChange, deps) {
+        var wrap = node("div", "ss-hc-table");
+        var rows = HC.parseRows(current).map(function (r) { while (r.length < COLS) { r.push(""); } return r; });
+        function save() {
+            onChange(rows.filter(function (r) { return r[0]; }).map(function (r) {
+                return r.slice(0, COLS).map(function (c) { return String(c || "").replace(/\|/g, "/").replace(/[\r\n]+/g, " ").trim(); }).join(" | ").trim();
+            }).join("\n"));
+        }
+        function rewardPicker(r) {
+            var box = node("div", "ss-hc-picture"), list = rewards.list || [], typed = node("input");
+            var pairs = [["", list.length ? "(pick a reward)" : "(type its title below)"]];
+            var known = false;
+            list.forEach(function (w) {
+                var id = String(w.id || ""), on = r[1] ? r[1] === id : (r[0] && r[0].toLowerCase() === String(w.title || "").toLowerCase());
+                if (on) { known = true; r[1] = id; }
+                pairs.push(["id:" + id, String(w.title || id) + (w.cost ? " (" + Number(w.cost).toLocaleString() + ")" : "")]);
+            });
+            pairs.push(["__type__", "Type a title…"]);
+            var value = known ? "id:" + r[1] : (r[0] ? "__type__" : "");
+            var sel = select(pairs, value, function (v) {
+                typed.hidden = v !== "__type__";
+                if (v.indexOf("id:") === 0) {
+                    var w = list.filter(function (x) { return "id:" + String(x.id) === v; })[0];
+                    r[0] = String(w.title || "");
+                    r[1] = String(w.id || "");
+                    save();
+                } else if (v === "__type__") { r[1] = ""; typed.focus(); }
+            });
+            typed.type = "text";
+            typed.placeholder = "The reward's title, as on Twitch";
+            typed.value = known ? "" : r[0];
+            typed.hidden = value !== "__type__" && !!list.length;
+            typed.addEventListener("change", function () { r[0] = typed.value.trim(); r[1] = ""; save(); });
+            box.appendChild(sel);
+            box.appendChild(typed);
+            return box;
+        }
+        function draw() {
+            wrap.textContent = "";
+            rows.forEach(function (r, ri) {
+                var card = node("div", "ss-hc-table__row"), action = r[2] || "shake";
+                card.appendChild(cell("Reward", rewardPicker(r), "wide"));
+                card.appendChild(cell("Does", select(ACTIONS, action, function (v) { r[2] = v; r[3] = ""; r[4] = ""; save(); draw(); }), "wide"));
+                if (action === "smash") {
+                    card.appendChild(cell("Style", select(STYLES, r[3] || "random", function (v) { r[3] = v; save(); }), "wide"));
+                }
+                if (action === "mod") {
+                    var names = modNames(deps.props);
+                    card.appendChild(cell("Modifier", select([["", names.length ? "(pick one)" : "(add modifiers first)"]].concat(
+                        names.map(function (n) { return [n, n]; })), r[3], function (v) { r[3] = v; save(); }), "wide"));
+                }
+                if (AMOUNTS[action]) {
+                    var amount = node("input");
+                    amount.type = "number";
+                    amount.min = 0;
+                    amount.step = "any";
+                    amount.placeholder = AMOUNTS[action][1];
+                    amount.value = r[4];
+                    amount.addEventListener("change", function () { r[4] = amount.value; save(); });
+                    card.appendChild(cell(AMOUNTS[action][0], amount));
+                }
+                var cool = node("input");
+                cool.type = "number";
+                cool.min = 0;
+                cool.step = "any";
+                cool.placeholder = "0";
+                cool.value = r[5];
+                cool.addEventListener("change", function () { r[5] = cool.value; save(); });
+                card.appendChild(cell("Cooldown (s)", cool));
+                var drop = node("input"), dropCell = node("label", "ss-hc-table__cell ss-hc-table__cell--check");
+                drop.type = "checkbox";
+                drop.checked = /^(yes|true|on|1)$/i.test(r[6]);
+                drop.addEventListener("change", function () { r[6] = drop.checked ? "yes" : ""; save(); });
+                dropCell.appendChild(drop);
+                dropCell.appendChild(node("span", "", "Also drop its marble (when channel points drop marbles)"));
+                card.appendChild(dropCell);
+                var rm = node("button", "ss-btn ss-btn--ghost ss-hc-table__remove", "✕");
+                rm.type = "button";
+                rm.setAttribute("aria-label", "Remove this reward");
+                rm.addEventListener("click", function () { rows.splice(ri, 1); save(); draw(); });
+                card.appendChild(rm);
+                wrap.appendChild(card);
+            });
+            if (rewards.list && rewards.status !== "ok") {
+                wrap.appendChild(node("p", "ss-hc-note", rewards.status === "not_unlocked"
+                    ? "This channel has no channel points yet. You can still type a reward's title."
+                    : "Connect Twitch to pick from your rewards. You can type a reward's title instead."));
+            }
+            var add = node("button", "ss-btn ss-btn--ghost", "+ Add a reward");
+            add.type = "button";
+            add.addEventListener("click", function () { var r = ["", "", "smash", "random", "", "", ""]; rows.push(r); draw(); });
+            wrap.appendChild(add);
+        }
+        draw();
+        loadRewards(function () { if (wrap.isConnected !== false) { draw(); } });
+        return wrap;
+    }
+
+    /* ----- Modifiers: a card per if/then rule ----- */
+
+    /* A select with option groups: groups [[label, [[value, text], …]], …]. */
+    function groupedSelect(groups, value, onChange) {
+        var sel = node("select");
+        groups.forEach(function (g) {
+            var box = node("optgroup");
+            box.label = g[0];
+            g[1].forEach(function (p) {
+                var o = node("option", "", p[1]);
+                o.value = p[0];
+                if (p[0] === value) { o.selected = true; }
+                box.appendChild(o);
+            });
+            sel.appendChild(box);
+        });
+        sel.addEventListener("change", function () { onChange(sel.value); });
+        return sel;
+    }
+
+    function smallButton(text, label, onClick) {
+        var b = node("button", "ss-btn ss-btn--ghost ss-hc-mod__btn", text);
+        b.type = "button";
+        if (label) { b.setAttribute("aria-label", label); b.title = label; }
+        b.addEventListener("click", onClick);
+        return b;
+    }
+
+    /* The inputs for a condition's or an effect's settings; changes go into row[spec.k]. */
+    function argCells(M, specs, row, save, redraw) {
+        var out = [];
+        (specs || []).forEach(function (spec) {
+            if (spec.show && Object.keys(spec.show).some(function (k) { return spec.show[k].indexOf(String(row[k])) < 0; })) { return; }
+            var input;
+            if (spec.t === "select") {
+                input = select(spec.o, String(row[spec.k]), function (v) { row[spec.k] = v; save(); redraw(); });
+            } else if (spec.t === "kinds") {
+                input = node("div", "ss-hc-kinds");
+                var on = String(row[spec.k] || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+                M.KIND_NAMES.forEach(function (kind) {
+                    var chip = node("button", "ss-hc-kind", kind[1]);
+                    chip.type = "button";
+                    chip.setAttribute("aria-pressed", String(on.indexOf(kind[0]) >= 0));
+                    chip.addEventListener("click", function () {
+                        var at = on.indexOf(kind[0]);
+                        if (at >= 0) { on.splice(at, 1); } else { on.push(kind[0]); }
+                        row[spec.k] = on.join(", ");
+                        save();
+                        redraw();
+                    });
+                    input.appendChild(chip);
+                });
+            } else {
+                input = node("input");
+                input.type = spec.t === "number" ? "number" : (spec.t === "color" ? "color" : "text");
+                if (spec.t === "number") {
+                    input.step = "any";
+                    if (spec.min !== undefined) { input.min = spec.min; }
+                    if (spec.max !== undefined) { input.max = spec.max; }
+                }
+                input.value = row[spec.k] === undefined ? "" : String(row[spec.k]);
+                input.addEventListener("change", function () { row[spec.k] = spec.t === "number" ? Number(input.value) : input.value; save(); });
+            }
+            out.push(cell(spec.label, input, spec.t === "kinds" || spec.t === "text" ? "wide" : ""));
+        });
+        return out;
+    }
+
+    function modsControl(entry, current, onChange) {
+        var M = root.SporeHypeCupMods, wrap = node("div", "ss-hc-mods");
+        if (!M) { wrap.appendChild(node("p", "ss-hc-note", "Modifiers did not load. Reload the editor.")); return wrap; }
+        var list = M.parse(current), open = {};
+        function save() { onChange(M.serialize(list)); }
+        var condPairs = Object.keys(M.CONDITIONS).map(function (id) { return [id, M.CONDITIONS[id].label]; });
+        function effectGroups(moment) {
+            return M.EFFECT_GROUPS.map(function (g) {
+                return [g, Object.keys(M.EFFECTS).filter(function (id) {
+                    var e = M.EFFECTS[id];
+                    return e.group === g && (!e.at || e.at.indexOf(moment) >= 0) && !(e.never && e.never.indexOf(moment) >= 0);
+                }).map(function (id) { return [id, M.EFFECTS[id].label]; })];
+            }).filter(function (g) { return g[1].length; });
+        }
+        function section(title) {
+            var s = node("div", "ss-hc-mod__part");
+            s.appendChild(node("div", "ss-hc-mod__title", title));
+            return s;
+        }
+        function line(parts, onRemove, label) {
+            var l = node("div", "ss-hc-table__row ss-hc-mod__line");
+            parts.forEach(function (p) { l.appendChild(p); });
+            l.appendChild(smallButton("✕", label, onRemove));
+            return l;
+        }
+        function card(mod, mi) {
+            var c = node("div", "ss-hc-mod" + (mod.on ? "" : " ss-hc-mod--off"));
+            var head = node("div", "ss-hc-mod__head");
+            var on = node("input");
+            on.type = "checkbox";
+            on.checked = mod.on;
+            on.setAttribute("aria-label", "Use this modifier");
+            on.addEventListener("change", function () { mod.on = on.checked; save(); draw(); });
+            var name = node("input", "ss-hc-mod__name");
+            name.type = "text";
+            name.value = mod.name;
+            name.setAttribute("aria-label", "Name");
+            name.addEventListener("change", function () { mod.name = name.value.trim() || "Modifier " + (mi + 1); save(); });
+            var more = smallButton(open[mi] ? "▾" : "▸", open[mi] ? "Fold" : "Unfold", function () { open[mi] = !open[mi]; draw(); });
+            head.appendChild(more);
+            head.appendChild(on);
+            head.appendChild(name);
+            head.appendChild(smallButton("↑", "Move up", function () { if (mi > 0) { list.splice(mi - 1, 0, list.splice(mi, 1)[0]); save(); draw(); } }));
+            head.appendChild(smallButton("↓", "Move down", function () { if (mi < list.length - 1) { list.splice(mi + 1, 0, list.splice(mi, 1)[0]); save(); draw(); } }));
+            head.appendChild(smallButton("⧉", "Duplicate", function () {
+                var copy = JSON.parse(JSON.stringify(mod));
+                copy.name = mod.name + " (copy)";
+                list.splice(mi + 1, 0, copy);
+                open[mi + 1] = true;
+                save();
+                draw();
+            }));
+            head.appendChild(smallButton("✕", "Remove this modifier", function () { list.splice(mi, 1); open = {}; save(); draw(); }));
+            c.appendChild(head);
+            if (!open[mi]) {
+                c.appendChild(node("p", "ss-hc-note", summary(mod)));
+                return c;
+            }
+            var when = section("When");
+            if (mod.when.length > 1) {
+                when.appendChild(cell("Needs", select([["all", "All of these"], ["any", "Any of these"]], mod.match, function (v) { mod.match = v; save(); }), "wide"));
+            }
+            if (!mod.when.length) { when.appendChild(node("p", "ss-hc-note", "Every marble.")); }
+            mod.when.forEach(function (w, wi) {
+                var spec = M.CONDITIONS[w.if];
+                var pick = cell("If", select(condPairs, w.if, function (v) { mod.when[wi] = M.blank("if", v); save(); draw(); }), "wide");
+                when.appendChild(line([pick].concat(argCells(M, spec.args, w, save, draw)), function () { mod.when.splice(wi, 1); save(); draw(); }, "Remove this condition"));
+            });
+            when.appendChild(smallButton("+ Condition", "", function () { mod.when.push(M.blank("if", "kind")); save(); draw(); }));
+            c.appendChild(when);
+            var then = section("Then");
+            mod.then.forEach(function (t, ti) {
+                var spec = M.EFFECTS[t.do], parts = [];
+                parts.push(cell("At", select(M.MOMENTS, t.at, function (v) {
+                    var ok = effectGroups(v).some(function (g) { return g[1].some(function (p) { return p[0] === t.do; }); });
+                    var next = ok ? Object.assign({}, t, { at: v }) : Object.assign(M.blank("do", effectGroups(v)[0][1][0][0]), { at: v });
+                    if (v === "after" && !next.secs) { next.secs = 5; }
+                    mod.then[ti] = next;
+                    save();
+                    draw();
+                })));
+                if (t.at === "after") {
+                    var secs = node("input");
+                    secs.type = "number";
+                    secs.min = 0.1;
+                    secs.step = "any";
+                    secs.value = t.secs;
+                    secs.addEventListener("change", function () { t.secs = Number(secs.value) || 5; save(); });
+                    parts.push(cell("Seconds later", secs));
+                }
+                parts.push(cell("Do", groupedSelect(effectGroups(t.at), t.do, function (v) {
+                    mod.then[ti] = Object.assign(M.blank("do", v), { at: t.at, secs: t.secs });
+                    save();
+                    draw();
+                }), "wide"));
+                if (spec.hint) { parts.push(node("p", "ss-hc-note ss-hc-table__cell--wide", spec.hint)); }
+                then.appendChild(line(parts.concat(argCells(M, spec.args, t, save, draw)), function () { mod.then.splice(ti, 1); save(); draw(); }, "Remove this effect"));
+            });
+            then.appendChild(smallButton("+ Effect", "", function () { mod.then.push(M.blank("do", "glow")); save(); draw(); }));
+            c.appendChild(then);
+            return c;
+        }
+        function summary(mod) {
+            var w = mod.when.map(function (x) { return M.CONDITIONS[x.if].label; }).join(mod.match === "any" ? " or " : " and ");
+            var t = mod.then.map(function (x) { return M.EFFECTS[x.do].label; }).join(", ");
+            return (w ? "When " + w : "Every marble") + (t ? ": " + t : ": nothing yet");
+        }
+        function draw() {
+            wrap.textContent = "";
+            list.forEach(function (mod, mi) { wrap.appendChild(card(mod, mi)); });
+            var foot = node("div", "ss-hc-mods__foot");
+            foot.appendChild(smallButton("+ New modifier", "", function () {
+                list.push({ name: "Modifier " + (list.length + 1), on: true, match: "all", when: [M.blank("if", "kind")], then: [M.blank("do", "glow")] });
+                open[list.length - 1] = true;
+                save();
+                draw();
+            }));
+            var recipes = [["", "Add a recipe…"]].concat(M.RECIPES.map(function (r, i) { return [String(i), r.name]; }));
+            foot.appendChild(select(recipes, "", function (v) {
+                if (v === "") { return; }
+                list.push(JSON.parse(JSON.stringify(M.RECIPES[Number(v)])));
+                open[list.length - 1] = true;
+                save();
+                draw();
+            }));
+            wrap.appendChild(foot);
+        }
+        draw();
+        return wrap;
+    }
+
     var CUP_NAMES = [["jar", "Jar"], ["mug", "Mug"], ["goblet", "Trophy"], ["bowl", "Bowl"], ["custom", "My own"]];
 
     function cupPicker(current, onChange, props) {
@@ -353,6 +730,8 @@
         hc_picture: function (entry, current, onChange, deps) { return pictureControl(current, onChange, deps); },
         hc_asset: function (entry, current, onChange, deps) { return deps.imagePicker(current || "", onChange); },
         hc_table: tableControl,
+        hc_rewards: rewardControl,
+        hc_mods: modsControl,
         hc_cup_picker: function (entry, current, onChange, deps) { return cupPicker(current, onChange, deps.props); }
     };
 

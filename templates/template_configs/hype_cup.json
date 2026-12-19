@@ -54,42 +54,6 @@
             "label": "Hype Cup"
         },
         {
-            "type": "color",
-            "id": "cup_color",
-            "label": "cup color",
-            "value": "#ffffff",
-            "description": "Color for 'cup'."
-        },
-        {
-            "type": "select",
-            "id": "cup_font_family",
-            "label": "cup font family",
-            "value": "Arial",
-            "description": "Font Family for 'cup'.",
-            "options_from": "fonts",
-            "options": []
-        },
-        {
-            "type": "select",
-            "id": "cup_font_weight",
-            "label": "cup font weight",
-            "value": "bold",
-            "description": "Font Weight for 'cup'.",
-            "options": [
-                "normal",
-                "bold"
-            ]
-        },
-        {
-            "type": "number",
-            "id": "cup_font_size",
-            "label": "cup font size",
-            "value": 42,
-            "min": 0,
-            "max": 4096,
-            "description": "Font Size for 'cup' (pixels)."
-        },
-        {
             "type": "separator",
             "label": "cup: Cup"
         },
@@ -288,6 +252,63 @@
                 "marble",
                 "nothing"
             ]
+        },
+        {
+            "type": "separator",
+            "label": "cup: Channel point actions"
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_rewards",
+            "label": "Rewards: title | id | action | option | amount | cooldown (s) | also drop (yes/no)",
+            "value": "Smash the cup |  | smash | random |  | 30 | no\nEarthquake |  | quake |  | 3 | 10 | no\nZero gravity |  | float |  | 6 | 20 | yes",
+            "description": "Rewards: title | id | action | option | amount | cooldown (s) | also drop (yes/no) (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_reward_text",
+            "label": "Popup when a reward is used",
+            "value": "{username} used {reward}",
+            "description": "Popup when a reward is used (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_smash_stamp",
+            "label": "Smash stamp on the cup",
+            "value": true,
+            "description": "Smash stamp on the cup (cup)."
+        },
+        {
+            "type": "text",
+            "id": "cup_hc_smash_text",
+            "label": "Smash stamp text",
+            "value": "SMASHED BY {username}",
+            "description": "Smash stamp text (cup)."
+        },
+        {
+            "type": "color",
+            "id": "cup_hc_smash_color",
+            "label": "Smash stamp color",
+            "value": "#b91c1c",
+            "description": "Smash stamp color (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_smash_slowmo",
+            "label": "Smash in slow motion",
+            "value": true,
+            "description": "Smash in slow motion (cup)."
+        },
+        {
+            "type": "separator",
+            "label": "cup: Modifiers"
+        },
+        {
+            "type": "textarea",
+            "id": "cup_hc_mods",
+            "label": "Modifiers (JSON: if/then rules for marbles)",
+            "value": "[{\"name\":\"Tier 3 royal smash\",\"on\":true,\"match\":\"all\",\"when\":[{\"if\":\"tier\",\"tier\":\"3\"},{\"if\":\"fuller\",\"n\":50}],\"then\":[{\"at\":\"drop\",\"do\":\"glow\",\"c\":\"#facc15\"},{\"at\":\"drop\",\"do\":\"trail\",\"style\":\"sparkle\",\"c\":\"#60a5fa\"},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"fireworks\",\"n\":40},{\"at\":\"land\",\"do\":\"smash\",\"style\":\"random\"}]},{\"name\":\"Gift bomb\",\"on\":true,\"match\":\"all\",\"when\":[{\"if\":\"kind\",\"kinds\":\"gift\"},{\"if\":\"months\",\"n\":2}],\"then\":[{\"at\":\"land\",\"do\":\"explode\",\"n\":0,\"size\":45,\"levels\":\"0\"},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"sparks\",\"n\":30}]},{\"name\":\"Meteor raid\",\"on\":true,\"match\":\"all\",\"when\":[{\"if\":\"kind\",\"kinds\":\"raid\"},{\"if\":\"amount\",\"op\":\"ge\",\"n\":50,\"m\":1000}],\"then\":[{\"at\":\"drop\",\"do\":\"meteor\"},{\"at\":\"land\",\"do\":\"shockwave\",\"p\":160},{\"at\":\"land\",\"do\":\"quake\",\"s\":1.5},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"sparks\",\"n\":50}]}]",
+            "description": "Modifiers (JSON: if/then rules for marbles) (cup)."
         },
         {
             "type": "separator",
@@ -1567,20 +1588,6 @@
         },
         {
             "type": "number",
-            "id": "cup_hc_bounce",
-            "label": "Bounce",
-            "value": 0.45,
-            "description": "Bounce (cup)."
-        },
-        {
-            "type": "number",
-            "id": "cup_hc_heavy_bounce",
-            "label": "Bounce of heavy marbles (x)",
-            "value": 1.0,
-            "description": "Bounce of heavy marbles (x) (cup)."
-        },
-        {
-            "type": "number",
             "id": "cup_hc_friction",
             "label": "Friction (%)",
             "value": 50.0,
@@ -1614,6 +1621,66 @@
                 "60",
                 "30"
             ]
+        },
+        {
+            "type": "separator",
+            "label": "cup: Bounciness"
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bounce",
+            "label": "Bounce (at weight 1)",
+            "value": 0.45,
+            "description": "Bounce (at weight 1) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bounce_light",
+            "label": "Light marbles bounce (x)",
+            "value": 1.6,
+            "description": "Light marbles bounce (x) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_bounce_heavy",
+            "label": "Heavy marbles bounce (x)",
+            "value": 0.5,
+            "description": "Heavy marbles bounce (x) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_weight_light",
+            "label": "Lightest at weight",
+            "value": 0.5,
+            "description": "Lightest at weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_weight_heavy",
+            "label": "Heaviest at weight",
+            "value": 10.0,
+            "description": "Heaviest at weight (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_impact",
+            "label": "Impact of heavy marbles (%)",
+            "value": 100.0,
+            "description": "Impact of heavy marbles (%) (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_impact_shake",
+            "label": "Heavy landings shake the cup",
+            "value": true,
+            "description": "Heavy landings shake the cup (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_impact_dust",
+            "label": "Dust where heavy marbles land",
+            "value": true,
+            "description": "Dust where heavy marbles land (cup)."
         },
         {
             "type": "separator",
@@ -2312,6 +2379,117 @@
             "data": {
                 "action": "shake"
             }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Smash the cup",
+            "group": "Rewards",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "points",
+                "alert_name": "Smash the cup",
+                "twitch_reward_id": "",
+                "point_cost": 1000,
+                "message": ""
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Earthquake",
+            "group": "Rewards",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "points",
+                "alert_name": "Earthquake",
+                "twitch_reward_id": "",
+                "point_cost": 1000,
+                "message": ""
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Zero gravity",
+            "group": "Rewards",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "points",
+                "alert_name": "Zero gravity",
+                "twitch_reward_id": "",
+                "point_cost": 1000,
+                "message": ""
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Wrecking ball",
+            "group": "Smash",
+            "data": {
+                "action": "smash",
+                "style": "wreck",
+                "reward": "Smash the cup"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Giant hammer",
+            "group": "Smash",
+            "data": {
+                "action": "smash",
+                "style": "hammer",
+                "reward": "Smash the cup"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Lightning strike",
+            "group": "Smash",
+            "data": {
+                "action": "smash",
+                "style": "lightning",
+                "reward": "Smash the cup"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Tier 3 royal smash",
+            "group": "Modifiers",
+            "data": {
+                "action": "mod_test",
+                "index": 0
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Gift bomb",
+            "group": "Modifiers",
+            "data": {
+                "action": "mod_test",
+                "index": 1
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Meteor raid",
+            "group": "Modifiers",
+            "data": {
+                "action": "mod_test",
+                "index": 2
+            }
         }
     ],
     "outputs": {
@@ -2425,6 +2603,77 @@
                     "key": "count",
                     "label": "Cups filled so far",
                     "type": "number"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        },
+        "cup_reward_used": {
+            "event": "cup_reward_used",
+            "label": "Reward used (Cup)",
+            "description": "A channel point reward in Channel point actions was redeemed.",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "reward",
+                    "label": "Reward",
+                    "type": "string"
+                },
+                {
+                    "key": "action",
+                    "label": "Action",
+                    "type": "string"
+                },
+                {
+                    "key": "username",
+                    "label": "Username",
+                    "type": "string"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        },
+        "cup_smashed": {
+            "event": "cup_smashed",
+            "label": "Smashed (Cup)",
+            "description": "A wrecking ball, hammer or lightning smashed the cup.",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "style",
+                    "label": "Style",
+                    "type": "string"
+                },
+                {
+                    "key": "username",
+                    "label": "Username",
+                    "type": "string"
                 }
             ],
             "generated": true,

@@ -1207,6 +1207,73 @@
        "type": "number"
       }
      ]
+    },
+    {
+     "default_enabled": true,
+     "description": "A channel point reward in Channel point actions was redeemed.",
+     "event": "cup_reward_used",
+     "id": "reward_used",
+     "label": "reward used",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "reward",
+       "label": "Reward",
+       "type": "string"
+      },
+      {
+       "key": "action",
+       "label": "Action",
+       "type": "string"
+      },
+      {
+       "key": "username",
+       "label": "Username",
+       "type": "string"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "A wrecking ball, hammer or lightning smashed the cup.",
+     "event": "cup_smashed",
+     "id": "smashed",
+     "label": "smashed",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "style",
+       "label": "Style",
+       "type": "string"
+      },
+      {
+       "key": "username",
+       "label": "Username",
+       "type": "string"
+      }
+     ]
     }
    ],
    "instant_replay": [
@@ -6723,6 +6790,75 @@
       "key": "count",
       "label": "Cups filled so far",
       "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "A channel point reward in Channel point actions was redeemed.",
+    "event": "cup_reward_used",
+    "label": "Hype cup \u2013 Reward used (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "reward",
+      "label": "Reward",
+      "type": "string"
+     },
+     {
+      "key": "action",
+      "label": "Action",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Username",
+      "type": "string"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "A wrecking ball, hammer or lightning smashed the cup.",
+    "event": "cup_smashed",
+    "label": "Hype cup \u2013 Smashed (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "style",
+      "label": "Style",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Username",
+      "type": "string"
      }
     ],
     "templates": [
@@ -15930,10 +16066,120 @@
      "accepts": "trigger",
      "amount": null,
      "describe": "",
-     "description": "A heavy coin breaks the cup, whatever the break settings say.",
+     "description": "Breaks the cup, whatever the break settings say: a heavy coin, or a smash (the same shows as channel point actions).",
      "id": "cup_break",
      "label": "Break the cup",
-     "options": [],
+     "options": [
+      {
+       "default": "coin",
+       "key": "style",
+       "label": "How",
+       "options": [
+        {
+         "id": "coin",
+         "label": "A heavy coin"
+        },
+        {
+         "id": "random",
+         "label": "Smash: surprise me"
+        },
+        {
+         "id": "wreck",
+         "label": "Smash: wrecking ball"
+        },
+        {
+         "id": "hammer",
+         "label": "Smash: giant hammer"
+        },
+        {
+         "id": "lightning",
+         "label": "Smash: lightning strike"
+        }
+       ],
+       "tooltip": "",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "The cup rumbles and tosses its marbles for a while.",
+     "id": "cup_quake",
+     "label": "Earthquake",
+     "options": [
+      {
+       "default": 3,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 60,
+       "min": 0.5,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Every marble jumps up, light ones highest.",
+     "id": "cup_launch",
+     "label": "Launch the marbles",
+     "options": [
+      {
+       "default": 100,
+       "key": "power",
+       "label": "Power (%)",
+       "max": 500,
+       "min": 10,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "The marbles float for a while.",
+     "id": "cup_float",
+     "label": "Low gravity",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 120,
+       "min": 0.5,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Everything in the cup moves slowly for a while.",
+     "id": "cup_slowmo",
+     "label": "Slow motion",
+     "options": [
+      {
+       "default": 3,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 60,
+       "min": 0.5,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
      "units": []
     },
     {
@@ -27600,6 +27846,87 @@
     "template_label": "Hype cup"
    },
    {
+    "description": "A channel point reward in Channel point actions was redeemed.",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_reward_used",
+    "generated": true,
+    "id": "hype_cup:cup_reward_used",
+    "label": "Reward used (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_reward_used",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "reward",
+      "label": "Reward",
+      "type": "string"
+     },
+     {
+      "key": "action",
+      "label": "Action",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Username",
+      "type": "string"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
+    "description": "A wrecking ball, hammer or lightning smashed the cup.",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_smashed",
+    "generated": true,
+    "id": "hype_cup:cup_smashed",
+    "label": "Smashed (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_smashed",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "style",
+      "label": "Style",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Username",
+      "type": "string"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
     "description": "Winners when the poll ends.",
     "element_id": "poll1",
     "element_type": "poll",
@@ -31082,6 +31409,75 @@
       "key": "count",
       "label": "Cups filled so far",
       "type": "number"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "A channel point reward in Channel point actions was redeemed.",
+    "event": "cup_reward_used",
+    "label": "Hype cup \u2013 Reward used (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "reward",
+      "label": "Reward",
+      "type": "string"
+     },
+     {
+      "key": "action",
+      "label": "Action",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Username",
+      "type": "string"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "A wrecking ball, hammer or lightning smashed the cup.",
+    "event": "cup_smashed",
+    "label": "Hype cup \u2013 Smashed (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "style",
+      "label": "Style",
+      "type": "string"
+     },
+     {
+      "key": "username",
+      "label": "Username",
+      "type": "string"
      }
     ],
     "templates": [
@@ -36108,6 +36504,8 @@
     "hc_bits_weight",
     "hc_blast",
     "hc_bounce",
+    "hc_bounce_heavy",
+    "hc_bounce_light",
     "hc_break",
     "hc_break_by",
     "hc_break_file",
@@ -36169,13 +36567,16 @@
     "hc_goal_party",
     "hc_goal_then",
     "hc_gravity",
-    "hc_heavy_bounce",
+    "hc_impact",
+    "hc_impact_dust",
+    "hc_impact_shake",
     "hc_keep",
     "hc_look",
     "hc_marble_minutes",
     "hc_max_marbles",
     "hc_max_size",
     "hc_min_size",
+    "hc_mods",
     "hc_month_tag",
     "hc_no_media",
     "hc_outline_color",
@@ -36239,11 +36640,17 @@
     "hc_resub_total",
     "hc_resub_total_size",
     "hc_resub_weight",
+    "hc_reward_text",
+    "hc_rewards",
     "hc_shards",
     "hc_show_broken",
     "hc_show_count",
     "hc_show_filled",
     "hc_side_walls",
+    "hc_smash_color",
+    "hc_smash_slowmo",
+    "hc_smash_stamp",
+    "hc_smash_text",
     "hc_streak_art",
     "hc_streak_avatar",
     "hc_streak_break",
@@ -36300,7 +36707,9 @@
     "hc_train_size",
     "hc_train_text",
     "hc_train_weight",
-    "hc_wall_bounce"
+    "hc_wall_bounce",
+    "hc_weight_heavy",
+    "hc_weight_light"
    ],
    "image": [
     "src"
@@ -36686,6 +37095,8 @@
    "hc_bits_weight",
    "hc_blast",
    "hc_bounce",
+   "hc_bounce_heavy",
+   "hc_bounce_light",
    "hc_break",
    "hc_break_by",
    "hc_break_file",
@@ -36747,13 +37158,16 @@
    "hc_goal_party",
    "hc_goal_then",
    "hc_gravity",
-   "hc_heavy_bounce",
+   "hc_impact",
+   "hc_impact_dust",
+   "hc_impact_shake",
    "hc_keep",
    "hc_look",
    "hc_marble_minutes",
    "hc_max_marbles",
    "hc_max_size",
    "hc_min_size",
+   "hc_mods",
    "hc_month_tag",
    "hc_no_media",
    "hc_outline_color",
@@ -36817,11 +37231,17 @@
    "hc_resub_total",
    "hc_resub_total_size",
    "hc_resub_weight",
+   "hc_reward_text",
+   "hc_rewards",
    "hc_shards",
    "hc_show_broken",
    "hc_show_count",
    "hc_show_filled",
    "hc_side_walls",
+   "hc_smash_color",
+   "hc_smash_slowmo",
+   "hc_smash_stamp",
+   "hc_smash_text",
    "hc_streak_art",
    "hc_streak_avatar",
    "hc_streak_break",
@@ -36879,6 +37299,8 @@
    "hc_train_text",
    "hc_train_weight",
    "hc_wall_bounce",
+   "hc_weight_heavy",
+   "hc_weight_light",
    "heading_color",
    "heading_size",
    "hide_closed",

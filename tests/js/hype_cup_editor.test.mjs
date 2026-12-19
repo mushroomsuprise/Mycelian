@@ -128,3 +128,70 @@ test("preview buttons that name a group get a row of their own", async () => {
     s.E.renderPreviewMockToolbar();
     assert.match(s.$("#ss-preview-mocks").textContent, /Alerts:.*Follow.*Amounts:.*\$5.*Cup:.*Shake/s);
 });
+
+test("modifiers: add a recipe, change a condition and an effect, fold, reorder and remove", async () => {
+    const t = await cup();
+    const M = t.s.win.SporeHypeCupMods;
+    const box = () => t.prop("hc_mods");
+    const list = () => JSON.parse(t.el.props.hc_mods);
+    assert.deepEqual(list(), []);
+    const recipes = () => box().querySelector(".ss-hc-mods__foot select");
+    setValue(t.s.win, recipes(), String(M.RECIPES.findIndex((r) => r.name === "Gift bomb")), ["change"]);
+    setValue(t.s.win, recipes(), String(M.RECIPES.findIndex((r) => r.name === "Meteor raid")), ["change"]);
+    assert.deepEqual(list().map((m) => m.name), ["Gift bomb", "Meteor raid"]);
+    const card = (i) => box().querySelectorAll(".ss-hc-mod")[i];
+    assert.ok(card(1).querySelector(".ss-hc-mod__part"), "a new one opens");
+
+    // The first condition of the meteor: an event, picked with chips.
+    const chips = () => card(1).querySelectorAll(".ss-hc-kind");
+    chips().find((c) => c.textContent === "Follow").click();
+    assert.equal(list()[1].when[0].kinds, "raid, follow");
+    const ifSelect = card(1).querySelector(".ss-hc-mod__line select");
+    setValue(t.s.win, ifSelect, "tier", ["change"]);
+    assert.deepEqual(list()[1].when[0], { if: "tier", tier: "2" });
+
+    // An effect: its moment limits what it can do; a new effect gets its defaults.
+    const thenPart = () => card(1).querySelectorAll(".ss-hc-mod__part")[1];
+    buttonByText(thenPart(), "+ Effect").click();
+    assert.deepEqual(list()[1].then.at(-1), { at: "drop", do: "glow", c: "#facc15" });
+    const lines = () => thenPart().querySelectorAll(".ss-hc-mod__line");
+    const last = () => lines()[lines().length - 1];
+    setValue(t.s.win, last().querySelectorAll("select")[0], "after", ["change"]);
+    assert.equal(list()[1].then.at(-1).at, "after");
+    assert.equal(list()[1].then.at(-1).secs, 5);
+    const doSelect = last().querySelectorAll("select")[1];
+    const offered = doSelect.querySelectorAll("option").map((o) => o.value);
+    assert.ok(offered.includes("pop") && !offered.includes("meteor") && !offered.includes("survive"));
+    setValue(t.s.win, doSelect, "explode", ["change"]);
+    assert.deepEqual(list()[1].then.at(-1), { at: "after", do: "explode", n: 6, size: 45, levels: "0", secs: 5 });
+
+    // Fold, move up, switch off, remove.
+    const head = (i) => card(i).querySelector(".ss-hc-mod__head");
+    head(1).querySelector('[aria-label="Fold"]').click();
+    assert.ok(!card(1).querySelector(".ss-hc-mod__part"));
+    assert.match(card(1).querySelector(".ss-hc-note").textContent, /^When Sub tier is and/);
+    head(1).querySelector('[aria-label="Move up"]').click();
+    assert.deepEqual(list().map((m) => m.name), ["Meteor raid", "Gift bomb"]);
+    const on = head(0).querySelector("input[type=checkbox]");
+    on.checked = false;
+    fire(t.s.win, on, "change");
+    assert.equal(list()[0].on, false);
+    head(1).querySelector('[aria-label="Remove this modifier"]').click();
+    assert.deepEqual(list().map((m) => m.name), ["Meteor raid"]);
+});
+
+test("channel point rewards: pick a reward, its action shows its own settings", async () => {
+    const t = await cup();
+    const box = () => t.prop("hc_rewards");
+    buttonByText(box(), "+ Add a reward").click();
+    const row = () => box().querySelector(".ss-hc-table__row");
+    const typed = row().querySelector("input[type=text]");
+    setValue(t.s.win, typed, "Smash it", ["change"]);
+    assert.equal(t.el.props.hc_rewards, "Smash it |  | smash | random |  |  |");
+    const selects = () => row().querySelectorAll("select");
+    setValue(t.s.win, selects()[1], "quake", ["change"]);
+    assert.ok(!row().textContent.includes("Style"));
+    setValue(t.s.win, row().querySelector("input[type=number]"), "4", ["change"]);
+    assert.equal(t.HC.rewardRows(t.HC.config((k) => t.el.props[k]))[0].amount, 4);
+    assert.equal(t.HC.rewardRows(t.HC.config((k) => t.el.props[k]))[0].action, "quake");
+});

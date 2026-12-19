@@ -46,6 +46,13 @@
         "hc_break_flash": true,
         "hc_break_shake": true,
         "hc_after": "marble",
+        "hc_rewards": "",
+        "hc_reward_text": "{username} used {reward}",
+        "hc_smash_stamp": true,
+        "hc_smash_text": "SMASHED BY {username}",
+        "hc_smash_color": "#b91c1c",
+        "hc_smash_slowmo": true,
+        "hc_mods": "[]",
         "hc_wall_bounce": 0.7,
         "hc_side_walls": true,
         "hc_top_wall": true,
@@ -201,12 +208,18 @@
         "hc_min_size": 28,
         "hc_max_size": 150,
         "hc_gravity": 100,
-        "hc_bounce": 0.45,
-        "hc_heavy_bounce": 1,
         "hc_friction": 50,
         "hc_drop_from": "center",
         "hc_drop_gap": 120,
         "hc_fps": "60",
+        "hc_bounce": 0.45,
+        "hc_bounce_light": 1.6,
+        "hc_bounce_heavy": 0.5,
+        "hc_weight_light": 0.5,
+        "hc_weight_heavy": 10,
+        "hc_impact": 100,
+        "hc_impact_shake": true,
+        "hc_impact_dust": true,
         "hc_popup": true,
         "hc_popup_text": "{username} {amount}",
         "hc_popup_message_max": 60,
@@ -356,7 +369,11 @@
             ev.text = String(p.donation_text || '');
         }
         if (kind === 'raid') { ev.amount = firstNum([p.raider_count, p.viewers, p.amount]); }
-        if (kind === 'points') { ev.amount = firstNum([p.point_cost, p.cost, p.amount]); ev.text = String(p.alert_name || p.title || ''); }
+        if (kind === 'points') {
+            ev.amount = firstNum([p.point_cost, p.cost, p.amount]);
+            ev.text = String(p.alert_name || p.title || '');
+            ev.reward = { id: String(p.twitch_reward_id || p.reward_id || ''), title: String(p.alert_name || p.reward_title || p.reward_name || p.title || '') };
+        }
         if (kind === 'streak') { ev.amount = firstNum([p.streak_count, p.amount]); }
         if (kind === 'train') { ev.amount = firstNum([p.level, p.hype_train_level]) || 1; }
         if (kind === 'sub' || kind === 'resub' || kind === 'gift') {
@@ -429,6 +446,39 @@
             .replace(/\s+/g, ' ').trim()
             .replace(/[\s:,\-\u2013\u2014]+$/, '');
         return marked ? text : text.split(AMOUNT_ON).join('').split(AMOUNT_OFF).join('');
+    }
+
+    /* ----- Channel point rewards -----
+       hc_rewards, one reward per line: title | id | action | option | amount | cooldown s | also drop.
+       The id (from the editor's reward list) wins; without one the title is matched. */
+
+    var REWARD_ACTIONS = ['shake', 'quake', 'smash', 'empty', 'drop', 'launch', 'float', 'slowmo', 'break', 'mod'];
+
+    function rewardRows(cfg) {
+        return parseRows(cfg.hc_rewards).map(function (r, i) {
+            var action = String(r[2] || '').toLowerCase();
+            return {
+                i: i, title: r[0] || '', id: r[1] || '', action: REWARD_ACTIONS.indexOf(action) >= 0 ? action : 'shake',
+                option: r[3] || '', amount: num(r[4], 0), cooldown: Math.max(0, num(r[5], 0)), drop: /^(yes|true|on|1)$/i.test(r[6] || '')
+            };
+        });
+    }
+
+    function sameTitle(a, b) { return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); }
+
+    /* The row for a channel point redemption, or null. */
+    function matchReward(ev, cfg) {
+        if (!ev || ev.kind !== 'points' || !ev.reward) { return null; }
+        var rows = rewardRows(cfg), id = ev.reward.id, title = ev.reward.title;
+        return rows.filter(function (r) { return id && r.id === id; })[0] ||
+            rows.filter(function (r) { return (!r.id || !id) && title && sameTitle(r.title, title); })[0] || null;
+    }
+
+    /* {username} and {reward} in a setting's text. */
+    function fillIn(text, user, reward) {
+        var clean = function (v) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ''); };
+        var out = String(text || '').split('{username}').join(clean(user)).split('{reward}').join(clean(reward)).replace(/\s+/g, ' ').trim();
+        return user ? out : out.replace(/\s+(by|from)$/i, '');
     }
 
     /* ----- Events to marbles ----- */
@@ -720,17 +770,20 @@
 
     /*
      * o: cup {half, box}; arena {l, r, t, b} (the template's edges); rng; on(type, data); and
-     * gravity, bounce, heavyBounce, friction, wallBounce, sideWalls, topWall, dropFrom, gapTicks,
+     * gravity, bounce, bounceLight, bounceHeavy, weightLight, weightHeavy, impact, impactShake,
+     * friction, wallBounce, sideWalls, topWall, dropFrom, gapTicks,
      * full, maxMarbles, breakOn, breakBy, breakStrength, minFill, blast, shards, after,
-     * goal, goalHeight, goalThen.
-     * on() types: spawn, land, crack, boom, newcup, broken, full, emptied, goal, missed.
+     * goal, goalHeight, goalThen, smashSlowmo.
+     * on() types: spawn, land, thud, crack, boom, newcup, broken, full, emptied, goal, missed,
+     * smash (a smash starts), smashed (it bursts the cup).
      */
     function Sim(o) {
         this.o = Object.assign({
-            gravity: 1, bounce: 0.45, heavyBounce: 1, friction: 0.5, wallBounce: 0.7, sideWalls: true, topWall: true,
+            gravity: 1, bounce: 0.45, bounceLight: 1, bounceHeavy: 1, weightLight: 0.5, weightHeavy: 10, impact: 0,
+            impactShake: false, friction: 0.5, wallBounce: 0.7, sideWalls: true, topWall: true,
             dropFrom: 'center', gapTicks: 0, full: 'spill', maxMarbles: 150, breakOn: true, breakBy: 'amount',
             breakStrength: 22, minFill: 0, blast: 1, shards: 52, after: 'marble', goal: false, goalHeight: 0.8,
-            goalThen: 'nothing'
+            goalThen: 'nothing', smashSlowmo: true
         }, o || {});
         this.rng = this.o.rng || Math.random;
         this.marbles = [];
@@ -747,10 +800,62 @@
         this.wobble = 0;
         this.cupY = 0;
         this.pairs = [];
+        this.timeScale = 1;   // slow motion during a smash: the block ticks this much slower
+        this.gScale = 1;      // Float: gravity for a while
+        this.gTimer = 0;
+        this.quakeT = 0;
+        this.lidT = 0;        // a quake, float or launch: an unseen lid keeps the cup's marbles in
+        this.sm = null;       // the smash being played
+        this.waiting = [];    // smashes asked for while the cup was busy
+        this.bounced = [];    // modified marbles that bounced this tick
+        this.tool = null;     // what to draw for the smash: wrecking ball, hammer or bolt
+        this.squash = 0;
+        this.dark = 0;
+        this.crackAmt = 0;
         this.setCup(this.o.cup || { half: CUPS.jar.half, box: CUPS.jar.box }, this.o.arena || { l: -600, r: 600, t: -330, b: 390 });
     }
 
     Sim.prototype.emit = function (type, data) { if (this.o.on) { this.o.on(type, data); } };
+
+    /* -1 (as light as Lightest at weight, or lighter) through 0 (weight 1) to 1 (Heaviest at weight). */
+    Sim.prototype.heaviness = function (w) {
+        var o = this.o, lw = Math.log(Math.max(0.01, w));
+        if (lw <= 0) { return -clamp(lw / Math.log(clamp(o.weightLight, 0.01, 0.99)), 0, 1); }
+        return clamp(lw / Math.log(clamp(o.weightHeavy, 1.01, 1000)), 0, 1);
+    };
+
+    /* How much of its speed a marble keeps when it bounces: Bounce at weight 1, times the light
+       multiplier for light marbles and the heavy one for heavy marbles (in between on a log scale). */
+    Sim.prototype.bounceFor = function (w) {
+        var o = this.o, h = this.heaviness(w);
+        var times = h < 0 ? 1 + (o.bounceLight - 1) * -h : 1 + (o.bounceHeavy - 1) * h;
+        return clamp(o.bounce * Math.max(0, times), 0, 0.92);
+    };
+
+    Sim.prototype.bounceOf = function (b) {
+        if (b.e === undefined) { b.e = this.bounceFor(b.w) * (b.eMul || 1); }
+        return Math.min(0.97, b.e);
+    };
+
+    /* A heavy marble hitting hard shoves the marbles around where it lands. */
+    Sim.prototype.thud = function (b, speed) {
+        var o = this.o, h = this.heaviness(b.w);
+        if (o.impact <= 0 || h <= 0.12 || speed < 250 || (b.thudAt !== undefined && this.t - b.thudAt < 20)) { return; }
+        b.thudAt = this.t;
+        var power = h * o.impact * Math.min(speed, 2600) / 1000, reach = b.r * (2 + 1.5 * power), B = this.marbles;
+        for (var i = 0; i < B.length; i++) {
+            var c = B[i];
+            if (c === b) { continue; }
+            var dx = c.x - b.x, dy = c.y - b.y, d = Math.sqrt(dx * dx + dy * dy);
+            if (d > reach + c.r || d < 1e-6) { continue; }
+            var push = 700 * power * (1 - Math.max(0, d - c.r) / reach) / Math.sqrt(Math.max(0.3, c.w));
+            c.vx += dx / d * push;
+            c.vy += (dy / d - 0.7) * push;
+        }
+        if (o.impactShake) { this.wobble = Math.max(this.wobble, Math.round(clamp(4 + power * 9, 4, 20))); }
+        this.still = 0;
+        this.emit('thud', { b: b, power: power, x: b.x, y: b.y + b.r });
+    };
 
     Sim.prototype.setCup = function (cup, arena) {
         this.cup = cup;
@@ -786,6 +891,22 @@
     };
 
     Sim.prototype.wake = function () { this.still = 0; };
+
+    /* A marble placed straight into the scene (a modifier's fragments, clones, hatchlings), or null
+       when the cup holds all it may. It never breaks the cup or counts as a drop. */
+    Sim.prototype.spawnAt = function (d, x, y, vx, vy) {
+        if (this.marbles.length >= this.o.maxMarbles) { return null; }
+        this.serial = (this.serial || 0) + 1;
+        var r = clamp(d.r, 3, this.maxRadius());
+        var m = Object.assign(d, {
+            r: r, w: Math.max(0.05, d.w), x: x, y: y, vx: vx || 0, vy: vy || 0, a: this.rng() * Math.PI * 2, born: this.serial,
+            inside: true, incup: y - r > this.rim && Math.abs(x) < this.wide, touch: false, hit: false, re: true, breaks: false
+        });
+        m.e = undefined;
+        this.marbles.push(m);
+        this.still = 0;
+        return m;
+    };
 
     /* 0 (empty) to 1 (heaped up to the rim), from marbles that lie in the cup. */
     Sim.prototype.fill = function () {
@@ -848,14 +969,226 @@
         if (this.state === 'ok') { this.state = 'emptying'; this.t = 0; }
     };
 
-    Sim.prototype.shake = function () {
+    /* strength: 1 is the usual shake, 3 throws the marbles out. */
+    Sim.prototype.shake = function (strength) {
         if (this.state !== 'ok') { return; }
+        var k = clamp(num(strength, 1) || 1, 0.2, 3);
         this.still = 0;
-        this.wobble = 26;
+        this.wobble = Math.round(26 * Math.min(2, k));
         for (var i = 0; i < this.marbles.length; i++) {
             var b = this.marbles[i];
-            b.vy -= 380 + this.rng() * 420;
-            b.vx += (this.rng() - 0.5) * 500;
+            b.vy -= (380 + this.rng() * 420) * k;
+            b.vx += (this.rng() - 0.5) * 500 * k;
+        }
+    };
+
+    /* The cup rumbles for a while, tossing the marbles a little all the time. */
+    Sim.prototype.quake = function (seconds) {
+        this.quakeT = Math.max(this.quakeT, Math.round(clamp(num(seconds, 3), 0.2, 60) * 60));
+        this.lidFor(this.quakeT);
+        this.still = 0;
+    };
+
+    Sim.prototype.quakeStep = function () {
+        this.quakeT--;
+        this.still = 0;
+        this.wobble = Math.max(this.wobble, 6);
+        if (this.quakeT % 5 || (this.state !== 'ok' && this.state !== 'smash')) { return; }
+        for (var i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i], f = 1 / Math.sqrt(Math.max(0.5, b.w));
+            if (b.vy < -60) { continue; }  /* already in the air: only the ones on something get jolted */
+            b.vx += (this.rng() - 0.5) * 220 * f;
+            b.vy = -this.upTo(b, (60 + this.rng() * 260) * f);
+        }
+    };
+
+    /* An upward speed no faster than one that just reaches the rim, so a jolt never throws a marble out. */
+    Sim.prototype.upTo = function (b, speed) {
+        var room = b.y - (this.rim + b.r * 1.5), g = GRAVITY * this.o.gravity * this.gScale;
+        if (g <= 0) { return room > 0 ? Math.min(speed, 300) : 0; }
+        return room > 0 ? Math.min(speed, Math.sqrt(2 * g * room)) : 0;
+    };
+
+    /* Every marble jumps up; light ones higher. power 1 is a good hop. */
+    Sim.prototype.launch = function (power) {
+        if (this.state !== 'ok' && this.state !== 'smash') { return; }
+        var k = clamp(num(power, 1), 0.05, 5);
+        for (var i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i], f = (520 + this.rng() * 480) * k / Math.sqrt(Math.max(0.5, b.w));
+            b.vy = -this.upTo(b, f - Math.min(b.vy, 0));
+            b.vx += (this.rng() - 0.5) * 240 * Math.min(k, 1.5);
+        }
+        this.wobble = Math.max(this.wobble, 10);
+        this.lidFor(0);
+        this.still = 0;
+    };
+
+    /* Hold the marbles in for this many ticks, and two seconds more for the ones still in the air. */
+    Sim.prototype.lidFor = function (ticks) { this.lidT = Math.max(this.lidT, ticks + 120); };
+
+    /* Low gravity for a while: the marbles drift up and float back down. */
+    Sim.prototype.float = function (seconds) {
+        this.setGravity(0.12);
+        this.gTimer = Math.round(clamp(num(seconds, 5), 0.2, 120) * 60);
+        this.lidFor(this.gTimer);
+        this.launch(0.3);
+    };
+
+    /* Change gravity; marbles in the air keep the height they were going to reach, so none sails out. */
+    Sim.prototype.setGravity = function (scale) {
+        var k = scale * this.gScale > 0 ? Math.sqrt(scale / this.gScale) : 1;
+        this.gScale = scale;
+        for (var i = 0; i < this.marbles.length; i++) { if (this.marbles[i].vy < 0) { this.marbles[i].vy *= k; } }
+    };
+
+    /* ----- Smashes: a channel point reward breaks the cup with a show -----
+       wreck: a wrecking ball (the reward's icon) swings in from a side and through the cup.
+       hammer: a giant hammer swings down from above onto the rim; the cup squashes, then bursts.
+       lightning: the template darkens, a bolt hits the rim, cracks glow and the glass blows out. */
+
+    var SMASH_STYLES = ['wreck', 'hammer', 'lightning'];
+
+    function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+    function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+    function unit(x, y) { var l = Math.sqrt(x * x + y * y) || 1; return [x / l, y / l]; }
+
+    /* style: one of SMASH_STYLES, anything else picks one. data travels to the 'smash' and 'smashed' events. */
+    Sim.prototype.smash = function (style, data) {
+        if (SMASH_STYLES.indexOf(style) < 0) { style = SMASH_STYLES[Math.floor(this.rng() * SMASH_STYLES.length)]; }
+        this.still = 0;
+        if (this.state !== 'ok' || this.sm) {
+            if (this.waiting.length < 5) { this.waiting.push([style, data]); }
+            return;
+        }
+        this.sm = { style: style, t: 0, at: -1, side: this.rng() < 0.5 ? 1 : -1, data: data || {}, done: false };
+        this.state = 'smash';
+        this.t = 0;
+        this.emit('smash', this.sm);
+    };
+
+    Sim.prototype.slow = function (v) { this.timeScale = this.o.smashSlowmo ? v : 1; };
+
+    Sim.prototype.smashStep = function () {
+        var sm = this.sm;
+        SMASHES[sm.style].call(this, sm, sm.t++);
+        if (sm.done && this.state === 'ok') {
+            this.sm = null;
+            this.tool = null;
+            this.timeScale = 1;
+            this.squash = 0;
+            this.dark = 0;
+            this.crackAmt = 0;
+        }
+    };
+
+    Sim.prototype.smashCrack = function (hit) {
+        this.hit = hit;
+        this.cells = shatter(hit, this.cup.box, clamp(Math.round(this.o.shards), 8, 120), this.rng);
+        this.crackAmt = 0.05;
+        this.emit('crack', { x: hit[0], y: hit[1], smash: true });
+    };
+
+    /* Burst the cup from origin: away from it, with bias of the push along dirFor(x, y). */
+    Sim.prototype.blastFrom = function (origin, force, dirFor, bias, tint) {
+        var rng = this.rng, power = force * this.o.blast, i;
+        this.state = 'boom';
+        this.t = 0;
+        this.big = null;
+        this.blastAt = origin;
+        this.crackAmt = 0;
+        this.flashTint = tint || '';
+        for (i = 0; i < this.marbles.length; i++) {
+            var b = this.marbles[i], dx = b.x - origin[0], dy = b.y - origin[1], d = Math.sqrt(dx * dx + dy * dy) || 1;
+            var f = power * (0.65 + rng() * 0.7) / (1 + d / 900) / Math.sqrt(Math.max(0.5, b.w)), u = dirFor(b.x, b.y);
+            b.vx = (dx / d * (1 - bias) + u[0] * bias) * f;
+            b.vy = (dy / d * (1 - bias) + u[1] * bias) * f - 120;
+        }
+        this.shards = this.cells.map(function (c) {
+            var x = 0, y = 0;
+            c.forEach(function (p) { x += p[0] / c.length; y += p[1] / c.length; });
+            var sx = x - origin[0], sy = y - origin[1], len = Math.sqrt(sx * sx + sy * sy) || 1, u = dirFor(x, y);
+            var f = power * 0.75 * (0.5 + rng() * 0.7);
+            return { cell: c, ox: x, oy: y, x: x, y: y, a: 0, vx: (sx / len * (1 - bias) + u[0] * bias) * f,
+                vy: (sy / len * (1 - bias) + u[1] * bias) * f - 100, va: (rng() - 0.5) * 11 };
+        });
+        this.emit('boom', { x: origin[0], y: origin[1], smash: this.sm ? this.sm.style : '' });
+        this.emit('smashed', this.sm);
+    };
+
+    /* Each runs once a tick with the smash and its tick count. Times are ticks (60 a second). */
+    var SMASHES = {
+        wreck: function (sm, t) {
+            var R = 52, L = 412, sd = sm.side, hitY = this.rim + (this.floor - this.rim) * 0.35;
+            var hitAng = Math.asin(clamp((-this.wide - R) / L, -0.95, 0.95));
+            var pivot = sm.pivot || (sm.pivot = [0, hitY - L * Math.cos(hitAng)]);
+            var start = -1.45, pre = 15, T1 = 33, dt = t - pre, ang;
+            /* Faster and faster into the cup, then straight through at most of its speed and away. */
+            if (dt < 0) { ang = start; } else if (dt < T1) { ang = start + (hitAng - start) * (dt / T1) * (dt / T1); } else {
+                ang = hitAng + 2 * (hitAng - start) / T1 * 0.7 * (dt - T1);
+            }
+            if (dt >= T1 && sm.at < 0) {
+                sm.at = t;
+                this.smashCrack([sd * -this.wide, hitY]);
+                this.crackAmt = 0.4;
+                this.slow(0.125);
+            }
+            if (sm.at >= 0) {
+                var k = t - sm.at;
+                if (k === 1) { this.blastFrom(this.hit, 1500, function () { return unit(sd, -0.35); }, 0.55); }
+                if (k > 3) { this.slow(k < 15 ? 0.125 + (k - 4) / 11 * 0.875 : 1); }
+                if (ang > 1.7) { sm.done = true; }
+            }
+            this.tool = ang <= 1.7 ? { kind: 'wreck', x: pivot[0], y: pivot[1], ang: ang * sd, len: L, r: R } : null;
+        },
+        hammer: function (sm, t) {
+            var HH = 46, L = 210, sd = sm.side, restY = this.rim - HH, G = [0, restY - L], a = 0;
+            if (sm.at < 0) {
+                if (t < 18) { a = 2.1 + (1.15 - 2.1) * easeOut(t / 18); }          // swings into view
+                else if (t < 28) { a = 1.15 + 0.2 * easeInOut((t - 18) / 10); }    // draws back
+                else {                                                              // and comes down
+                    var u = Math.min(1, (t - 28) / 12);
+                    a = 1.35 * (1 - Math.pow(u, 2.5));
+                    if (u >= 1) { sm.at = t; this.smashCrack([0, this.rim + 20]); this.slow(0.175); }
+                }
+            }
+            if (sm.at >= 0) {
+                var k = t - sm.at, rim = this.rim;
+                if (k < 3) { a = 0; this.squash = Math.sin(Math.min(1, (k + 1) / 3) * Math.PI / 2); this.crackAmt = (k + 1) / 3; }
+                if (k === 3) {
+                    this.blastFrom([0, rim + 30], 1650, function (x) { return unit(x >= 0 ? 1 : -1, -0.12); }, 0.65);
+                    this.slow(0.25);
+                }
+                if (k >= 3) {
+                    var v = k - 3;
+                    a = v < 6 ? 0.3 * Math.sin(v / 6 * Math.PI / 2) : 0.3 + 1.9 * easeInOut(Math.min(1, (v - 6) / 36));  // kicks back, swings away
+                    this.squash = Math.max(0, 1 - v / 2);
+                    sm.ring = Math.min(1, v / 14);
+                    if (v === 3) { this.slow(1); }
+                    if (v >= 42) { sm.done = true; }
+                }
+            }
+            this.tool = a < 2.15 ? { kind: 'hammer', x: G[0] + sd * L * Math.sin(a), y: G[1] + L * Math.cos(a), rot: -sd * a, hh: HH } : null;
+        },
+        lightning: function (sm, t) {
+            var sd = sm.side, rim = this.rim, k = t - 28;
+            this.tool = null;
+            if (k < 0) { this.dark = 0.62 * Math.min(1, t / 24); return; }
+            if (k === 0) { sm.at = t; sm.to = [sd * 26, rim + 4]; this.smashCrack(sm.to); this.slow(0.2); }
+            if (k < 7) {
+                this.crackAmt = Math.min(1, (k + 1) / 6);
+                this.dark = 0.62;
+                sm.white = k === 0 ? 1 : (k === 2 ? 0.6 : 0);
+                this.tool = { kind: 'bolt', to: sm.to, top: this.arena.t };
+            }
+            if (k === 7) {
+                sm.white = 0;
+                this.blastFrom([sd * 26, rim + 10], 1500, function (x, y) { return unit(x * 0.6, (y - rim) * 0.25 + 30); }, 0.35, 'blue');
+                this.slow(1);
+            }
+            if (k > 7) {
+                this.dark = Math.max(0, 0.62 - (k - 7) * 0.03);
+                if (!this.dark) { sm.done = true; }
+            }
         }
     };
 
@@ -869,6 +1202,7 @@
     /* Nothing moves and nothing waits: the page can stop drawing until the next drop. */
     Sim.prototype.asleep = function () {
         return this.state === 'ok' && !this.queue.length && this.still >= QUIET_TICKS && this.wobble <= 0 &&
+            !this.sm && !this.waiting.length && this.quakeT <= 0 && this.gTimer <= 0 &&
             !(this.fullTicks > 0 && !this.isFull) && !(this.goalTicks > 0 && !this.goalDone);
     };
 
@@ -877,13 +1211,31 @@
         if (this.asleep()) { return false; }
         this.t++;
         if (this.wobble > 0) { this.wobble--; }
+        if (this.quakeT > 0) { this.quakeStep(); }
+        if (this.lidT > 0) { this.lidT--; }
+        if (this.gTimer > 0 && --this.gTimer === 0) { this.setGravity(1); }
+        if (this.sm) {
+            this.smashStep();
+        } else if (this.waiting.length && this.state === 'ok') {
+            var next = this.waiting.shift();
+            this.smash(next[0], next[1]);
+        }
         this.feed();
+        this.bounced = [];
         this.step();
+        /* Told after the step: what a bounce does may add or take away marbles. */
+        for (var h = 0; h < this.bounced.length; h++) {
+            if (this.bounced.indexOf(this.bounced[h]) === h) { this.emit('bounce', this.bounced[h]); }
+        }
         var B = this.marbles, fast = 0, i;
         for (i = 0; i < B.length; i++) {
             var v = B[i].vx * B[i].vx + B[i].vy * B[i].vy;
             if (v > fast) { fast = v; }
             if (B[i].grow) { this.growMarble(B[i]); fast = Infinity; }
+            if (B[i].fx && B[i].hit && !B[i].rested) {
+                B[i].calm = v < 120 ? (B[i].calm || 0) + 1 : 0;
+                if (B[i].calm >= 20) { B[i].rested = true; this.emit('rest', B[i]); }
+            }
         }
         if (fast > 36) { this.still = 0; } else { this.still++; }
         if (this.state === 'ok') { this.checkHits(); }
@@ -908,6 +1260,7 @@
             if (b.hit || !b.touch) { continue; }
             b.hit = true;
             this.emit('land', b);
+            this.thud(b, b.speed || 0);
             if (!o.breakOn || b.re) { continue; }
             var impact = b.w * Math.max(700, b.speed || 0) / 1000;
             var breaks = b.breaks ? b.force || this.fill() >= o.minFill
@@ -1051,7 +1404,7 @@
             for (j = i + 1; j < I.length; j++) {
                 var b = B[I[j]];
                 if (b.x - b.r > far) { break; }
-                if (Math.abs(b.y - a.y) < a.r + b.r + 24) { P.push(I[i], I[j]); }
+                if (Math.abs(b.y - a.y) < a.r + b.r + 24 && !a.ghost && !b.ghost) { P.push(I[i], I[j]); }
             }
         }
     };
@@ -1067,17 +1420,17 @@
         }
         /* Slow piles need fewer steps; fast marbles need more to never skip through the glass. */
         var subs = fastest < 40000 ? 2 : (fastest < 490000 ? 3 : 4);
-        var dt = 1 / 60 / subs, gdt = GRAVITY * o.gravity * dt;
+        var dt = 1 / 60 / subs, gdt = GRAVITY * o.gravity * this.gScale * dt;
         var slowGrip = 1 - 0.12 * o.friction, fastGrip = 1 - 0.008 * o.friction;
         this.findPairs();
-        var P = this.pairs, segs = this.segs, wide = this.wide, rim = this.rim, floor = this.floor;
+        var P = this.pairs, segs = this.segs, wide = this.wide, rim = this.rim, floor = this.floor, lid = this.lidT > 0;
         for (s = 0; s < subs; s++) {
             var hits = null;
             for (i = 0; i < n; i++) {
                 var m = B[i];
                 m.nx = 0; m.ny = 0;
                 m.ux = m.vx; m.uy = m.vy;
-                m.vy += gdt;
+                m.vy += m.g === undefined ? gdt : gdt * (m.g < 0 && !m.incup ? 1 : m.g);
                 m.px = m.x; m.py = m.y;
                 m.x += m.vx * dt;
                 m.y += m.vy * dt;
@@ -1114,6 +1467,11 @@
                         c.y += wy * (lim - wd);
                         if (!c.nx && !c.ny) { c.nx = wx; c.ny = wy; if (!c.hit) { this.touch(c); } }
                     }
+                    if (c.y - c.r > rim) { c.incup = true; }
+                    if ((lid || c.g < 0) && c.incup && c.y - c.r < rim) {
+                        c.y = rim + c.r;
+                        if (!c.nx && !c.ny) { c.nx = 0; c.ny = 1; }
+                    }
                 }
             }
             for (i = 0; i < n; i++) { this.settle(B[i], dt, slowGrip, fastGrip); }
@@ -1137,8 +1495,10 @@
         b.vy = (b.y - b.py) / dt * 0.998;
         if (b.nx || b.ny) {
             var nx = b.nx, ny = b.ny;
-            var e = Math.min(0.85, this.o.bounce * (b.w >= 8 ? this.o.heavyBounce : 1));
+            var e = this.bounceOf(b);
             var into = b.ux * nx + b.uy * ny, out = b.vx * nx + b.vy * ny;
+            if (into < -400 && b.hit && b.w > 1.2) { this.thud(b, -into); }
+            if (b.fx && b.hit && into < -250) { this.bounced.push(b); }
             if (into < -90) {
                 var add = -e * into - out;
                 if (add > 0) { b.vx += nx * add; b.vy += ny * add; }
@@ -1155,13 +1515,14 @@
     };
 
     Sim.prototype.rebound = function (hits) {
-        var e = Math.min(0.85, this.o.bounce) * 0.6;
         for (var i = 0; i < hits.length; i++) {
             var a = hits[i][0], b = hits[i][1], nx = hits[i][2], ny = hits[i][3], v = hits[i][4];
+            var e = (this.bounceOf(a) + this.bounceOf(b)) / 2 * 0.6;
             var wa = 1 / a.w, wb = 1 / b.w;
             var rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
             var j = (-e * v - rel) / (wa + wb);
             if (j <= 0) { continue; }
+            if (v < -250) { if (a.fx && a.hit) { this.bounced.push(a); } if (b.fx && b.hit) { this.bounced.push(b); } }
             a.vx -= nx * j * wa; a.vy -= ny * j * wa;
             b.vx += nx * j * wb; b.vy += ny * j * wb;
         }
@@ -1584,10 +1945,11 @@
     }
 
     /* Built-in sounds, made on the spot: a clink, and glass breaking. */
+    /* heavy: -1 (lightest, a high tink) to 1 (heaviest, a low clunk). */
     function clink(volume, heavy) {
-        var ctx = audioContext();
+        var ctx = audioContext(), h = typeof heavy === 'number' ? heavy : (heavy ? 1 : 0);
         if (!ctx) { return; }
-        ping(ctx, ctx.currentTime, (heavy ? 900 : 1900) + Math.random() * 600, 0.12, 0.35 * volume / 100);
+        ping(ctx, ctx.currentTime, 1900 - h * (h > 0 ? 1000 : 700) + Math.random() * 600, 0.12 + Math.max(0, h) * 0.1, 0.35 * volume / 100);
     }
 
     function crash(volume) {
@@ -1611,6 +1973,63 @@
     /* ----- The block ----- */
 
     /* The stock template's cup block. Marble sizes are set for a cup drawn this big. */
+    /* A giant hammer: head centered on (x, y), handle straight up from it, turned by rot. Cup units. */
+    function drawHammer(c, tool) {
+        var hh = tool.hh, hw = 100;
+        c.translate(tool.x, tool.y);
+        c.rotate(tool.rot);
+        function box(x0, y0, x1, y1, fill, line) {
+            c.beginPath();
+            c.rect(x0, y0, x1 - x0, y1 - y0);
+            c.fillStyle = fill;
+            c.fill();
+            if (line) { c.lineWidth = line[1]; c.strokeStyle = line[0]; c.stroke(); }
+        }
+        box(-11, -330, 11, -hh + 4, '#926034', ['#5a381c', 2]);   // handle
+        box(-14, -330, 14, -250, '#cd3434');                       // grip
+        box(-hw, -hh, hw, hh, '#484e5e', ['#1c1e26', 4]);          // head
+        box(-hw, -hh, -hw + 16, hh, '#9ea6b8');                    // end bands
+        box(hw - 16, -hh, hw, hh, '#9ea6b8');
+        box(-hw + 24, -hh + 8, hw - 24, -hh + 18, '#7a8294');     // shine
+        box(-hw + 4, hh - 10, hw - 4, hh, '#2c303a');              // face
+    }
+
+    /* A jagged bolt from the top of the template to the hit, new every few frames. */
+    function drawBolt(c, tool, seed) {
+        var rng = makeRng(seed * 7919 + 13), to = tool.to, top = tool.top - 20, x = to[0] + (rng() - 0.5) * 180, steps = 11, pts = [[x, top]], i;
+        for (i = 1; i <= steps; i++) {
+            var t = i / steps;
+            pts.push([x + (to[0] - x) * t + (i < steps ? (rng() - 0.5) * 52 : 0), top + (to[1] - top) * t]);
+        }
+        var branches = [];
+        for (i = 0; i < 3; i++) {
+            var at = pts[2 + Math.floor(rng() * (steps - 4))], bx = at[0], by = at[1], br = [[bx, by]];
+            for (var j = 0; j < 4; j++) {
+                bx += (rng() - 0.5) * 68 + (rng() > 0.5 ? 18 : -18);
+                by += 14 + rng() * 16;
+                br.push([bx, by]);
+            }
+            branches.push(br);
+        }
+        function path(P) { c.beginPath(); P.forEach(function (p, n) { if (n) { c.lineTo(p[0], p[1]); } else { c.moveTo(p[0], p[1]); } }); }
+        c.lineJoin = 'round';
+        c.shadowColor = 'rgba(120,190,255,1)';
+        c.shadowBlur = 24;
+        c.strokeStyle = 'rgba(160,210,255,.85)';
+        c.lineWidth = 12;
+        path(pts);
+        c.stroke();
+        c.lineWidth = 5;
+        branches.forEach(function (b) { path(b); c.stroke(); });
+        c.shadowBlur = 6;
+        c.strokeStyle = '#f0f8ff';
+        c.lineWidth = 4;
+        path(pts);
+        c.stroke();
+        c.lineWidth = 2;
+        branches.forEach(function (b) { path(b); c.stroke(); });
+    }
+
     var STOCK_W = 480, STOCK_H = 630;
 
     /* How many pixels one cup unit is when the block has its stock size. */
@@ -1654,6 +2073,14 @@
         '  10% { opacity: 1; transform: translate(0, 0); } 15% { transform: translate(calc(var(--mx) * -.7em), calc(var(--my) * -.7em)); }',
         '  20% { transform: translate(0, 0); } 24% { transform: translate(calc(var(--mx) * -.25em), calc(var(--my) * -.25em)); }',
         '  28% { transform: translate(0, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }',
+        '.spore-hc-stamp { position: absolute; transform: translate(-50%, -50%) rotate(-8deg); padding: .28em .55em .3em; border: .11em solid #fff;',
+        '  border-radius: .25em; background: #b91c1c; color: #fff; font-family: Impact, "Arial Black", Arial, sans-serif; letter-spacing: .02em;',
+        '  white-space: nowrap; line-height: 1; text-shadow: 0 .06em 0 rgba(60,0,0,.9); box-shadow: 0 .12em .5em rgba(0,0,0,.55);',
+        '  pointer-events: none; animation: spore-hc-stamp 2.6s ease-out both; }',
+        '@keyframes spore-hc-stamp { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(2.4); }',
+        '  13% { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(.94); } 19% { transform: translate(-50%, -50%) rotate(-8deg) scale(1.05); }',
+        '  25% { transform: translate(-50%, -50%) rotate(-8deg) scale(1); } 82% { opacity: 1; }',
+        '  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(1); } }',
         '.spore-hc-counts { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; white-space: nowrap; line-height: 1.3;',
         '  text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); pointer-events: none; }'
     ].join('\n');
@@ -1684,6 +2111,8 @@
         this.seenIds = [];
         this.recent = {};
         this.recentIds = [];
+        this.rewardAt = {};
+        this.slowUntil = 0;
         this.sparks = [];
         this.movers = [];
         this.flash = 0;
@@ -1762,16 +2191,21 @@
             cup: this.cup,
             arena: { l: -this.X / s, r: (L.W - this.X) / s, t: -this.Y / s, b: (L.H - this.Y) / s },
             gravity: clamp(cfg.hc_gravity, 10, 400) / 100, bounce: clamp(cfg.hc_bounce, 0, 0.85),
-            heavyBounce: clamp(cfg.hc_heavy_bounce, 0, 3), friction: clamp(cfg.hc_friction, 0, 100) / 100,
+            bounceLight: clamp(cfg.hc_bounce_light, 0, 3), bounceHeavy: clamp(cfg.hc_bounce_heavy, 0, 3),
+            weightLight: clamp(cfg.hc_weight_light, 0.05, 0.99), weightHeavy: clamp(cfg.hc_weight_heavy, 1.1, 500),
+            impact: clamp(cfg.hc_impact, 0, 300) / 100, impactShake: cfg.hc_impact_shake,
+            friction: clamp(cfg.hc_friction, 0, 100) / 100,
             wallBounce: clamp(cfg.hc_wall_bounce, 0, 0.95), sideWalls: cfg.hc_side_walls, topWall: cfg.hc_top_wall,
             dropFrom: cfg.hc_drop_from, gapTicks: Math.round(clamp(cfg.hc_drop_gap, 0, 10000) / TICK_MS),
             full: cfg.hc_full, maxMarbles: Math.round(clamp(cfg.hc_max_marbles, 1, 400)),
             breakOn: cfg.hc_break, breakBy: cfg.hc_break_by, breakStrength: Math.max(1, cfg.hc_break_strength),
             minFill: clamp(cfg.hc_break_min_fill, 0, 100) / 100, blast: clamp(cfg.hc_blast, 10, 300) / 100,
             shards: cfg.hc_shards, after: cfg.hc_after, goal: cfg.hc_goal,
-            goalHeight: clamp(cfg.hc_goal_height, 5, 100) / 100, goalThen: cfg.hc_goal_then,
+            goalHeight: clamp(cfg.hc_goal_height, 5, 100) / 100, goalThen: cfg.hc_goal_then, smashSlowmo: cfg.hc_smash_slowmo,
             rng: this.env.rng, on: function (type, data) { self.simEvent(type, data); }
         });
+        var Mods = root.SporeHypeCupMods;
+        this.mods = Mods && Mods.parse(cfg.hc_mods).length ? Mods.attach(this, INNER) : null;
         this.paintCup();
         this.updateCounts();
     };
@@ -1908,17 +2342,35 @@
         return false;
     };
 
-    /* One alert. Returns how many marbles it dropped. */
+    Cup.prototype.keep = function (ev, count) {
+        if (!ev.id) { return; }
+        this.recent[ev.id] = { ev: ev, count: count };
+        this.recentIds.push(ev.id);
+        if (this.recentIds.length > 60) { delete this.recent[this.recentIds.shift()]; }
+    };
+
+    /* One alert. Returns how many marbles it dropped. A channel point reward in Channel point
+       actions does its action first, and drops its marble too only when that row says so. */
     Cup.prototype.drop = function (payload) {
-        var ev = readEvent(payload), self = this;
-        if (!eventAllowed(ev, this.cfg) || this.remember(ev.id)) { return 0; }
-        var list = marblesFor(ev, this.cfg);
-        if (!list.length) { return 0; }
-        if (ev.id) {
-            this.recent[ev.id] = { ev: ev, count: list.length };
-            this.recentIds.push(ev.id);
-            if (this.recentIds.length > 60) { delete this.recent[this.recentIds.shift()]; }
+        var ev = readEvent(payload), self = this, cfg = this.cfg;
+        if (!ev) { return 0; }
+        if (this.mods) { this.mods.note(ev); }
+        var reward = matchReward(ev, cfg);
+        if ((!reward && !eventAllowed(ev, cfg)) || this.remember(ev.id)) { return 0; }
+        if (reward) {
+            this.keep(ev, 0);
+            this.useReward(reward, ev);
+            if (!reward.drop || !eventAllowed(ev, cfg)) { return 0; }
         }
+        return this.queueAll(ev, marblesFor(ev, cfg), -1);
+    };
+
+    /* The alert's marbles, with what the modifiers do to them (only: one modifier, conditions or not). */
+    Cup.prototype.queueAll = function (ev, list, only) {
+        var self = this;
+        if (this.mods) { list = this.mods.onDrop(ev, list, only); }
+        if (!list.length) { return 0; }
+        this.keep(ev, list.length);
         pictureFor(list[0].art);
         list.forEach(function (m, i) {
             self.queueMarble(m, i === 0 && self.cfg.hc_popup ? popupText(ev, self.cfg, true) : '');
@@ -1927,11 +2379,41 @@
         return list.length;
     };
 
+    /* One marble with one modifier on it, whatever its conditions: the preview's Test button, or a
+       reward set to Run a modifier (by name). */
+    Cup.prototype.dropWithMod = function (ev, index) {
+        if (!this.mods || !ev || !this.mods.list[index]) { return 0; }
+        var on = {};
+        on['hc_' + ev.kind + '_on'] = true;
+        on['hc_from_' + ev.platform] = true;
+        var list = marblesFor(ev, Object.assign({}, this.cfg, on)).slice(0, 1);
+        if (!list.length) {
+            list = [{ size: Math.max(this.cfg.hc_min_size, 70), weight: 2, art: serviceArt(ev), tier: ev.tier || 1, tag: '', id: ev.id, kind: ev.kind }];
+        }
+        list[0].breaks = false;
+        return this.queueAll(ev, list, index);
+    };
+
+    Cup.prototype.testMod = function (index) {
+        var M = root.SporeHypeCupMods, mod = this.mods && this.mods.list[num(index, -1)];
+        if (!mod) { return 0; }
+        var payload = M.sampleEvent(mod);
+        payload.alert_id = 'mod-test-' + Date.now() + '-' + Math.round(Math.random() * 1e6);
+        return this.dropWithMod(readEvent(payload), num(index, -1));
+    };
+
+    Cup.prototype.runMod = function (name, ev) {
+        if (!this.mods) { return 0; }
+        var want = String(name || '').trim().toLowerCase(), at = -1;
+        this.mods.list.forEach(function (m, i) { if (at < 0 && m.name.trim().toLowerCase() === want) { at = i; } });
+        return at < 0 ? 0 : this.dropWithMod(ev, at);
+    };
+
     Cup.prototype.queueMarble = function (m, popup, first) {
-        this.sim.add({
+        this.sim.add(Object.assign({
             r: this.radius(m.size), w: m.weight, art: m.art, tier: m.tier || 1, tag: m.tag || '', breaks: !!m.breaks,
             force: !!m.force, pour: !!m.pour, id: m.id || '', popup: popup || '', at: Date.now()
-        }, first);
+        }, m.extra || null), first);
     };
 
     /* Twitch tells how many months a gift bomb paid for after its alert: resize or add marbles. */
@@ -1947,6 +2429,7 @@
             var r = Math.min(self.radius(list[0].size), self.sim.maxRadius());
             if (b.born && r > b.r) { b.grow = r; } else { b.r = r; }
             b.w = list[0].weight;
+            b.e = undefined;
             b.tag = list[0].tag;
         });
         list.slice(known.count).forEach(function (m) { m.breaks = false; self.queueMarble(m, ''); });
@@ -1967,7 +2450,41 @@
     };
 
     Cup.prototype.empty = function () { this.sim.queue = []; this.sim.empty(); this.wake(); };
-    Cup.prototype.shake = function () { this.sim.shake(); this.wake(); };
+    Cup.prototype.shake = function (strength) { this.sim.shake(strength); this.wake(); };
+
+    /* A redemption of a reward in Channel point actions: its action, unless it is cooling down. */
+    Cup.prototype.useReward = function (row, ev) {
+        var now = Date.now(), cfg = this.cfg, user = ev.user || (ev.anonymous ? 'Anonymous' : '');
+        if (row.cooldown > 0 && now - (this.rewardAt[row.i] || -Infinity) < row.cooldown * 1000) { return false; }
+        this.rewardAt[row.i] = now;
+        if (cfg.hc_popup && cfg.hc_reward_text) { this.popup(fillIn(cfg.hc_reward_text, user, ev.reward.title)); }
+        this.send('cup_reward_used', { reward: ev.reward.title, action: row.action, username: user });
+        this.act(row.action, { amount: row.amount, option: row.option, style: row.option, user: user, reward: ev.reward.title, ev: ev });
+        return true;
+    };
+
+    /*
+     * One of the cup's actions, from a reward, a rule or the preview. o: {amount, style, option,
+     * user, reward, ev}. amount: shake strength, quake / float / slowmo seconds, drop count, launch %.
+     */
+    Cup.prototype.act = function (action, o) {
+        o = o || {};
+        var n = num(o.amount, 0);
+        switch (action) {
+        case 'shake': this.sim.shake(n > 0 ? n : 1); break;
+        case 'quake': this.sim.quake(n > 0 ? n : 3); break;
+        case 'smash': this.sim.smash(o.style, { user: o.user || '', reward: o.reward || '', ev: o.ev || null }); break;
+        case 'empty': this.empty(); return;
+        case 'drop': this.fill(n > 0 ? n : 30); return;
+        case 'launch': this.sim.launch(n > 0 ? n / 100 : 1); break;
+        case 'float': this.sim.float(n > 0 ? n : 5); break;
+        case 'slowmo': this.slowUntil = Date.now() + (n > 0 ? clamp(n, 0.5, 60) : 3) * 1000; break;
+        case 'break': this.breakNow(); return;
+        case 'mod': this.runMod(o.option, o.ev || readEvent({ type: 'points', username: o.user || '', alert_name: o.reward || '' })); break;
+        default: return;
+        }
+        this.wake();
+    };
 
     /* Small mixed marbles, to see a full cup (a rule or the preview's Fill button). */
     Cup.prototype.fill = function (count) {
@@ -1999,6 +2516,7 @@
     Cup.prototype.simEvent = function (type, d) {
         var cfg = this.cfg, self = this;
         if (this.env.still) { return; }
+        if (this.mods) { this.mods.event(type, d); }
         if (type === 'spawn') {
             if (!d.re) { this.stats.total++; }
             if (d.popup) { this.popup(d.popup); }
@@ -2006,8 +2524,13 @@
             var now = Date.now();
             if (cfg.hc_drop_sound && now - (this.clinked || 0) > 70) {
                 this.clinked = now;
-                if (cfg.hc_drop_file) { playFile(cfg.hc_drop_file, cfg.hc_drop_volume); } else { clink(cfg.hc_drop_volume, d.w >= 8); }
+                if (cfg.hc_drop_file) { playFile(cfg.hc_drop_file, cfg.hc_drop_volume); } else { clink(cfg.hc_drop_volume, this.sim.heaviness(d.w)); }
             }
+        } else if (type === 'smashed') {
+            this.stampFor(d);
+            this.send('cup_smashed', { style: d ? d.style : '', username: d && d.data ? d.data.user : '' });
+        } else if (type === 'thud') {
+            if (cfg.hc_impact_dust) { this.dust(d.x, d.y, d.power); }
         } else if (type === 'boom') {
             this.stats.broken++;
             this.cut();
@@ -2032,6 +2555,23 @@
     };
 
     Cup.prototype.send = function (event, data) { if (this.env.emit) { this.env.emit(event, data); } };
+
+    /* "SMASHED BY ..." slammed onto the middle of the cup, wherever the cup is. */
+    Cup.prototype.stampFor = function (sm) {
+        var cfg = this.cfg, data = (sm && sm.data) || {};
+        if (!cfg.hc_smash_stamp || this.env.still || !this.el.ownerDocument) { return; }
+        var text = fillIn(cfg.hc_smash_text, data.user, data.reward);
+        if (!text) { return; }
+        var doc = this.el.ownerDocument, node = doc.createElement('div'), half = this.cup.half, k = this.s / this.unit;
+        node.className = 'spore-hc-stamp';
+        node.textContent = text;
+        node.style.left = (this.X - this.L.x) + 'px';
+        node.style.top = (this.Y + this.s * (half[0][1] + half[half.length - 1][1]) / 2 - this.L.y) + 'px';
+        node.style.fontSize = Math.round(46 * k * 100) / 100 + 'px';
+        if (cfg.hc_smash_color) { node.style.background = cfg.hc_smash_color; }
+        this.el.appendChild(node);
+        setTimeout(function () { if (node.parentNode) { node.parentNode.removeChild(node); } }, 2700);
+    };
 
     Cup.prototype.popup = function (text) {
         var host = this.popups, seconds = clamp(this.cfg.hc_popup_seconds, 0.5, 30);
@@ -2081,6 +2621,19 @@
         if (this.counts.textContent !== text) { this.counts.textContent = text; }
     };
 
+    /* A puff of dust where a heavy marble lands, rolling out along the floor. */
+    Cup.prototype.dust = function (x, y, power) {
+        var n = Math.round(clamp(4 + power * 5, 4, 16));
+        for (var i = 0; i < n; i++) {
+            var side = i % 2 ? 1 : -1;
+            this.sparks.push({
+                k: 'dust', x: x + side * Math.random() * 10, y: y - 4, vx: side * (120 + Math.random() * 260) * Math.min(2, 0.6 + power * 0.5),
+                vy: -40 - Math.random() * 120, a: 0, r: 5 + Math.random() * 6, life: 26 + Math.random() * 18, max: 44, c: 'rgba(230,225,215,'
+            });
+        }
+        this.wake();
+    };
+
     Cup.prototype.party = function () {
         var colors = ['#f472b6', '#facc15', '#4ade80', '#60a5fa', '#c084fc'];
         for (var i = 0; i < 70; i++) {
@@ -2113,7 +2666,7 @@
             this.raf = root.requestAnimationFrame(function (t) { self.frame(t); });
             return;
         }
-        this.owed += this.last ? Math.min(100, now - this.last) : TICK_MS;
+        this.owed += (this.last ? Math.min(100, now - this.last) : TICK_MS) * this.speed();
         this.last = now;
         var ran = 0, busy = true;
         while (this.owed > TICK_MS - 1 && ran < 4) {
@@ -2122,7 +2675,7 @@
             busy = this.tick();
         }
         if (ran === 4) { this.owed = 0; } // a slow computer slows the cup down instead of piling up work
-        if (ran) { this.draw(); }
+        if (ran || this.sim.sm) { this.draw(); }  // the bolt flickers even between slow ticks
         if (busy) {
             this.raf = root.requestAnimationFrame(function (t) { self.frame(t); });
         } else {
@@ -2131,11 +2684,16 @@
     };
 
     Cup.prototype.tick = function () {
-        var moved = this.sim.tick(), i;
+        var moved = this.sim.tick(), i, mods = this.mods;
+        if (mods && mods.tick()) { moved = true; }
         if (this.sim.state === 'boom') { this.flash++; }
         for (i = this.sparks.length - 1; i >= 0; i--) {
             var p = this.sparks[i];
-            p.vy += 1000 / 60;
+            if (p.k && p.k !== 'dust') {
+                if (!mods || !mods.stepParticle(p, this.sparks)) { this.sparks.splice(i, 1); }
+                continue;
+            }
+            if (p.k === 'dust') { p.vx *= 0.9; p.vy = p.vy * 0.9 - 4; p.r += 0.6; } else { p.vy += 1000 / 60; }
             p.x += p.vx / 60;
             p.y += p.vy / 60;
             p.a += 0.15;
@@ -2143,6 +2701,9 @@
         }
         return moved || this.sparks.length > 0;
     };
+
+    /* Slow motion: a smash's own, times Slow motion from a reward. */
+    Cup.prototype.speed = function () { return this.sim.timeScale * (Date.now() < this.slowUntil ? 0.35 : 1); };
 
     Cup.prototype.rest = function () {
         this.draw();
@@ -2215,30 +2776,46 @@
             dy = (Math.random() - 0.5) * (22 - sim.t) * 0.5;
         }
         if (sim.wobble > 0) { dx += Math.sin(sim.wobble * 1.3) * sim.wobble * 0.28; }
+        if (sim.quakeT > 0) { dy += (Math.random() - 0.5) * 6; }
         var at = this.cupAt, hasCup = state !== 'boom';
         var x0 = at[0], y0 = at[1] + Math.min(0, sim.cupY), x1 = at[0] + at[2], y1 = at[1] + at[3];
-        function base(g) { g.setTransform(k, 0, 0, k, ox + dx * k, oy + dy * k); }
+        /* A hammer squashes the cup and what is in it toward its floor. */
+        var sx = 1 + 0.14 * sim.squash, sy = 1 - 0.2 * sim.squash, fy = sim.floor;
+        function base(g) { g.setTransform(k * sx, 0, 0, k * sy, ox + dx * k, oy + (fy * (1 - sy) + dy) * k); }
+        function plain(g) { g.setTransform(k, 0, 0, k, ox + dx * k, oy + dy * k); }
         function reach(x, y, r) {
             if (x - r < x0) { x0 = x - r; } if (x + r > x1) { x1 = x + r; }
             if (y - r < y0) { y0 = y - r; } if (y + r > y1) { y1 = y + r; }
         }
+        /* A smash draws over the whole template (the ball swings in from its edge, the sky darkens). */
+        var whole = !!sim.sm || sim.dark > 0;
+        if (sim.dark > 0) {
+            c.setTransform(1, 0, 0, 1, 0, 0);
+            c.fillStyle = 'rgba(0,0,12,' + sim.dark.toFixed(3) + ')';
+            c.fillRect(0, 0, W, H);
+        }
         base(c);
         if (hasCup) { c.drawImage(this.cupBack, at[0], at[1] + sim.cupY, at[2], at[3]); }
         if (this.cfg.hc_break_flash && state === 'boom' && sim.t < 16) {
-            var p = sim.blastAt, al = 1 - sim.t / 16, g = c.createRadialGradient(p[0], p[1], 5, p[0], p[1], 210);
-            g.addColorStop(0, 'rgba(255,250,215,' + al * 0.95 + ')');
-            g.addColorStop(0.35, 'rgba(255,205,90,' + al * 0.5 + ')');
-            g.addColorStop(1, 'rgba(255,170,60,0)');
+            var p = sim.blastAt, al = 1 - sim.t / 16, g = c.createRadialGradient(p[0], p[1], 5, p[0], p[1], 210), blue = sim.flashTint === 'blue';
+            plain(c);
+            g.addColorStop(0, blue ? 'rgba(235,245,255,' + al * 0.95 + ')' : 'rgba(255,250,215,' + al * 0.95 + ')');
+            g.addColorStop(0.35, blue ? 'rgba(120,190,255,' + al * 0.5 + ')' : 'rgba(255,205,90,' + al * 0.5 + ')');
+            g.addColorStop(1, blue ? 'rgba(80,150,255,0)' : 'rgba(255,170,60,0)');
             c.fillStyle = g;
             c.fillRect(p[0] - 215, p[1] - 215, 430, 430);
             reach(p[0], p[1], 216);
         }
-        var glass = this.cfg.hc_look === 'glass', movers = 0;
+        var glass = this.cfg.hc_look === 'glass', movers = 0, mods = this.mods;
+        var view = mods ? { ox: ox, oy: oy, k: k, sx: sx, sy: sy, fy: fy, dx: dx, dy: dy, reach: reach } : null;
+        if (mods) { mods.drawUnder(c, view); }
         sim.marbles.forEach(function (b) {
-            var sp = self.spriteFor(b), R = b.r, half = R * (sp.R + 2) / sp.R;
-            var cos = Math.cos(b.a) * k, sin = Math.sin(b.a) * k, mx = ox + (b.x + dx) * k, my = oy + (b.y + dy) * k;
+            var sp = self.spriteFor(b), R = b.r, half = R * (sp.R + 2) / sp.R, look = b.look;
+            var cos = Math.cos(b.a) * k, sin = Math.sin(b.a) * k, mx = ox + (b.x * sx + dx) * k, my = oy + (fy + (b.y - fy) * sy + dy) * k;
             reach(b.x, b.y, R * 1.35 + 2);
-            if (self.moving && movers < 40 && self.animate(b, sp, movers)) { movers++; } else {
+            if (look && mods.drawMarble(c, b, sp, mx, my, k, half)) {
+                /* drawn its own way: hidden, see-through, recolored */
+            } else if (self.moving && movers < 40 && self.animate(b, sp, movers)) { movers++; } else {
                 c.setTransform(cos, sin, -sin, cos, mx, my);
                 c.drawImage(sp.img, -half, -half, half * 2, half * 2);
             }
@@ -2257,9 +2834,24 @@
         base(f);
         if (hasCup) { f.drawImage(this.cupFront, at[0], at[1] + sim.cupY, at[2], at[3]); }
         if (this.cfg.hc_goal && hasCup && sim.cupY === 0) { this.drawGoal(f, reach); }
-        if (state === 'crack') { this.drawCracks(f); }
+        if (state === 'crack') { this.drawCracks(f, 40 + sim.t * 30, false); }
+        if (state === 'smash' && sim.crackAmt > 0) { this.drawCracks(f, 40 + sim.crackAmt * 330, !!sim.sm && sim.sm.style === 'lightning'); }
+        if (state === 'ok' && mods && mods.cracked > 0 && sim.cells) { this.drawCracks(f, 30 + mods.cracked * 330, false); }
         if (state === 'boom') { this.drawShards(f, base, reach); }
+        if (sim.sm) { this.drawSmash(f, plain); }
+        if (mods) { mods.drawOver(f, view); }
         this.sparks.forEach(function (s) {
+            if (s.k && s.k !== 'dust') { if (mods) { mods.drawParticle(f, s, view); } return; }
+            if (s.k === 'dust') {
+                f.setTransform(k, 0, 0, k, ox + s.x * k, oy + s.y * k);
+                f.globalAlpha = 1;
+                f.fillStyle = s.c + (0.32 * s.life / s.max).toFixed(3) + ')';
+                f.beginPath();
+                f.arc(0, 0, s.r, 0, 7);
+                f.fill();
+                reach(s.x, s.y, s.r + 2);
+                return;
+            }
             f.setTransform(Math.cos(s.a) * k, Math.sin(s.a) * k, -Math.sin(s.a) * k, Math.cos(s.a) * k, ox + s.x * k, oy + s.y * k);
             f.globalAlpha = Math.min(1, s.life / 25);
             f.fillStyle = s.c;
@@ -2267,6 +2859,12 @@
             reach(s.x, s.y, 8);
         });
         f.globalAlpha = 1;
+        if (sim.sm && sim.sm.white) {
+            f.setTransform(1, 0, 0, 1, 0, 0);
+            f.fillStyle = 'rgba(235,245,255,' + (0.78 * sim.sm.white).toFixed(3) + ')';
+            f.fillRect(0, 0, W, H);
+        }
+        if (whole) { this.painted = [0, 0, W, H]; return; }
         var m = 4 + 14 * this.dpr; // room for the shake
         this.painted = [Math.max(0, Math.floor(ox + x0 * k - m)), Math.max(0, Math.floor(oy + y0 * k - m)),
             Math.min(W, Math.ceil(ox + x1 * k + m)), Math.min(H, Math.ceil(oy + y1 * k + m))];
@@ -2335,24 +2933,95 @@
         c.restore();
     };
 
-    Cup.prototype.drawCracks = function (c) {
+    /* r: how far the cracks reach from the hit. hot: white-hot cracks with an orange and blue glow. */
+    Cup.prototype.drawCracks = function (c, r, hot) {
         var sim = this.sim;
         c.save();
         smoothPath(c, cupOutline(this.cup.half));
         c.closePath();
         c.clip();
         c.beginPath();
-        c.arc(sim.hit[0], sim.hit[1] + 40, 40 + sim.t * 30, 0, 7);
+        c.arc(sim.hit[0], sim.hit[1] + 40, r, 0, 7);
         c.clip();
         c.beginPath();
         sim.cells.forEach(function (P) {
             P.forEach(function (p, i) { if (i) { c.lineTo(p[0], p[1]); } else { c.moveTo(p[0], p[1]); } });
             c.closePath();
         });
+        if (hot) {
+            c.shadowColor = 'rgba(255,160,50,.95)';
+            c.shadowBlur = 18 * this.dpr;
+            c.lineWidth = 4;
+            c.strokeStyle = 'rgba(255,190,90,.9)';
+            c.stroke();
+            c.shadowColor = 'rgba(120,190,255,.9)';
+        }
         c.lineWidth = 2.6;
         c.strokeStyle = 'rgba(255,255,255,.95)';
         c.stroke();
         c.restore();
+    };
+
+    /* The wrecking ball, hammer or bolt, and the hammer's shockwave. plain: cup units, unsquashed. */
+    Cup.prototype.drawSmash = function (c, plain) {
+        var sim = this.sim, sm = sim.sm, tool = sim.tool;
+        plain(c);
+        if (sm.ring !== undefined && sm.ring < 1) {
+            var r = sm.ring;
+            c.beginPath();
+            c.ellipse(0, sim.floor, 60 + 420 * r, 14 + 60 * r, 0, 0, 7);
+            c.lineWidth = 6;
+            c.strokeStyle = 'rgba(255,240,200,' + (0.85 * (1 - r)).toFixed(3) + ')';
+            c.stroke();
+        }
+        if (!tool) { return; }
+        c.save();
+        if (tool.kind === 'wreck') { this.drawWreck(c, tool, sm); }
+        if (tool.kind === 'hammer') { drawHammer(c, tool); }
+        if (tool.kind === 'bolt') { drawBolt(c, tool, Math.floor(Date.now() / 70)); }
+        c.restore();
+    };
+
+    Cup.prototype.drawWreck = function (c, tool, sm) {
+        var bx = tool.x + tool.len * Math.sin(tool.ang), by = tool.y + tool.len * Math.cos(tool.ang), R = tool.r;
+        c.setLineDash([11, 7]);
+        c.lineWidth = 5;
+        c.strokeStyle = '#7e8494';
+        c.beginPath();
+        c.moveTo(tool.x, tool.y);
+        c.lineTo(bx, by);
+        c.stroke();
+        c.setLineDash([]);
+        var g = c.createRadialGradient(bx - R * 0.4, by - R * 0.45, R * 0.1, bx, by, R);
+        g.addColorStop(0, '#c9ced8');
+        g.addColorStop(0.45, '#5d6372');
+        g.addColorStop(1, '#2c2f38');
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(bx, by, R, 0, 7);
+        c.fill();
+        /* The reward's own icon in the ball (it may arrive a moment after the redemption). */
+        var ev = sm.data && sm.data.ev, url = ev && ev.images && ev.images.reward, ir = R * 0.58, pic = null;
+        try {
+            pic = url ? loadPicture(url) : null;
+            if (!pic || pic.state !== 'ok') { pic = loadPicture(icon('points')); }
+        } catch (e) { pic = null; }
+        c.fillStyle = '#9147ff';
+        c.beginPath();
+        c.arc(bx, by, ir, 0, 7);
+        c.fill();
+        if (pic && pic.state === 'ok' && pic.fit) {
+            var q = ir / pic.fit.rad;
+            c.save();
+            c.clip();
+            c.drawImage(pic.src, bx - pic.fit.cx * q, by - pic.fit.cy * q, pic.w * q, pic.h * q);
+            c.restore();
+        }
+        c.lineWidth = 4;
+        c.strokeStyle = '#ffffff';
+        c.beginPath();
+        c.arc(bx, by, ir, 0, 7);
+        c.stroke();
     };
 
     Cup.prototype.drawShards = function (c, base, reach) {
@@ -2391,12 +3060,14 @@
     };
 
     Cup.prototype.snapshot = function () {
-        var arts = [], index = {}, unit = this.unit;
+        var arts = [], index = {}, unit = this.unit, mods = this.mods;
         function pack(b, placed) {
             var key = JSON.stringify(b.art || []);
             if (index[key] === undefined) { index[key] = arts.length; arts.push(b.art || []); }
             var row = [Math.round(b.r * unit * 20) / 10, Math.round(b.w * 100) / 100, index[key], b.tier || 1, b.tag || '', b.at || 0];
-            return placed ? row.concat([Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, Math.round(b.a * 100) / 100]) : row.concat([b.breaks ? 1 : 0]);
+            row = placed ? row.concat([Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, Math.round(b.a * 100) / 100]) : row.concat([b.breaks ? 1 : 0]);
+            var kept = mods ? mods.keep(b) : null;
+            return kept ? row.concat([kept]) : row;
         }
         var floor = this.sim.floor, wide = this.sim.wide;
         return {
@@ -2412,24 +3083,26 @@
         if (cfg.hc_reset_hours > 0 && Date.now() - num(doc.saved, 0) > cfg.hc_reset_hours * 3600000) { return; }
         var arts = Array.isArray(doc.arts) ? doc.arts : [], same = doc.shape === this.shapeKey(), st = doc.stats || {};
         ['total', 'filled', 'broken', 'missed'].forEach(function (k) { self.stats[k] = Math.max(0, num(st[k], 0)); });
-        function base(row) {
+        function base(row, extra) {
             var art = Array.isArray(arts[row[2]]) ? arts[row[2]] : [];
-            return {
-                r: clamp(self.radius(num(row[0], 40)), 5, self.sim.maxRadius()), w: Math.max(0.05, num(row[1], 1)), art: art,
+            var b = {
+                r: clamp(self.radius(num(row[0], 40)), 3, self.sim.maxRadius()), w: Math.max(0.05, num(row[1], 1)), art: art,
                 tier: num(row[3], 1), tag: String(row[4] || ''), at: num(row[5], 0) || Date.now()
             };
+            if (self.mods && row[extra] && typeof row[extra] === 'object') { self.mods.unkeep(b, row[extra]); }
+            return b;
         }
         doc.marbles.slice(0, this.sim.o.maxMarbles).forEach(function (row) {
-            var b = base(row);
+            var b = base(row, 9);
             if (same) {
                 self.sim.serial = (self.sim.serial || 0) + 1;
                 self.sim.marbles.push(Object.assign(b, {
-                    x: num(row[6], 0), y: num(row[7], 0), a: num(row[8], 0), vx: 0, vy: 0, born: self.sim.serial, inside: true, hit: true, touch: true
+                    x: num(row[6], 0), y: num(row[7], 0), a: num(row[8], 0), vx: 0, vy: 0, born: self.sim.serial, inside: true, hit: true, touch: true, rested: true
                 }));
             } else { self.sim.add(Object.assign(b, { re: true })); }
         });
         (Array.isArray(doc.waiting) ? doc.waiting : []).slice(0, 400).forEach(function (row) {
-            self.sim.add(Object.assign(base(row), { breaks: !!row[6] }));
+            self.sim.add(Object.assign(base(row, 7), { breaks: !!row[6] }));
         });
         /* A cup that was already full stays "full": reloading must not count it again. */
         this.sim.isFull = this.sim.fill() >= 0.97;
@@ -2439,6 +3112,7 @@
 
     Cup.prototype.destroy = function () {
         this.dead = true;
+        if (this.mods) { this.mods.destroy(); }
         if (this.raf) { root.cancelAnimationFrame(this.raf); this.raf = 0; }
         clearInterval(this.ageTimer);
         clearTimeout(this.soundTimer);
@@ -2508,11 +3182,18 @@
         return c;
     }
 
+    /* For hype_cup_mods.js. */
+    var INNER = {
+        GRAVITY: GRAVITY, TICK_MS: TICK_MS, ICONS: ICONS, SMASH_STYLES: SMASH_STYLES, clamp: clamp, num: num, fillIn: fillIn,
+        pictureArt: pictureArt, pictureFor: pictureFor, serviceArt: serviceArt, playFile: playFile, clink: clink, shatter: shatter, icon: icon
+    };
+
     root.SporeHypeCup = {
         DEFAULTS: DEFAULTS, EVENTS: EVENTS, EVENT_LABELS: EVENT_LABELS, CUPS: CUPS, SHAPES: SHAPES, ICONS: ICONS, SAMPLES: SAMPLES,
-        attrName: attrName, config: config, parseRows: parseRows, readEvent: readEvent, eventAllowed: eventAllowed,
+        attrName: attrName, config: config, rewardRows: rewardRows, matchReward: matchReward, fillIn: fillIn,
+        SMASH_STYLES: SMASH_STYLES, REWARD_ACTIONS: REWARD_ACTIONS, parseRows: parseRows, readEvent: readEvent, eventAllowed: eventAllowed,
         marblesFor: marblesFor, breaksCup: breaksCup, popupText: popupText, amountText: amountText, mediaUrl: mediaUrl, artUrl: artUrl,
         cupFor: cupFor, cupOutline: cupOutline, makeRng: makeRng, Sim: Sim, Cup: Cup,
-        ensureStyles: ensureStyles, paintPreview: paintPreview, cupThumb: cupThumb
+        ensureStyles: ensureStyles, paintPreview: paintPreview, cupThumb: cupThumb, INNER: INNER
     };
 }(typeof window !== 'undefined' ? window : this));

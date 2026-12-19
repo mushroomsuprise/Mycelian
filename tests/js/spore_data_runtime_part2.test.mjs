@@ -2245,14 +2245,58 @@ test("hype cup: rules drive it (drop, fill, empty, shake, break), and then it do
     assert.equal(marbles(el).filter((m) => m.force).length, 1);
 });
 
-test("hype cup: loads its script on first use and replays what waited", () => {
+test("hype cup: rules smash, quake, launch, float and slow it; preview buttons smash it", () => {
+    const s = setup({ html: HC_HTML, before: (win) => {
+        loadScript(win, HC_LIB, { expose: false });
+        Object.defineProperty(win, "location", { value: { search: "?__preview_token=tok" }, configurable: true });
+    } });
+    const el = s.doc.getElementById("cup"), T = s.I.sporeFeedTargets;
+    s.I.sporeBindHypeCups([el]);
+    const cup = el._sporeCup, sim = cup.sim;
+    T.cup_break({}, el, {}, null, { style: "hammer" });
+    assert.equal(sim.state, "smash");
+    assert.equal(sim.sm.style, "hammer");
+    assert.equal(marbles(el).filter((m) => m.force).length, 0, "a smash, not the coin");
+    T.cup_quake({}, el, {}, null, { seconds: 2 });
+    assert.equal(sim.quakeT, 120);
+    T.cup_float({}, el, {}, null, { seconds: 4 });
+    assert.ok(sim.gScale < 1 && sim.gTimer === 240);
+    const before = cup.slowUntil || 0;
+    T.cup_slowmo({}, el, {}, null, { seconds: 3 });
+    assert.ok(cup.slowUntil > before);
+    T.cup_launch({}, el, {}, null, { power: 100 });
+    s.socket._recv("hype_cup_preview", { action: "smash", style: "lightning", username: "Ann" });
+    assert.deepEqual(plain(sim.waiting.map((w) => w[0])), ["lightning"], "waits for the hammer");
+});
+
+test("hype cup: loads its scripts on first use, modifiers first, and replays what waited", () => {
     const s = setup({ html: HC_HTML });
     const el = s.doc.getElementById("cup");
     s.I.sporeBindHypeCups([el]);
     s.socket._recv("instant_alert", { type: "follow", username: "Ann", alert_id: "f" });
+    const mods = s.doc.querySelectorAll('script[src$="hype_cup_mods.js"]');
+    assert.equal(mods.length, 1);
+    assert.equal(s.doc.querySelectorAll('script[src$="hype_cup.js"]').length, 0, "one after the other");
+    mods[0].onerror();  // the cup works without its modifiers
     const tags = s.doc.querySelectorAll('script[src$="hype_cup.js"]');
     assert.equal(tags.length, 1);
     loadScript(s.win, HC_LIB, { expose: false });
     tags[0].onload();
     assert.equal(marbles(el).length, 1);
+});
+
+test("hype cup: a preview Modifiers button drops one marble with that modifier", () => {
+    const mods = JSON.stringify([{ name: "Glow", when: [{ if: "chance", n: 0 }], then: [{ at: "drop", do: "glow", c: "#ff0000" }] }]);
+    const html = '<div id="cup" data-spore-type="hype_cup" data-spore-hc-mods="' + mods.replace(/"/g, "&quot;") + '" style="width: 480px; height: 630px"></div>';
+    const s = setup({ html, before: (win) => {
+        loadScript(win, "assets/default_assets/spore_studio/hype_cup_mods.js", { expose: false });
+        loadScript(win, HC_LIB, { expose: false });
+        Object.defineProperty(win, "location", { value: { search: "?__preview_token=tok" }, configurable: true });
+    } });
+    const el = s.doc.getElementById("cup");
+    s.I.sporeBindHypeCups([el]);
+    s.socket._recv("hype_cup_preview", { action: "mod_test", index: 0 });
+    s.win.__clock.tick(500);
+    assert.equal(marbles(el).length, 1);
+    assert.equal(marbles(el)[0].look.glow, "#ff0000");
 });

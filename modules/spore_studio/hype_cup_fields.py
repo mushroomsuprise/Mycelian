@@ -15,6 +15,9 @@ edited in Source Settings:
 * ``*_tiers`` of bits, tips and raids: ``from amount | size | weight | image``
 * ``*_tiers`` of subs, resubs and gift subs: ``tier | size x | weight x | marbles | image``
 * ``hc_resub_steps``: ``months | size x | weight x | image``
+* ``hc_rewards``: ``title | id | action | option | amount | cooldown s | also drop`` (channel point
+  rewards that shake, smash or otherwise act on the cup; ``REWARD_ACTIONS`` in hype_cup.js) and
+  ``hc_mods`` (JSON: the modifiers, if/then rules for marbles; their tables are in hype_cup_mods.js)
 """
 
 from typing import Any, List, Tuple
@@ -123,6 +126,15 @@ def _fields() -> List[Field]:
         ("hc_break_flash", "checkbox", True),
         ("hc_break_shake", "checkbox", True),
         ("hc_after", "select", "marble", ["marble", "nothing"]),
+        # Channel point actions
+        ("hc_rewards", "textarea", ""),
+        ("hc_reward_text", "text", "{username} used {reward}"),
+        ("hc_smash_stamp", "checkbox", True),
+        ("hc_smash_text", "text", "SMASHED BY {username}"),
+        ("hc_smash_color", "color", "#b91c1c"),
+        ("hc_smash_slowmo", "checkbox", True),
+        # Modifiers
+        ("hc_mods", "textarea", "[]"),
         # Template edges
         ("hc_wall_bounce", "number", 0.7),
         ("hc_side_walls", "checkbox", True),
@@ -156,12 +168,19 @@ def _fields() -> List[Field]:
         ("hc_min_size", "number", 28),
         ("hc_max_size", "number", 150),
         ("hc_gravity", "number", 100),
-        ("hc_bounce", "number", 0.45),
-        ("hc_heavy_bounce", "number", 1),
         ("hc_friction", "number", 50),
         ("hc_drop_from", "select", "center", ["center", "random"]),
         ("hc_drop_gap", "number", 120),
         ("hc_fps", "select", "60", ["60", "30"]),
+        # Bounciness: light marbles bounce more, heavy ones hit harder
+        ("hc_bounce", "number", 0.45),
+        ("hc_bounce_light", "number", 1.6),
+        ("hc_bounce_heavy", "number", 0.5),
+        ("hc_weight_light", "number", 0.5),
+        ("hc_weight_heavy", "number", 10),
+        ("hc_impact", "number", 100),
+        ("hc_impact_shake", "checkbox", True),
+        ("hc_impact_dust", "checkbox", True),
         # Text
         ("hc_popup", "checkbox", True),
         ("hc_popup_text", "text", "{username} {amount}"),
@@ -229,6 +248,10 @@ _WORDS = {
     "hc_break": "Big drops break the cup", "hc_break_by": "What breaks it", "hc_break_strength": "Weight x speed needed",
     "hc_break_min_fill": "Only when at least this full (%)", "hc_blast": "Blast force (%)", "hc_shards": "Glass shards",
     "hc_break_flash": "Flash", "hc_break_shake": "Shake", "hc_after": "What stays in the new cup",
+    "hc_rewards": "Rewards: title | id | action | option | amount | cooldown (s) | also drop (yes/no)",
+    "hc_reward_text": "Popup when a reward is used", "hc_smash_stamp": "Smash stamp on the cup",
+    "hc_smash_text": "Smash stamp text", "hc_smash_color": "Smash stamp color", "hc_smash_slowmo": "Smash in slow motion",
+    "hc_mods": "Modifiers (JSON: if/then rules for marbles)",
     "hc_wall_bounce": "Bounce off the template's edges", "hc_side_walls": "Solid sides", "hc_top_wall": "Solid top",
     "hc_from_twitch": "Twitch", "hc_from_youtube": "YouTube", "hc_from_kick": "Kick", "hc_from_tips": "Tip services",
     "hc_art": "Marble picture for all events", "hc_own_image": "Own picture", "hc_no_media": "When an alert has no media",
@@ -237,7 +260,11 @@ _WORDS = {
     "hc_goal": "Show the goal line", "hc_goal_height": "Height (%)", "hc_goal_label": "Label", "hc_goal_color": "Color",
     "hc_goal_party": "Celebrate", "hc_goal_then": "Then",
     "hc_min_size": "Smallest marble (px)", "hc_max_size": "Largest marble (px)", "hc_gravity": "Gravity (%)",
-    "hc_bounce": "Bounce", "hc_heavy_bounce": "Bounce of heavy marbles (x)", "hc_friction": "Friction (%)",
+    "hc_bounce": "Bounce (at weight 1)", "hc_bounce_light": "Light marbles bounce (x)",
+    "hc_bounce_heavy": "Heavy marbles bounce (x)", "hc_weight_light": "Lightest at weight",
+    "hc_weight_heavy": "Heaviest at weight", "hc_impact": "Impact of heavy marbles (%)",
+    "hc_impact_shake": "Heavy landings shake the cup", "hc_impact_dust": "Dust where heavy marbles land",
+    "hc_friction": "Friction (%)",
     "hc_drop_from": "Drop from", "hc_drop_gap": "Time between drops (ms)", "hc_fps": "Frames per second",
     "hc_popup": "Name popup", "hc_popup_text": "Popup text", "hc_popup_seconds": "Popup time (seconds)",
     "hc_popup_message_max": "Longest viewer message (characters)", "hc_popup_size": "Popup size (px)",
@@ -253,9 +280,10 @@ _WORDS = {
 }
 
 _GROUP_STARTS = {
-    "hc_cup": "Cup", "hc_full": "When full", "hc_break": "Breaking", "hc_wall_bounce": "Template edges",
+    "hc_cup": "Cup", "hc_full": "When full", "hc_break": "Breaking", "hc_rewards": "Channel point actions", "hc_mods": "Modifiers",
+    "hc_wall_bounce": "Template edges",
     "hc_from_twitch": "Platforms", "hc_art": "Marble pictures", "hc_goal": "Fill goal",
-    "hc_min_size": "Physics and limits", "hc_popup": "Text", "hc_drop_sound": "Sound", "hc_keep": "Saving",
+    "hc_min_size": "Physics and limits", "hc_bounce": "Bounciness", "hc_popup": "Text", "hc_drop_sound": "Sound", "hc_keep": "Saving",
 }
 
 

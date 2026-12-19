@@ -381,6 +381,60 @@ test("marbles bounce off the empty cup, higher with more bounce", () => {
     assert.ok(heights[1] > 40 && heights[2] > heights[1] * 1.5, String(heights));
 });
 
+test("bounciness by weight: Bounce at weight 1, more for light marbles, less for heavy ones", () => {
+    const s = sim("jar", { bounce: 0.45, bounceLight: 1.6, bounceHeavy: 0.5, weightLight: 0.5, weightHeavy: 10 });
+    assert.ok(Math.abs(s.bounceFor(1) - 0.45) < 1e-9);
+    assert.ok(Math.abs(s.bounceFor(0.5) - 0.72) < 1e-9, "full light bounce at Lightest at weight");
+    assert.ok(Math.abs(s.bounceFor(0.1) - 0.72) < 1e-9, "and lighter");
+    assert.ok(Math.abs(s.bounceFor(10) - 0.225) < 1e-9, "full heavy bounce at Heaviest at weight");
+    assert.ok(s.bounceFor(0.7) > 0.45 && s.bounceFor(0.7) < 0.72, "blends in between");
+    assert.ok(s.bounceFor(3) < 0.45 && s.bounceFor(3) > 0.225);
+    assert.ok(sim("jar", { bounce: 0.85, bounceLight: 3 }).bounceFor(0.1) <= 0.92, "never more than 0.92");
+    assert.equal(sim("jar", { bounce: 0.45 }).bounceFor(40), 0.45, "multipliers of 1 keep the old single bounce");
+
+    /* In the cup: a light marble hops higher than a heavy one dropped the same way. */
+    const hop = (w) => {
+        const t = sim("jar", { bounce: 0.45, bounceLight: 1.6, bounceHeavy: 0.5, breakOn: false });
+        t.add({ r: 20, w });
+        let landed = false, top = Infinity;
+        run(t, 600, () => {
+            const b = t.marbles[0];
+            if (b.touch && b.y + b.r > t.floor - 12) { landed = true; }
+            if (landed) { top = Math.min(top, b.y + b.r); }
+        });
+        return t.floor - top;
+    };
+    const [light, normal, heavy] = [0.4, 1, 20].map(hop);
+    assert.ok(light > normal * 1.3 && normal > heavy * 1.5, [light, normal, heavy].join(", "));
+});
+
+test("impact: a heavy landing throws the pile up and thuds; a light one doesn't", () => {
+    const shove = (w, impact) => {
+        const s = sim("jar", { breakOn: false, impact, impactShake: true, weightHeavy: 10 });
+        addSmall(s, 30);
+        run(s, 5000);
+        const pile = new Map(s.marbles.map((b) => [b, b.y]));
+        s.add({ r: 30, w });
+        let rise = 0, after = 0;
+        run(s, 600, () => {
+            const big = s.marbles.find((b) => b.r === 30);
+            if (!big || !big.touch || ++after > 40) { return; }
+            for (const [b, y] of pile) { rise = Math.max(rise, y - b.y); }
+        });
+        return { rise, thuds: s.count("thud") };
+    };
+    const heavy = shove(12, 1), light = shove(0.4, 1), off = shove(12, 0);
+    assert.ok(heavy.thuds >= 1 && light.thuds === 0 && off.thuds === 0, JSON.stringify([heavy, light, off]));
+    assert.ok(heavy.rise > off.rise * 1.4, `${heavy.rise} vs ${off.rise}`);
+    const t = sim("jar", { impact: 1 });
+    const b = { x: 0, y: 0, r: 20, w: 40 };
+    t.marbles.push(b);
+    t.thud(b, 2000);
+    assert.equal(t.count("thud"), 1);
+    t.thud(b, 2000);
+    assert.equal(t.count("thud"), 1, "one thud per hit, not one per substep");
+});
+
 test("a heavy marble sinks to the bottom of a light pile", () => {
     const s = sim("jar", { breakOn: false });
     addSmall(s, 40);
@@ -745,4 +799,120 @@ test("block: what breaks the cup goes ahead of waiting marbles, and Fill pours q
     assert.equal(b.cup.stats.broken, 1);
     assert.equal(b.cup.sim.queue.length, 0, "the waiting ones still land in the new cup");
     assert.ok(b.cup.sim.marbles.length >= 25);
+});
+
+/* ------------------------------------------------------------------ channel point actions */
+
+const POINTS = (title, extra) => Object.assign({ type: "points", alert_name: title, point_cost: 500, username: "Ann" }, extra);
+
+test("reward rows: each line is a reward and what it does; an unknown action shakes", () => {
+    const rows = plain(H.rewardRows(cfgOf({ hc_rewards: "Smash | r1 | smash | hammer |  | 30 | yes\nWobble |  | dance | | 2\n | x | quake" })));
+    assert.deepEqual(rows, [
+        { i: 0, title: "Smash", id: "r1", action: "smash", option: "hammer", amount: 0, cooldown: 30, drop: true },
+        { i: 1, title: "Wobble", id: "", action: "shake", option: "", amount: 2, cooldown: 0, drop: false },
+    ]);
+});
+
+test("reward matching: by the reward's id first, then by its title when either has no id", () => {
+    const cfg = cfgOf({ hc_rewards: "Smash the cup | r1 | smash\nSmash the cup | r2 | quake\nFloaty |  | float" });
+    const row = (p) => (H.matchReward(H.readEvent(p), cfg) || {}).action;
+    assert.equal(row(POINTS("renamed", { twitch_reward_id: "r2" })), "quake", "the id wins over the title");
+    assert.equal(row(POINTS("smash THE cup ")), "smash", "no id: the title, any case");
+    assert.equal(row(POINTS("Smash the cup", { twitch_reward_id: "other" })), undefined, "another reward with the same title");
+    assert.equal(row(POINTS("floaty", { twitch_reward_id: "r9" })), "float", "a row without an id matches by title");
+    assert.equal(H.matchReward(H.readEvent(TIP(5)), cfg), null, "only channel points");
+});
+
+test("fillIn: {username} and {reward}, and no dangling 'by' without a viewer", () => {
+    assert.equal(H.fillIn("SMASHED BY {username}", "Ann"), "SMASHED BY Ann");
+    assert.equal(H.fillIn("SMASHED BY {username}", ""), "SMASHED");
+    assert.equal(H.fillIn("{username} used {reward}", "Bo", "Quake"), "Bo used Quake");
+});
+
+test("block: a reward acts even with channel points off, cools down, and drops its marble only when asked", () => {
+    const sent = [];
+    const b = block({ hc_rewards: "Wobble |  | shake | | 2 | 30 | no\nPlink |  | shake | | 1 | 0 | yes", hc_points_on: true },
+        { emit: (e, d) => sent.push([e, plain(d)]) });
+    assert.equal(b.cup.drop(POINTS("Wobble", { alert_id: "a" })), 0, "no marble");
+    assert.deepEqual(sent, [["cup_reward_used", { reward: "Wobble", action: "shake", username: "Ann" }]]);
+    b.tick(1000);
+    b.cup.drop(POINTS("Wobble", { alert_id: "b" }));
+    assert.equal(sent.length, 1, "cooling down");
+    b.cup.drop(POINTS("Wobble", { alert_id: "b" }));
+    assert.equal(sent.length, 1);
+    b.win.__clock.tick(31000);
+    b.cup.drop(POINTS("Wobble", { alert_id: "c" }));
+    assert.equal(sent.length, 2, "ready again");
+    assert.equal(b.cup.drop(POINTS("Plink", { alert_id: "d" })), 1, "also drops");
+    const off = block({ hc_rewards: "Plink |  | shake | | 1 | 0 | yes", hc_points_on: false });
+    assert.equal(off.cup.drop(POINTS("Plink", { alert_id: "e" })), 0, "acts, but points marbles are off");
+});
+
+for (const style of ["wreck", "hammer", "lightning"]) {
+    test(`smash: ${style} swings in, breaks the cup, stamps the viewer's name on it and settles`, () => {
+        const sent = [];
+        const b = block({ hc_drop_sound: false, hc_break_sound: false }, { emit: (e, d) => sent.push([e, plain(d)]) });
+        b.cup.fill(30);
+        b.tick(12000);
+        const states = new Set();
+        b.cup.act("smash", { style, user: "Ann", reward: "Smash" });
+        for (let i = 0; i < 400; i++) { b.tick(50); states.add(b.cup.sim.state); }
+        assert.ok(states.has("smash") && states.has("boom"), [...states].join());
+        assert.deepEqual(sent.filter((s) => s[0] === "cup_smashed"), [["cup_smashed", { style, username: "Ann" }]]);
+        assert.equal(b.cup.stats.broken, 1);
+        const stamp = b.el.querySelector(".spore-hc-stamp");
+        assert.ok(!stamp || stamp.textContent === "SMASHED BY Ann");
+        b.tick(30000);
+        assert.equal(b.cup.sim.state, "ok");
+        assert.equal(b.cup.sim.sm, null);
+        assert.equal(b.cup.raf, 0, "still again");
+    });
+}
+
+test("smash: the stamp sits on the middle of the cup, and can be switched off", () => {
+    const stampAfter = (props) => {
+        const b = block(Object.assign({ hc_drop_sound: false, hc_break_sound: false }, props));
+        b.cup.act("smash", { style: "lightning", user: "Ann" });
+        for (let i = 0; i < 60; i++) {
+            b.tick(50);
+            const s = b.el.querySelector(".spore-hc-stamp");
+            if (s) { return s; }
+        }
+        return null;
+    };
+    const s = stampAfter({});
+    assert.ok(s, "stamped");
+    assert.equal(s.textContent, "SMASHED BY Ann");
+    assert.equal(parseFloat(s.style.left), 240, "the middle of the cup across");
+    assert.equal(stampAfter({ hc_smash_stamp: false }), null);
+});
+
+test("smash: a second smash during the first waits its turn; an unknown style picks one", () => {
+    const b = block({ hc_drop_sound: false, hc_break_sound: false });
+    b.cup.act("smash", { style: "hammer" });
+    b.tick(100);
+    b.cup.act("smash", { style: "nope" });
+    assert.equal(b.cup.sim.waiting.length, 1);
+    b.tick(60000);
+    assert.equal(b.cup.stats.broken, 2);
+    assert.equal(b.cup.sim.waiting.length, 0);
+    assert.ok(H.SMASH_STYLES.includes("wreck"));
+});
+
+test("quake, launch, float and slow motion all end and let the cup rest", () => {
+    const b = block({ hc_drop_sound: false });
+    b.cup.fill(25);
+    b.tick(12000);
+    const y0 = b.cup.sim.marbles.reduce((a, m) => a + m.y, 0);
+    b.cup.act("launch", { amount: 150 });
+    b.tick(150);
+    assert.ok(b.cup.sim.marbles.reduce((a, m) => a + m.y, 0) < y0, "thrown up");
+    b.cup.act("quake", { amount: 2 });
+    b.cup.act("float", { amount: 3 });
+    assert.ok(b.cup.sim.gScale < 1);
+    b.cup.act("slowmo", { amount: 1 });
+    b.tick(40000);
+    assert.equal(b.cup.sim.gScale, 1);
+    assert.equal(b.cup.raf, 0);
+    assert.equal(b.cup.sim.marbles.length, 25, "nothing fell out");
 });
