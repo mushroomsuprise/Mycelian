@@ -2853,6 +2853,8 @@
         }
         if (ran === 4) { this.owed = 0; } // a slow computer slows the cup down instead of piling up work
         if (ran || this.sim.sm) { this.draw(); }  // the bolt flickers even between slow ticks
+        /* Something in this frame may have woken the cup already (a landing's dust does): one loop only. */
+        if (this.raf) { return; }
         if (busy) {
             this.raf = root.requestAnimationFrame(function (t) { self.frame(t); });
         } else {

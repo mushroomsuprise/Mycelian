@@ -710,6 +710,24 @@ test("editor preview: a sample name sits where the popup will be, and stays", ()
     assert.equal(off.popups.children.length, 0);
 });
 
+test("block: one loop at a time, even when something wakes the cup during a frame", () => {
+    const b = block({ hc_drop_sound: false, hc_break_sound: false });
+    let calls = 0;
+    const frame = b.cup.frame;
+    b.cup.frame = function (now) { calls++; return frame.call(this, now); };
+    const dust = b.cup.dust;
+    let woken = 0;
+    b.cup.dust = function () { woken++; return dust.apply(this, arguments); };
+    for (let i = 0; i < 12; i++) { b.cup.drop(TIP(5, { alert_id: "l" + i })); }
+    b.tick(1000);
+    calls = 0;
+    b.tick(1000);
+    assert.ok(woken > 0, "landings woke the cup during frames");
+    assert.ok(calls <= 63, "no more than one frame per screen frame (16 ms here): " + calls);
+    b.tick(20000);
+    assert.equal(b.cup.raf, 0, "and it still comes to rest");
+});
+
 test("block: marbles, waiting drops and counts come back after a refresh; an old cup starts empty", () => {
     let saved = null;
     const a = block({}, { save: (doc) => { saved = JSON.parse(JSON.stringify(doc)); } });
