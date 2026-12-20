@@ -195,3 +195,42 @@ test("channel point rewards: pick a reward, its action shows its own settings", 
     assert.equal(t.HC.rewardRows(t.HC.config((k) => t.el.props[k]))[0].amount, 4);
     assert.equal(t.HC.rewardRows(t.HC.config((k) => t.el.props[k]))[0].action, "quake");
 });
+
+test("durability: each way to break the cup shows its own settings; off hides them all", async () => {
+    const t = await cup();
+    t.group("Durability").querySelector(".ss-prop-group__head, summary, button").click();
+    const by = () => t.prop("hc_break_by").querySelector("select");
+    assert.ok(t.prop("hc_tip_break") && !t.prop("hc_hp") && !t.prop("hc_break_weight"));
+    setValue(t.s.win, by(), "weight", ["change"]);
+    assert.ok(t.prop("hc_break_weight") && t.prop("hc_crack_weight") && t.prop("hc_cracks_to_break") && !t.prop("hc_break_strength"));
+    setValue(t.s.win, by(), "hp", ["change"]);
+    assert.ok(t.prop("hc_hp") && t.prop("hc_hp_damage") && t.prop("hc_hp_bar") && t.prop("hc_heal") && !t.prop("hc_cracks_to_break"));
+    assert.equal(t.el.props.hc_break_by, "hp");
+    const off = t.prop("hc_break").querySelectorAll("input[type=checkbox]").at(-1);
+    off.checked = false;
+    fire(t.s.win, off, "change");
+    assert.ok(!t.prop("hc_hp") && !t.prop("hc_break_by"));
+});
+
+test("a reward can run several modifiers; a modifier can stop the ones below it", async () => {
+    const t = await cup();
+    const M = t.s.win.SporeHypeCupMods;
+    const mods = () => t.prop("hc_mods");
+    for (const name of ["Gift bomb", "Meteor raid"]) {
+        setValue(t.s.win, mods().querySelector(".ss-hc-mods__foot select"), String(M.RECIPES.findIndex((r) => r.name === name)), ["change"]);
+    }
+    assert.ok(/they stack/.test(mods().textContent));
+    const stop = mods().querySelectorAll(".ss-hc-mod__stop input")[0];
+    stop.checked = true;
+    fire(t.s.win, stop, "change");
+    assert.equal(JSON.parse(t.el.props.hc_mods)[0].stop, true);
+    const box = () => t.prop("hc_rewards");
+    buttonByText(box(), "+ Add a reward").click();
+    const row = () => box().querySelector(".ss-hc-table__row");
+    setValue(t.s.win, row().querySelector("input[type=text]"), "Chaos", ["change"]);
+    setValue(t.s.win, row().querySelectorAll("select")[1], "mod", ["change"]);
+    for (const n of ["Gift bomb", "Meteor raid"]) { row().querySelectorAll(".ss-hc-kind").find((c) => c.textContent === n).click(); }
+    assert.equal(t.el.props.hc_rewards, "Chaos |  | mod | Gift bomb, Meteor raid |  |  |");
+    setValue(t.s.win, row().querySelectorAll("select")[1], "damage", ["change"]);
+    assert.ok(/When it breaks/.test(row().textContent) && /Damage/.test(row().textContent));
+});

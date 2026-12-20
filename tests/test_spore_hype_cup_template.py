@@ -101,7 +101,7 @@ def test_overlay_renders_with_its_source_settings():
 def test_preview_buttons_follow_the_block():
     sidecar = _sidecar()
     mocks = [m for m in preview_mocks.derive_preview_mocks(sidecar) if m.get("group")]
-    assert [g for g in dict.fromkeys(m["group"] for m in mocks)] == ["Amounts", "Subs", "Break", "Cup", "Rewards", "Smash", "Modifiers"]
+    assert [g for g in dict.fromkeys(m["group"] for m in mocks)] == ["Amounts", "Subs", "Break", "Durability", "Cup", "Rewards", "Smash", "Modifiers"]
     by_label = {m["label"]: m for m in mocks}
     assert [(m["label"], m["data"]) for m in mocks if m["group"] == "Modifiers"] == [
         ("Tier 3 royal smash", {"action": "mod_test", "index": 0}), ("Gift bomb", {"action": "mod_test", "index": 1}),
@@ -110,6 +110,7 @@ def test_preview_buttons_follow_the_block():
     assert smash["type"] == "points" and smash["alert_name"] == "Smash the cup" and smash["username"]
     assert by_label["Giant hammer"] == {"event": "hype_cup_preview", "label": "Giant hammer", "group": "Smash",
                                         "data": {"action": "smash", "style": "hammer", "reward": "Smash the cup"}}
+    assert by_label["Damage 25%"]["data"] == {"action": "damage", "percent": 25, "style": "coin"}
     assert by_label["Tip $100.00 (breaks)"]["data"]["donation_amount"] == 100
     assert by_label["Tip $99.99 (doesn't)"]["data"]["donation_amount"] == 99.99
     assert by_label["10,000 bits"]["event"] == "instant_alert"

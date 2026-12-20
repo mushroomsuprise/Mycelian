@@ -98,7 +98,8 @@
         }
         if (e !== "follow") {
             rows.push(row(p + "cap", "Most marbles per event", "number", "However big the event is, no more marbles than this", { min: 1, max: 200 }));
-            rows.push(row(p + "break", ev.breakLabel, "number", "At this amount or more the cup always breaks. 0 is never.", { min: 0, step: "any", when: { hc_break: ON, hc_break_by: ["amount"] } }));
+            rows.push(row(p + "break", ev.breakLabel, "number", "At this amount or more the cup always breaks (Hit points by value: it takes all the HP). 0 is never.",
+                { min: 0, step: "any", when: { hc_break: ON, hc_break_by: ["amount", "hp"] } }));
         }
         rows.push(row(p + "text", "Popup text", "text", "Only for " + ev.label.toLowerCase() + ". Empty uses the text in Name popup (Style).",
             { redraw: true, when: { hc_popup: ON } }));
@@ -111,13 +112,28 @@
         row("hc_full", "A full cup", "select", "What happens once the marbles reach the rim",
             { options: opts([["spill", "Spills over the rim"], ["empty", "Empties, and counts a full cup"], ["oldest", "Drops the oldest marbles"], ["stop", "Takes no more marbles"]]) }),
         row("hc_max_marbles", "Most marbles at once", "number", "Fewer is lighter on your computer. The oldest go first.", { min: 1, max: 400 }),
-        row("hc_marble_minutes", "Remove marbles after (minutes)", "number", "0 keeps them", { min: 0, max: 10080 })
+        row("hc_marble_minutes", "Remove marbles after (minutes)", "number", "0 keeps them", { min: 0, max: 10080 }),
+        row("hc_spill", "Knocked out of the cup (%)", "number", "How many marbles a quake, launch, flip or shockwave may throw out of the cup. 0 keeps every marble in.", { min: 0, max: 100 })
     ]);
-    group(SETTINGS, "Breaking", [
-        row("hc_break", "Big drops break the cup", "checkbox", "The cup cracks and bursts, marbles fly, and a new cup drops in", { redraw: true }),
-        row("hc_break_by", "What breaks it", "select", "Set amounts are in each event's group (a tip of 100 by default)",
-            { options: opts([["amount", "A set amount per event"], ["impact", "Weight and speed of the marble"]]), redraw: true, when: { hc_break: ON } }),
-        row("hc_break_strength", "Weight × speed needed", "number", "Lower breaks sooner. 22 takes a heavy marble into a half full cup.", { min: 1, max: 500, when: { hc_break: ON, hc_break_by: ["impact"] } }),
+    var HITS = ["impact", "weight"];
+    group(SETTINGS, "Durability", [
+        row("hc_break", "The cup can break", "checkbox", "Off: an unbreakable cup. Nothing cracks or breaks it, and smashes do nothing.", { redraw: true }),
+        row("hc_break_by", "What breaks it", "select", "",
+            { options: opts([["amount", "A big alert (a set amount per event)"], ["impact", "A hard hit (weight × speed)"], ["weight", "A heavy marble (its weight)"],
+                ["hp", "Hit points: every marble does damage"]]), redraw: true, when: { hc_break: ON } }),
+        row("hc_break_strength", "Weight × speed that breaks it", "number", "Lower breaks sooner. 22 takes a heavy marble into a half full cup.", { min: 0.1, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["impact"] } }),
+        row("hc_break_weight", "Weight that breaks it", "number", "A marble at least this heavy breaks the cup when it lands", { min: 0.05, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["weight"] } }),
+        row("hc_crack_strength", "Weight × speed that cracks it", "number", "A lighter hit than that cracks the glass. 0: no cracks.", { min: 0, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["impact"] } }),
+        row("hc_crack_weight", "Weight that cracks it", "number", "A lighter marble than that cracks the glass. 0: no cracks.", { min: 0, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["weight"] } }),
+        row("hc_cracks_to_break", "Cracks that break it", "number", "0: cracks only show, and only a big enough hit breaks it", { min: 0, max: 500, when: { hc_break: ON, hc_break_by: HITS } }),
+        row("hc_hp", "Hit points", "number", "A normal marble does about 10", { min: 1, max: 10000000, when: { hc_break: ON, hc_break_by: ["hp"] } }),
+        row("hc_hp_damage", "Damage by", "select", "Value: an alert's amount against its Breaks the cup at amount (in each event's group)",
+            { options: opts([["impact", "Weight × speed"], ["weight", "Weight"], ["marble", "The same for every marble"], ["value", "The alert's value"]]), when: { hc_break: ON, hc_break_by: ["hp"] } }),
+        row("hc_hp_bar", "HP bar", "select", "", { options: opts([["below", "Under the cup"], ["above", "Over the rim"], ["off", "None"]]), redraw: true, when: { hc_break: ON, hc_break_by: ["hp"] } }),
+        row("hc_hp_numbers", "Damage numbers", "checkbox", "Each hit shows how much it took", { when: { hc_break: ON, hc_break_by: ["hp"] } }),
+        row("hc_heal", "Repairs (% per minute)", "number", "Cracks close and hit points come back over time. 0: the damage stays until the cup breaks.",
+            { min: 0, max: 100, step: "any", when: { hc_break: ON, hc_break_by: ["impact", "weight", "hp"] } }),
+        row("hc_damage_keep", "Damage stays after a refresh", "checkbox", "With Keep marbles after a refresh (Saving)", { when: { hc_break: ON } }),
         row("hc_break_min_fill", "Only when this full (%)", "number", "0 lets an empty cup break too", { min: 0, max: 100, when: { hc_break: ON } }),
         row("hc_blast", "Blast force (%)", "number", "How hard marbles and glass fly", { min: 10, max: 300, when: { hc_break: ON } }),
         row("hc_shards", "Pieces of glass", "number", "", { min: 8, max: 120, when: { hc_break: ON } }),
@@ -358,10 +374,10 @@
 
     var ACTIONS = [["shake", "Shake the cup"], ["quake", "Earthquake"], ["smash", "Smash the cup"], ["launch", "Launch the marbles"],
         ["float", "Low gravity"], ["slowmo", "Slow motion"], ["drop", "Drop small marbles"], ["empty", "Empty the cup"],
-        ["break", "Break the cup (heavy coin)"], ["mod", "Run a modifier"]];
+        ["break", "Break the cup (heavy coin)"], ["damage", "Damage the cup"], ["repair", "Repair the cup"], ["mod", "Run modifiers"]];
     /* What the amount box means for an action: [label, placeholder]. */
     var AMOUNTS = { shake: ["Strength (1 to 3)", "1"], quake: ["Seconds", "3"], launch: ["Power (%)", "100"], float: ["Seconds", "5"],
-        slowmo: ["Seconds", "3"], drop: ["Marbles", "30"] };
+        slowmo: ["Seconds", "3"], drop: ["Marbles", "30"], damage: ["Damage (% of the cup)", "10"], repair: ["Repair (% of the cup)", "100"] };
     var STYLES = [["random", "Surprise me"], ["wreck", "Wrecking ball"], ["hammer", "Giant hammer"], ["lightning", "Lightning strike"]];
     var COLS = 7; // title | id | action | option | amount | cooldown | also drop
 
@@ -446,6 +462,26 @@
             box.appendChild(typed);
             return box;
         }
+        /* Modifier names as chips: a reward can run several on one marble. */
+        function modPicker(r) {
+            var names = modNames(deps.props), box = node("div", "ss-hc-kinds");
+            var on = String(r[3] || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+            if (!names.length) { box.appendChild(node("p", "ss-hc-note", "Add modifiers first (Modifiers)")); }
+            names.forEach(function (n) {
+                var chip = node("button", "ss-hc-kind", n);
+                chip.type = "button";
+                chip.setAttribute("aria-pressed", String(on.indexOf(n) >= 0));
+                chip.addEventListener("click", function () {
+                    var at = on.indexOf(n);
+                    if (at >= 0) { on.splice(at, 1); } else { on.push(n); }
+                    chip.setAttribute("aria-pressed", String(at < 0));
+                    r[3] = on.join(", ");
+                    save();
+                });
+                box.appendChild(chip);
+            });
+            return box;
+        }
         function draw() {
             wrap.textContent = "";
             rows.forEach(function (r, ri) {
@@ -455,11 +491,10 @@
                 if (action === "smash") {
                     card.appendChild(cell("Style", select(STYLES, r[3] || "random", function (v) { r[3] = v; save(); }), "wide"));
                 }
-                if (action === "mod") {
-                    var names = modNames(deps.props);
-                    card.appendChild(cell("Modifier", select([["", names.length ? "(pick one)" : "(add modifiers first)"]].concat(
-                        names.map(function (n) { return [n, n]; })), r[3], function (v) { r[3] = v; save(); }), "wide"));
+                if (action === "damage") {
+                    card.appendChild(cell("When it breaks", select(STYLES.concat([["coin", "Heavy coin"]]), r[3] || "random", function (v) { r[3] = v; save(); }), "wide"));
                 }
+                if (action === "mod") { card.appendChild(cell("Modifiers (one marble gets them all)", modPicker(r), "wide")); }
                 if (AMOUNTS[action]) {
                     var amount = node("input");
                     amount.type = "number";
@@ -675,6 +710,13 @@
             });
             then.appendChild(smallButton("+ Effect", "", function () { mod.then.push(M.blank("do", "glow")); save(); draw(); }));
             c.appendChild(then);
+            var stop = node("label", "ss-hc-mod__stop"), box = node("input");
+            box.type = "checkbox";
+            box.checked = !!mod.stop;
+            box.addEventListener("change", function () { mod.stop = box.checked; save(); });
+            stop.appendChild(box);
+            stop.appendChild(node("span", "", "Stop here: when this one matches, the modifiers below it don't add to the same alert"));
+            c.appendChild(stop);
             return c;
         }
         function summary(mod) {
@@ -684,6 +726,7 @@
         }
         function draw() {
             wrap.textContent = "";
+            if (list.length > 1) { wrap.appendChild(node("p", "ss-hc-note", "Every modifier whose conditions an alert meets runs, top to bottom, so they stack on the same marble.")); }
             list.forEach(function (mod, mi) { wrap.appendChild(card(mod, mi)); });
             var foot = node("div", "ss-hc-mods__foot");
             foot.appendChild(smallButton("+ New modifier", "", function () {

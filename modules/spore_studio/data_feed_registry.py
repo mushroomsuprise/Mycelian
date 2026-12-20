@@ -525,8 +525,8 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("cup_shake", "Shake the cup", "Tosses the marbles around.", accepts="trigger"),
         _target("cup_fill", "Drop small marbles", "Drops a handful of small mixed marbles.", accepts="trigger",
                 options=[_opt("count", "Marbles", "number", default=30, tooltip="How many to drop, 1 to 200")]),
-        _target("cup_break", "Break the cup", "Breaks the cup, whatever the break settings say: a heavy coin, or a smash "
-                "(the same shows as channel point actions).", accepts="trigger",
+        _target("cup_break", "Break the cup", "Breaks the cup, whatever its durability says (not an unbreakable one): a heavy coin, "
+                "or a smash (the same shows as channel point actions).", accepts="trigger",
                 options=[_opt("style", "How", "select", default="coin", options=[
                     _choice("coin", "A heavy coin"), _choice("random", "Smash: surprise me"), _choice("wreck", "Smash: wrecking ball"),
                     _choice("hammer", "Smash: giant hammer"), _choice("lightning", "Smash: lightning strike")])]),
@@ -538,6 +538,14 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
                 options=[_opt("seconds", "Seconds", "number", default=5, min_=0.5, max_=120)]),
         _target("cup_slowmo", "Slow motion", "Everything in the cup moves slowly for a while.", accepts="trigger",
                 options=[_opt("seconds", "Seconds", "number", default=3, min_=0.5, max_=60)]),
+        _target("cup_damage", "Damage the cup", "Takes a share of the cup's durability (its hit points, or toward its cracks "
+                "breaking it). Used up, the cup breaks.", accepts="trigger",
+                options=[_opt("percent", "Damage (% of the cup)", "number", default=10, min_=1, max_=100),
+                         _opt("style", "When it breaks", "select", default="random", options=[
+                             _choice("coin", "A heavy coin"), _choice("random", "Smash: surprise me"), _choice("wreck", "Smash: wrecking ball"),
+                             _choice("hammer", "Smash: giant hammer"), _choice("lightning", "Smash: lightning strike")])]),
+        _target("cup_repair", "Repair the cup", "Gives back durability: cracks close and hit points come back.", accepts="trigger",
+                options=[_opt("percent", "Repair (% of the cup)", "number", default=100, min_=1, max_=100)]),
     ],
     "live_chart": [
         _target("chart_add", "Add a point", "Plots this rule's number at the current time.", amount="number", describe="Plot {amount}"),
@@ -805,6 +813,9 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("reward", "Reward"), _p("action", "Action"), _p("username", "Username")]),
         _out("smashed", "cup_smashed", "smashed", "A wrecking ball, hammer or lightning smashed the cup.",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("style", "Style"), _p("username", "Username")]),
+        _out("damaged", "cup_damaged", "damaged", "The cup took damage or was repaired (what is left of its durability).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("hp", "Hit points left", "number"), _p("max", "Hit points in all", "number"),
+              _p("percent", "Durability left (%)", "number"), _p("repaired", "A repair", "boolean")]),
     ],
     "subathon_timer": [
         _out("time_added", "subathon_time_added", "time added", "Time was added (seconds added and time left).",

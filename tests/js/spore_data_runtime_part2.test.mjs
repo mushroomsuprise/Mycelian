@@ -2300,3 +2300,18 @@ test("hype cup: a preview Modifiers button drops one marble with that modifier",
     assert.equal(marbles(el).length, 1);
     assert.equal(marbles(el)[0].look.glow, "#ff0000");
 });
+
+test("hype cup: preview Durability buttons and the damage / repair rule targets", () => {
+    const html = '<div id="cup" data-spore-type="hype_cup" data-spore-hc-break-by="hp" style="width: 480px; height: 630px"></div>';
+    const s = setup({ html, before: (win) => {
+        loadScript(win, HC_LIB, { expose: false });
+        Object.defineProperty(win, "location", { value: { search: "?__preview_token=tok" }, configurable: true });
+    } });
+    const el = s.doc.getElementById("cup");
+    s.I.sporeBindHypeCups([el]);
+    const sim = () => el._sporeCup.sim;
+    s.socket._recv("hype_cup_preview", { action: "damage", percent: 25, style: "coin" });
+    assert.equal(sim().damage, 0.25);
+    s.socket._recv("hype_cup_preview", { action: "repair", percent: 100 });
+    assert.equal(sim().damage, 0);
+});

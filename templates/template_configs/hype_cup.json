@@ -179,33 +179,123 @@
             "description": "Remove marbles after (minutes) (cup)."
         },
         {
+            "type": "number",
+            "id": "cup_hc_spill",
+            "label": "Knocked out of the cup (%)",
+            "value": 15.0,
+            "description": "Knocked out of the cup (%) (cup)."
+        },
+        {
             "type": "separator",
-            "label": "cup: Breaking"
+            "label": "cup: Durability"
         },
         {
             "type": "checkbox",
             "id": "cup_hc_break",
-            "label": "Big drops break the cup",
+            "label": "The cup can break",
             "value": true,
-            "description": "Big drops break the cup (cup)."
+            "description": "The cup can break (cup)."
         },
         {
             "type": "select",
             "id": "cup_hc_break_by",
-            "label": "What breaks it",
+            "label": "What breaks it (amount, impact, weight or hp)",
             "value": "amount",
-            "description": "What breaks it (cup).",
+            "description": "What breaks it (amount, impact, weight or hp) (cup).",
             "options": [
                 "amount",
-                "impact"
+                "impact",
+                "weight",
+                "hp"
             ]
         },
         {
             "type": "number",
             "id": "cup_hc_break_strength",
-            "label": "Weight x speed needed",
+            "label": "Weight x speed that breaks it",
             "value": 22.0,
-            "description": "Weight x speed needed (cup)."
+            "description": "Weight x speed that breaks it (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_break_weight",
+            "label": "Weight that breaks it",
+            "value": 8.0,
+            "description": "Weight that breaks it (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_crack_strength",
+            "label": "Weight x speed that cracks it (0: no cracks)",
+            "value": 8.0,
+            "description": "Weight x speed that cracks it (0: no cracks) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_crack_weight",
+            "label": "Weight that cracks it (0: no cracks)",
+            "value": 3.0,
+            "description": "Weight that cracks it (0: no cracks) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_cracks_to_break",
+            "label": "Cracks that break it (0: cracks only show)",
+            "value": 5.0,
+            "description": "Cracks that break it (0: cracks only show) (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_hp",
+            "label": "Hit points",
+            "value": 1000.0,
+            "description": "Hit points (cup)."
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_hp_damage",
+            "label": "Damage by (impact, weight, marble or value)",
+            "value": "impact",
+            "description": "Damage by (impact, weight, marble or value) (cup).",
+            "options": [
+                "impact",
+                "weight",
+                "marble",
+                "value"
+            ]
+        },
+        {
+            "type": "select",
+            "id": "cup_hc_hp_bar",
+            "label": "HP bar (below, above or off)",
+            "value": "below",
+            "description": "HP bar (below, above or off) (cup).",
+            "options": [
+                "below",
+                "above",
+                "off"
+            ]
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_hp_numbers",
+            "label": "Damage numbers",
+            "value": true,
+            "description": "Damage numbers (cup)."
+        },
+        {
+            "type": "number",
+            "id": "cup_hc_heal",
+            "label": "Repairs (% per minute)",
+            "value": 0.0,
+            "description": "Repairs (% per minute) (cup)."
+        },
+        {
+            "type": "checkbox",
+            "id": "cup_hc_damage_keep",
+            "label": "Damage stays after a refresh",
+            "value": true,
+            "description": "Damage stays after a refresh (cup)."
         },
         {
             "type": "number",
@@ -2357,6 +2447,25 @@
         },
         {
             "event": "hype_cup_preview",
+            "label": "Damage 25%",
+            "group": "Durability",
+            "data": {
+                "action": "damage",
+                "percent": 25,
+                "style": "coin"
+            }
+        },
+        {
+            "event": "hype_cup_preview",
+            "label": "Repair all",
+            "group": "Durability",
+            "data": {
+                "action": "repair",
+                "percent": 100
+            }
+        },
+        {
+            "event": "hype_cup_preview",
             "label": "Fill",
             "group": "Cup",
             "data": {
@@ -2674,6 +2783,49 @@
                     "key": "username",
                     "label": "Username",
                     "type": "string"
+                }
+            ],
+            "generated": true,
+            "match": {
+                "elementId": "cup"
+            }
+        },
+        "cup_damaged": {
+            "event": "cup_damaged",
+            "label": "Damaged (Cup)",
+            "description": "The cup took damage or was repaired (what is left of its durability).",
+            "element_id": "cup",
+            "element_type": "hype_cup",
+            "payload": [
+                {
+                    "key": "template",
+                    "label": "Template name",
+                    "type": "string"
+                },
+                {
+                    "key": "elementId",
+                    "label": "Block",
+                    "type": "string"
+                },
+                {
+                    "key": "hp",
+                    "label": "Hit points left",
+                    "type": "number"
+                },
+                {
+                    "key": "max",
+                    "label": "Hit points in all",
+                    "type": "number"
+                },
+                {
+                    "key": "percent",
+                    "label": "Durability left (%)",
+                    "type": "number"
+                },
+                {
+                    "key": "repaired",
+                    "label": "A repair",
+                    "type": "boolean"
                 }
             ],
             "generated": true,

@@ -900,7 +900,7 @@ test("smash: a second smash during the first waits its turn; an unknown style pi
 });
 
 test("quake, launch, float and slow motion all end and let the cup rest", () => {
-    const b = block({ hc_drop_sound: false });
+    const b = block({ hc_drop_sound: false, hc_spill: 0 });
     b.cup.fill(25);
     b.tick(12000);
     const y0 = b.cup.sim.marbles.reduce((a, m) => a + m.y, 0);
@@ -915,4 +915,123 @@ test("quake, launch, float and slow motion all end and let the cup rest", () => 
     assert.equal(b.cup.sim.gScale, 1);
     assert.equal(b.cup.raf, 0);
     assert.equal(b.cup.sim.marbles.length, 25, "nothing fell out");
+});
+
+/* ----- Durability ----- */
+
+test("durability by weight: a heavy enough marble breaks it, a lighter one cracks it, cracks add up", () => {
+    let s = sim("jar", { breakBy: "weight", breakWeight: 8, crackWeight: 3, cracksToBreak: 2 });
+    s.add({ r: 30, w: 9 });
+    run(s);
+    assert.equal(s.count("boom"), 1, "heavy enough");
+    s = sim("jar", { breakBy: "weight", breakWeight: 8, crackWeight: 3, cracksToBreak: 2 });
+    s.add({ r: 20, w: 1 });
+    run(s);
+    assert.equal(s.damage, 0, "too light to crack");
+    s.add({ r: 24, w: 4 });
+    run(s);
+    assert.equal(s.damage, 0.5);
+    assert.ok(s.scarred && s.cells, "cracked glass");
+    s.add({ r: 24, w: 4 });
+    run(s);
+    assert.equal(s.count("boom"), 1, "the second crack breaks it");
+    assert.equal(s.damage, 0, "the new cup is whole");
+});
+
+test("durability by impact: with no number of cracks set, cracks only show and never break it", () => {
+    const s = sim("jar", { breakBy: "impact", breakStrength: 500, crackStrength: 0.5, cracksToBreak: 0 });
+    for (let i = 0; i < 20; i++) { s.add({ r: 22, w: 3 }); run(s); }
+    assert.equal(s.count("boom"), 0);
+    assert.ok(s.damage > 0.5 && s.damage < 1);
+});
+
+test("hit points: every marble does damage by its setting; used up, the cup breaks", () => {
+    let s = sim("jar", { breakBy: "hp", hp: 100, hpDamage: "marble" });
+    for (let i = 0; i < 3; i++) { s.add({ r: 18, w: 1 }); run(s); }
+    assert.ok(Math.abs(s.damage - 0.3) < 1e-9);
+    assert.equal(s.count("damage"), 3);
+    for (let i = 0; i < 7; i++) { s.add({ r: 18, w: 1 }); run(s); }
+    assert.equal(s.count("boom"), 1);
+    s = sim("jar", { breakBy: "hp", hp: 100, hpDamage: "value" });
+    s.add({ r: 18, w: 1, val: 0.25 });
+    run(s);
+    assert.equal(s.damage, 0.25, "a quarter of its break amount takes a quarter");
+    s = sim("jar", { breakBy: "hp", hp: 100, hpDamage: "weight" });
+    s.add({ r: 18, w: 2 });
+    run(s);
+    assert.ok(Math.abs(s.damage - 0.2) < 1e-9);
+    s = sim("jar", { breakBy: "hp", hp: 10, hpDamage: "marble", minFill: 0.9 });
+    s.add({ r: 18, w: 1 });
+    run(s);
+    assert.equal(s.damage, 1);
+    assert.equal(s.count("boom"), 0, "waits at no hit points until it is full enough");
+    s.repair(0.5);
+    assert.equal(s.damage, 0.5);
+});
+
+test("an unbreakable cup: no smash, no damage, no Break now", () => {
+    const s = sim("jar", { breakOn: false, breakBy: "hp", hp: 10, hpDamage: "marble" });
+    s.smash("hammer");
+    assert.equal(s.state, "ok");
+    s.add({ r: 18, w: 1 });
+    run(s);
+    assert.equal(s.damage, 0);
+    const b = block({ hc_break: false, hc_drop_sound: false });
+    b.cup.breakNow();
+    b.cup.act("damage", { amount: 100, style: "coin" });
+    b.cup.act("smash", { style: "wreck" });
+    b.tick(20000);
+    assert.equal(b.cup.stats.broken, 0);
+    assert.equal(b.cup.sim.queue.length + b.cup.sim.marbles.length, 0);
+});
+
+test("hit points in the overlay: damage numbers, an HP bar, the rules' output, repairs over time", () => {
+    const sent = [];
+    const b = block({ hc_drop_sound: false, hc_break_by: "hp", hc_hp: 200, hc_hp_damage: "marble", hc_heal: 50 },
+        { emit: (e, d) => sent.push([e, plain(d)]) });
+    b.cup.drop({ type: "cheer", amt_cheered: 100, username: "Ann", alert_id: "a" });
+    b.tick(1500);
+    assert.equal(b.cup.sim.damage, 0.05);
+    assert.ok(b.cup.numbers.length === 1 && b.cup.numbers[0].text === "-10");
+    assert.deepEqual(sent.find((x) => x[0] === "cup_damaged"), ["cup_damaged", { hp: 190, max: 200, percent: 95, repaired: false }]);
+    b.cup.c.calls.length = 0;
+    b.cup.draw();
+    assert.ok(b.cup.c.calls.some((c) => c[0] === "fillText" && c[1][0] === "HP 190 / 200"));
+    b.tick(20000);
+    assert.ok(b.cup.sim.damage < 0.05, "repairs half the cup a minute");
+    b.cup.act("damage", { amount: 30, style: "coin" });
+    assert.ok(b.cup.sim.damage > 0.29);
+    b.cup.act("repair", {});
+    assert.equal(b.cup.sim.damage, 0);
+});
+
+test("damage stays after a refresh, unless Damage stays after a refresh is off", () => {
+    for (const keep of [true, false]) {
+        const b = block({ hc_drop_sound: false, hc_break_by: "hp", hc_hp: 100, hc_damage_keep: keep });
+        b.cup.act("damage", { amount: 40 });
+        const doc = JSON.parse(JSON.stringify(b.cup.snapshot()));
+        const again = block({ hc_drop_sound: false, hc_break_by: "hp", hc_hp: 100, hc_damage_keep: keep }, { load: (cb) => cb(doc) });
+        assert.equal(again.cup.sim.damage, keep ? 0.4 : 0, String(keep));
+    }
+});
+
+test("knocked out: at 0 a launch keeps every marble in; at 100 some fly out of the cup", () => {
+    const inside = (s) => s.marbles.filter((m) => Math.abs(m.x) < s.wide && m.y > s.rim && m.y < s.floor).length;
+    for (const spill of [0, 100]) {
+        const b = block({ hc_drop_sound: false, hc_spill: spill });
+        b.cup.fill(40);
+        b.tick(12000);
+        assert.equal(inside(b.cup.sim), 40);
+        b.cup.act("launch", { amount: 300 });
+        b.tick(15000);
+        if (spill) { assert.ok(inside(b.cup.sim) < 40, "some spilled"); } else { assert.equal(inside(b.cup.sim), 40); }
+    }
+});
+
+test("small poured marbles (Fill, Drop small marbles) don't wear the cup down", () => {
+    const b = block({ hc_drop_sound: false, hc_break_by: "hp", hc_hp: 50, hc_hp_damage: "marble" });
+    b.cup.fill(40);
+    b.tick(12000);
+    assert.equal(b.cup.sim.damage, 0);
+    assert.equal(b.cup.stats.broken, 0);
 });

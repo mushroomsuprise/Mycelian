@@ -1007,11 +1007,15 @@ def _hype_cup_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
     except (TypeError, ValueError):
         limit = 0.0
     if props.get("hc_break") is not False:
+        by = props.get("hc_break_by") or "amount"
         control("Break", "Fill with small marbles", "fill", count=60)
-        if limit > 0 and props.get("hc_break_by") != "impact":
+        if limit > 0 and by == "amount":
             tip("Break", f"Tip ${limit:,.2f} (breaks)", limit)
             tip("Break", f"Tip ${limit - 0.01:,.2f} (doesn't)", round(limit - 0.01, 2))
         control("Break", "Break now", "break")
+        # Durability: what a hit takes, and putting it back.
+        control("Durability", "Damage 25%", "damage", percent=25, style="coin")
+        control("Durability", "Repair all", "repair", percent=100)
     control("Cup", "Fill", "fill", count=40)
     control("Cup", "Empty", "empty")
     control("Cup", "Shake", "shake")

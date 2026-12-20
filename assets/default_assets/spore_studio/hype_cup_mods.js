@@ -268,7 +268,7 @@
                 var y0 = E.sim.rim - 40;
                 b.x = x0;
                 b.y = y0;
-                E.aim(b, x0, y0, (E.rng() - 0.5) * E.sim.neck * 0.5, E.sim.rim + b.r, 0.95);
+                E.lob(b, x0, y0, (E.rng() - 0.5) * E.sim.neck * 0.3);
                 E.burst(x0, y0, 'smoke', 14);
                 E.burst(x0, y0, 'sparks', 16);
             }
@@ -364,9 +364,14 @@
             run: function (E, b, a) { if (a.file) { E.I.playFile(a.file, a.v); } else { E.I.clink(a.v, -1); } }
         },
         crack: {
-            group: 'Boom', label: 'Crack the glass', hint: 'After enough cracks the cup breaks', never: BREAK_ONLY,
-            args: [N('Cracks to break', 10, 1, 200), { k: 'style', label: 'Then', t: 'select', d: 'random', o: SMASH_CHOICES }],
+            group: 'Boom', label: 'Crack the glass', hint: 'Damages the cup (its hit points, or toward breaking it); used up, it breaks', never: BREAK_ONLY,
+            args: [{ k: 'p', label: 'Damage (% of the cup)', t: 'number', d: 10, min: 1, max: 100 }, { k: 'style', label: 'Then', t: 'select', d: 'random', o: SMASH_CHOICES }],
             run: function (E, b, a) { E.crack(b, a); }
+        },
+        repair: {
+            group: 'Whole cup', label: 'Repair the cup', hint: 'Takes back damage: cracks close, hit points come back',
+            args: [{ k: 'p', label: 'Repair (% of the cup)', t: 'number', d: 25, min: 1, max: 100 }],
+            run: function (E, b, a) { E.sim.repair(a.p / 100); E.burst(b.x, b.y, 'sparks', 14); E.cup.wake(); }
         },
         smash: {
             group: 'Boom', label: 'Smash the cup', never: BREAK_ONLY, args: [{ k: 'style', label: 'With', t: 'select', d: 'random', o: SMASH_CHOICES }],
@@ -386,8 +391,8 @@
             run: function (E, b, a) { E.gravity(0.02, a.s); E.sim.launch(0.15); }
         },
         flip: {
-            group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Gravity flip', hint: 'The marbles fall up against the rim, then back', args: [SECS(3)],
-            run: function (E, b, a) { E.gravity(-0.7, a.s); }
+            group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Gravity flip', hint: 'The pile heaves and the top marbles (Knocked out) fall up and out', args: [SECS(3)],
+            run: function (E, b, a) { E.gravity(-0.7, a.s); E.sim.launch(0.45); }
         },
         slowmo: { group: 'Whole cup', label: 'Slow motion', args: [SECS(3)], run: function (E, b, a) { E.cup.act('slowmo', { amount: a.s }); } },
         party: { group: 'Whole cup', label: 'Confetti party', args: [], run: function (E) { E.cup.party(); E.cup.wake(); } },
@@ -451,6 +456,7 @@
         if (!m || typeof m !== 'object' || Array.isArray(m)) { return null; }
         return {
             name: String(m.name || 'Modifier ' + (i + 1)).slice(0, 60), on: m.on !== false, match: m.match === 'any' ? 'any' : 'all',
+            stop: m.stop === true,
             when: (Array.isArray(m.when) ? m.when : []).slice(0, 12).map(normCond).filter(Boolean),
             then: (Array.isArray(m.then) ? m.then : []).slice(0, 16).map(normThen).filter(Boolean)
         };
@@ -533,7 +539,8 @@
             name: 'Gravity flip', when: [{ if: 'kind', kinds: 'bits' }, { if: 'amount', op: 'ge', n: 1000 }],
             then: [{ at: 'drop', do: 'glow', c: COLORS.blue }, { at: 'land', do: 'flip', s: 4 }]
         },
-        { name: 'Durability cup', when: [{ if: 'kind', kinds: 'sub, resub, gift' }], then: [{ at: 'land', do: 'crack', n: 10, style: 'lightning' }] },
+        { name: 'Durability cup', when: [{ if: 'kind', kinds: 'sub, resub, gift' }], then: [{ at: 'land', do: 'crack', p: 10, style: 'lightning' }] },
+        { name: 'Follower repairs', when: [{ if: 'kind', kinds: 'follow' }], then: [{ at: 'land', do: 'repair', p: 5 }, { at: 'drop', do: 'glow', c: '#4ade80' }] },
         { name: 'Portal follows', when: [{ if: 'kind', kinds: 'follow' }], then: [{ at: 'drop', do: 'portal' }, { at: 'drop', do: 'glow', c: '#c084fc' }] },
         { name: 'Prime ghosts', when: [{ if: 'tier', tier: 'prime' }], then: [{ at: 'drop', do: 'ghost', s: 6 }, { at: 'drop', do: 'hue', x: 200 }] },
         {
@@ -567,8 +574,6 @@
         this.train = 0;
         this.trainUntil = 0;
         this.nth = 0;
-        this.cracks = 0;
-        this.cracked = 0;
         this.made = [];
         this.lives = [];
         this.trash = [];
@@ -584,12 +589,14 @@
         }
     };
 
-    /* The marbles of an alert: the modifiers whose conditions it meets go on each of them. */
+    /* The marbles of an alert: every modifier whose conditions it meets goes on each of them, in
+       order, so they stack; one marked Stop here keeps the ones after it off. only: index or
+       indexes to use instead (a test or a reward that runs modifiers). */
     Engine.prototype.onDrop = function (ev, list, only) {
         if (!list.length) { return list; }
-        var now = Date.now(), sim = this.sim, key = String(ev.user || '').toLowerCase();
+        var now = Date.now(), sim = this.sim, key = String(ev.user || '').toLowerCase(), self = this;
         var hits = [], i;
-        if (!(only >= 0)) {
+        if (only === undefined || only === null) {
             this.recent.push(now);
             if (this.recent.length > 200) { this.recent.shift(); }
             this.nth++;
@@ -603,9 +610,14 @@
                 train: now < this.trainUntil ? this.train : 0, rng: sim.rng
             };
             for (i = 0; i < this.list.length; i++) {
-                if (this.list[i].on && matches(this.list[i], ev, c)) { hits.push(i); }
+                if (this.list[i].on && matches(this.list[i], ev, c)) {
+                    hits.push(i);
+                    if (this.list[i].stop) { break; }
+                }
             }
-        } else if (this.list[only]) { hits.push(only); }
+        } else {
+            [].concat(only).forEach(function (n) { if (self.list[n] && hits.indexOf(n) < 0) { hits.push(n); } });
+        }
         if (!hits.length) { return list; }
         var who = { user: ev.user, kind: ev.kind, amount: ev.amount, months: ev.months, qty: ev.qty, tier: ev.tier };
         return list.map(function (m) {
@@ -618,8 +630,6 @@
     Engine.prototype.event = function (type, b) {
         if (type === 'boom') {
             var self = this;
-            this.cracks = 0;
-            this.cracked = 0;
             this.sim.marbles.slice().forEach(function (m) { if (m.fx) { self.run(m, 'break'); } });
             return;
         }
@@ -735,6 +745,36 @@
         b.y = y0;
         b.vx = vx;
         b.vy = vy;
+    };
+
+    /* Where a launch goes: its highest point, and where it is as it falls past the rim. */
+    Engine.prototype.flight = function (b, steps) {
+        var g = this.I.GRAVITY * this.sim.o.gravity * this.sim.gScale * (b.g === undefined ? 1 : Math.max(0, b.g));
+        var x = b.x, y = b.y, ux = b.vx, uy = b.vy, top = y, atRim = null, rim = this.sim.rim;
+        for (var i = 0; i < steps; i++) {
+            var v2 = ux * ux + uy * uy, subs = v2 < 40000 ? 2 : (v2 < 490000 ? 3 : 4), dt = 1 / 60 / subs;
+            for (var j = 0; j < subs; j++) {
+                uy += g * dt; x += ux * dt; y += uy * dt; ux *= 0.998; uy *= 0.998;
+                if (y < top) { top = y; }
+                if (atRim === null && uy > 0 && y >= rim - b.r) { atRim = x; }
+            }
+        }
+        return { top: top, atRim: atRim };
+    };
+
+    /* An arc into the cup: the longest flight that stays under the template's top (a solid top would
+       bounce it back) and clears the rim on the way down. */
+    Engine.prototype.lob = function (b, x0, y0, x1) {
+        var S = this.sim, y1 = S.rim + (S.floor - S.rim) * 0.35, ceiling = S.arena.t + b.r + 8, room = S.neck - b.r - 4;
+        var times = [1.3, 1.15, 1, 0.85, 0.72, 0.6, 0.5], best = null;
+        for (var i = 0; i < times.length; i++) {
+            this.aim(b, x0, y0, x1, y1, times[i]);
+            var f = this.flight(b, Math.round(times[i] * 60));
+            var ok = f.top >= ceiling && f.atRim !== null && Math.abs(f.atRim) <= room;
+            if (ok) { return; }
+            if (!best && f.top >= ceiling) { best = times[i]; }
+        }
+        this.aim(b, x0, y0, x1, y1, best || 0.6);
     };
 
     Engine.prototype.copy = function (b, more) {
@@ -869,22 +909,12 @@
         this.sim.wake();
     };
 
+    /* Damage toward the cup's own durability (its cracks stay until it breaks); used up, it breaks. */
     Engine.prototype.crack = function (b, a) {
-        var S = this.sim, need = Math.max(1, Math.round(a.n));
-        if (S.state !== 'ok') { return; }
-        if (!this.cracks || !S.cells) {
-            S.hit = [(this.rng() - 0.5) * S.wide, S.rim + (S.floor - S.rim) * (0.35 + this.rng() * 0.3)];
-            S.cells = this.I.shatter(S.hit, S.cup.box, clamp(Math.round(S.o.shards), 8, 120), S.rng);
-        }
-        this.cracks++;
-        this.cracked = Math.min(1, this.cracks / need);
-        S.wobble = Math.max(S.wobble, 8);
-        this.I.clink(70, 1);
-        if (this.cracks >= need) {
-            this.cracks = 0;
-            this.cracked = 0;
-            this.smash(a.style, b);
-        }
+        var S = this.sim;
+        if (!S.o.breakOn || S.state !== 'ok') { return; }
+        if (S.hurt(clamp(num(a.p, 10), 1, 100) / 100, b && b.y > S.rim ? b : null, 1)) { this.smash(a.style, b); }
+        this.cup.wake();
     };
 
     /* ----- Particles: kept in the cup's own list, moved and drawn here ----- */

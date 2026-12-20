@@ -3838,6 +3838,7 @@
         if (action === 'break') { cup.breakNow(); }
         if (action === 'smash') { cup.act('smash', { style: data.style, user: data.username || 'TestViewer', reward: data.reward || '' }); }
         if (action === 'mod_test' && cup.testMod) { cup.testMod(data.index); }
+        if (action === 'damage' || action === 'repair') { cup.act(action, { amount: data.percent, style: data.style || 'coin', user: data.username || 'TestViewer' }); }
     }
 
     function sporePaintQr(el) {
@@ -6877,6 +6878,10 @@
         cup_launch: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('launch', { amount: opt && opt.power }); }); },
         cup_float: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('float', { amount: opt && opt.seconds }); }); },
         cup_slowmo: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('slowmo', { amount: opt && opt.seconds }); }); },
+        cup_damage: function (feed, el, item, raw, opt) {
+            sporeHypeCup(el, function (cup) { cup.act('damage', { amount: opt && opt.percent, style: (opt && opt.style) || 'random' }); });
+        },
+        cup_repair: function (feed, el, item, raw, opt) { sporeHypeCup(el, function (cup) { cup.act('repair', { amount: opt && opt.percent }); }); },
         frame_pulse: function (feed, el, item, raw, opt) { opt = opt || {}; sporeFramePulse(el, opt.color, opt.duration_ms); },
         frame_glow_on: function (feed, el) { el.classList.add('is-glow'); },
         frame_glow_off: function (feed, el) { el.classList.remove('is-glow'); },

@@ -1274,6 +1274,47 @@
        "type": "string"
       }
      ]
+    },
+    {
+     "default_enabled": true,
+     "description": "The cup took damage or was repaired (what is left of its durability).",
+     "event": "cup_damaged",
+     "id": "damaged",
+     "label": "damaged",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "hp",
+       "label": "Hit points left",
+       "type": "number"
+      },
+      {
+       "key": "max",
+       "label": "Hit points in all",
+       "type": "number"
+      },
+      {
+       "key": "percent",
+       "label": "Durability left (%)",
+       "type": "number"
+      },
+      {
+       "key": "repaired",
+       "label": "A repair",
+       "type": "boolean"
+      }
+     ]
     }
    ],
    "instant_replay": [
@@ -6859,6 +6900,48 @@
       "key": "username",
       "label": "Username",
       "type": "string"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The cup took damage or was repaired (what is left of its durability).",
+    "event": "cup_damaged",
+    "label": "Hype cup \u2013 Damaged (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "hp",
+      "label": "Hit points left",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Hit points in all",
+      "type": "number"
+     },
+     {
+      "key": "percent",
+      "label": "Durability left (%)",
+      "type": "number"
+     },
+     {
+      "key": "repaired",
+      "label": "A repair",
+      "type": "boolean"
      }
     ],
     "templates": [
@@ -16066,7 +16149,7 @@
      "accepts": "trigger",
      "amount": null,
      "describe": "",
-     "description": "Breaks the cup, whatever the break settings say: a heavy coin, or a smash (the same shows as channel point actions).",
+     "description": "Breaks the cup, whatever its durability says (not an unbreakable one): a heavy coin, or a smash (the same shows as channel point actions).",
      "id": "cup_break",
      "label": "Break the cup",
      "options": [
@@ -16176,6 +16259,75 @@
        "label": "Seconds",
        "max": 60,
        "min": 0.5,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Takes a share of the cup's durability (its hit points, or toward its cracks breaking it). Used up, the cup breaks.",
+     "id": "cup_damage",
+     "label": "Damage the cup",
+     "options": [
+      {
+       "default": 10,
+       "key": "percent",
+       "label": "Damage (% of the cup)",
+       "max": 100,
+       "min": 1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "random",
+       "key": "style",
+       "label": "When it breaks",
+       "options": [
+        {
+         "id": "coin",
+         "label": "A heavy coin"
+        },
+        {
+         "id": "random",
+         "label": "Smash: surprise me"
+        },
+        {
+         "id": "wreck",
+         "label": "Smash: wrecking ball"
+        },
+        {
+         "id": "hammer",
+         "label": "Smash: giant hammer"
+        },
+        {
+         "id": "lightning",
+         "label": "Smash: lightning strike"
+        }
+       ],
+       "tooltip": "",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Gives back durability: cracks close and hit points come back.",
+     "id": "cup_repair",
+     "label": "Repair the cup",
+     "options": [
+      {
+       "default": 100,
+       "key": "percent",
+       "label": "Repair (% of the cup)",
+       "max": 100,
+       "min": 1,
        "tooltip": "",
        "type": "number"
       }
@@ -27927,6 +28079,54 @@
     "template_label": "Hype cup"
    },
    {
+    "description": "The cup took damage or was repaired (what is left of its durability).",
+    "element_id": "cup",
+    "element_type": "hype_cup",
+    "event": "cup_damaged",
+    "generated": true,
+    "id": "hype_cup:cup_damaged",
+    "label": "Damaged (Cup)",
+    "match": {
+     "elementId": "cup"
+    },
+    "origin": "declared",
+    "output_id": "cup_damaged",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "hp",
+      "label": "Hit points left",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Hit points in all",
+      "type": "number"
+     },
+     {
+      "key": "percent",
+      "label": "Durability left (%)",
+      "type": "number"
+     },
+     {
+      "key": "repaired",
+      "label": "A repair",
+      "type": "boolean"
+     }
+    ],
+    "template": "hype_cup",
+    "template_label": "Hype cup"
+   },
+   {
     "description": "Winners when the poll ends.",
     "element_id": "poll1",
     "element_type": "poll",
@@ -31478,6 +31678,48 @@
       "key": "username",
       "label": "Username",
       "type": "string"
+     }
+    ],
+    "templates": [
+     "hype_cup"
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The cup took damage or was repaired (what is left of its durability).",
+    "event": "cup_damaged",
+    "label": "Hype cup \u2013 Damaged (Cup)",
+    "origin": "template",
+    "payload": [
+     {
+      "key": "template",
+      "label": "Template name",
+      "type": "string"
+     },
+     {
+      "key": "elementId",
+      "label": "Block",
+      "type": "string"
+     },
+     {
+      "key": "hp",
+      "label": "Hit points left",
+      "type": "number"
+     },
+     {
+      "key": "max",
+      "label": "Hit points in all",
+      "type": "number"
+     },
+     {
+      "key": "percent",
+      "label": "Durability left (%)",
+      "type": "number"
+     },
+     {
+      "key": "repaired",
+      "label": "A repair",
+      "type": "boolean"
      }
     ],
     "templates": [
@@ -36515,8 +36757,12 @@
     "hc_break_sound",
     "hc_break_strength",
     "hc_break_volume",
+    "hc_break_weight",
     "hc_broken_text",
     "hc_count_text",
+    "hc_crack_strength",
+    "hc_crack_weight",
+    "hc_cracks_to_break",
     "hc_crop",
     "hc_cup",
     "hc_custom_back",
@@ -36525,6 +36771,7 @@
     "hc_custom_rim",
     "hc_custom_shape",
     "hc_custom_width",
+    "hc_damage_keep",
     "hc_drop_file",
     "hc_drop_from",
     "hc_drop_gap",
@@ -36567,6 +36814,11 @@
     "hc_goal_party",
     "hc_goal_then",
     "hc_gravity",
+    "hc_heal",
+    "hc_hp",
+    "hc_hp_bar",
+    "hc_hp_damage",
+    "hc_hp_numbers",
     "hc_impact",
     "hc_impact_dust",
     "hc_impact_shake",
@@ -36651,6 +36903,7 @@
     "hc_smash_slowmo",
     "hc_smash_stamp",
     "hc_smash_text",
+    "hc_spill",
     "hc_streak_art",
     "hc_streak_avatar",
     "hc_streak_break",
@@ -37106,8 +37359,12 @@
    "hc_break_sound",
    "hc_break_strength",
    "hc_break_volume",
+   "hc_break_weight",
    "hc_broken_text",
    "hc_count_text",
+   "hc_crack_strength",
+   "hc_crack_weight",
+   "hc_cracks_to_break",
    "hc_crop",
    "hc_cup",
    "hc_custom_back",
@@ -37116,6 +37373,7 @@
    "hc_custom_rim",
    "hc_custom_shape",
    "hc_custom_width",
+   "hc_damage_keep",
    "hc_drop_file",
    "hc_drop_from",
    "hc_drop_gap",
@@ -37158,6 +37416,11 @@
    "hc_goal_party",
    "hc_goal_then",
    "hc_gravity",
+   "hc_heal",
+   "hc_hp",
+   "hc_hp_bar",
+   "hc_hp_damage",
+   "hc_hp_numbers",
    "hc_impact",
    "hc_impact_dust",
    "hc_impact_shake",
@@ -37242,6 +37505,7 @@
    "hc_smash_slowmo",
    "hc_smash_stamp",
    "hc_smash_text",
+   "hc_spill",
    "hc_streak_art",
    "hc_streak_avatar",
    "hc_streak_break",
