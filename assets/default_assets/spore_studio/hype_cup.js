@@ -1046,6 +1046,7 @@
        hammer: a giant hammer swings down from above onto the rim; the cup squashes, then bursts.
        lightning: the template darkens, a bolt hits the rim, cracks glow and the glass blows out. */
 
+    var HAMMER = { hw: 88, hh: 50 };   // the head: half its length, half its thickness (cup units)
     var SMASH_STYLES = ['wreck', 'hammer', 'lightning'];
 
     function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
@@ -1140,34 +1141,41 @@
             }
             this.tool = ang <= 1.7 ? { kind: 'wreck', x: pivot[0], y: pivot[1], ang: ang * sd, len: L, r: R } : null;
         },
+        /* Like driving a nail: the hand stays off to one side at the height of the rim, the hammer is
+           raised overhead, and the head comes down in an arc onto the top of the cup, handle level at the hit.
+           phi: the handle's angle above level; the head is at hand + L * (-side * cos phi, -sin phi). */
         hammer: function (sm, t) {
-            var HH = 46, L = 210, sd = sm.side, restY = this.rim - HH, G = [0, restY - L], a = 0;
+            var sd = sm.side, rim = this.rim, handY = rim - HAMMER.hw, out = 0, phi = 0;
+            /* The handle fits the room above the cup, so the hammer raised overhead stays on the template. */
+            var L = sm.len || (sm.len = clamp((handY - this.arena.t) * 1.05, 150, 300));
             if (sm.at < 0) {
-                if (t < 18) { a = 2.1 + (1.15 - 2.1) * easeOut(t / 18); }          // swings into view
-                else if (t < 28) { a = 1.15 + 0.2 * easeInOut((t - 18) / 10); }    // draws back
-                else {                                                              // and comes down
-                    var u = Math.min(1, (t - 28) / 12);
-                    a = 1.35 * (1 - Math.pow(u, 2.5));
-                    if (u >= 1) { sm.at = t; this.smashCrack([0, this.rim + 20]); this.slow(0.175); }
+                if (t < 16) { phi = 0.7 + (1.6 - 0.7) * easeOut(t / 16); }              // raised up beside the cup
+                else if (t < 24) { phi = 1.6 + 0.12 * easeInOut((t - 16) / 8); }       // a little further back
+                else {                                                                  // and down onto it
+                    var u = Math.min(1, (t - 24) / 10);
+                    phi = 1.72 * (1 - Math.pow(u, 2.2));
+                    if (u >= 1) { sm.at = t; this.smashCrack([0, rim + 12]); this.slow(0.175); }
                 }
             }
             if (sm.at >= 0) {
-                var k = t - sm.at, rim = this.rim;
-                if (k < 3) { a = 0; this.squash = Math.sin(Math.min(1, (k + 1) / 3) * Math.PI / 2); this.crackAmt = (k + 1) / 3; }
+                var k = t - sm.at;
+                if (k < 3) { this.squash = Math.sin(Math.min(1, (k + 1) / 3) * Math.PI / 2); this.crackAmt = (k + 1) / 3; }
                 if (k === 3) {
                     this.blastFrom([0, rim + 30], 1650, function (x) { return unit(x >= 0 ? 1 : -1, -0.12); }, 0.65);
                     this.slow(0.25);
                 }
                 if (k >= 3) {
                     var v = k - 3;
-                    a = v < 6 ? 0.3 * Math.sin(v / 6 * Math.PI / 2) : 0.3 + 1.9 * easeInOut(Math.min(1, (v - 6) / 36));  // kicks back, swings away
+                    phi = v < 8 ? 0.35 * Math.sin(v / 8 * Math.PI / 2) : 0.35 + 0.9 * easeInOut(Math.min(1, (v - 8) / 30));  // bounces up
+                    out = v < 8 ? 0 : 700 * easeInOut(Math.min(1, (v - 8) / 30));                                         // and is taken away
                     this.squash = Math.max(0, 1 - v / 2);
                     sm.ring = Math.min(1, v / 14);
                     if (v === 3) { this.slow(1); }
-                    if (v >= 42) { sm.done = true; }
+                    if (v >= 40) { sm.done = true; }
                 }
             }
-            this.tool = a < 2.15 ? { kind: 'hammer', x: G[0] + sd * L * Math.sin(a), y: G[1] + L * Math.cos(a), rot: -sd * a, hh: HH } : null;
+            var hx = sd * (L + out), x = hx - sd * L * Math.cos(phi), y = handY - L * Math.sin(phi);
+            this.tool = sm.done ? null : { kind: 'hammer', x: x, y: y, ang: Math.atan2(handY - y, hx - x), flip: sd < 0, len: L };
         },
         lightning: function (sm, t) {
             var sd = sm.side, rim = this.rim, k = t - 28;
@@ -1974,10 +1982,13 @@
 
     /* The stock template's cup block. Marble sizes are set for a cup drawn this big. */
     /* A giant hammer: head centered on (x, y), handle straight up from it, turned by rot. Cup units. */
+    /* A sledgehammer, head at (x, y): the handle runs along +x to the hand, the head across it along y,
+       its striking face at the +y end (the end that leads the swing). */
     function drawHammer(c, tool) {
-        var hh = tool.hh, hw = 100;
+        var hw = HAMMER.hw, hh = HAMMER.hh, L = tool.len;
         c.translate(tool.x, tool.y);
-        c.rotate(tool.rot);
+        c.rotate(tool.ang);
+        if (tool.flip) { c.scale(1, -1); }
         function box(x0, y0, x1, y1, fill, line) {
             c.beginPath();
             c.rect(x0, y0, x1 - x0, y1 - y0);
@@ -1985,13 +1996,13 @@
             c.fill();
             if (line) { c.lineWidth = line[1]; c.strokeStyle = line[0]; c.stroke(); }
         }
-        box(-11, -330, 11, -hh + 4, '#926034', ['#5a381c', 2]);   // handle
-        box(-14, -330, 14, -250, '#cd3434');                       // grip
-        box(-hw, -hh, hw, hh, '#484e5e', ['#1c1e26', 4]);          // head
-        box(-hw, -hh, -hw + 16, hh, '#9ea6b8');                    // end bands
-        box(hw - 16, -hh, hw, hh, '#9ea6b8');
-        box(-hw + 24, -hh + 8, hw - 24, -hh + 18, '#7a8294');     // shine
-        box(-hw + 4, hh - 10, hw - 4, hh, '#2c303a');              // face
+        box(hh - 4, -11, L + 20, 11, '#926034', ['#5a381c', 2]);   // handle
+        box(L - 70, -14, L + 24, 14, '#cd3434');                    // grip
+        box(-hh, -hw, hh, hw, '#484e5e', ['#1c1e26', 4]);           // head
+        box(-hh, -hw, hh, -hw + 18, '#9ea6b8');                     // back end band
+        box(-hh, hw - 30, hh, hw - 14, '#9ea6b8');                  // face band
+        box(-hh + 8, -hw + 26, -hh + 18, hw - 36, '#7a8294');       // shine
+        box(-hh - 4, hw - 14, hh + 4, hw, '#2c303a');               // striking face
     }
 
     /* A jagged bolt from the top of the template to the hit, new every few frames. */
