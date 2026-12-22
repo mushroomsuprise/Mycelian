@@ -54,6 +54,42 @@
             "label": "Hype Cup"
         },
         {
+            "type": "color",
+            "id": "cup_color",
+            "label": "cup color",
+            "value": "#ffffff",
+            "description": "Color for 'cup'."
+        },
+        {
+            "type": "select",
+            "id": "cup_font_family",
+            "label": "cup font family",
+            "value": "Arial",
+            "description": "Font Family for 'cup'.",
+            "options_from": "fonts",
+            "options": []
+        },
+        {
+            "type": "select",
+            "id": "cup_font_weight",
+            "label": "cup font weight",
+            "value": "bold",
+            "description": "Font Weight for 'cup'.",
+            "options": [
+                "normal",
+                "bold"
+            ]
+        },
+        {
+            "type": "number",
+            "id": "cup_font_size",
+            "label": "cup font size",
+            "value": 42,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'cup' (pixels)."
+        },
+        {
             "type": "separator",
             "label": "cup: Cup"
         },
@@ -61,7 +97,7 @@
             "type": "select",
             "id": "cup_hc_cup",
             "label": "Cup",
-            "value": "jar",
+            "value": "goblet",
             "description": "Cup (cup).",
             "options": [
                 "jar",
@@ -397,7 +433,7 @@
             "type": "textarea",
             "id": "cup_hc_mods",
             "label": "Modifiers (JSON: if/then rules for marbles)",
-            "value": "[{\"name\":\"Tier 3 royal smash\",\"on\":true,\"match\":\"all\",\"when\":[{\"if\":\"tier\",\"tier\":\"3\"},{\"if\":\"fuller\",\"n\":50}],\"then\":[{\"at\":\"drop\",\"do\":\"glow\",\"c\":\"#facc15\"},{\"at\":\"drop\",\"do\":\"trail\",\"style\":\"sparkle\",\"c\":\"#60a5fa\"},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"fireworks\",\"n\":40},{\"at\":\"land\",\"do\":\"smash\",\"style\":\"random\"}]},{\"name\":\"Gift bomb\",\"on\":true,\"match\":\"all\",\"when\":[{\"if\":\"kind\",\"kinds\":\"gift\"},{\"if\":\"months\",\"n\":2}],\"then\":[{\"at\":\"land\",\"do\":\"explode\",\"n\":0,\"size\":45,\"levels\":\"0\"},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"sparks\",\"n\":30}]},{\"name\":\"Meteor raid\",\"on\":true,\"match\":\"all\",\"when\":[{\"if\":\"kind\",\"kinds\":\"raid\"},{\"if\":\"amount\",\"op\":\"ge\",\"n\":50,\"m\":1000}],\"then\":[{\"at\":\"drop\",\"do\":\"meteor\"},{\"at\":\"land\",\"do\":\"shockwave\",\"p\":160},{\"at\":\"land\",\"do\":\"quake\",\"s\":1.5},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"sparks\",\"n\":50}]}]",
+            "value": "[{\"name\":\"Tier 3 royal smash\",\"on\":true,\"match\":\"all\",\"stop\":false,\"when\":[{\"if\":\"tier\",\"tier\":\"3\"},{\"if\":\"fuller\",\"n\":50}],\"then\":[{\"at\":\"drop\",\"do\":\"glow\",\"c\":\"#facc15\"},{\"at\":\"drop\",\"do\":\"trail\",\"style\":\"sparkle\",\"c\":\"#60a5fa\"},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"fireworks\",\"n\":40},{\"at\":\"land\",\"do\":\"smash\",\"style\":\"random\"}]},{\"name\":\"Gift bomb\",\"on\":true,\"match\":\"all\",\"stop\":false,\"when\":[{\"if\":\"kind\",\"kinds\":\"gift\"},{\"if\":\"months\",\"n\":2}],\"then\":[{\"at\":\"land\",\"do\":\"explode\",\"n\":0,\"size\":45,\"levels\":\"0\"},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"sparks\",\"n\":30}]},{\"name\":\"Meteor raid\",\"on\":true,\"match\":\"all\",\"stop\":false,\"when\":[{\"if\":\"kind\",\"kinds\":\"raid\"},{\"if\":\"amount\",\"op\":\"ge\",\"n\":50,\"m\":1000}],\"then\":[{\"at\":\"drop\",\"do\":\"meteor\"},{\"at\":\"land\",\"do\":\"shockwave\",\"p\":160},{\"at\":\"land\",\"do\":\"quake\",\"s\":1.5},{\"at\":\"land\",\"do\":\"burst\",\"kind\":\"sparks\",\"n\":50}]}]",
             "description": "Modifiers (JSON: if/then rules for marbles) (cup)."
         },
         {
@@ -465,7 +501,7 @@
             "type": "select",
             "id": "cup_hc_art",
             "label": "Marble picture for all events",
-            "value": "twitch",
+            "value": "media",
             "description": "Marble picture for all events (cup).",
             "options": [
                 "twitch",
@@ -532,7 +568,7 @@
             "type": "checkbox",
             "id": "cup_hc_animate",
             "label": "Animate cheermotes and GIFs",
-            "value": false,
+            "value": true,
             "description": "Animate cheermotes and GIFs (cup)."
         },
         {
@@ -2003,6 +2039,12 @@
     "streamdeck_options": {
         "description": "Empty, shake or break the Hype Cup.",
         "actions": {
+            "break_cup": {
+                "name": "Break cup",
+                "description": "Bursts the cup.",
+                "event": "hype_cup_break_cup",
+                "default_data": {}
+            },
             "empty_cup": {
                 "name": "Empty cup",
                 "description": "The marbles fall out.",
@@ -2013,12 +2055,6 @@
                 "name": "Shake cup",
                 "description": "Tosses the marbles around.",
                 "event": "hype_cup_shake_cup",
-                "default_data": {}
-            },
-            "break_cup": {
-                "name": "Break cup",
-                "description": "Bursts the cup.",
-                "event": "hype_cup_break_cup",
                 "default_data": {}
             }
         }
@@ -2392,6 +2428,31 @@
                 "tier": 2,
                 "gift_qty": 5,
                 "duration_months": 3
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "With an image",
+            "group": "Alert image",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {
+                    "gif_dir": "assets/default_assets/images",
+                    "gif_name": "cheer10000.gif"
+                },
+                "type": "follow"
+            }
+        },
+        {
+            "event": "instant_alert",
+            "label": "Without an image",
+            "group": "Alert image",
+            "data": {
+                "username": "TestViewer",
+                "platform": "twitch",
+                "alert_media": {},
+                "type": "follow"
             }
         },
         {
