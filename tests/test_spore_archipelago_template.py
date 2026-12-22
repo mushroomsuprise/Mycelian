@@ -45,13 +45,14 @@ def test_template_is_spore_and_current():
     assert _config().get("spore_studio") is True
 
 
-def test_one_console_block_with_text_client_defaults():
+def test_one_console_block_with_text_client_defaults_but_its_own_look():
     sidecar = _sidecar()
     (el,) = sidecar["elements"]
     assert el["type"] == "archipelago_feed" and el["id"] == "console"
     assert el["size"] == {"w": sidecar["design"]["width"], "h": sidecar["design"]["height"]}
+    look = {"ap_player_color": "#9b9300"}  # a darker yellow for other players' names
     for key, value in _js_defaults().items():
-        assert el["props"][key] == value, key
+        assert el["props"][key] == look.get(key, value), key
     assert el["props"]["ap_newest"] == "bottom" and el["props"]["ap_preset"] == "text_client"
 
 

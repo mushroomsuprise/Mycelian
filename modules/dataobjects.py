@@ -216,9 +216,9 @@ class AppSettings:
 
     streamer_name: str = "mycelian"
     streamer_id: str = ""
-    version: str = "1.14.7"
-    build_number: str = "290806fa26df2b662014d31bc0619f644abc48a5"
-    build_date: str = "December 9th 2026"
+    version: str = "1.14.8"
+    build_number: str = "88f839a259f5b2f72b34c7c0cd3aaaadbd761feb"
+    build_date: str = "December 22nd 2026"
     alert_volume: float = 0.5
     auto_reconnect: bool = True
     auto_raid_helix_shoutout: bool = True

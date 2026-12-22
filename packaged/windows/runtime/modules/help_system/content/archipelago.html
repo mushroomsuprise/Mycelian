@@ -1,0 +1,50 @@
+<p class="hx-lead">Show your Archipelago multiworld room on stream: who found which item for whom, like the Text Client, with your own fonts and colours. Set it up in <span class="hx-path"><span>Settings</span><span>Archipelago</span></span>.</p>
+
+<div class="hx-meta">
+  <span>{{icon:schedule}} About 2 minutes</span>
+  <span>{{icon:place}} <span class="hx-path"><span>Settings</span><span>Archipelago</span></span></span>
+</div>
+
+<h2>Connect</h2>
+<ol>
+<li>Open your room's page on archipelago.gg and copy its address (it looks like <code>https://archipelago.gg/room/…</code>). For a server you host yourself, use the address from <code>/connect</code> instead, such as <code>localhost:38281</code>.</li>
+<li>Paste it into <strong>Room link or server address</strong>.</li>
+<li>Type your <strong>Slot name</strong> exactly as in your YAML and the room's player list (not an alias), and the <strong>Room password</strong> if the room has one.</li>
+<li>Turn on <strong>Connect to my room</strong> and click <strong>Save</strong>. The card shows <em>Connected as Mossling: 7 players, 5 games</em> once it has joined.</li>
+</ol>
+<p>A room link is best: archipelago.gg gives a room a new port when it wakes up after sleeping, and Mycelian looks the port up again every time it connects. Mycelian also wakes a sleeping room when it connects.</p>
+<p>Mycelian joins as a text-only viewer of your slot. It never plays, checks locations or receives items, but the room sees it join: <em>Mossling (Team #1) viewing … has joined</em>. It reconnects on its own when the connection drops; <strong>Reconnect</strong> on the card tries again right away.</p>
+
+<h2>Show it on stream</h2>
+<p>In <a href="help:spore_studio_widgets">Spore Studio</a>, add an <strong>Archipelago console</strong> block (group <em>Chat &amp; community</em>). Pick which messages it shows, where the newest line goes (bottom or top), how many lines stay up and how it looks, then add the template to OBS as a browser source. The block's <strong>Look</strong> picker starts you from the Text Client style or a cleaner one.</p>
+<p>The overlay keeps the room's last 200 lines, so a browser source that reloads (a scene switch, a refresh) fills back in.</p>
+
+<h2>Show it in chat</h2>
+<p>The chat overlay can show the room's messages between chat lines, styled like its other event messages. In <a href="help:template_configuration">Source Settings</a> → <strong>chat</strong>, turn on <strong>Show Archipelago Messages</strong> (off by default) and pick the kinds to show, the same as the console block: items sent to others, items found for themselves, hints, goals, countdowns, room chat, joins and server messages, plus <strong>Only Items Involving My Slot</strong>, <strong>Minimum Item Class</strong> and <strong>Hide Traps</strong>.</p>
+<p>Item sends and hints are worded by the formats under <strong>Archipelago Message Format</strong>. Put the parts where you want them with <code>{sender}</code>, <code>{receiver}</code>, <code>{item}</code>, <code>{location}</code> and, for hints, <code>{status}</code> (found or not found). For example, <code>{receiver} got {item} from {sender}</code>. When a line has no location, brackets around <code>{location}</code> are left out. <strong>Line Prefix</strong> puts text such as <code>[AP]</code> or an emoji before every line. Other messages keep the server's words.</p>
+<p>Names, items and locations use the Text Client colors, which you can change under <strong>Archipelago Message Colors</strong> or turn off. The lines look like the chat's other event messages (<strong>Event Message Settings</strong>) until you turn on <strong>Use Own Archipelago Look</strong> for a separate background, text color, border, font size and style.</p>
+<p>The chat overlay shows only lines that arrive while it's open. It doesn't fill in earlier lines after a reload.</p>
+
+<h2>What shows</h2>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>Message</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Item sent</td><td>Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)</td></tr>
+<tr><td>Item found for themselves</td><td>Inkcap found their Lantern Shard (Tidepool Cave Ledge)</td></tr>
+<tr><td>Hint</td><td>[Hint]: Mossling's Sunstone Key is at Old Mill Cellar in Inkcap's World. (priority)</td></tr>
+<tr><td>Goal, release, collect</td><td>Brightcap (Team #1) has completed their goal.</td></tr>
+<tr><td>Chat, joins, server messages</td><td>Off by default</td></tr>
+</tbody>
+</table></div>
+<p>Every item sent in the room shows. Hints only show when they involve your slot: the server sends other players' hints only to them. Lines from before Mycelian connected don't show; the server doesn't send history.</p>
+
+<h2>Rules and other blocks</h2>
+<p>Each line is also the <code>archipelago_message</code> event, which any block's rule can use (source <em>Archipelago message</em>). Its fields: <code>text</code> (the whole line), <code>category</code> (<code>item</code>, <code>self_item</code>, <code>hint</code>, <code>goal</code>, <code>chat</code>, <code>join</code>, <code>countdown</code>, <code>server</code>, <code>cheat</code>), <code>sender</code>, <code>receiver</code>, <code>item</code>, <code>item_class</code> (<code>progression</code>, <code>useful</code>, <code>filler</code>, <code>trap</code>), <code>location</code>, <code>involves_self</code> and <code>receiver_self</code>. For example, a Confetti block with a rule filtered on <code>receiver_self</code> is true and <code>item_class</code> is <code>progression</code> bursts whenever you get a progression item.</p>
+
+<h2>Troubleshooting</h2>
+<ul>
+<li><strong>The slot name isn't in this room</strong>: use the name from your YAML, as the room's player list shows it. Aliases set with <code>!alias</code> don't work.</li>
+<li><strong>The room password was wrong</strong>: fix it and Save.</li>
+<li><strong>The room hasn't started yet</strong>: the room is still waking up; Mycelian keeps trying.</li>
+<li>Item or location names show as <em>Item 1234</em>: the room's game data couldn't be loaded. Click <strong>Reconnect</strong>.</li>
+</ul>

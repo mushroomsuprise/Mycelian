@@ -2,7 +2,7 @@
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Add</span></span></span>
-  <span>{{icon:widgets}} 41 blocks in 7 groups</span>
+  <span>{{icon:widgets}} 43 blocks in 7 groups</span>
 </div>
 
 <h2>The Add panel</h2>
@@ -33,11 +33,11 @@
 <thead><tr><th>Group</th><th>Blocks</th></tr></thead>
 <tbody>
 <tr><td><a href="#hx-text-numbers">Text &amp; numbers</a></td><td>Text, Counter, Data display, Stat card, Marquee, Clock, Timer, Subathon timer</td></tr>
-<tr><td><a href="#hx-alerts-effects">Alerts &amp; effects</a></td><td>Confetti, Emote rain, Shoutout card, Instant replay, Ad countdown</td></tr>
+<tr><td><a href="#hx-alerts-effects">Alerts &amp; effects</a></td><td>Confetti, Emote rain, Shoutout card, Instant replay, Ad countdown, Hype Cup</td></tr>
 <tr><td><a href="#hx-goals-meters">Goals &amp; meters</a></td><td>Progress bar, Train meter, Leaderboard, Live chart</td></tr>
 <tr><td><a href="#hx-media">Media</a></td><td>Image, Video, Audio, Embed, QR code, Now playing, Game panel</td></tr>
 <tr><td><a href="#hx-chat-games">Chat games</a></td><td>Poll, Prediction, Wheel, Trivia, Marble race, Plinko, Bits race</td></tr>
-<tr><td><a href="#hx-chat-community">Chat &amp; community</a></td><td>List, Viewer queue, Q&amp;A card, Song requests, Credits roll</td></tr>
+<tr><td><a href="#hx-chat-community">Chat &amp; community</a></td><td>List, Viewer queue, Q&amp;A card, Song requests, Credits roll, Archipelago console</td></tr>
 <tr><td><a href="#hx-layout">Layout</a></td><td>Container, Shape, Divider, Gradient, Cam frame</td></tr>
 </tbody>
 </table></div>
@@ -136,6 +136,8 @@
 <tr><td>Confetti</td><td>Burst confetti</td></tr>
 <tr><td>Progress bar</td><td>Set the current value, Set the goal (max)</td></tr>
 <tr><td>Live chart</td><td>Add a point, Clear the chart</td></tr>
+<tr><td>Archipelago console</td><td>Add a line, Clear the console</td></tr>
+<tr><td>Hype Cup</td><td>Drop the alert's marbles, Empty the cup, Shake the cup, Drop small marbles, Break the cup</td></tr>
 <tr><td>Cam frame</td><td>Pulse the frame, Start glowing, Stop glowing, Beat with a heart rate, Change the frame color</td></tr>
 <tr><td>Other widgets</td><td>The one that paints them (<em>Show the poll</em>, <em>Show the trivia game</em>…) and the extras listed under each block below</td></tr>
 <tr><td>Clock, Container, Shape, Divider, Gradient</td><td>Only the actions every block has</td></tr>
@@ -272,6 +274,51 @@
   <li><strong>Reacts with</strong>: starts with the rule <em>Count down to ads</em> (Ad schedule update, <em>Show the ad countdown</em>).</li>
 </ul>
 <p>It needs the ad manager turned on in <a href="help:chatbot_ads">Chatbot → Ads</a>.</p>
+
+<h3>Hype Cup</h3>
+<p>A cup that fills up as viewers support you. Every follow, sub, gift, cheer, tip and raid drops a marble into it: cheermotes for bits, sub badges for subs, profile pictures for follows and raids. Marbles bounce, push each other aside and settle like real ones, and a really big one breaks the cup. 480 × 630, or start from the ready-made <strong>hype_cup</strong> template (1920 × 1080).</p>
+<p>Only the cup and its marbles show; everything around them is see-through. The whole template is their space: marbles bounce off its top and sides and fall out through the bottom. Put the cup anywhere on it.</p>
+<p>To make the cup bigger or smaller, resize its block on the canvas rather than the source in OBS. The marbles and the names that pop up grow and shrink with the cup, so it looks the same at any size, and the whole template stays their space. Marble sizes and the name popup's size and nudges are set for the stock cup, 480 x 630. The cup on the canvas follows the handle while you drag it.</p>
+<ul>
+  <li><strong>Style → Cup</strong>: Jar, Mug, Trophy, Bowl, or <strong>My own</strong> from a picture behind and a picture in front of the marbles. Glass tint, strength and outline.</li>
+  <li><strong>Style → Marble pictures</strong>: <strong>The service's own</strong> (the cheermote, badge, reward icon, sticker or profile picture that comes with the event), <strong>The alert's own image or GIF</strong> from Alert Settings, or <strong>My own picture</strong>. Every event can also have its own choice.</li>
+  <li><strong>Settings → What drops marbles</strong>: each kind of event and each service on or off, with <strong>All on</strong> and <strong>All off</strong>. Channel points start off.</li>
+  <li><strong>One group per event</strong>: size, weight, smallest amount, and whether the amount becomes one bigger marble or many marbles. <strong>Amount tiers</strong> give bits, tips and raids another picture, size and weight from an amount on. Subs, resubs and gift subs each set what a tier, several months paid upfront and several gifts do.</li>
+  <li><strong>Settings → When full</strong>: spills over the rim, empties and counts a full cup, drops the oldest marbles, or takes no more. <strong>Knocked out of the cup (%)</strong> is how many marbles a quake, launch, gravity flip or shockwave may throw out of the cup (15 at first; 0 keeps every marble in).</li>
+  <li><strong>Settings → Durability</strong>: how the cup breaks, or that it never does. Turn off <strong>The cup can break</strong> for an unbreakable cup: nothing cracks or breaks it, and smashes, damage and Break the cup do nothing. <strong>What breaks it</strong>:
+    <ul>
+      <li><em>A big alert</em>: the amount that breaks the cup is in each event's group (a tip of 100, 10,000 bits or 20 gift subs at first; 0 is never). An event at or above it always breaks the cup.</li>
+      <li><em>A hard hit</em>: a marble's weight × speed. A hit of <strong>Weight × speed that breaks it</strong> breaks the cup; a lighter one of <strong>Weight × speed that cracks it</strong> or more cracks the glass.</li>
+      <li><em>A heavy marble</em>: the same with the marble's weight alone (<strong>Weight that breaks it</strong>, <strong>Weight that cracks it</strong>).</li>
+      <li><em>Hit points</em>: the cup has <strong>Hit points</strong> and every marble that lands takes some, by <strong>Damage by</strong>: weight × speed, weight, the same for every marble (10), or the alert's value (its amount against the event's break amount: a $25 tip takes a quarter when a tip of 100 breaks the cup). An <strong>HP bar</strong> under the cup or over its rim shows what is left, and <strong>Damage numbers</strong> float off each hit.</li>
+    </ul>
+    With the hit modes, <strong>Cracks that break it</strong> sets how many cracks the glass takes (0: cracks only show). Damage shows as cracks spreading over the glass and stays until the cup breaks, also after a refresh (<strong>Damage stays after a refresh</strong>), unless <strong>Repairs (% per minute)</strong> closes it over time. <strong>Only when this full</strong> holds off a break until the cup is full enough (a cup out of hit points waits). Here you also set how the break looks and what stays.</li>
+  <li><strong>Settings → Fill goal</strong>: a line on the cup, with confetti when the marbles reach it.</li>
+  <li><strong>Settings → Bounciness</strong>: <strong>Bounce</strong> is for a marble of weight 1. Lighter marbles bounce more (<strong>Light marbles bounce</strong>) and heavier ones less (<strong>Heavy marbles bounce</strong>), blending between <strong>Lightest at weight</strong> and <strong>Heaviest at weight</strong>. A heavy marble that lands hard throws the marbles around it up (<strong>Impact of heavy marbles</strong>, 0 is off), with a wobble of the cup and a puff of dust if you want them. Light marbles land with a high tink, heavy ones with a low clunk.</li>
+  <li><strong>Settings → Channel point actions</strong>: tie your Twitch channel point rewards to the cup. <strong>+ Add a reward</strong>, pick the reward from your channel's list (or type its title when Twitch isn't connected) and choose what it <strong>Does</strong>: <em>Shake the cup</em>, <em>Earthquake</em>, <em>Smash the cup</em>, <em>Launch the marbles</em>, <em>Low gravity</em>, <em>Slow motion</em>, <em>Drop small marbles</em>, <em>Empty the cup</em>, <em>Break the cup (heavy coin)</em>, <em>Damage the cup</em> (a share of its durability, and how it breaks when that is used up), <em>Repair the cup</em> or <em>Run modifiers</em> (one marble with each modifier you pick on it). Each reward has its own <strong>Cooldown</strong> (redemptions during it do nothing) and can <strong>Also drop its marble</strong>. Rewards work even when channel point marbles are off. A smash plays a show before the cup bursts: a <em>Wrecking ball</em> with the reward's icon on it, a <em>Giant hammer</em> or a <em>Lightning strike</em> (or <em>Surprise me</em>). <strong>Stamp on the cup</strong> slams “SMASHED BY {username}” onto the middle of the cup, with its own <strong>Stamp text</strong> and <strong>Stamp color</strong>; <strong>Smash in slow motion</strong> slows the moment of the hit. A smash that comes while the cup is busy waits its turn. Quakes, launches and low gravity throw out at most the share set in <strong>Knocked out of the cup</strong>.</li>
+  <li><strong>Settings → Modifiers</strong>: if-then rules for marbles. Each modifier has a name, an on switch, <strong>When</strong> (its conditions, all or any of them) and <strong>Then</strong> (its effects). Leave When empty for every marble. <strong>+ New modifier</strong> starts one; <strong>Add a recipe…</strong> adds a ready-made one; the arrows, ⧉ and ✕ reorder, copy and remove them. Every modifier whose conditions an alert meets runs, top to bottom, so several stack on the same marble; tick <strong>Stop here</strong> on one to keep the ones below it off that alert.
+    <ul>
+      <li><strong>When</strong>: the event (any of sub, resub, gift subs, bits, tip, follow, raid, channel points, watch streak, hype train), the sub tier (Prime, 1, 2, 3), months paid at once, gift subs at once, months subscribed, the amount (at least, at most or between; bits, dollars, viewers or points), the viewer's name, a word in their message, where it comes from, which channel point reward, how full the cup is, how many marbles are in it, a hype train at some level (for 5 minutes after its last event), a combo of alerts close together, the same viewer again, every Nth alert, the first marble in an empty cup, or a random chance.</li>
+      <li><strong>Then</strong>, each at a moment: <em>As it drops</em>, <em>When it first lands</em>, <em>On every hard bounce</em>, <em>When it comes to rest</em>, <em>Some seconds later</em> or <em>When the cup breaks</em>.
+        <ul>
+          <li><em>Body</em>: size, weight, bounciness, gravity (below 0 it floats up and bobs under the rim), super bouncy for some bounces, ghost (passes through marbles), magnet (pulls in or pushes away), heartbeat, spin.</li>
+          <li><em>Look</em>: glow, trail (rainbow, fire, sparkle, smoke or one color), recolor, rainbow colors, another picture, mystery marble (a “?” until it lands).</li>
+          <li><em>Drop style</em>: meteor, parachute, cannon from a side, portal inside the cup, clones.</li>
+          <li><em>Boom</em>: explode into smaller marbles (0 makes one per month or gift; they can explode again), shockwave, jump, a burst of confetti, sparks, fireworks, hearts, coins, stars or snow, freeze nearby marbles, black hole, nearby marbles take its picture, split in two, grow and pop, pop, hatch into marbles, fade away, popup text, a sound, crack the glass (damages the cup by a share of its durability; used up, it breaks the way you pick), smash the cup.</li>
+          <li><em>Whole cup</em>: shake, earthquake, launch every marble, low gravity, zero gravity, gravity flip, slow motion, confetti party, repair the cup.</li>
+          <li><em>When the cup breaks</em>: lands in the new cup too, leaves coins in the new cup.</li>
+        </ul>
+      </li>
+      <li>Recipes: Tier 2 rubber, Tier 3 royal smash, Gift bomb, Meteor raid, Bit balloons, Hype train frenzy, Golden 100th, Black hole tip, Combo chain, Ice cold, Mystery marble, Gravity flip, Durability cup, Follower repairs, Portal follows, Prime ghosts, Cannon cheers, Streak eggs, Big tipper magnet. The ready-made template starts with Tier 3 royal smash, Gift bomb and Meteor raid.</li>
+      <li>A channel point reward can <em>Run modifiers</em>: it drops one marble with the modifiers you pick, whatever their conditions. The preview has a <strong>Modifiers</strong> button for each one that does the same.</li>
+      <li>Some things can't loop: effects that add energy don't run on bounces, and nothing smashes or cracks the cup when it breaks. New marbles stop at <strong>Most marbles at once</strong>, at most 60 appear a second, and marbles keep their modifiers and looks after a refresh.</li>
+    </ul>
+  </li>
+  <li><strong>Style → Name popup</strong>: who dropped each marble. <strong>Message</strong> takes <code>{username}</code>, <code>{amount}</code> (“+100 bits”), <code>{event}</code> and <code>{message}</code>, the viewer's own words (cheermotes taken out, cut at <strong>Longest viewer message</strong>); each event can have its own <strong>Popup text</strong> in its group. Also <strong>Size (px)</strong>, <strong>Color</strong>, a separate <strong>Amount color</strong>, a <strong>Background</strong> box, <strong>Place</strong> (above, over or below the cup) with <strong>Move right</strong> and <strong>Move down</strong>, <strong>Animation</strong> (pop, slide, fade, zoom, bounce or none), <strong>Direction</strong>, <strong>Names at once</strong> and how long each stays. The canvas shows a sample name where the popup will be.</li>
+  <li><strong>Style → Counters</strong>: marbles in the cup, full cups and broken cups, in a line under the cup.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Alerts drop marbles</em> (Instant alert). Other actions: <em>Empty the cup</em>, <em>Shake the cup</em>, <em>Drop small marbles</em>, <em>Break the cup</em> (a heavy coin or one of the smashes), <em>Earthquake</em>, <em>Launch the marbles</em>, <em>Low gravity</em>, <em>Slow motion</em>, <em>Damage the cup</em> and <em>Repair the cup</em>. The cup tells other templates when a reward is used, when it is smashed and when it takes damage (with its hit points left). The ready-made template has Stream Deck keys for empty, shake and break.</li>
+</ul>
+<p>The preview has buttons for every amount, sub, gift and break, to damage and repair the cup, one for each reward in Channel point actions, and one for each smash, shaped like the real events. Their marbles never reach your live cup. While the marbles lie still the block does no work at all; for a lighter cup lower <strong>Most marbles at once</strong> or set <strong>Frames per second</strong> to 30. Marbles stay after a refresh and the cup starts empty after some hours without events (<strong>Settings → Saving</strong>).</p>
 
 <h2>Goals &amp; meters</h2>
 
@@ -439,6 +486,17 @@
   <li><strong>Reacts with</strong>: no starting rule. Action <em>Roll the credits</em>; Custom code <code>sporeCreditsRoll('id')</code>.</li>
 </ul>
 <p>Put it in your ending scene. With <strong>Roll when the overlay loads</strong> on and OBS's <strong>Refresh browser when scene becomes active</strong> ticked, it rolls every time you switch to that scene.</p>
+
+<h3>Archipelago console</h3>
+<p>The console of your <a href="help:archipelago">Archipelago</a> multiworld room, like the Text Client: who found which item for whom (<em>Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)</em>), plus hints, goals and chat if you want them. Player names, items by class and locations each get their own colour. 760 × 300.</p>
+<ul>
+  <li><strong>Settings → Lines</strong>: <strong>Newest message at</strong> (Bottom, like the Text Client, or Top), <strong>Max lines</strong>, <strong>Item line</strong> (<em>Mossling sent Glowberry Tonic to Brightcap</em>, <em>Mossling → Glowberry Tonic → Brightcap</em> or <em>Brightcap got Glowberry Tonic from Mossling</em>), <strong>Show where it was found</strong>, <strong>Show the time</strong>, <strong>Remove lines after (seconds)</strong> (0 keeps lines until newer ones push them out), <strong>Wrap long lines</strong>.</li>
+  <li><strong>Settings → Messages to show</strong>: <strong>Items sent to other players</strong>, <strong>Items players find for themselves</strong>, <strong>Hints</strong>, <strong>Goals, releases and collects</strong> and <strong>Countdowns</strong> are on; <strong>Chat</strong>, <strong>Players joining and leaving</strong>, <strong>Server messages</strong> and <strong>Admin item gifts</strong> are off.</li>
+  <li><strong>Settings → Which items</strong>: <strong>Only items involving me</strong>, <strong>Items to show</strong> (Every item, Useful and progression, Progression only), <strong>Hide traps</strong>.</li>
+  <li><strong>Style</strong>: <strong>Look</strong> (Text Client, Clean, Cards, Outline only) fills in the rest in one go. Text: font, size, colour, <strong>Text effect</strong> (Drop shadow, Outline, Glow) and <strong>Effect color</strong>. Player &amp; item colors: <strong>My name</strong>, <strong>Other players</strong>, <strong>Progression items</strong> (and <strong>Bold progression items</strong>), <strong>Useful items</strong>, <strong>Filler items</strong>, <strong>Traps</strong>, <strong>Locations</strong>, <strong>Entrances</strong>; they start as the Text Client's colours. Lines &amp; background: block <strong>Background</strong> and <strong>Corner radius</strong>, <strong>Line background</strong>, <strong>Every other line</strong> (stripes), <strong>Line padding</strong>, <strong>Space between lines</strong>, <strong>Line corners</strong>, <strong>Separator lines</strong> with colour and width. Animation: <strong>New line animation</strong> (None, Fade in, Slide in, Pop).</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show room messages</em> (Archipelago message, <em>Add a line</em>). Other action: <em>Clear the console</em>. Without a rule the block still listens on its own.</li>
+</ul>
+<p>Hint colours follow the item colours: priority hints use the progression colour, avoid hints the trap colour, found hints the location colour. The canvas shows sample lines; the overlay shows your room once <span class="hx-path"><span>Settings</span><span>Archipelago</span></span> is connected. A refreshed browser source fills back in with the room's last 200 lines, so switching scenes doesn't empty it.</p>
 
 <h2>Layout</h2>
 

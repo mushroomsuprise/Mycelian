@@ -1744,6 +1744,9 @@
    'P:\\Python '
    'Apps\\Mycelian\\modules\\help_system\\content\\alerts_overview.html',
    'DATA'),
+  ('modules\\help_system\\content\\archipelago.html',
+   'P:\\Python Apps\\Mycelian\\modules\\help_system\\content\\archipelago.html',
+   'DATA'),
   ('modules\\help_system\\content\\chatbot_ads.html',
    'P:\\Python Apps\\Mycelian\\modules\\help_system\\content\\chatbot_ads.html',
    'DATA'),

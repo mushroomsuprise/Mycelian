@@ -1,5 +1,5 @@
 {
-  "version": "1.14.7",
+  "version": "1.14.8",
   "files": [
     {
       "path": "README.md",
@@ -856,10 +856,17 @@
       "action": "replace"
     },
     {
+      "path": "assets/default_assets/spore_studio/archipelago_feed.js",
+      "install": "assets/default_assets/spore_studio/archipelago_feed.js",
+      "sha256": "1ebe4e1f49aabb1e29243fa5b57c9119e1d8c1b9e7871a1ba452442c01b62892",
+      "size": 22431,
+      "action": "replace"
+    },
+    {
       "path": "assets/default_assets/spore_studio/block_catalog.js",
       "install": "assets/default_assets/spore_studio/block_catalog.js",
-      "sha256": "2e0968d4c169ccbeaf1f939b0feb1392c32c6cf88d26e10b0248e82c2ed337e5",
-      "size": 37635,
+      "sha256": "b05ed5e43c48962be9617fc0f4cdce074591406675aa488cdeb6615a5e85edb4",
+      "size": 39940,
       "action": "replace"
     },
     {
@@ -879,8 +886,8 @@
     {
       "path": "assets/default_assets/spore_studio/command_palette.js",
       "install": "assets/default_assets/spore_studio/command_palette.js",
-      "sha256": "d588ba3c9e0cfe8a544ebbe331fb0491ad263f79b75919cde4acfe2ac8ce2d7c",
-      "size": 70284,
+      "sha256": "56b24c02a1878dac694708fe04c6f0b25aa8f87362a6c6f80dfa8d7f95f61961",
+      "size": 70423,
       "action": "replace"
     },
     {
@@ -921,22 +928,22 @@
     {
       "path": "assets/default_assets/spore_studio/editor.css",
       "install": "assets/default_assets/spore_studio/editor.css",
-      "sha256": "642ed4fc72fb089b94df4ef42073ce031df700f5ce498bd62ca57b0ad07457ac",
-      "size": 157305,
+      "sha256": "dd0574a69fc422f7fbe54f49ff545d507da07f97a61c0b7e9c8b2a0e27ca6b3b",
+      "size": 161681,
       "action": "replace"
     },
     {
       "path": "assets/default_assets/spore_studio/editor.html",
       "install": "assets/default_assets/spore_studio/editor.html",
-      "sha256": "f66fb52e64962bef89dda6cdb0dfc6b4959cd3318538bb1d5272d412a11e7626",
-      "size": 62292,
+      "sha256": "66a86dbc622cba9623af5703a55441a99108752c4965827fca93d23732087f59",
+      "size": 63297,
       "action": "replace"
     },
     {
       "path": "assets/default_assets/spore_studio/editor.js",
       "install": "assets/default_assets/spore_studio/editor.js",
-      "sha256": "51162f23f793dfc233d90becc8273da48323ae32318768c17e7b16ad0ee2a255",
-      "size": 1221155,
+      "sha256": "e9bc378a9a8197cb0862a051bb3a820bc81e2e8b09d298f86a989c5f2708059b",
+      "size": 1240485,
       "action": "replace"
     },
     {
@@ -944,6 +951,104 @@
       "install": "assets/default_assets/spore_studio/game_panel.js",
       "sha256": "e2cbf1cb7105744a4746b1da7991fb47d695a0a444e8b407c547dba02355b722",
       "size": 19788,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup.js",
+      "install": "assets/default_assets/spore_studio/hype_cup.js",
+      "sha256": "1c2048cce0fb87c98737fc8d9c2fc2e16a7ceaa2b4e3e68662fca0d7ab0a3bf7",
+      "size": 164912,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/coin_bronze.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/coin_bronze.svg",
+      "sha256": "f50633a388ff563c114b288f89bb5ec3d4a2c9abf1a6b0c139bcfb5909efdcff",
+      "size": 868,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/coin_gold.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/coin_gold.svg",
+      "sha256": "64059718a80a5e2b96182168604b2612a98eec59d8fa46faeb383bfb2107b27d",
+      "size": 868,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/coin_silver.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/coin_silver.svg",
+      "sha256": "9343d6951593fec7422d40203d069167b7042fccc02aa7ddd324c5b376cfc57b",
+      "size": 868,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/crown.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/crown.svg",
+      "sha256": "8633efd2bad271ce2d376e27bbcddddc80de2e055f40647a9abb73db92f5cdd8",
+      "size": 564,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/flame.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/flame.svg",
+      "sha256": "5f4d43d784555b66aa4f5daf62b44480ab19df0a78530ee8a5a3844ae36755fb",
+      "size": 693,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/gift.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/gift.svg",
+      "sha256": "1017f3ee2ce1ca3d543712b7bfa779963d01b2dc346c3d7fc729bd388e3f8536",
+      "size": 716,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/heart.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/heart.svg",
+      "sha256": "f512f1abc6cd356e925d4e747dc63067e114307697e62ce730f06daef523db42",
+      "size": 598,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/points.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/points.svg",
+      "sha256": "1b436d236bb14ace626b3720fd3e102271c9aea23a6f6f94eefc3ed13a9a3ef5",
+      "size": 706,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/raid.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/raid.svg",
+      "sha256": "c8ce9bb424d08d189553889d8d35e927e12d497423c70688aadec45b28edec80",
+      "size": 592,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/star.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/star.svg",
+      "sha256": "78a0ba63d4669b6a4e9a0b190b174e5d56849c0877e83381194a467f40f9a5e0",
+      "size": 579,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup/train.svg",
+      "install": "assets/default_assets/spore_studio/hype_cup/train.svg",
+      "sha256": "04d9f0457a72a1f0b6f1fe24da0a88de6b601bfe1dff5b2db8f5e29f6391a8a0",
+      "size": 838,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup_editor.js",
+      "install": "assets/default_assets/spore_studio/hype_cup_editor.js",
+      "sha256": "94a42bd2cea70bae4aa783849b240fae106f5368ce19de5a3ee9c5ffe47576d2",
+      "size": 53787,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/hype_cup_mods.js",
+      "install": "assets/default_assets/spore_studio/hype_cup_mods.js",
+      "sha256": "2a1627f9f1f6af1b4d2bdd6cc78b76bec650e5e8e8756348ad3b870d208e962f",
+      "size": 66763,
       "action": "replace"
     },
     {
@@ -970,8 +1075,8 @@
     {
       "path": "assets/default_assets/spore_studio/spore_ui.js",
       "install": "assets/default_assets/spore_studio/spore_ui.js",
-      "sha256": "31e7f912040140d20023c1d6086ee199e533ebd8457843df2a9dd8f5938fcf7b",
-      "size": 24796,
+      "sha256": "5ae806e8ffcef9cfa436ce20f69aef10a4f68c390a68fe14d41eb952dfa1fce0",
+      "size": 25144,
       "action": "replace"
     },
     {
@@ -998,8 +1103,8 @@
     {
       "path": "assets/default_assets/spore_studio/studio_rules.js",
       "install": "assets/default_assets/spore_studio/studio_rules.js",
-      "sha256": "634bf992acef32d85ab789d3a6f098f8099d95914baeacf940a674d724b0cdf9",
-      "size": 54939,
+      "sha256": "989236ba0d6b119561084ffa4469a600b5699fee863900a61ef6580bdb1c9e81",
+      "size": 55183,
       "action": "replace"
     },
     {
@@ -1019,8 +1124,15 @@
     {
       "path": "assets/default_assets/spore_studio/studio_shell.js",
       "install": "assets/default_assets/spore_studio/studio_shell.js",
-      "sha256": "a64698d6a5f9349ad39ca3d1dab38dda15c8f013042f771c5aa822bcca2ca4b2",
-      "size": 59369,
+      "sha256": "968c1a05c89a60c24bbd4095948b936eee914a4633ea300f02f7242fc378b998",
+      "size": 61530,
+      "action": "replace"
+    },
+    {
+      "path": "assets/default_assets/spore_studio/template_export.js",
+      "install": "assets/default_assets/spore_studio/template_export.js",
+      "sha256": "a4216895bc821e524a2f9c051f3ded98bb0d158691b8b3d140f788be30929360",
+      "size": 5522,
       "action": "replace"
     },
     {
@@ -1558,8 +1670,15 @@
     {
       "path": "templates/_boilerplates/spore_data_runtime.js",
       "install": "templates/_boilerplates/spore_data_runtime.js",
-      "sha256": "0dae8b78a4c3ed93645d80bc40b3a837d52ac07bdfc6de323d368d59f2c04c55",
-      "size": 277369,
+      "sha256": "2de98c6510303e38a867c36e3d3092c328248d4bd36c97ac6470aca4968d88b5",
+      "size": 288774,
+      "action": "replace"
+    },
+    {
+      "path": "templates/_spore/archipelago.spore.json",
+      "install": "templates/_spore/archipelago.spore.json",
+      "sha256": "f842791ffdaad946136f75e93344637044a11addf9579f5cdcec3aa18e586989",
+      "size": 6831,
       "action": "replace"
     },
     {
@@ -1581,6 +1700,13 @@
       "install": "templates/_spore/giveaway.spore.json",
       "sha256": "54eb3e5f667bea2f3ab56b0011ed75e4dce8e7e0c5fbe5d8de63e6f9f98fa618",
       "size": 42050,
+      "action": "replace"
+    },
+    {
+      "path": "templates/_spore/hype_cup.spore.json",
+      "install": "templates/_spore/hype_cup.spore.json",
+      "sha256": "104dafa194481f597199b7bb6ca62dd5f265d5096320af5df456721349818b60",
+      "size": 36989,
       "action": "replace"
     },
     {
@@ -1635,15 +1761,22 @@
     {
       "path": "templates/alerts.html",
       "install": "templates/alerts.html",
-      "sha256": "e672eb951078b78587837da745cb0dd81103e9ad7193d03ee19ad68e264ade5d",
-      "size": 138207,
+      "sha256": "d705b5de6f8004387e0f29b9bedd4a98535ee4564af232151d3ad11322fee59b",
+      "size": 136307,
+      "action": "replace"
+    },
+    {
+      "path": "templates/archipelago.html",
+      "install": "templates/archipelago.html",
+      "sha256": "2a9f4bd43307d2085f118cf24467f9abbacf35d4b90fb0089222d68e6e815f11",
+      "size": 392461,
       "action": "replace"
     },
     {
       "path": "templates/be_right_back.html",
       "install": "templates/be_right_back.html",
-      "sha256": "acbb12c9ab37886fc6daeed5c6c7c125a8617d5c1e4bc4f9629fd0a3457a2450",
-      "size": 356034,
+      "sha256": "3bc6ed0a9cfc4a6abe0559322efc38d7fc6958484896820456e0168ba8ce8dad",
+      "size": 367439,
       "action": "replace"
     },
     {
@@ -1663,15 +1796,15 @@
     {
       "path": "templates/bitcounter.html",
       "install": "templates/bitcounter.html",
-      "sha256": "7d2cabe53658e6b3e7d9b31fe27a6c5c056ee010bb859afa97004c7e1fef15de",
-      "size": 352456,
+      "sha256": "fe5f420b87d2a816f5f50c3ddc2cf6eb86d2d0d9227be09cf48a39dd275dc5c2",
+      "size": 363861,
       "action": "replace"
     },
     {
       "path": "templates/chat.html",
       "install": "templates/chat.html",
-      "sha256": "ba33111731a68bd994d782cdf38653de0628b6eb4693f9b34c272a60ca424c05",
-      "size": 252415,
+      "sha256": "0fb5c2b1d973d0519942a37aa0a8e1becbac051992656d105810f175ab928104",
+      "size": 265508,
       "action": "replace"
     },
     {
@@ -1698,8 +1831,15 @@
     {
       "path": "templates/giveaway.html",
       "install": "templates/giveaway.html",
-      "sha256": "6ca4ebaffea80ae17b9f45fcbebab654a4336386861e2c22a6c46ee659251070",
-      "size": 409620,
+      "sha256": "31366f79454afe77dc9e4ce3bdfc205704723fffe2c4068e11fd7c2cfc79aeb9",
+      "size": 421025,
+      "action": "replace"
+    },
+    {
+      "path": "templates/hype_cup.html",
+      "install": "templates/hype_cup.html",
+      "sha256": "689851b52b07fe10684a7d6888d6c5f0e0499806bc450a704d8643729ab95680",
+      "size": 423254,
       "action": "replace"
     },
     {
@@ -1712,15 +1852,15 @@
     {
       "path": "templates/poll.html",
       "install": "templates/poll.html",
-      "sha256": "34ade65310e715eed9443f98586d43a0a466eff2ad04d6231c2b7fd5a299f343",
-      "size": 377380,
+      "sha256": "9209641efc1a842f3c75abd186bdb5fa64b57e0eceb55abcc234f30d96a9a7c3",
+      "size": 388785,
       "action": "replace"
     },
     {
       "path": "templates/predictions.html",
       "install": "templates/predictions.html",
-      "sha256": "bae7d92b1b9ad0f7afec0d6402ae2c5883122afd1e7ac0f8ada7b27561ab2a2a",
-      "size": 385975,
+      "sha256": "8a7ae7a7f820514ed5ebcffb073ad92c8e08433868d15c1037abac3353d6b7fe",
+      "size": 397380,
       "action": "replace"
     },
     {
@@ -1754,22 +1894,22 @@
     {
       "path": "templates/starting_soon.html",
       "install": "templates/starting_soon.html",
-      "sha256": "e7af7187e8934c0f6899f3009c7e9a4010736b36205ec2f20cce52ee73ae40aa",
-      "size": 390831,
+      "sha256": "49c0771163fdf12c4dc9db91fb235b074a5a30df3d62db93e851930187cada5a",
+      "size": 402236,
       "action": "replace"
     },
     {
       "path": "templates/steam_achievements.html",
       "install": "templates/steam_achievements.html",
-      "sha256": "cc526daebb0fcbd5ad1b5d62e9900858027e660865e34a968950afed77204af5",
-      "size": 365101,
+      "sha256": "41a4d6661b0c386a846735d4f522e6f385c77ef0447a3d25ed11b85c5dec089f",
+      "size": 376506,
       "action": "replace"
     },
     {
       "path": "templates/stream_ending.html",
       "install": "templates/stream_ending.html",
-      "sha256": "d9c1f7e5726c3ab8c89ae36858c95bf11f5489b09dc4687f6c7d94cbf2e688c3",
-      "size": 379554,
+      "sha256": "a742a4ffc2817105e1762b21b37aa36723440a2279d8b67f420e290125978237",
+      "size": 390959,
       "action": "replace"
     },
     {
@@ -1808,6 +1948,13 @@
       "action": "merge"
     },
     {
+      "path": "templates/template_configs/archipelago.json",
+      "install": "templates/template_configs/archipelago.json",
+      "sha256": "1e827ea0f97adbe149cf17d3d03becc6b89a4df2330a1baf428471e2ab6ec9b3",
+      "size": 13999,
+      "action": "merge"
+    },
+    {
       "path": "templates/template_configs/be_right_back.json",
       "install": "templates/template_configs/be_right_back.json",
       "sha256": "65cb2e403af4546e611c887c57c139052dce980b98d895162ce0d2d2acb3ce71",
@@ -1838,8 +1985,8 @@
     {
       "path": "templates/template_configs/chat.json",
       "install": "templates/template_configs/chat.json",
-      "sha256": "a19e984dda351885dd380250ee1263ee5414dfebfa6633cb9f9c01ba033ca8d6",
-      "size": 64250,
+      "sha256": "bf2af8b0ae1ac1042dea462839dddd982e229e93ad247ea5dd6627a107c394e4",
+      "size": 86797,
       "action": "merge"
     },
     {
@@ -1868,6 +2015,13 @@
       "install": "templates/template_configs/giveaway.json",
       "sha256": "2d451186cf329701d2efe7071534c8b993f76313c3e9aa8969c5ab50fce416de",
       "size": 16161,
+      "action": "merge"
+    },
+    {
+      "path": "templates/template_configs/hype_cup.json",
+      "install": "templates/template_configs/hype_cup.json",
+      "sha256": "16c605c7990a77c0d6bddec533e45417244c5be7d96abd38478588b95dddeeb1",
+      "size": 89278,
       "action": "merge"
     },
     {
@@ -2118,8 +2272,8 @@
     {
       "path": "packaged/windows/Mycelian.exe",
       "install": "Mycelian.exe",
-      "sha256": "66790eade8f577a99161ff5bbc205ac7c9237360638cefa568cab515ce59502d",
-      "size": 26202893,
+      "sha256": "0768689cd12b961278ff864d287763a65131b2930e6878d7959ff11b82e18e48",
+      "size": 26318386,
       "action": "replace",
       "os": "windows"
     },
@@ -2446,7 +2600,7 @@
     {
       "path": "packaged/windows/runtime/base_library.zip",
       "install": "runtime/base_library.zip",
-      "sha256": "c576dd0337065fee18bee474bd6880e11d10f997b8211c2d3469158fddcf75d7",
+      "sha256": "333e1b88b557df3eeb3eed9694f0a2ba5d3a21a7efa82afe813912c230c5eb31",
       "size": 1392211,
       "action": "replace",
       "os": "windows"
@@ -5654,8 +5808,8 @@
     {
       "path": "packaged/windows/runtime/modules/help_system/content/alert_configuration.html",
       "install": "runtime/modules/help_system/content/alert_configuration.html",
-      "sha256": "d90a782ef195a8510c339754dbcd549a6ff17c1ae19477e3e11f875a0d3f1bf9",
-      "size": 32046,
+      "sha256": "31627b00eccdd75cbfef51ab6b3285fa4b2545d55cfdc96c6c76ea2ebb799f9a",
+      "size": 32391,
       "action": "replace",
       "os": "windows"
     },
@@ -5680,6 +5834,14 @@
       "install": "runtime/modules/help_system/content/alerts_overview.html",
       "sha256": "d831008ce31b02d5815cd0949e822461d874b41322c044d96c654817aa719486",
       "size": 25146,
+      "action": "replace",
+      "os": "windows"
+    },
+    {
+      "path": "packaged/windows/runtime/modules/help_system/content/archipelago.html",
+      "install": "runtime/modules/help_system/content/archipelago.html",
+      "sha256": "a2af74a6ec45ed7cbf51fd5c513cb9019a9db4982517eba4f4bae0eb3b125e40",
+      "size": 6174,
       "action": "replace",
       "os": "windows"
     },
@@ -6094,8 +6256,8 @@
     {
       "path": "packaged/windows/runtime/modules/help_system/content/spore_studio_advanced.html",
       "install": "runtime/modules/help_system/content/spore_studio_advanced.html",
-      "sha256": "78be29930020ae12a887508e3a90e19cbe5080a7aac42522460c82f590e8fe58",
-      "size": 19267,
+      "sha256": "7ea3511e505eaa14447c983ee2e64baac12ae1f11bad743a19e235968641dfd2",
+      "size": 19791,
       "action": "replace",
       "os": "windows"
     },
@@ -6110,8 +6272,8 @@
     {
       "path": "packaged/windows/runtime/modules/help_system/content/spore_studio_bindings.html",
       "install": "runtime/modules/help_system/content/spore_studio_bindings.html",
-      "sha256": "7b73b61cf3fd1c8cd720ef35e0cb5adc0c7c1752dd0a84ab301ac51fb8ee6330",
-      "size": 56429,
+      "sha256": "bd05c1048ba9bfbbb92ef6b9e41119e512104151478dc255cae698bff0a3957c",
+      "size": 56439,
       "action": "replace",
       "os": "windows"
     },
@@ -6174,8 +6336,8 @@
     {
       "path": "packaged/windows/runtime/modules/help_system/content/spore_studio_overview.html",
       "install": "runtime/modules/help_system/content/spore_studio_overview.html",
-      "sha256": "f147e777c2b72db136d2b3d04bb320316efa081d37b16201f43d54d28bdd07ac",
-      "size": 37126,
+      "sha256": "fb4220385816d6e077d2a3d45d7f53e0aeac3f160cfe6b7ffc9a317d98b5b292",
+      "size": 37129,
       "action": "replace",
       "os": "windows"
     },
@@ -6190,8 +6352,8 @@
     {
       "path": "packaged/windows/runtime/modules/help_system/content/spore_studio_widgets.html",
       "install": "runtime/modules/help_system/content/spore_studio_widgets.html",
-      "sha256": "ab17100c3ccba9b05e6f083a0f44d696db685c14237a85e63325f2fc1af8f2da",
-      "size": 45990,
+      "sha256": "9b41c7cc585eb2669d3a4b1e927a957829d214f6f44d50be2d2ec8fd17f8815b",
+      "size": 61733,
       "action": "replace",
       "os": "windows"
     },
@@ -6206,8 +6368,8 @@
     {
       "path": "packaged/windows/runtime/modules/help_system/content/template_configuration.html",
       "install": "runtime/modules/help_system/content/template_configuration.html",
-      "sha256": "2358260b13d6661b611a8b96e67d32a4279b1ceb64316b7d7347c26e5e56e37d",
-      "size": 33174,
+      "sha256": "707f3ced5c2d2b5f3b0530e4aa78a3851cb1dda6c4a8f7c9d50506236bd68f0e",
+      "size": 33276,
       "action": "replace",
       "os": "windows"
     },
