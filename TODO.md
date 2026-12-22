@@ -104,5 +104,24 @@ Connectors:
 
 Next Release Notes:
 New Features:
+-Added the Hype Cup! A new Spore Studio block (and a ready-made template) with a cup that fills up as viewers support you. Follows, subs, gift subs, bits, tips and raids drop marbles that bounce and pile up, using cheermotes, sub badges, profile pictures, your alert's own image or your own picture
+-The Hype Cup can be a jar, mug, trophy, bowl or your own pictures, with settings for marble size and weight, bounciness, a fill goal, counters, name popups, and what happens when it's full
+-The Hype Cup can break! Big alerts, hard hits, heavy marbles or running out of hit points can crack and smash it, or you can make it unbreakable
+-Channel point rewards can control the Hype Cup: shake it, start an earthquake, smash it, launch the marbles, turn on low gravity or slow motion, repair it and more, each with its own cooldown
+-Added Hype Cup modifiers, which are if/then rules for marbles (for example, Tier 3 subs smash the cup, or gift subs explode into smaller marbles). Comes with 19 ready-made recipes
+-Added Archipelago support (Settings > Archipelago). Connect to your multiworld room to show who found which item for whom, plus hints, goals and more. Mycelian joins as a text-only viewer, so it never affects your game
+-Added an Archipelago Console block to Spore Studio, with a ready-made template. Pick which messages show, filter by item type, and change the colors, fonts and layout
+-The chat overlay can also show Archipelago messages, with your own message formats and colors. Off by default (Source Settings > chat)
+-Alerts can now be tied to a template with the new "Tied overlay" option in the Alerts tab. That template shows the alert instead of the main alerts overlay, and other alerts wait until it's done
+-Channel point rewards that were matched to a template by name are tied to it automatically when you update. From now on, the alert's Duration sets how long it lasts, not the template's
+-You can now export a template as a .mycelian file right from Spore Studio (Template settings > Share & export), to your Downloads or a folder you choose
+-Chatbot commands, mini-games, Q&A, song requests and the viewer queue can now work in YouTube chat. Off by default (Settings > YouTube)
+-Added chatbot events for Kick (chat messages, follows, subs, gifted subs, hosts and Kicks) and Discord (messages and new members). Off by default, turn them on in the Kick and Discord settings
+-Added a switch to turn chatbot commands off for Kick chat
 
-Bug Fixes:
+Bugfixes:
+-Chat moderation filters now hide caught messages from Kick chat too
+-Fixed Kick chat and events not being counted in Statistics
+-Fixed tips and Super Chats not being counted in Statistics
+-Fixed alerts, chatbot replies and connectors running twice when Twitch sends the same event twice
+-Reworked how events from every platform are handled behind the scenes, so they all work the same way

@@ -257,13 +257,17 @@
       "id": "cup",
       "output_settings": {},
       "position": {
-        "x": 898,
+        "x": 887,
         "y": 474
       },
       "props": {
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "font_size": 42,
+        "font_weight": "bold",
         "hc_after": "marble",
         "hc_animate": true,
-        "hc_art": "media",
+        "hc_art": "twitch",
         "hc_bits_art": "same",
         "hc_bits_avatar": false,
         "hc_bits_break": 10000,
@@ -496,17 +500,18 @@
         "hc_train_weight": 2,
         "hc_wall_bounce": 0.7,
         "hc_weight_heavy": 10,
-        "hc_weight_light": 0.5,
-        "font_size": 42,
-        "color": "#ffffff",
-        "font_family": "Arial",
-        "font_weight": "bold"
+        "hc_weight_light": 0.5
       },
       "size": {
-        "w": 146,
-        "h": 132
+        "h": 132,
+        "w": 146
       },
       "source_settings_expose": {
+        "color": true,
+        "font_family": true,
+        "font_size": true,
+        "font_style": true,
+        "font_weight": true,
         "hc_after": true,
         "hc_animate": true,
         "hc_art": true,
@@ -743,14 +748,9 @@
         "hc_wall_bounce": true,
         "hc_weight_heavy": true,
         "hc_weight_light": true,
-        "font_size": true,
-        "color": true,
-        "font_family": true,
-        "font_weight": true,
-        "font_style": true,
-        "text_underline": true,
+        "letter_spacing": true,
         "text_strikethrough": true,
-        "letter_spacing": true
+        "text_underline": true
       },
       "transforms": [],
       "type": "hype_cup"
@@ -1126,31 +1126,6 @@
       "event": "instant_alert",
       "group": "Subs",
       "label": "Gift 5 tier 2 × 3 months"
-    },
-    {
-      "data": {
-        "alert_media": {
-          "gif_dir": "assets/default_assets/images",
-          "gif_name": "cheer10000.gif"
-        },
-        "platform": "twitch",
-        "type": "follow",
-        "username": "TestViewer"
-      },
-      "event": "instant_alert",
-      "group": "Alert image",
-      "label": "With an image"
-    },
-    {
-      "data": {
-        "alert_media": {},
-        "platform": "twitch",
-        "type": "follow",
-        "username": "TestViewer"
-      },
-      "event": "instant_alert",
-      "group": "Alert image",
-      "label": "Without an image"
     },
     {
       "data": {

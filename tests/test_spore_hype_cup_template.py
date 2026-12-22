@@ -59,17 +59,19 @@ def test_template_is_spore_current_and_transparent():
     assert "background_color" not in sidecar["elements"][0]["props"]
 
 
-def test_one_cup_with_the_default_settings():
+def test_one_cup_with_the_default_settings_but_its_own_look():
     (el,) = _sidecar()["elements"]
     assert el["type"] == NAME and el["id"] == "cup"
     showcase = {"hc_rewards", "hc_mods"}  # the stock cup shows these off; a new block starts without them
+    look = {"hc_cup": "goblet", "hc_animate": True}  # a small trophy with moving cheermotes
     for key, value in _js_defaults().items():
         if key not in showcase:
-            assert el["props"][key] == value, key
+            assert el["props"][key] == look.get(key, value), key
     assert [r.split("|")[2].strip() for r in el["props"]["hc_rewards"].splitlines()] == ["smash", "quake", "float"]
     assert [m["name"] for m in json.loads(el["props"]["hc_mods"])] == ["Tier 3 royal smash", "Gift bomb", "Meteor raid"]
     x, y, w, h = el["position"]["x"], el["position"]["y"], el["size"]["w"], el["size"]["h"]
-    assert x + w / 2 == 960 and y + h <= 1080
+    assert 0 < w < 480 and 0 < h < 630  # smaller than a new block
+    assert x >= 0 and y >= 0 and x + w <= 1920 and y + h <= 1080
 
 
 def test_rules_drop_marbles_and_answer_the_stream_deck_keys():
@@ -79,7 +81,8 @@ def test_rules_drop_marbles_and_answer_the_stream_deck_keys():
     assert [f["actions"][0]["target"] for f in feeds] == ["cup_drop", "cup_empty", "cup_shake", "cup_break"]
     assert feeds[0]["source"]["events"] == ["instant_alert"]
     keys = sidecar["streamdeck_options"]["actions"]
-    assert [f["source"]["streamdeck_action"] for f in feeds[1:]] == list(keys)
+    assert [f["source"]["streamdeck_action"] for f in feeds[1:]] == ["empty_cup", "shake_cup", "break_cup"]
+    assert set(keys) == {"empty_cup", "shake_cup", "break_cup"}
     assert _config()["streamdeck_options"]["actions"].keys() == keys.keys()
 
 
@@ -88,7 +91,7 @@ def test_overlay_renders_with_its_source_settings():
     values = {e["id"]: e.get("value") for e in config["elements"] if isinstance(e, dict) and e.get("id")}
     assert {"cup_" + f[0] for f in HYPE_CUP_FIELDS} <= values.keys()
     tag = re.search(r'<div id="cup"[^>]*>', Environment().from_string(html).render(**values)).group(0)
-    assert 'data-spore-hc-cup="jar"' in tag and 'data-spore-hc-tip-break="100.0"' in tag
+    assert 'data-spore-hc-cup="goblet"' in tag and 'data-spore-hc-tip-break="100.0"' in tag
     # Flask escapes the overlay (a .html template): the modifiers' JSON survives the attribute.
     escaped = re.search(r'<div id="cup"[^>]*>', Environment(autoescape=True).from_string(html).render(**values)).group(0)
     mods = html_lib.unescape(re.search(r'data-spore-hc-mods="([^"]*)"', escaped).group(1))

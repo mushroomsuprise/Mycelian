@@ -501,7 +501,7 @@
             "type": "select",
             "id": "cup_hc_art",
             "label": "Marble picture for all events",
-            "value": "media",
+            "value": "twitch",
             "description": "Marble picture for all events (cup).",
             "options": [
                 "twitch",
@@ -2428,31 +2428,6 @@
                 "tier": 2,
                 "gift_qty": 5,
                 "duration_months": 3
-            }
-        },
-        {
-            "event": "instant_alert",
-            "label": "With an image",
-            "group": "Alert image",
-            "data": {
-                "username": "TestViewer",
-                "platform": "twitch",
-                "alert_media": {
-                    "gif_dir": "assets/default_assets/images",
-                    "gif_name": "cheer10000.gif"
-                },
-                "type": "follow"
-            }
-        },
-        {
-            "event": "instant_alert",
-            "label": "Without an image",
-            "group": "Alert image",
-            "data": {
-                "username": "TestViewer",
-                "platform": "twitch",
-                "alert_media": {},
-                "type": "follow"
             }
         },
         {
