@@ -624,6 +624,39 @@ class StateManagerTests(_Harness):
         self.assertEqual(stored["activity_feed_limit"], 10)
         self.assertEqual(stored["activity_feed_max_pages"], 7)
 
+    def test_failed_load_notifies_once_without_loading_again(self) -> None:
+        """The notification reads the app settings, which must not start another load."""
+        from modules import dataobjects
+
+        self.remote.fail_reads.add("AppSettings")
+        sm = dataobjects.StateManager()
+        loads, notes = [], []
+        real_load = dataobjects.StateManager._load_from_firebase
+
+        def load(manager):
+            loads.append(manager)
+            real_load(manager)
+
+        def notify(*args, **kwargs):
+            notes.append(kwargs["title"])
+            self.assertEqual(sm.get_app_settings().current_theme, "dark")  # defaults
+
+        with (
+            patch.object(dataobjects.StateManager, "_load_from_firebase", load),
+            patch.object(dataobjects, "_apply_database_connection_settings"),
+            patch.object(dataobjects, "notify", notify),
+        ):
+            sm.initialize()
+            sm.initialize()
+            self.assertEqual((len(loads), len(notes)), (1, 1))
+
+            preloaded = dataobjects.StateManager()
+            sm = preloaded
+            dbm._startup_failed_paths.add("AppSettings")
+            preloaded.initialize_with_data({"AppSettings": {}})
+        self.assertEqual((len(loads), len(notes)), (1, 2))
+        self.assertTrue(preloaded._initialized)
+
     def test_discord_merged_write_skips_on_failed_read(self) -> None:
         from modules import dataobjects
 

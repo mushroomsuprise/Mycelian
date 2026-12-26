@@ -770,27 +770,16 @@ def test_save_writes_a_snapshot_of_every_field(mgr, monkeypatch):
     assert mgr._load_user_payload("chatbot.user_command_stats", "u")["data"]["command_usage"] == {"!a": 1}
 
 
-def test_initialize_with_data(mgr):
-    mgr.initialize_with_data({})
-    assert mgr.data.alerts == sm.AlertStatistics()
-    mgr.initialize_with_data({
-        "Statistics": {"data": {
-            "alerts": {"raids": 2, "user_stats": {"Ann": {"raids": 2}},
-                       "alert_type_stats": {"raid": {"alert_type": "raid", "trigger_count": 2}}},
-            "hype_trains": {"level_completions": {"1": 1}, "total_completions": 1},
-        }},
-    })
-    assert mgr.data.alerts.raids == 2 and mgr.data.alerts.user_stats == {}
-    assert mgr.data.alerts.alert_type_stats["raid"].trigger_count == 2
-    assert mgr.data.hype_trains.total_completions == 1
-    assert mgr._load_user_payload("alerts.user_stats", "ann")["data"] == {"raids": 2}
-
-
 @pytest.mark.parametrize("section", ["stream_sessions", "viewer_engagement", "performance", "settings"])
-def test_initialize_with_data_logs_unknown_legacy_sections(mgr, caplog, section):
-    mgr.initialize_with_data({"Statistics": {"data": {"alerts": {"donations": 4}, section: {}}}})
-    assert mgr.data.alerts.donations == 4
-    assert "Error loading statistics from pre-loaded data" in caplog.text
+def test_unknown_sections_dont_stop_the_load(env, mgr, section):
+    mgr.data.alerts.donations = 4
+    mgr.data.chat.total_messages = 9
+    mgr._save_to_database()
+    mgr._save_lifetime_totals_to_stats_db({section: {"old": 1}})
+    again = sm.StatisticsManager()
+    env.managers.append(again)
+    assert again.data.alerts.donations == 4 and again.data.chat.total_messages == 9
+    assert again._load_failed is False
 
 
 # --------------------------------------------------------------------------- per-user views
@@ -1103,7 +1092,6 @@ def test_get_statistics_manager_is_a_singleton(env, no_global):
     env.managers.append(first)
     assert sm.get_statistics_manager() is first
     assert sm.initialize_statistics() is first
-    assert sm.initialize_statistics_with_data({"Statistics": {"data": {"chat": {}}}}) is first
 
 
 def test_start_statistics_saving(monkeypatch, no_global):

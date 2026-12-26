@@ -491,8 +491,9 @@ if __name__ == "__main__":
             with StartupTimer("alertutils.initialize_alert_state_with_data"):
                 alertutils.initialize_alert_state_with_data(all_data)
 
-            with StartupTimer("statistics_manager.initialize_statistics_with_data"):
-                statistics_manager.initialize_statistics_with_data(all_data)
+            with StartupTimer("statistics_manager.initialize_statistics"):
+                # Reads its own database; nothing of it is in all_data.
+                statistics_manager.initialize_statistics()
 
             logger.info("Core modules initialized successfully")
         except Exception as e:

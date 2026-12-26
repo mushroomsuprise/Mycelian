@@ -2465,75 +2465,6 @@ class StatisticsManager:
 
     # ---- End Separate Statistics Database Methods ----
 
-    def initialize_with_data(self, all_data: Dict[str, Any]):
-        """Initialize the statistics manager with pre-loaded data
-
-        Args:
-            all_data: Dictionary mapping database paths to their data
-        """
-        try:
-            stored_data = all_data.get("Statistics", {})
-
-            if stored_data and "data" in stored_data:
-                # Load each statistics category
-                data_dict = stored_data["data"]
-
-                if "alerts" in data_dict:
-                    alerts_dict = data_dict["alerts"]
-                    # Per-user rows live in user_lifetime, not in process memory.
-                    self._take_user_map(alerts_dict, "user_stats", "alerts.user_stats")
-                    user_stats = {}
-
-                    # Handle individual alert type stats
-                    alert_type_stats = {}
-                    if "alert_type_stats" in alerts_dict:
-                        alert_type_stats_dict = alerts_dict.pop("alert_type_stats")
-                        for alert_type, alert_data in alert_type_stats_dict.items():
-                            alert_type_stats[alert_type] = (
-                                IndividualAlertTypeStatistics(**alert_data)
-                            )
-
-                    self.data.alerts = AlertStatistics(**alerts_dict)
-                    self.data.alerts.user_stats = user_stats
-                    self.data.alerts.alert_type_stats = alert_type_stats
-
-                if "hype_trains" in data_dict:
-                    hype_dict = data_dict["hype_trains"].copy()
-                    logger.debug(f"Loading hype_trains data: {hype_dict}")
-                    self.data.hype_trains = HypeTrainStatistics(**hype_dict)
-
-                if "stream_sessions" in data_dict:
-                    stream_sessions_dict = data_dict["stream_sessions"].copy()
-                    self.data.stream_sessions = StreamSessionStatistics(
-                        **stream_sessions_dict
-                    )
-
-                if "viewer_engagement" in data_dict:
-                    viewer_engagement_dict = data_dict["viewer_engagement"].copy()
-                    self.data.viewer_engagement = ViewerEngagementStatistics(
-                        **viewer_engagement_dict
-                    )
-
-                if "performance" in data_dict:
-                    performance_dict = data_dict["performance"].copy()
-                    self.data.performance = PerformanceStatistics(**performance_dict)
-
-                if "settings" in data_dict:
-                    settings_dict = data_dict["settings"].copy()
-                    self.data.settings = StatisticsSettings(**settings_dict)
-
-                logger.info("Statistics loaded from pre-loaded data")
-            else:
-                logger.info(
-                    "No statistics data found in pre-loaded data, using defaults"
-                )
-
-        except Exception as e:
-            logger.error(
-                f"Error loading statistics from pre-loaded data: {str(e)}",
-                exc_info=True,
-            )
-
     def _load_from_database(self):
         """Load statistics from database"""
         try:
@@ -5135,14 +5066,6 @@ def get_statistics_manager() -> StatisticsManager:
 def initialize_statistics():
     """Initialize the statistics manager"""
     manager = get_statistics_manager()
-    # Don't start periodic saving here - it will be started when event loop is available
-    return manager
-
-
-def initialize_statistics_with_data(all_data: Dict[str, Any]):
-    """Initialize the statistics manager with pre-loaded data"""
-    manager = get_statistics_manager()
-    manager.initialize_with_data(all_data)
     # Don't start periodic saving here - it will be started when event loop is available
     return manager
 

@@ -256,7 +256,7 @@ def startup(env, monkeypatch):
     env.add("modules.alertutils", initialize_alert_state_with_data=Recorder(events, "alertutils.initialize_alert_state_with_data"))
     env.add(
         "modules.statistics_manager",
-        initialize_statistics_with_data=Recorder(events, "statistics.initialize_statistics_with_data"),
+        initialize_statistics=Recorder(events, "statistics.initialize_statistics"),
         start_statistics_saving=Recorder(events, "statistics.start_statistics_saving"),
         shutdown_statistics=Recorder(events, "statistics.shutdown_statistics"),
     )
@@ -743,7 +743,7 @@ def test_startup_runs_phases_in_order(startup):
         "load_all_initial_data",
         "dataobjects.initialize_with_data",
         "alertutils.initialize_alert_state_with_data",
-        "statistics.initialize_statistics_with_data",
+        "statistics.initialize_statistics",
         "initialize_ui_shell",
         "load_active_theme",
         "start_deferred_init",
@@ -763,9 +763,9 @@ def test_startup_runs_phases_in_order(startup):
     for name, func in (
         ("modules.dataobjects", "initialize_with_data"),
         ("modules.alertutils", "initialize_alert_state_with_data"),
-        ("modules.statistics_manager", "initialize_statistics_with_data"),
     ):
         assert getattr(startup.mod(name), func).calls == [((startup.initial_data,), {})]
+    assert startup.mod("modules.statistics_manager").initialize_statistics.calls == [((), {})]
     assert startup.mod("modules.shutdown").shutdown_application.calls == [((), {"reason": "ui_run_returned", "force": False})]
     messages = [c[0][0] for c in startup.mod("modules.startup_profiler").print_startup_message.calls]
     assert messages[0].startswith("critical path (__main__ only) ready in ")

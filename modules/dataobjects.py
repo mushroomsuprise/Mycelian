@@ -34,6 +34,7 @@ import asyncio
 import copy
 import logging
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -579,6 +580,7 @@ class StateManager:
             "discord_data": "DiscordData",
         }
         self._initialized = False
+        self._loading = False
         self._changes_pending = False
         self._changed_fields = set()
         # Blobs whose load failed: state_key -> state right after that load.
@@ -609,27 +611,47 @@ class StateManager:
         self._obs_data = OBSData()
         self._discord_data = DiscordData()
 
+    @contextmanager
+    def _loading_state(self):
+        """Hold the lock for a first load. Gives False when there is nothing to load.
+
+        A load that fails shows a notification, and notifications read the app settings,
+        which starts a load when there was none yet. Without this check that load would fail
+        and notify too, over and over.
+        """
+        with self._lock:
+            if self._initialized or self._loading:
+                yield False
+                return
+            self._loading = True
+            try:
+                yield True
+            finally:
+                self._loading = False
+
     def initialize(self):
         """Initialize the state manager by loading data from Firebase"""
         if self._initialized:
             return
 
-        with self._lock:
-            logger.debug("Initializing state manager")
-            self._load_from_firebase()
-            self._initialized = True
-            logger.debug("State manager initialized")
+        with self._loading_state() as load:
+            if load:
+                logger.debug("Initializing state manager")
+                self._load_from_firebase()
+                self._initialized = True
+                logger.debug("State manager initialized")
 
     async def initialize_async(self):
         """Initialize the state manager by loading data from Firebase asynchronously"""
         if self._initialized:
             return
 
-        with self._lock:
-            logger.debug("Initializing state manager")
-            await self._load_from_firebase_async()
-            self._initialized = True
-            logger.debug("State manager initialized")
+        with self._loading_state() as load:
+            if load:
+                logger.debug("Initializing state manager")
+                await self._load_from_firebase_async()
+                self._initialized = True
+                logger.debug("State manager initialized")
 
     def initialize_with_data(self, all_data: Dict[str, Any]):
         """Initialize the state manager with pre-loaded data
@@ -640,7 +662,9 @@ class StateManager:
         if self._initialized:
             return
 
-        with self._lock:
+        with self._loading_state() as load:
+            if not load:
+                return
             logger.debug("Initializing state manager with pre-loaded data")
 
             # Load database settings first to configure database manager
