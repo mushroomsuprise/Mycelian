@@ -146,10 +146,38 @@ Compile a standalone executable with PyInstaller:
 
 ```bash
 uv sync
-uv run python build.py
+uv run python build.py            # Windows, macOS and Linux, from any of them
+uv run python build.py --local    # only the OS you are on
 ```
 
-The built app lands in the `builds/` directory.
+Installers land in `Output/` and the updater's files in `packaged/`.
+
+PyInstaller only builds for the OS it runs on, so the first form uses GitHub's build machines:
+it copies the project to a temporary `mycelian-build/...` branch, waits for
+`.github/workflows/build-platforms.yml` to build all three, checks and collects the results, and
+deletes the branch. Nothing is committed or released for you. It needs push access to the
+repository with a login git has saved (or `gh auth login`, or `GH_TOKEN`) that has the `repo` and
+`workflow` scopes.
+
+| Option | What it does |
+| --- | --- |
+| `--platforms windows,linux` | Build only these on GitHub; the others keep their last build |
+| `--resume` | Collect the last GitHub build after a lost connection, Ctrl+C or a re-run failed job |
+| `--yes` | Don't ask before sending changes that aren't on GitHub yet |
+| `--local --skip-installer` | Build for this OS without the installer |
+
+The Windows installer needs `Mycelian.iss` in the project folder; without it, Windows gets the app
+and updater files only. macOS builds are for Apple silicon, and the Linux package is for Arch-based
+systems. `packaged/` holds one version for every OS, so build all of them for a release.
+
+GitHub refuses files of 100 MB or more in a repository, and that is where in-app updates download
+from (installers go on the release page, which allows 2 GB). Linux needs Qt's 204 MB web engine, so
+the Linux build is a folder like the Windows one, with that single file stored as `.xz` (61 MB) and
+unpacked by the updater. It only changes when Qt does, so normal updates stay small.
+
+Installing a newer Linux package over a copy that updated itself in the app needs
+`sudo pacman -U --overwrite '/opt/mycelian/*' mycelian-<version>-x86_64.pkg.tar.zst`, because pacman
+doesn't know the files the app added.
 
 `build.py` runs the whole test suite first. If any test fails it lists the failures and asks
 whether to build anyway. Use `--skip-tests` to skip the tests, or `--ignore-test-failures` to keep

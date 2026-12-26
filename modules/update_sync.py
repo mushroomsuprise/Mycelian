@@ -27,6 +27,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import lzma
 import os
 import re
 import shutil
@@ -190,6 +191,15 @@ def _validate_entry(entry: Dict[str, Any]) -> None:
         raise UpdateSyncError(
             f"Update manifest size is invalid for {entry.get('path')!r}."
         )
+    packed = entry.get("packed")
+    if packed is not None and (
+        not isinstance(packed, dict)
+        or not isinstance(packed.get("sha256"), str)
+        or _SHA256_RE.fullmatch(packed["sha256"]) is None
+        or type(packed.get("size")) is not int
+        or packed["size"] < 0
+    ):
+        raise UpdateSyncError(f"Update manifest download is invalid for {entry.get('path')!r}.")
     if action == "symlink":
         target = entry.get("target")
         if not isinstance(target, str) or not target.strip():
@@ -594,6 +604,34 @@ def _staged_file(staging: Path, entry: Dict[str, Any]) -> Path:
     return dest
 
 
+def _download_size(entry: Dict[str, Any]) -> int:
+    """Bytes to fetch: a file too big for GitHub is stored packed (Qt's web engine on Linux)."""
+    return int((entry.get("packed") or entry)["size"])
+
+
+def _unpack(packed: Path, dest: Path, expected_sha: str, size: int) -> None:
+    """Unpack a downloaded .xz file to ``dest`` and check it against the release."""
+    partial = dest.with_name(dest.name + ".partial")
+    digest = hashlib.sha256()
+    written = 0
+    try:
+        with lzma.open(packed, "rb") as source, open(partial, "wb") as out:
+            while chunk := source.read(1024 * 1024):
+                written += len(chunk)
+                if written > size:
+                    break
+                digest.update(chunk)
+                out.write(chunk)
+        if written != size or digest.hexdigest() != expected_sha:
+            raise UpdateSyncError(f"Unpacked {dest.name} did not match the release manifest.")
+        partial.replace(dest)
+    except (lzma.LZMAError, EOFError) as exc:
+        raise UpdateSyncError(f"Could not unpack {dest.name}: {exc}") from exc
+    finally:
+        partial.unlink(missing_ok=True)
+        packed.unlink(missing_ok=True)
+
+
 # Requests at once. Most files are a few KB, so waiting for answers is the slow part.
 DOWNLOAD_CONCURRENCY = 16
 # Files this big are fetched in parts at the same time (one connection is often throttled).
@@ -812,7 +850,8 @@ async def _run_all_or_fail(coros: List[Any]) -> None:
         return
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
-        failed = next((t for t in tasks if t.done() and not t.cancelled() and t.exception()), None)
+        # Read every error, or asyncio logs a traceback for each one that wasn't.
+        failed = next(iter([t for t in tasks if t in done and t.exception()]), None)
         if failed is not None:
             for t in pending:
                 t.cancel()
@@ -1151,9 +1190,17 @@ sleep 0.5
 moved=()
 created=()
 
+# Starting a program for every file is most of the time an update takes, so the shell does
+# what it can by itself.
+make_parent() {
+    [[ -d "${1%/*}" ]] || mkdir -p "${1%/*}"
+}
+
 # Keep the installed copy so a failed update can put it back.
 set_aside() {
-    rm -rf -- "$1.mycelian-old" || return 1
+    if [[ -e "$1.mycelian-old" || -L "$1.mycelian-old" ]]; then
+        rm -rf -- "$1.mycelian-old" || return 1
+    fi
     mv -f -- "$1" "$1.mycelian-old" || return 1
     moved+=("$1")
 }
@@ -1176,13 +1223,13 @@ apply_plan() {
                 fi
                 ;;
             COPY)
-                mkdir -p "$(dirname "$b")" || return 1
+                make_parent "$b" || return 1
                 cp -f "$a" "$b.mycelian-new" || return 1
                 make_room "$b" || return 1
                 mv -f "$b.mycelian-new" "$b" || return 1
                 ;;
             LINK)
-                mkdir -p "$(dirname "$b")" || return 1
+                make_parent "$b" || return 1
                 make_room "$b" || return 1
                 ln -s "$a" "$b" || return 1
                 ;;
@@ -1217,9 +1264,9 @@ applied=0
 if apply_plan; then
     applied=1
     set +u
-    for p in "${moved[@]}"; do
-        [[ -n "$p" ]] && rm -rf -- "$p.mycelian-old"
-    done
+    if [[ ${#moved[@]} -gt 0 ]]; then
+        printf '%s.mycelian-old\\0' "${moved[@]}" | xargs -0 rm -rf --
+    fi
     set -u
     write_result "ok"
     log "Update applied"
@@ -1541,7 +1588,7 @@ async def stage_release(
 
         staging = Path(tempfile.mkdtemp(prefix="mycelian_update_"))
         try:
-            total = sum(int(entry["size"]) for entry in downloads) or 1
+            total = sum(map(_download_size, downloads)) or 1
             state["bytes_total"] = total
             state["bytes_done"] = 0
             state["files_total"] = len(downloads)
@@ -1576,7 +1623,7 @@ async def stage_release(
             limit = asyncio.Semaphore(DOWNLOAD_CONCURRENCY)
 
             async def fetch(index: int, entry: Dict[str, Any]) -> None:
-                if int(entry["size"]) >= LARGE_FILE_BYTES:
+                if _download_size(entry) >= LARGE_FILE_BYTES:
                     # Its parts take download slots of their own.
                     await fetch_now(index, entry, limit)
                     return
@@ -1592,11 +1639,14 @@ async def stage_release(
                 name = Path(str(entry["install"])).name
                 label = f"Downloading {name} ({done_count + 1} of {len(downloads)})"
                 _report(state, "downloading", downloaded / total, speed, label)
+                staged_file = _staged_file(staging, entry)
+                packed = entry.get("packed")
+                fetched_file = staged_file.with_name(staged_file.name + ".xz") if packed else staged_file
                 target = (
                     session,
                     release_file_url(owner, repo, commit_sha, str(entry["path"])),
-                    _staged_file(staging, entry),
-                    str(entry["sha256"]),
+                    fetched_file,
+                    str((packed or entry)["sha256"]),
                     on_chunk,
                     cancel_event,
                 )
@@ -1604,7 +1654,11 @@ async def stage_release(
                     if part_limit is None:
                         await _download_file(*target)
                     else:
-                        await _download_large_file(*target, int(entry["size"]), part_limit)
+                        await _download_large_file(*target, _download_size(entry), part_limit)
+                    if packed:
+                        await asyncio.to_thread(
+                            _unpack, fetched_file, staged_file, str(entry["sha256"]), int(entry["size"])
+                        )
                     got[index] = True
                 except MissingReleaseFile:
                     if _is_application_binary(entry):
@@ -1616,13 +1670,13 @@ async def stage_release(
                         entry["path"],
                     )
                     skipped_installs.add(str(entry["install"]))
-                    downloaded += int(entry["size"])
+                    downloaded += _download_size(entry)
                     state["bytes_done"] = downloaded
                 done_count += 1
                 state["files_done"] = done_count
 
             # Biggest first, so one large file isn't left downloading alone at the end.
-            order = sorted(range(len(downloads)), key=lambda i: -int(downloads[i]["size"]))
+            order = sorted(range(len(downloads)), key=lambda i: -_download_size(downloads[i]))
             await _run_all_or_fail([fetch(i, downloads[i]) for i in order])
             # Same order as the release file list, whatever order the downloads finished in.
             fetched: List[Dict[str, Any]] = [e for i, e in enumerate(downloads) if got[i]]

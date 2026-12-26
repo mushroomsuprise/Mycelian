@@ -5,8 +5,12 @@
 Improved PyInstaller build script for Mycelian
 Balances size optimization with proper NiceGUI and web engine support.
 
-After a successful compile, copies the binary into the project folder and
-builds the installer for the OS it is running on.
+    python build.py            # Windows, macOS and Linux, from any of them
+    python build.py --local    # only the OS this computer runs
+
+PyInstaller only builds for the OS it runs on, so the first form builds on GitHub's
+machines and brings the results back (packaging/all_platforms.py). Either way the
+installers land in Output/ and the updater's files in packaged/.
 """
 
 import argparse
@@ -149,14 +153,17 @@ OUTPUT_PATH = "builds"
 #              process instead of two, and the updater downloads only changed files.
 # Ship one release with the parallel updater downloads before switching to "folder", so
 # most installs fetch the ~1,600 runtime files in parallel when they move over.
+# Linux always uses the folder layout: with Qt's web engine inside, one file is too big for
+# GitHub, and every update would download all of it again.
 WINDOWS_LAYOUT_DEFAULT = "folder"
 WINDOWS_RUNTIME_DIR = "runtime"
 WINDOWS_LAYOUT = WINDOWS_LAYOUT_DEFAULT
 
 
 def folder_layout(os_name=None) -> bool:
-    """True when this build ships Mycelian.exe + runtime\ instead of one file."""
-    return (os_name or CURRENT_OS) == "windows" and WINDOWS_LAYOUT == "folder"
+    """True when this build ships the app + a runtime folder instead of one file."""
+    os_name = os_name or CURRENT_OS
+    return os_name == "linux" or (os_name == "windows" and WINDOWS_LAYOUT == "folder")
 
 # Get OS-specific icon path
 ICON_PATH = get_os_specific_icon_path(CURRENT_OS)
@@ -949,6 +956,22 @@ def get_hidden_imports(current_os):
             "pynput.mouse",
         ]
     )
+    if current_os == "linux":
+        # PyInstaller finds these by importing pynput, which fails on a build machine
+        # without a screen: hotkeys would be missing from the app without any error.
+        hidden_imports.extend(
+            [
+                "pynput._util.uinput",
+                "pynput._util.xorg",
+                "pynput._util.xorg_keysyms",
+                "pynput.keyboard._base",
+                "pynput.keyboard._uinput",
+                "pynput.keyboard._xorg",
+                "pynput.mouse._base",
+                "pynput.mouse._dummy",
+                "pynput.mouse._xorg",
+            ]
+        )
 
     return list(dict.fromkeys(hidden_imports))
 
@@ -1339,6 +1362,14 @@ a.datas, _bf_removed = _bundle_filter.filter_unused_data(a.datas)
 for _bf_rule, (_bf_count, _bf_bytes) in sorted(_bf_removed.items()):
     print(f"bundle filter: dropped {{_bf_count}} {{_bf_rule}} files ({{_bf_bytes / 1048576:.1f}} MB)")
 
+if CURRENT_OS == "linux":
+    from PyInstaller.depend import bindepend as _bindepend
+    a.binaries, _qt_dropped = _bundle_filter.trim_linux_libraries(
+        a.binaries, lambda path: {{name for name, _ in _bindepend.get_imports(path)}}
+    )
+    _bundle_filter.verify_qt([e[0] for e in (*a.binaries, *a.datas)])
+    print(f"bundle filter: dropped {{len(_qt_dropped)}} unused Qt and system libraries")
+
 if SPLIT_APP_CODE:
     _ac_spec = _bf_util.spec_from_file_location(
         "mycelian_app_code", PROJECT_ROOT / "packaging" / "app_code.py"
@@ -1397,7 +1428,7 @@ if CURRENT_OS == "macos":
         bundle_identifier='com.mycelian.app'
     )
 elif FOLDER_LAYOUT:
-    # Windows folder layout: Mycelian.exe with every runtime file in the runtime folder
+    # Folder layout: the app with every runtime file in the runtime folder
     exe_folder = EXE(
         pyz,
         a.scripts,
@@ -1526,9 +1557,13 @@ def build_executable():
             exe_path = dist_dir / exe_name
             if folder_layout():
                 folder = dist_dir / "Mycelian"
-                files = [f for f in folder.rglob("*") if f.is_file()] if folder.is_dir() else []
+                files = (
+                    [f for f in folder.rglob("*") if f.is_file() and not f.is_symlink()]
+                    if folder.is_dir()
+                    else []
+                )
                 total_mb = sum(f.stat().st_size for f in files) / (1024 * 1024)
-                progress.update(f"Compiled Mycelian\\ ({len(files)} files, {total_mb:.1f} MB)")
+                progress.update(f"Compiled Mycelian folder ({len(files)} files, {total_mb:.1f} MB)")
             elif exe_path.exists():
                 if CURRENT_OS == "macos" and exe_path.is_dir():
                     # macOS .app bundle - calculate total size of all files
@@ -1979,7 +2014,7 @@ def copy_binaries_to_project_root(project_root: Path, dist_dir: Path):
     app_dest = project_root / app_binary_name()
     helper_dest = project_root / merge_helper_name()
     if folder_layout():
-        # dist/Mycelian/{Mycelian.exe, runtime/} -> project root (where Mycelian.iss looks)
+        # dist/Mycelian/{Mycelian[.exe], runtime/} -> project root (where Mycelian.iss looks)
         folder = dist_dir / "Mycelian"
         _copy_build_artifact(folder / app_binary_name(), app_dest)
         _copy_build_artifact(folder / WINDOWS_RUNTIME_DIR, project_root / WINDOWS_RUNTIME_DIR)
@@ -2015,6 +2050,28 @@ def copy_binaries_to_project_root(project_root: Path, dist_dir: Path):
 
 # GitHub rejects blobs at or above 100 MB.
 GITHUB_MAX_FILE_BYTES = 100 * 1024 * 1024
+
+
+class FileTooBigForGitHub(RuntimeError):
+    """The updater downloads from the repository, and GitHub won't store this file."""
+
+
+# Bigger files are stored as .xz where the updater can unpack them: Qt's web engine on Linux
+# is 204 MB (61 MB packed). Not on Windows, where installed versions since 1.14.0 can't.
+PACK_ABOVE_BYTES = 90 * 1024 * 1024
+PACKED_PLATFORMS = ("linux",)
+
+
+def _pack_for_github(path: Path) -> Path:
+    """Replace ``path`` with ``path.xz``. The same file always gives the same bytes."""
+    import lzma
+
+    packed = path.with_name(path.name + ".xz")
+    progress.update(f"Packing {path.name} ({path.stat().st_size / (1024 * 1024):.0f} MB) for the updater")
+    with open(path, "rb") as source, lzma.open(packed, "wb", preset=6) as out:
+        shutil.copyfileobj(source, out, 1024 * 1024)
+    path.unlink()
+    return packed
 
 
 # Git stores these as text. Hash the LF form so the manifest matches GitHub.
@@ -2072,7 +2129,7 @@ def _manifest_entry(
     else:
         digest, size = _release_hash_and_size(src)
     if size >= GITHUB_MAX_FILE_BYTES:
-        raise RuntimeError(
+        raise FileTooBigForGitHub(
             f"{src} is {size / (1024 * 1024):.1f} MB. "
             "GitHub rejects files over 100 MB, so this build cannot be "
             "published for the file updater."
@@ -2118,6 +2175,9 @@ def _binary_manifest_entries(project_root: Path) -> list:
     ``Contents/Resources`` with relative symlinks. Those are listed as
     ``symlink`` entries and never followed, so each file is listed once at its
     real path. Files with the execute bit carry ``exec`` so the updater keeps it.
+
+    A file too big for GitHub is packed in place (see ``PACK_ABOVE_BYTES``): its entry
+    describes the installed file, with the download itself under ``packed``.
     """
     os_dir = project_root / "packaged" / CURRENT_OS
     if CURRENT_OS == "macos":
@@ -2153,6 +2213,12 @@ def _binary_manifest_entries(project_root: Path) -> list:
         if path.is_symlink():
             entries.append(_symlink_manifest_entry(path, repo_path, rel, bundle=bundle))
             continue
+        executable = CURRENT_OS != "windows" and path.stat().st_mode & 0o111
+        installed = None
+        if CURRENT_OS in PACKED_PLATFORMS and path.stat().st_size > PACK_ABOVE_BYTES:
+            installed = {"sha256": _sha256_file(path), "size": path.stat().st_size}
+            path = _pack_for_github(path)
+            repo_path = f"{repo_path}.xz"
         entry = _manifest_entry(
             path,
             repo_path,
@@ -2162,12 +2228,30 @@ def _binary_manifest_entries(project_root: Path) -> list:
             bundle=bundle,
             exact=True,
         )
-        if CURRENT_OS != "windows" and path.stat().st_mode & 0o111:
+        if installed:
+            entry["packed"] = {"sha256": entry["sha256"], "size": entry["size"]}
+            entry.update(installed)
+        if executable:
             entry["exec"] = True
         entries.append(entry)
     if not any(entry["action"] == "replace" for entry in entries):
         raise FileNotFoundError(f"Packaged binary directory is empty: {base}")
     return entries
+
+
+def release_binary_entries(project_root: Path) -> tuple[list, list]:
+    """This OS's updater entries, plus notes for the person building.
+
+    If Qt's web engine ever outgrows GitHub's limit even when packed, Linux ships as a
+    package only, instead of failing the build.
+    """
+    try:
+        return _binary_manifest_entries(project_root), []
+    except FileTooBigForGitHub as e:
+        if CURRENT_OS != "linux":
+            raise
+        shutil.rmtree(project_root / "packaged" / "linux", ignore_errors=True)
+        return [], [f"Linux gets the package but no in-app updates: {e}"]
 
 
 def _load_manifest_files(manifest_path: Path) -> list:
@@ -2198,8 +2282,16 @@ def _tracked_repo_paths(project_root: Path) -> set[str] | None:
     return {line.replace("\\", "/") for line in text.split("\0") if line}
 
 
-def write_update_manifest(project_root: Path) -> Path:
-    """Rewrite ``packaged/manifest.json`` for this OS without dropping other platforms."""
+def write_update_manifest(project_root: Path, built: dict | None = None) -> Path:
+    """Rewrite ``packaged/manifest.json`` without dropping platforms that weren't built.
+
+    ``built`` maps each OS to its entries; by default it is this OS, read from ``packaged/``.
+    """
+    if built is None:
+        own_entries, notes = release_binary_entries(project_root)
+        built = {CURRENT_OS: own_entries}
+        for note in notes:
+            progress.update(note)
     payload = _load_payload_module()
     tracked = _tracked_repo_paths(project_root)
     entries = []
@@ -2214,7 +2306,8 @@ def write_update_manifest(project_root: Path) -> Path:
         progress.update(
             f"Skipping {len(skipped)} untracked files that are not in the repository"
         )
-    entries.extend(_binary_manifest_entries(project_root))
+    for binary_entries in built.values():
+        entries.extend(binary_entries)
 
     manifest_path = project_root / "packaged" / "manifest.json"
     kept = []
@@ -2222,7 +2315,7 @@ def write_update_manifest(project_root: Path) -> Path:
         if not isinstance(entry, dict):
             continue
         entry_os = entry.get("os")
-        if entry_os and entry_os != CURRENT_OS:
+        if entry_os and entry_os not in built:
             kept.append(entry)
     files = entries + kept
     files.sort(key=lambda item: (str(item.get("os") or ""), str(item.get("path") or "")))
@@ -2235,8 +2328,8 @@ def write_update_manifest(project_root: Path) -> Path:
     return manifest_path
 
 
-def publish_packaged_release(project_root: Path, app_path: Path) -> Path:
-    """Copy this OS binary into ``packaged/`` and refresh the updater manifest."""
+def stage_packaged_binary(project_root: Path, app_path: Path) -> None:
+    """Replace ``packaged/<this OS>/`` with the app that was just built."""
     os_dir = project_root / "packaged" / CURRENT_OS
     if os_dir.exists():
         shutil.rmtree(os_dir)
@@ -2250,6 +2343,11 @@ def publish_packaged_release(project_root: Path, app_path: Path) -> Path:
         # Every runtime file is its own manifest entry: an update downloads only the
         # ones whose hash changed and deletes the ones a release no longer has.
         _copy_build_artifact(app_path.parent / WINDOWS_RUNTIME_DIR, os_dir / WINDOWS_RUNTIME_DIR)
+
+
+def publish_packaged_release(project_root: Path, app_path: Path) -> Path:
+    """Copy this OS binary into ``packaged/`` and refresh the updater manifest."""
+    stage_packaged_binary(project_root, app_path)
     manifest_path = write_update_manifest(project_root)
     progress.update(f"Updater manifest: {manifest_path}")
     return manifest_path
@@ -2423,7 +2521,7 @@ def build_arch_package(project_root: Path) -> Path:
     if payload.exists():
         shutil.rmtree(payload)
     _load_payload_module().stage_install_payload(payload, project_root)
-    for name in (app_binary_name(), merge_helper_name()):
+    for name in (app_binary_name(), merge_helper_name(), WINDOWS_RUNTIME_DIR):
         _copy_build_artifact(project_root / name, payload / name)
 
     output_dir = installer_output_dir(project_root)
@@ -2574,10 +2672,58 @@ def build_installer(project_root: Path) -> Path:
     raise RuntimeError(f"No installer is configured for {CURRENT_OS}")
 
 
+def _load_all_platforms_module():
+    """Load packaging/all_platforms.py (same loader rules as payload.py)."""
+    import importlib.util
+
+    path = get_project_root() / "packaging" / "all_platforms.py"
+    spec = importlib.util.spec_from_file_location("mycelian_all_platforms", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load the all-platform builder: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up by name
+    spec.loader.exec_module(module)
+    return module
+
+
+ALL_PLATFORMS = ("windows", "macos", "linux")
+
+
+def _parse_platforms(text: str) -> list:
+    names = [name.strip().lower() for name in text.split(",") if name.strip()]
+    unknown = [name for name in names if name not in ALL_PLATFORMS]
+    if unknown or not names:
+        raise argparse.ArgumentTypeError(f"choose from {', '.join(ALL_PLATFORMS)}")
+    return [name for name in ALL_PLATFORMS if name in names]
+
+
 def _parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Build Mycelian and the installer for this operating system"
+        description="Build Mycelian and its installers for Windows, macOS and Linux"
     )
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="Build only for this computer's OS, on this computer",
+    )
+    parser.add_argument(
+        "--platforms",
+        type=_parse_platforms,
+        default=None,
+        metavar="LIST",
+        help="Build only these on GitHub, for example: windows,linux",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Collect the last GitHub build instead of starting a new one",
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Don't ask before sending uncommitted changes to a public GitHub repository",
+    )
+    parser.add_argument("--ci-job", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
         "--layout",
         choices=("onefile", "folder"),
@@ -2587,7 +2733,7 @@ def _parse_args(argv=None):
     parser.add_argument(
         "--skip-installer",
         action="store_true",
-        help="Copy binaries into the project folder and skip the installer",
+        help="With --local: copy binaries into the project folder and skip the installer",
     )
     parser.add_argument(
         "--skip-tests",
@@ -2637,6 +2783,169 @@ def run_test_gate(args, project_root: Path, ask=input) -> None:
     progress.update("Continuing the build with failing tests")
 
 
+def prepare_sources(project_root: Path) -> None:
+    """Stamp the version and apply FORCE_TEMPLATE_SETTINGS. Exits when either fails."""
+    progress.next_step("Updating version information")
+    if not update_version_across_files():
+        progress.error("Version update failed")
+        sys.exit(1)
+    try:
+        for line in apply_forced_template_settings(project_root):
+            progress.update(f"Resetting for every user: {line}")
+    except ForcedSettingsError as e:
+        progress.error(f"FORCE_TEMPLATE_SETTINGS in build.py: {e}")
+        sys.exit(1)
+    progress.success()
+
+
+def prepare_streamdeck_plugin(project_root: Path) -> None:
+    progress.next_step("Building Stream Deck plugin for installer")
+    if not build_streamdeck_plugin(project_root):
+        progress.error("Stream Deck plugin build failed")
+        sys.exit(1)
+    progress.success()
+
+
+def finish_forced_settings(project_root: Path) -> None:
+    if clear_forced_template_settings(project_root / "build.py"):
+        progress.update(
+            "Emptied FORCE_TEMPLATE_SETTINGS in build.py "
+            f"(kept for users who skip versions in {FORCED_SETTINGS_FILE.as_posix()})"
+        )
+
+
+def build_ci_job(project_root: Path) -> Path:
+    """One platform's part of an all-platform build, on a GitHub build machine.
+
+    The sources arrive stamped and tested, with the Stream Deck plugin built. The updater
+    manifest is written by the computer that started the build, once it has every platform.
+    """
+    remote = _load_all_platforms_module()
+    progress.total_steps = 4
+    progress.next_step("Checking dependencies")
+    ensure_dependencies()
+    clean_build()
+
+    progress.next_step("Building executable")
+    success, dist_dir = build_executable()
+    if not success or not build_merge_helper(project_root, dist_dir):
+        raise RuntimeError("PyInstaller failed")
+    app_path, _helper = copy_binaries_to_project_root(project_root, dist_dir)
+    stage_packaged_binary(project_root, app_path)
+    entries, notes = release_binary_entries(project_root)
+
+    progress.next_step("Building installer")
+    installer = None
+    if CURRENT_OS == "windows" and not (project_root / remote.INNO_SCRIPT).is_file():
+        notes.append(f"No Windows installer: {remote.INNO_SCRIPT} is not in the project folder")
+    else:
+        installer = build_installer(project_root)
+
+    progress.next_step("Packing the result")
+    archive = remote.pack_job_result(project_root, CURRENT_OS, VERSION, entries, installer, notes)
+    progress.update(f"{archive} ({archive.stat().st_size / (1024 * 1024):.1f} MB)")
+    return archive
+
+
+def _confirm_upload(repo: dict, files: list, stamped, assume_yes: bool, ask=input) -> bool:
+    """A public repository shows the temporary branch to anyone while the build runs."""
+    unexpected = [name for name in files if name not in stamped]
+    if not unexpected or not repo.get("public"):
+        return True
+    progress.update("These changes are not on GitHub yet. The build uploads them to a temporary")
+    progress.update(f"branch of {repo['name']}, which is PUBLIC:")
+    for name in unexpected[:40]:
+        print(f"      {name}")
+    if len(unexpected) > 40:
+        print(f"      ... and {len(unexpected) - 40} more")
+    if assume_yes:
+        return True
+    if not sys.stdin or not sys.stdin.isatty():
+        progress.error("Commit and push them, or run again with --yes.")
+        return False
+    try:
+        return ask("\nUpload them and build? (y/N): ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def build_all_platforms(args, project_root: Path) -> None:
+    """Build on GitHub for every OS, then put the results where a local build puts them."""
+    remote = _load_all_platforms_module()
+    progress.total_steps = 3 if args.resume else 7
+
+    # Everything that can ask a question comes first; after the tests it runs unattended.
+    progress.next_step("Checking access to GitHub")
+    repo_name = remote.github_repo(project_root)
+    github = remote.GitHub(repo_name, remote.find_token(project_root, repo_name))
+    if args.resume:
+        state = remote.load_state(project_root)
+        if state is None:
+            raise remote.RemoteBuildError("There is no GitHub build to resume.")
+        if state.version != VERSION or state.repo != repo_name:
+            raise remote.RemoteBuildError(
+                f"The last GitHub build was {state.version}, but build.py says {VERSION}. Start a new build."
+            )
+        progress.success(f"Resuming the build of {state.version}")
+    else:
+        info = github.repository()
+        base = remote.public_base(project_root, info["default_branch"])
+        payload = [path for path, _action in _load_payload_module().iter_payload_files(project_root)]
+        repo = {"name": repo_name, "public": not info.get("private")}
+        files = remote.files_to_send(project_root, base, payload)
+        if not _confirm_upload(repo, files, remote.STAMPED, args.yes):
+            progress.update("Build cancelled. Nothing was uploaded.")
+            sys.exit(1)
+        platforms = list(args.platforms or ALL_PLATFORMS)
+        if "windows" in platforms and not (project_root / remote.INNO_SCRIPT).is_file():
+            progress.update(
+                f"{remote.INNO_SCRIPT} is not in this folder: Windows gets the app and updater files, no installer"
+            )
+        progress.success()
+
+        progress.next_step("Running the test suite")
+        run_test_gate(args, project_root)
+        prepare_sources(project_root)
+        prepare_streamdeck_plugin(project_root)
+
+        progress.next_step("Sending the project to GitHub")
+        files = remote.files_to_send(project_root, base, payload)
+        branch, commit = remote.push_snapshot(project_root, base, files, VERSION, platforms, WINDOWS_LAYOUT)
+        state = remote.RunState(repo_name, branch, commit, VERSION, platforms)
+        remote.save_state(project_root, state)
+        progress.success(f"Temporary branch: {branch}")
+
+    progress.next_step(f"Building on GitHub: {', '.join(state.platforms)}")
+    try:
+        remote.wait_for_run(github, state, progress.update, lambda s: remote.save_state(project_root, s))
+    except KeyboardInterrupt:
+        progress.update("The build keeps running on GitHub. Collect it with: build.py --resume")
+        raise
+    progress.success()
+
+    progress.next_step("Collecting the results")
+    results = remote.collect(project_root, github, state, progress.update)
+    installers = remote.install_results(project_root, results, installer_output_dir(project_root))
+    manifest_path = write_update_manifest(project_root, {r.os_name: r.entries for r in results})
+    progress.update(f"Updater manifest: {manifest_path}")
+    for installer in installers:
+        progress.update(f"Installer: {installer}")
+    for result in results:
+        for note in result.notes:
+            progress.update(f"Note: {note}")
+    hidden = remote.ignored_release_files(project_root, state.platforms)
+    if hidden:
+        progress.update(f"{len(hidden)} files in packaged/ match .gitignore. Commit with: git add -f packaged")
+    finish_forced_settings(project_root)
+    try:
+        remote.delete_branch(project_root, state.branch)
+    except remote.RemoteBuildError as e:
+        progress.update(f"Delete the branch {state.branch} on GitHub yourself: {e}")
+    shutil.rmtree(project_root / remote.WORK_DIR, ignore_errors=True)
+    progress.success()
+    progress.summary()
+
+
 def main():
     """Main build function"""
     global WINDOWS_LAYOUT
@@ -2654,6 +2963,24 @@ def main():
         progress.error(f"main.py not found in {project_root}")
         progress.update("Please run this script from the project root directory")
         sys.exit(1)
+
+    if args.ci_job or not args.local:
+        try:
+            if args.ci_job:
+                build_ci_job(project_root)
+            else:
+                build_all_platforms(args, project_root)
+        except KeyboardInterrupt:
+            progress.error("Build interrupted by user")
+            sys.exit(1)
+        except Exception as e:
+            progress.error(f"Build failed: {e}")
+            if type(e).__name__ != "RemoteBuildError":
+                import traceback
+
+                traceback.print_exc()
+            sys.exit(1)
+        return
 
     # Step 1: every component is tested before anything is compiled
     progress.next_step("Running the test suite")
@@ -2693,24 +3020,10 @@ def main():
         progress.success()
 
         # Step 4: Update version across files
-        progress.next_step("Updating version information")
-        if not update_version_across_files():
-            progress.error("Version update failed")
-            sys.exit(1)
-        try:
-            for line in apply_forced_template_settings(project_root):
-                progress.update(f"Resetting for every user: {line}")
-        except ForcedSettingsError as e:
-            progress.error(f"FORCE_TEMPLATE_SETTINGS in build.py: {e}")
-            sys.exit(1)
-        progress.success()
+        prepare_sources(project_root)
 
         # Step 5: Build Stream Deck plugin into sd_plugin for the installer
-        progress.next_step("Building Stream Deck plugin for installer")
-        if not build_streamdeck_plugin(project_root):
-            progress.error("Stream Deck plugin build failed")
-            sys.exit(1)
-        progress.success()
+        prepare_streamdeck_plugin(project_root)
 
         # Step 6: Build executable and the template config merge helper
         progress.next_step("Building executable")
@@ -2743,11 +3056,7 @@ def main():
             progress.update(f"Installer: {installer_path}")
             progress.success()
 
-        if clear_forced_template_settings(project_root / "build.py"):
-            progress.update(
-                "Emptied FORCE_TEMPLATE_SETTINGS in build.py "
-                f"(kept for users who skip versions in {FORCED_SETTINGS_FILE.as_posix()})"
-            )
+        finish_forced_settings(project_root)
         progress.summary()
 
     except KeyboardInterrupt:

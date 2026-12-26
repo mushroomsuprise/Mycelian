@@ -260,5 +260,55 @@ class RuntimeEvidenceTests(unittest.TestCase):
         self.assertIn("OK", out)
 
 
+
+class LinuxQtTests(unittest.TestCase):
+    """Qt parts the native window doesn't use (Linux only; nothing else bundles Qt)."""
+
+    LIB = "PyQt6/Qt6/lib/"
+    LINKS = {
+        "app": {"libQt6Core.so.6", "libstdc++.so.6"},
+        "webengine-binding": {"libQt6WebEngineCore.so.6"},
+        "libQt6WebEngineCore.so.6": {"libQt6Quick.so.6", "libQt6Core.so.6", "libnss3.so"},
+        "libQt6Quick.so.6": {"libQt6Core.so.6"},
+        "qml-plugin": {"libQt6Quick3D.so.6"},
+        "libQt6Quick3D.so.6": {"libQt6ShaderTools.so.6"},
+    }
+
+    def _binaries(self):
+        libs = ["Core", "WebEngineCore", "Quick", "Quick3D", "ShaderTools"]
+        real = [(f"{self.LIB}libQt6{n}.so.6", f"libQt6{n}.so.6", "BINARY") for n in libs]
+        links = [(f"libQt6{n}.so.6", f"{self.LIB}libQt6{n}.so.6", "SYMLINK") for n in libs]
+        return real + links + [
+            ("Mycelian", "app", "EXTENSION"),
+            ("PyQt6/QtWebEngineCore.abi3.so", "webengine-binding", "EXTENSION"),
+            ("PyQt6/Qt6/qml/QtQuick3D/libplugin.so", "qml-plugin", "BINARY"),
+            ("libstdc++.so.6", "libstdc++.so.6", "BINARY"),
+            ("libgcc_s.so.1", "libgcc_s.so.1", "BINARY"),
+            ("libnss3.so", "libnss3.so", "BINARY"),
+        ]
+
+    def test_keeps_what_is_linked_and_drops_the_rest_with_its_links(self) -> None:
+        kept, dropped = bf.trim_linux_libraries(self._binaries(), lambda path: self.LINKS.get(path, set()))
+        self.assertEqual(
+            {e[0] for e in kept},
+            {"Mycelian", "PyQt6/QtWebEngineCore.abi3.so", "libnss3.so"}
+            | {f"{p}libQt6{n}.so.6" for p in ("", self.LIB) for n in ("Core", "WebEngineCore", "Quick")},
+        )
+        self.assertEqual(
+            set(dropped),
+            {"libstdc++.so.6", "libgcc_s.so.1", "PyQt6/Qt6/qml/QtQuick3D/libplugin.so"}
+            | {f"{p}libQt6{n}.so.6" for p in ("", self.LIB) for n in ("Quick3D", "ShaderTools")},
+        )
+
+    def test_window_parts_are_kept_and_required(self) -> None:
+        for dest in bf.REQUIRED_QT:
+            self.assertIsNone(bf.unused_data_rule(dest), dest)
+        bf.verify_qt(bf.REQUIRED_QT)
+        with self.assertRaisesRegex(RuntimeError, "libqxcb.so"):
+            bf.verify_qt([d for d in bf.REQUIRED_QT if "libqxcb" not in d])
+        self.assertEqual(bf.unused_data_rule("PyQt6/Qt6/translations/qtwebengine_locales/de.pak"), "qt-web-locales")
+        self.assertIsNone(bf.unused_data_rule("PyQt6/Qt6/translations/qtbase_de.qm"))
+
+
 if __name__ == "__main__":
     unittest.main()

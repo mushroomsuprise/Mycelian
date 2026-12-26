@@ -5,7 +5,10 @@ pkgrel=1
 pkgdesc='Custom alert and browser source tool for Twitch streamers'
 arch=('x86_64')
 license=('MIT')
-depends=('glibc')
+# Used from the system, not bundled: the graphics driver has to match them.
+depends=('glibc' 'gcc-libs' 'libglvnd' 'libdrm' 'libxcb' 'wayland')
+optdepends=('gtk3: dialogs that match a GTK desktop'
+            'libpulse: per-app audio routing')
 options=('!strip' '!debug')
 install=mycelian.install
 

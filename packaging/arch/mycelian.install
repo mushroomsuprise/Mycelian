@@ -34,8 +34,14 @@ mycelian_after_install() {
     return 1
   fi
 
-  if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" ]]; then
-    chown -R "$SUDO_USER:$SUDO_USER" "$app" || return 1
+  # Mycelian keeps its data in this folder, so it belongs to whoever installed it
+  # (sudo, or pkexec from a graphical package manager).
+  local owner="${SUDO_USER:-}"
+  if [[ -z "$owner" && -n "${PKEXEC_UID:-}" ]]; then
+    owner="$(id -nu "$PKEXEC_UID")"
+  fi
+  if [[ -n "$owner" && "$owner" != "root" ]]; then
+    chown -R "$owner:" "$app" || return 1
   fi
 }
 

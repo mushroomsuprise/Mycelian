@@ -24,6 +24,8 @@ ELSEWHERE = {
     "modules/global_variables.py": ROOT / "tests" / "modules" / "test_connector_logic.py",
     "modules/heart_rate_service.py": ROOT / "tests" / "modules" / "test_heart_rate.py",
     "modules/uiwindows/tabs/heart_rate_tab.py": ROOT / "tests" / "modules" / "test_heart_rate.py",
+    "modules/forced_settings.py": ROOT / "tests" / "test_forced_settings.py",
+    "modules/release_info.py": ROOT / "tests" / "test_update_live_install.py",
     "modules/quick_hotkeys.py": ROOT / "tests" / "modules" / "test_quick_actions.py",
     "modules/tts_edge.py": ROOT / "tests" / "modules" / "test_alert_rules.py",
     "modules/uiwindows/template_bundle_ui.py": ROOT / "tests" / "modules" / "test_template_bundles.py",

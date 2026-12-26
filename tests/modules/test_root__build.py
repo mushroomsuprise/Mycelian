@@ -582,6 +582,18 @@ def test_hidden_imports_linux(no_pyinstaller):
     imports = bld.get_hidden_imports("linux")
     for name in ("pulsectl", "pulsectl_asyncio", "pystray._gtk", "pystray._appindicator", "gi.repository"):
         assert name in imports
+    # Named one by one: PyInstaller can't find them on a build machine without a screen.
+    for name in ("pynput._util.xorg", "pynput.keyboard._xorg", "pynput.mouse._xorg"):
+        assert name in imports
+    import importlib.util
+
+    spec = importlib.util.find_spec("pynput")
+    if spec is not None:
+        base = Path(spec.origin).parent
+        for name in (n for n in imports if n.startswith("pynput.") and "._" in n):
+            assert (base / (name.removeprefix("pynput.").replace(".", "/") + ".py")).exists() or (
+                base / name.removeprefix("pynput.").replace(".", "/")
+            ).is_dir(), name
     for name in ("pycaw", "encodings.cp1252", "pystray._win32", "pystray._darwin"):
         assert name not in imports
 
@@ -986,7 +998,7 @@ def test_build_executable_windows_folder_layout(exe_env, run, set_os, messages, 
 
     run.on([sys.executable, "-m", "PyInstaller"], effect=make)
     assert bld.build_executable() == (True, exe_env / "builds")
-    assert _texts(messages) == ["Build completed successfully", "Compiled Mycelian\\ (2 files, 2.0 MB)"]
+    assert _texts(messages) == ["Build completed successfully", "Compiled Mycelian folder (2 files, 2.0 MB)"]
 
 
 def test_build_executable_macos_bundle(exe_env, run, set_os, messages):
@@ -1014,7 +1026,7 @@ def test_build_executable_linux_missing_binary(exe_env, run, set_os, messages):
     set_os("linux")
     run.on([sys.executable])
     assert bld.build_executable() == (True, exe_env / "builds")
-    assert _texts(messages) == ["Build completed successfully"]
+    assert _texts(messages) == ["Build completed successfully", "Compiled Mycelian folder (0 files, 0.0 MB)"]
 
 
 def test_build_executable_no_output_path(exe_env, run, set_os, monkeypatch, messages):

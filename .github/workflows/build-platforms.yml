@@ -1,0 +1,110 @@
+# Builds Mycelian for Windows, macOS and Linux.
+#
+# build.py starts this by pushing a temporary mycelian-build/... branch, waits for it,
+# downloads the results and deletes the branch. Nothing here publishes a release.
+# See packaging/all_platforms.py.
+name: Build platforms
+
+on:
+  push:
+    branches: ["mycelian-build/**"]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  # Pinned on purpose: the same Python and uv.lock give the same runtime files, so an
+  # update downloads only what a release changed. Raise it deliberately.
+  UV_PYTHON: "3.14.7"
+  UV_PYTHON_PREFERENCE: only-managed
+  UV_FROZEN: "1"
+  LAYOUT: ${{ contains(github.event.head_commit.message, '[layout=onefile]') && 'onefile' || 'folder' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    if: contains(github.event.head_commit.message, '[windows]')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: "false"
+      - name: Install dependencies
+        run: uv sync
+      - name: Build app and installer
+        run: uv run --no-sync python build.py --ci-job --layout "$LAYOUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mycelian-windows
+          path: builds/job/windows.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  macos:
+    if: contains(github.event.head_commit.message, '[macos]')
+    runs-on: macos-15 # Apple silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: "false"
+      - name: Install dependencies
+        run: uv sync
+      - name: Build app and installer
+        run: uv run --no-sync python build.py --ci-job
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mycelian-macos
+          path: builds/job/macos.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  linux:
+    if: contains(github.event.head_commit.message, '[linux]')
+    runs-on: ubuntu-24.04
+    # The Linux installer is a pacman package, so it is built on Arch itself.
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    steps:
+      - name: Install system packages
+        # The libraries Qt and its web view load; PyInstaller bundles the ones it finds.
+        run: >
+          pacman -Syu --noconfirm --needed
+          git uv alsa-lib dbus fontconfig freetype2 libglvnd libpulse libx11 libxcb
+          libxcomposite libxdamage libxkbcommon libxkbcommon-x11 libxkbfile libxrandr
+          libxshmfence libxtst nspr nss wayland xcb-util-cursor xcb-util-image
+          xcb-util-keysyms xcb-util-renderutil xcb-util-wm
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build app and package
+        # makepkg refuses to run as root.
+        run: |
+          useradd --create-home builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          runuser -u builder -- env HOME=/home/builder bash -euo pipefail -c \
+            'uv sync && uv run --no-sync python build.py --ci-job'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mycelian-linux
+          path: builds/job/linux.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

@@ -276,12 +276,14 @@ def test_installer_output_dir(tmp_path):
 def test_copy_binaries_to_project_root(tmp_path, set_os):
     set_os("linux")
     dist = tmp_path / "builds"
-    dist.mkdir()
-    (dist / "Mycelian").write_bytes(b"app")
+    (dist / "Mycelian" / "runtime").mkdir(parents=True)
+    (dist / "Mycelian" / "Mycelian").write_bytes(b"app")
+    (dist / "Mycelian" / "runtime" / "libpython3.14.so").write_bytes(b"lib")
     (dist / "merge_template_configs").write_bytes(b"helper")
     app, helper = bld.copy_binaries_to_project_root(tmp_path, dist)
     assert (app, helper) == (tmp_path / "Mycelian", tmp_path / "merge_template_configs")
     assert app.read_bytes() == b"app" and helper.read_bytes() == b"helper"
+    assert (tmp_path / "runtime" / "libpython3.14.so").read_bytes() == b"lib"
     assert list(dist.iterdir()) == []
 
 
@@ -302,14 +304,13 @@ def test_copy_binaries_onefile_drops_stale_runtime_folder(tmp_path, set_os, monk
     assert not (tmp_path / "runtime").exists()
 
 
-def test_copy_binaries_onefile_keeps_runtime_folder_off_windows(tmp_path, set_os):
-    set_os("linux")
+def test_copy_binaries_leaves_a_runtime_folder_alone_on_macos(tmp_path, set_os):
+    set_os("macos")
     keep = tmp_path / "runtime" / "notes.txt"
     keep.parent.mkdir()
     keep.write_text("not ours")
     dist = tmp_path / "builds"
-    dist.mkdir()
-    (dist / "Mycelian").write_bytes(b"app")
+    (dist / "Mycelian.app").mkdir(parents=True)
     (dist / "merge_template_configs").write_bytes(b"helper")
     bld.copy_binaries_to_project_root(tmp_path, dist)
     assert keep.read_text() == "not ours"
@@ -326,24 +327,26 @@ def test_copy_binaries_macos_bundle(tmp_path, set_os):
 
 
 def test_copy_binaries_same_folder_kept(tmp_path, set_os, monkeypatch):
-    set_os("linux")
-    (tmp_path / "Mycelian").write_bytes(b"app")
-    (tmp_path / "merge_template_configs").write_bytes(b"helper")
+    set_os("windows")
+    monkeypatch.setattr(bld, "WINDOWS_LAYOUT", "onefile")
+    (tmp_path / "Mycelian.exe").write_bytes(b"app")
+    (tmp_path / "merge_template_configs.exe").write_bytes(b"helper")
     monkeypatch.setattr(bld, "_copy_build_artifact", lambda src, dest: None)  # copy onto itself is a no-op
     bld.copy_binaries_to_project_root(tmp_path, tmp_path)
-    assert (tmp_path / "Mycelian").exists() and (tmp_path / "merge_template_configs").exists()
+    assert (tmp_path / "Mycelian.exe").exists() and (tmp_path / "merge_template_configs.exe").exists()
 
 
 def test_copy_binaries_missing_source_and_resolve_error(tmp_path, set_os, monkeypatch):
-    set_os("linux")
+    set_os("windows")
+    monkeypatch.setattr(bld, "WINDOWS_LAYOUT", "onefile")
     dist = tmp_path / "builds"
     dist.mkdir()
-    (dist / "Mycelian").write_bytes(b"app")
+    (dist / "Mycelian.exe").write_bytes(b"app")
     monkeypatch.setattr(bld, "_copy_build_artifact", lambda src, dest: None)
     real_resolve = Path.resolve
 
     def resolve(self, *a, **k):
-        if self.name == "Mycelian":
+        if self.name == "Mycelian.exe":
             raise OSError("cannot resolve")
         return real_resolve(self, *a, **k)
 
@@ -351,7 +354,7 @@ def test_copy_binaries_missing_source_and_resolve_error(tmp_path, set_os, monkey
     bld.copy_binaries_to_project_root(tmp_path, dist)
     monkeypatch.setattr(Path, "resolve", real_resolve)
     # Unresolvable -> treated as a different file and removed; the missing helper is skipped
-    assert not (dist / "Mycelian").exists()
+    assert not (dist / "Mycelian.exe").exists()
 
 
 # --------------------------------------------------------------------------- hashing / manifest entries
@@ -569,7 +572,7 @@ def test_write_update_manifest_without_git(manifest_env, monkeypatch, messages):
 # --------------------------------------------------------------------------- publish_packaged_release
 
 
-@pytest.mark.parametrize("os_name,dest_name", [("windows", "Mycelian.exe"), ("linux", "Mycelian")])
+@pytest.mark.parametrize("os_name,dest_name", [("windows", "Mycelian.exe")])
 def test_publish_packaged_release_file(tmp_path, set_os, monkeypatch, messages, os_name, dest_name):
     set_os(os_name)
     monkeypatch.setattr(bld, "WINDOWS_LAYOUT", "onefile")  # folder layout: see the test below
@@ -814,6 +817,8 @@ def arch_env(tmp_path, monkeypatch, set_os):
     (arch / "mycelian.sh").write_bytes(b"#!/bin/sh\n")
     (arch / "payload" / "stale").mkdir(parents=True)
     (tmp_path / "Mycelian").write_bytes(b"app")
+    (tmp_path / "runtime").mkdir()
+    (tmp_path / "runtime" / "libpython3.14.so").write_bytes(b"lib")
     (tmp_path / "merge_template_configs").write_bytes(b"helper")
     staged = []
 
@@ -846,6 +851,7 @@ def test_build_arch_package_success(arch_env, run, messages):
     assert arch_env.staged == [(payload, arch_env.root)]
     assert not (payload / "stale").exists()
     assert (payload / "Mycelian").read_bytes() == b"app"
+    assert (payload / "runtime" / "libpython3.14.so").read_bytes() == b"lib"
     assert (payload / "merge_template_configs").read_bytes() == b"helper"
     cmd, kwargs = run.calls[0]
     assert cmd == ["/usr/bin/makepkg", "-f", "--noconfirm"]
@@ -1058,7 +1064,7 @@ def main_env(tmp_path, monkeypatch, set_os, messages, run):
     monkeypatch.setattr(bld.progress, "next_step", lambda m: order.append(("step", m)))
     monkeypatch.setattr(bld.progress, "summary", lambda: order.append("summary"))
     monkeypatch.setattr(bld.progress, "total_steps", bld.progress.total_steps)
-    monkeypatch.setattr(sys, "argv", ["build.py", "--skip-tests"])
+    monkeypatch.setattr(sys, "argv", ["build.py", "--local", "--skip-tests"])
     return types.SimpleNamespace(root=tmp_path, order=order, step=step, run=run, dist=dist)
 
 
@@ -1089,7 +1095,7 @@ def test_main_full_build(main_env, messages, capsys):
 
 
 def test_main_skip_installer(main_env, monkeypatch, messages):
-    monkeypatch.setattr(sys, "argv", ["build.py", "--skip-tests", "--skip-installer"])
+    monkeypatch.setattr(sys, "argv", ["build.py", "--local", "--skip-tests", "--skip-installer"])
     bld.main()
     assert "build_installer" not in main_env.order
     assert "Installer skipped (--skip-installer)" in _texts(messages)
@@ -1223,7 +1229,7 @@ def test_script_entry_point_calls_main(monkeypatch, tmp_path):
     """Run build.py's source as __main__ with main() unable to do anything but exit early."""
     code = compile((ROOT / "build.py").read_text(encoding="utf-8"), str(ROOT / "build.py"), "exec")
     ns = {"__name__": "__main__", "__file__": str(tmp_path / "build_under_test.py"), "__builtins__": __builtins__}
-    monkeypatch.setattr(sys, "argv", ["build.py", "--skip-tests"])
+    monkeypatch.setattr(sys, "argv", ["build.py", "--local", "--skip-tests"])
     # __file__ points at an empty tmp folder, so main() stops at the "main.py not found" check
     with pytest.raises(SystemExit) as exc:
         exec(code, ns)
@@ -1291,15 +1297,17 @@ def test_copy_build_artifact_keeps_bundle_links(tmp_path):
 # --------------------------------------------------------------------------- Windows folder layout
 
 
-def test_folder_layout_is_windows_only_and_the_default(monkeypatch, set_os):
+def test_folder_layout_by_os(monkeypatch, set_os):
     set_os("windows")
     assert bld.WINDOWS_LAYOUT_DEFAULT == "folder"
     monkeypatch.setattr(bld, "WINDOWS_LAYOUT", "folder")
     assert bld.folder_layout() is True
     monkeypatch.setattr(bld, "WINDOWS_LAYOUT", "onefile")
     assert bld.folder_layout() is False
+    set_os("linux")  # one file would be too big for GitHub: --layout is for Windows
+    assert bld.folder_layout() is True
     monkeypatch.setattr(bld, "WINDOWS_LAYOUT", "folder")
-    set_os("linux")
+    set_os("macos")
     assert bld.folder_layout() is False
     assert bld._parse_args(["--layout", "onefile"]).layout == "onefile"
     assert bld._parse_args([]).layout == "folder"
@@ -1347,3 +1355,43 @@ def test_publish_folder_layout_lists_every_runtime_file(tmp_path, set_os, monkey
     assert all(e["action"] == "replace" and e["os"] == "windows" for e in entries)
     assert next(e for e in entries if e["install"] == "Mycelian.exe")["path"] == "packaged/windows/Mycelian.exe"
 
+
+# --------------------------------------------------------------------------- files too big for GitHub
+
+
+def _big_file(tmp_path, os_name):
+    path = tmp_path / "packaged" / os_name / "runtime" / "libweb.so"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"engine " * 1000)
+    path.chmod(0o755)
+    (path.parent / "small.so").write_bytes(b"small")
+    return path
+
+
+def test_big_linux_file_is_stored_packed(tmp_path, set_os, monkeypatch, messages):
+    import lzma
+
+    set_os("linux")
+    monkeypatch.setattr(bld, "PACK_ABOVE_BYTES", 1000)
+    path = _big_file(tmp_path, "linux")
+    raw = path.read_bytes()
+    entries = {e["install"]: e for e in bld._binary_manifest_entries(tmp_path)}
+    big = entries["runtime/libweb.so"]
+    packed = path.with_name("libweb.so.xz")
+    assert big["path"] == "packaged/linux/runtime/libweb.so.xz"
+    assert (big["sha256"], big["size"]) == (_sha(raw), len(raw))  # what gets installed
+    assert big["packed"] == {"sha256": _sha(packed.read_bytes()), "size": packed.stat().st_size}
+    assert lzma.decompress(packed.read_bytes()) == raw and not path.exists()
+    assert big.get("exec") is (True if POSIX_MODES else None)
+    assert "packed" not in entries["runtime/small.so"] and len(entries) == 2
+
+
+def test_big_windows_file_is_never_packed(tmp_path, set_os, monkeypatch):
+    """Installed Windows versions can't unpack it, so the build has to stop instead."""
+    set_os("windows")
+    monkeypatch.setattr(bld, "PACK_ABOVE_BYTES", 1000)
+    monkeypatch.setattr(bld, "GITHUB_MAX_FILE_BYTES", 5000)
+    path = _big_file(tmp_path, "windows")
+    with pytest.raises(bld.FileTooBigForGitHub):
+        bld.release_binary_entries(tmp_path)
+    assert path.exists()

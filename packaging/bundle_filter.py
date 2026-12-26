@@ -31,6 +31,21 @@ unread by Mycelian and by the library code that owns them:
 - ``nicegui/static/lang/*`` except ``en-US``: Quasar language packs. A page loads
   only the pack for ``ui.run(language=...)``, which Mycelian leaves at ``en-US``.
 
+Linux also carries Qt, for the native window (pywebview's ``QWebEngineView`` widget):
+
+- ``PyQt6/Qt6/qml/**`` and the Qt libraries only those files use (3D, multimedia,
+  Quick Controls...): PyInstaller adds them because Qt's web engine links to QtQml, but
+  only an app with ``.qml`` screens loads them. The libraries are found by following
+  what every remaining binary links to (``trim_linux_libraries``), not by name.
+- ``qtwebengine_devtools_resources.pak``: the web inspector, which pywebview opens only
+  with ``debug=True``.
+- ``qtwebengine_locales/*`` except ``en-US``: Chromium's own texts (pop-up menus, form
+  hints). It falls back to en-US, the language of the rest of the app.
+- ``libstdc++.so.6`` and ``libgcc_s.so.1``: the system's graphics driver loads into the
+  same process and needs a copy at least as new as the one it was built with, which a
+  bundled copy stops being after some system updates (blank window). Every Linux desktop
+  has both; the package depends on them.
+
 Everything else is kept, including NiceGUI's ``.py`` copies (they give logged
 tracebacks their source lines). This directory must not contain ``__init__.py``
 (see payload.py).
@@ -76,6 +91,24 @@ _RULES = (
     ),
     ("nicegui-sass", re.compile(r"^nicegui/static/sass\.(?:dart|default)\.js$")),
     ("quasar-lang", re.compile(r"^nicegui/static/lang/(?!en-US\.umd\.prod\.js$).+$")),
+    ("qt-qml", re.compile(r"^PyQt6/Qt6/qml/.+$")),
+    ("qt-devtools", re.compile(r"^PyQt6/Qt6/resources/qtwebengine_devtools_resources\.pak$")),
+    (
+        "qt-web-locales",
+        re.compile(r"^PyQt6/Qt6/translations/qtwebengine_locales/(?!en-US\.pak$).+\.pak$"),
+    ),
+)
+
+_QT_LIBRARY = re.compile(r"^PyQt6/Qt6/lib/[^/]+$")
+_SYSTEM_LIBRARIES = frozenset({"libstdc++.so.6", "libgcc_s.so.1"})
+# The native window can't open without these.
+REQUIRED_QT = (
+    "PyQt6/Qt6/lib/libQt6WebEngineCore.so.6",
+    "PyQt6/Qt6/libexec/QtWebEngineProcess",
+    "PyQt6/Qt6/plugins/platforms/libqxcb.so",
+    "PyQt6/Qt6/resources/qtwebengine_resources.pak",
+    "PyQt6/Qt6/resources/icudtl.dat",
+    "PyQt6/Qt6/translations/qtwebengine_locales/en-US.pak",
 )
 
 # Files the running app reads; the build fails if a rule ever matches one of these
@@ -131,6 +164,47 @@ def filter_unused_data(datas: Iterable[Sequence]) -> tuple[list, dict]:
             pass
     verify_filtered(kept)
     return kept, removed
+
+
+def trim_linux_libraries(binaries: Iterable[Sequence], imports_of) -> tuple[list, list]:
+    """Drop Qt libraries nothing links to once QML is gone, and the C++ runtime.
+
+    ``binaries`` are PyInstaller TOC entries ``(dest, source, type)``, where a ``SYMLINK``
+    entry's source is the destination it points to. ``imports_of(path)`` gives the names of
+    the libraries a file links to. Returns ``(kept, dropped destinations)``.
+    """
+    entries = [
+        e for e in binaries
+        if unused_data_rule(e[0]) is None and normalize_dest(e[0]) not in _SYSTEM_LIBRARIES
+    ]
+    libraries = {
+        normalize_dest(e[0]).rsplit("/", 1)[-1]: e
+        for e in entries
+        if e[2] != "SYMLINK" and _QT_LIBRARY.match(normalize_dest(e[0]))
+    }
+    todo = [e for e in entries if e[2] != "SYMLINK" and not _QT_LIBRARY.match(normalize_dest(e[0]))]
+    used = set()
+    while todo:
+        for name in imports_of(todo.pop()[1]):
+            if name in libraries and name not in used:
+                used.add(name)
+                todo.append(libraries[name])
+    unused = {normalize_dest(e[0]) for name, e in libraries.items() if name not in used}
+    present = {normalize_dest(e[0]) for e in entries} - unused
+    kept = [
+        e for e in entries
+        if normalize_dest(e[0]) in present and (e[2] != "SYMLINK" or normalize_dest(e[1]) in present)
+    ]
+    kept_dests = {normalize_dest(e[0]) for e in kept}
+    return kept, sorted({normalize_dest(e[0]) for e in binaries} - kept_dests)
+
+
+def verify_qt(dests: Iterable[str]) -> None:
+    """Raise if the Linux native window would be missing one of its parts."""
+    found = {normalize_dest(d) for d in dests}
+    missing = [d for d in REQUIRED_QT if d not in found]
+    if missing:
+        raise RuntimeError(f"bundle filter: required Qt files missing: {missing}")
 
 
 def verify_filtered(kept: Iterable[Sequence]) -> None:
