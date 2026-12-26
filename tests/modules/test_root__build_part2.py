@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -824,6 +825,7 @@ def mac_env(tmp_path, monkeypatch, set_os):
     (tmp_path / "merge_template_configs").write_bytes(b"helper")
     scripts = tmp_path / "packaging" / "macos" / "scripts"
     scripts.mkdir(parents=True)
+    (scripts / "preinstall").write_bytes(b"#!/bin/sh\r\nexit 0\r\n")
     (scripts / "postinstall").write_bytes(b"#!/bin/sh\r\nexit 0\r\n")
     stale = tmp_path / "builds" / "pkg-staging" / "stale"
     stale.parent.mkdir(parents=True)
@@ -838,6 +840,23 @@ def mac_env(tmp_path, monkeypatch, set_os):
     return types.SimpleNamespace(root=tmp_path, staged=staged)
 
 
+@pytest.mark.skipif(not POSIX_MODES, reason="links need extra rights on Windows")
+def test_build_macos_pkg_keeps_links(mac_env, run):
+    contents = mac_env.root / "Mycelian.app" / "Contents"
+    (contents / "Resources" / "lib").mkdir(parents=True)
+    (contents / "Frameworks").mkdir()
+    (contents / "Frameworks" / "lib").symlink_to("../Resources/lib")
+    seen = []
+
+    def pkgbuild(cmd, kwargs):
+        staged = mac_env.root / "builds" / "pkg-staging" / "root" / "Applications" / "Mycelian.app"
+        seen.append(os.readlink(staged / "Contents" / "Frameworks" / "lib"))
+
+    run.on(["/usr/bin/pkgbuild"], effect=pkgbuild).on(["/usr/bin/productbuild"])
+    bld.build_macos_pkg(mac_env.root)
+    assert seen == ["../Resources/lib"]
+
+
 def test_build_macos_pkg_success(mac_env, run, messages):
     root = mac_env.root
     staging = root / "builds" / "pkg-staging"
@@ -846,8 +865,10 @@ def test_build_macos_pkg_success(mac_env, run, messages):
     def pkgbuild(cmd, kwargs):
         macos = staging / "root" / "Applications" / "Mycelian.app" / "Contents" / "MacOS"
         seen["files"] = sorted(p.name for p in macos.iterdir())
-        post = staging / "scripts" / "postinstall"
-        seen["postinstall"] = (post.read_bytes(), post.stat().st_mode & 0o777)
+        for name in ("preinstall", "postinstall"):
+            script = staging / "scripts" / name
+            seen[name] = (script.read_bytes(), script.stat().st_mode & 0o777)
+        seen["components"] = plistlib.loads((staging / "components.plist").read_bytes())
         seen["stale"] = (staging / "stale").exists()
 
     def productbuild(cmd, kwargs):
@@ -857,20 +878,36 @@ def test_build_macos_pkg_success(mac_env, run, messages):
     installer = bld.build_macos_pkg(root)
     assert installer == root / "Installers" / "Mycelian-7.7.7.pkg"
     assert seen["files"] == ["Mycelian", "merge_template_configs", "templates"]
-    assert seen["postinstall"][0] == b"#!/bin/sh\nexit 0\n"
-    if POSIX_MODES:
-        assert seen["postinstall"][1] == 0o755
+    for name in ("preinstall", "postinstall"):
+        assert seen[name][0] == b"#!/bin/sh\nexit 0\n"
+        if POSIX_MODES:
+            assert seen[name][1] == 0o755
+    assert seen["components"] == []  # plain files: reinstalling keeps the user's data
     assert seen["stale"] is False
     assert 'hostArchitectures="arm64"' in seen["distribution"]
     assert 'version="7.7.7"' in seen["distribution"]
     assert seen["distribution"].startswith('<?xml version="1.0" encoding="utf-8"?>')
     assert run.commands() == [
-        ["/usr/bin/pkgbuild", "--root", str(staging / "root"), "--identifier", "com.mycelian.app", "--version", "7.7.7",
+        ["/usr/bin/pkgbuild", "--root", str(staging / "root"), "--component-plist", str(staging / "components.plist"),
+         "--identifier", "com.mycelian.app", "--version", "7.7.7",
          "--install-location", "/", "--scripts", str(staging / "scripts"), str(staging / "Mycelian-component.pkg")],
         ["/usr/bin/productbuild", "--distribution", str(staging / "distribution.xml"), "--package-path", str(staging), str(installer)],
     ]
     assert not staging.exists()
     assert _texts(messages) == ["Running pkgbuild", "Running productbuild"]
+
+
+@pytest.mark.skipif(not POSIX_MODES, reason="bash script")
+def test_macos_preinstall_keeps_user_data(tmp_path):
+    contents = tmp_path / "Applications" / "Mycelian.app" / "Contents"
+    for rel in ("Frameworks/old.so", "Resources/old.txt", "_CodeSignature/CodeResources", "MacOS/mycelian.db", "Info.plist"):
+        (contents / rel).parent.mkdir(parents=True, exist_ok=True)
+        (contents / rel).write_text("x")
+    script = Path(bld.__file__).parent / "packaging" / "macos" / "scripts" / "preinstall"
+    for _ in range(2):  # the second time, like a first install, there is nothing to clear
+        subprocess.Popen(["/bin/bash", str(script), "pkg", "/Applications", str(tmp_path)]).wait(10)
+        assert sorted(p.name for p in contents.iterdir()) == ["Info.plist", "MacOS"]
+    assert (contents / "MacOS" / "mycelian.db").read_text() == "x"
 
 
 @pytest.mark.parametrize("missing", ["pkgbuild", "productbuild"])

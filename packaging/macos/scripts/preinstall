@@ -1,0 +1,10 @@
+#!/bin/bash
+# Installing over an existing copy: clear the old program files, so nothing from the
+# old version is mixed with the new one. Contents/MacOS is left alone because the
+# user's database, settings and templates are in it.
+set -euo pipefail
+
+TARGET="${3:-/}"
+CONTENTS="${TARGET%/}/Applications/Mycelian.app/Contents"
+
+rm -rf "$CONTENTS/Frameworks" "$CONTENTS/Resources" "$CONTENTS/_CodeSignature"

@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -1405,7 +1406,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon={repr(str(project_root / ICON_PATH) if ICON_PATH else None)},
-    version={repr(str(project_root / VERSION_FILE) if VERSION_FILE and CURRENT_OS == "windows" else None)}{macos_info_plist},
+    version={repr(str(project_root / VERSION_FILE) if VERSION_FILE and CURRENT_OS == "windows" else None)},
 )
 
 # For macOS: Use COLLECT + BUNDLE pattern for proper .app bundle creation
@@ -1425,7 +1426,7 @@ if CURRENT_OS == "macos":
         coll,
         name='Mycelian.app',
         icon=None,
-        bundle_identifier='com.mycelian.app'
+        bundle_identifier='com.mycelian.app'{macos_info_plist}
     )
 elif FOLDER_LAYOUT:
     # Folder layout: the app with every runtime file in the runtime folder
@@ -2503,7 +2504,8 @@ def build_macos_pkg(project_root: Path) -> Path:
         shutil.rmtree(staging)
 
     app_dest = staging / "root" / "Applications" / "Mycelian.app"
-    shutil.copytree(project_root / "Mycelian.app", app_dest)
+    # Links stay links: copying what they point to breaks the app's signature.
+    shutil.copytree(project_root / "Mycelian.app", app_dest, symlinks=True)
     macos_dir = app_dest / "Contents" / "MacOS"
     if not macos_dir.is_dir():
         raise FileNotFoundError(f"App bundle is missing Contents/MacOS: {app_dest}")
@@ -2516,9 +2518,14 @@ def build_macos_pkg(project_root: Path) -> Path:
 
     scripts = staging / "scripts"
     shutil.copytree(project_root / "packaging" / "macos" / "scripts", scripts)
-    postinstall = scripts / "postinstall"
-    _normalize_lf(postinstall)
-    postinstall.chmod(0o755)
+    for name in ("preinstall", "postinstall"):
+        _normalize_lf(scripts / name)
+        (scripts / name).chmod(0o755)
+
+    # An empty list: install the app as plain files. By default macOS replaces the whole
+    # app, which deletes the user's database and settings in Contents/MacOS.
+    components = staging / "components.plist"
+    components.write_bytes(plistlib.dumps([]))
 
     host_arch = _macos_host_arch()
     distribution = staging / "distribution.xml"
@@ -2556,6 +2563,8 @@ def build_macos_pkg(project_root: Path) -> Path:
             pkgbuild,
             "--root",
             str(staging / "root"),
+            "--component-plist",
+            str(components),
             "--identifier",
             "com.mycelian.app",
             "--version",
@@ -2845,7 +2854,11 @@ def build_all_platforms(args, project_root: Path) -> None:
         files = remote.files_to_send(project_root, base, payload)
         branch, commit = remote.push_snapshot(project_root, base, files, VERSION, platforms, WINDOWS_LAYOUT)
         state = remote.RunState(repo_name, branch, commit, VERSION, platforms)
+        abandoned = remote.load_state(project_root)
         remote.save_state(project_root, state)
+        if abandoned:  # failed or interrupted, and no longer resumable
+            progress.update("Removing the previous unfinished build from GitHub")
+            remote.clean_up(project_root, github, abandoned, progress.update)
         progress.success(f"Temporary branch: {branch}")
 
     progress.next_step(f"Building on GitHub: {', '.join(state.platforms)}")
@@ -2870,10 +2883,8 @@ def build_all_platforms(args, project_root: Path) -> None:
     if hidden:
         progress.update(f"{len(hidden)} files in packaged/ match .gitignore. Commit with: git add -f packaged")
     finish_forced_settings(project_root)
-    try:
-        remote.delete_branch(project_root, state.branch)
-    except remote.RemoteBuildError as e:
-        progress.update(f"Delete the branch {state.branch} on GitHub yourself: {e}")
+    progress.update("Removing the build and its files from GitHub")
+    remote.clean_up(project_root, github, state, progress.update)
     shutil.rmtree(project_root / remote.WORK_DIR, ignore_errors=True)
     progress.success()
     progress.summary()

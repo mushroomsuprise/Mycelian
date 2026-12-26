@@ -840,7 +840,12 @@ def test_create_spec_file_macos(spec_env, set_os):
     assert values["excludes"] == ["tkinter"]
     assert values["binaries"] == []
     assert values["runtime_hooks"] == [str(spec_env / "pyi_rth_dll_fix.py")]
-    assert f"'CFBundleVersion': '{bld.VERSION}'" in text
+    # On BUNDLE, which writes Info.plist; EXE ignores it and the app says version 0.0.0.
+    calls = {n.func.id: n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    plist = {k.arg: k.value for k in calls["BUNDLE"].keywords}["info_plist"]
+    assert ast.literal_eval(plist)["CFBundleShortVersionString"] == bld.VERSION
+    assert ast.literal_eval(plist)["CFBundleVersion"] == bld.VERSION
+    assert text.count("info_plist=") == 1
     assert "icon=None," in text and "version=None," in text
     assert (spec_env / "pyi_rth_dll_fix.py").exists()
 

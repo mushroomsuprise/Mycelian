@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Mycelian PSN Trophies</title>
+    <link rel="stylesheet" href="https://www.w3schools.com/w3css/4/w3.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js" integrity="sha512-q/dWJ3kcmjBLU4Qc47E4A9kTB4m3wuTY7vkFJDTZKjTs8jhyGQnaUrxa0Ytd0ssMZhbNua9hE+E7Qv1j+DyZwA==" crossorigin="anonymous"></script>
+    <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <style>
+        @font-face {
+            font-family: subbarfont;
+            src: url("/assets/{{FontName}}");
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: transparent;
+            font-family: subbarfont, "Arial", "Helvetica", sans-serif;
+        }
+
+        .trophy-container {
+            position: absolute;
+            bottom: {{ContainerBottom}}px;
+            left: {{ContainerLeft}}px;
+            width: {{ContainerWidth}}px;
+            height: {{ContainerHeight}}px;
+            padding: {{ContainerPadding}}px;
+            background: {{ContainerBG}};
+            border-radius: {{ContainerRadius}}px;
+            border: {{ContainerBorder}}px solid {{ContainerBorderColor}};
+            box-shadow: {{ContainerShadow}};
+            transition: all {{AnimationDuration}}s ease;
+        }
+
+        .trophy-container.auto-hidden {
+            opacity: 0;
+            visibility: hidden;
+            transform: scale(0.8);
+        }
+
+        .trophy-container.updating {
+            opacity: 0.8;
+            transform: scale(0.98);
+        }
+
+        .trophy-container.updated {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* Progress bar styling */
+        .progress-bar-wrapper {
+            position: absolute;
+            top: {{ProgressBarTop}}px;
+            left: {{ProgressBarLeft}}px;
+            width: {{ProgressBarWidth}}px;
+            font-family: subbarfont;
+            font-size: {{ProgressFontSize}}px;
+        }
+
+        .progress-bar-container {
+            position: relative;
+            margin-bottom: 15px;
+        }
+
+        .w3-white {
+            background-color: {{ProgressBG}} !important;
+            border-radius: {{ProgressRadius}}px;
+            overflow: hidden;
+            box-shadow: {{ProgressShadow}};
+        }
+
+        .w3-red {
+            background: {{ProgressColor}} !important;
+            transition: width {{ProgressAnimationDuration}}s {{ProgressAnimationEasing}};
+            position: relative;
+            overflow: hidden;
+        }
+
+        .w3-red::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            animation: shimmer {{ShimmerSpeed}}s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+
+        /* Game info styling */
+        .game-info {
+            position: relative;
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .game-icon {
+            position: absolute;
+            top: {{GameIconTop}}px;
+            left: {{GameIconLeft}}px;
+            width: {{GameIconSize}}px;
+            height: {{GameIconSize}}px;
+            border-radius: {{GameIconRadius}}px;
+            border: {{GameIconBorder}}px solid {{GameIconBorderColor}};
+            box-shadow: {{GameIconShadow}};
+            transition: all {{AnimationDuration}}s ease;
+            object-fit: cover;
+        }
+
+        .game-icon:hover {
+            transform: scale(1.05);
+            box-shadow: {{GameIconHoverShadow}};
+        }
+
+        .game-title {
+            position: absolute;
+            top: {{GameTitleTop}}px;
+            left: {{GameTitleLeft}}px;
+            width: {{GameTitleWidth}}px;
+            font-family: subbarfont;
+            color: {{GameTitleColor}};
+            font-size: {{GameTitleFontSize}}px;
+            font-weight: {{GameTitleFontWeight}};
+            text-shadow: {{GameTitleTextShadow}};
+            line-height: {{GameTitleLineHeight}};
+            word-wrap: break-word;
+            transition: color {{AnimationDuration}}s ease;
+        }
+
+        .trophy-message {
+            position: absolute;
+            top: {{TrophyMessageTop}}px;
+            left: {{TrophyMessageLeft}}px;
+            width: {{TrophyMessageWidth}}px;
+            font-family: subbarfont;
+            color: {{TrophyMessageColor}};
+            font-size: {{TrophyMessageFontSize}}px;
+            font-weight: {{TrophyMessageFontWeight}};
+            text-shadow: {{TrophyMessageTextShadow}};
+            transition: all {{AnimationDuration}}s ease;
+        }
+
+        .platinum-info {
+            position: absolute;
+            top: {{PlatinumInfoTop}}px;
+            left: {{PlatinumInfoLeft}}px;
+            width: {{PlatinumInfoWidth}}px;
+            font-family: subbarfont;
+            color: {{PlatinumInfoColor}};
+            font-size: {{PlatinumInfoFontSize}}px;
+            font-weight: {{PlatinumInfoFontWeight}};
+            text-shadow: {{PlatinumInfoTextShadow}};
+            display: flex;
+            align-items: center;
+            transition: all {{AnimationDuration}}s ease;
+        }
+
+        .platinum-icon {
+            width: {{PlatinumIconSize}}px;
+            height: {{PlatinumIconSize}}px;
+            margin: 0 5px;
+            transition: all {{AnimationDuration}}s ease;
+        }
+
+        .platinum-icon.pulse {
+            animation: platinumPulse {{PlatinumPulseSpeed}}s infinite;
+        }
+
+        @keyframes platinumPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+
+        .have-platinum {
+            position: absolute;
+            top: {{HavePlatinumTop}}px;
+            left: {{HavePlatinumLeft}}px;
+            width: {{HavePlatinumWidth}}px;
+            display: {{ShowPlatinumIndicator}};
+            transition: all {{AnimationDuration}}s ease;
+        }
+
+        .have-platinum img {
+            width: {{HavePlatinumIconSize}}px;
+            height: {{HavePlatinumIconSize}}px;
+            filter: {{PlatinumFilter}};
+            animation: platinumGlow {{PlatinumGlowSpeed}}s infinite alternate;
+        }
+
+        @keyframes platinumGlow {
+            0% { filter: {{PlatinumFilter}} drop-shadow(0 0 5px {{PlatinumGlowColor}}); }
+            100% { filter: {{PlatinumFilter}} drop-shadow(0 0 15px {{PlatinumGlowColor}}); }
+        }
+
+        /* Trophy count animations */
+        .trophy-count-change {
+            position: absolute;
+            top: -20px;
+            right: 10px;
+            color: {{TrophyChangeColor}};
+            font-size: {{TrophyChangeFontSize}}px;
+            font-weight: bold;
+            text-shadow: {{TrophyChangeTextShadow}};
+            opacity: 0;
+            transform: translateY(0);
+            transition: all {{TrophyChangeAnimationDuration}}s ease;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .trophy-count-change.show {
+            opacity: 1;
+            transform: translateY(-30px);
+        }
+
+        /* Loading state */
+        .loading {
+            opacity: 0.6;
+        }
+
+        .loading .w3-red {
+            background: linear-gradient(90deg, #ccc, #999, #ccc) !important;
+            background-size: 200% 100%;
+            animation: loadingShimmer 1.5s infinite;
+        }
+
+        @keyframes loadingShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* Error state */
+        .error {
+            border-color: #ff4444 !important;
+        }
+
+        .error .game-title {
+            color: #ff4444 !important;
+        }
+
+        /* Responsive design */
+        @media (max-width: 768px) {
+            .trophy-container {
+                width: calc({{ContainerWidth}}px * 0.9);
+                padding: calc({{ContainerPadding}}px * 0.8);
+            }
+            
+            .game-icon {
+                width: calc({{GameIconSize}}px * 0.8);
+                height: calc({{GameIconSize}}px * 0.8);
+            }
+            
+            .game-title {
+                font-size: calc({{GameTitleFontSize}}px * 0.9);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="trophy-container" id="trophyContainer">
+        <div class="progress-bar-wrapper">
+            <div class="progress-bar-container">
+                <div class="w3-white w3-round-xlarge">
+                    <div id="progressBar" class="w3-container w3-red w3-center w3-small w3-round-xlarge w3-text-white" 
+                         style="height:17px; width:0%;">0%</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="game-title" id="gameTitle">{{DefaultGameName}}</div>
+        <div class="trophy-message" id="trophyMessage">{{DefaultTrophyMessage}}</div>
+        <div class="platinum-info" id="platinumInfo">
+            <img src="{{DefaultPlatinumIcon}}" class="platinum-icon" id="platinumIconLeft">
+            Total Platinums: <span id="totalPlatinums">{{DefaultTotalPlatinums}}</span>
+            <img src="{{DefaultPlatinumIcon}}" class="platinum-icon" id="platinumIconRight">
+        </div>
+        <div class="have-platinum" id="havePlatinum">
+            <img src="{{DefaultPlatinumIcon}}" id="havePlatinumIcon">
+        </div>
+        
+        <img src="{{DefaultGameIcon}}" class="game-icon" id="gameIcon">
+        
+        <div class="trophy-count-change" id="trophyChange"></div>
+    </div>
+
+    <script>
+        // Global variables
+        var socket = MycelianOverlay.connect('http://' + document.domain + ':' + location.port);
+        var trophyData = {
+            gameName: {{DefaultGameName|tojson}},
+            gameIcon: {{DefaultGameIcon|tojson}},
+            userGameTrophies: {{DefaultUserTrophies|tojson}},
+            gameTrophies: {{DefaultGameTrophies|tojson}},
+            totalPlatinums: {{DefaultTotalPlatinums|tojson}},
+            hasPlatinum: {{DefaultHasPlatinum|tojson}},
+            progress: 0
+        };
+        
+        var settings = {
+            autoUpdate: {{AutoUpdate|tojson}},
+            updateInterval: {{UpdateInterval|tojson}},
+            enableAnimations: {{EnableAnimations|tojson}},
+            showPlatinumEffects: {{ShowPlatinumEffects|tojson}},
+            showTrophyChanges: {{ShowTrophyChanges|tojson}},
+            autoHide: {{AutoHide|tojson}},
+            autoHideDelay: {{AutoHideDelay|tojson}}
+        };
+
+        var updateTimer = null;
+        var lastTrophyCount = 0;
+        var isLoading = false;
+        var lastDisplayUpdate = 0;
+        var displayUpdateThrottle = 2000; // Minimum 2 seconds between display updates
+        var autoHideTimer = null; // Timer for delayed auto-hide
+        var lastGameState = true; // Track if we had a game in the last check
+
+        // Socket event listeners
+        socket.on('connect', function() {
+            console.log('=== TROPHIES TEMPLATE: Connected to trophy server ===');
+            console.log('Socket ID:', socket.id);
+            console.log('Connection time:', new Date().toISOString());
+            console.log('Initial trophy data:', trophyData);
+            console.log('Initial settings:', settings);
+            requestPSNData();
+            if (settings.autoUpdate) {
+                console.log('Starting auto-update with interval:', settings.updateInterval, 'seconds');
+                startAutoUpdate();
+            }
+        });
+
+
+        socket.on('template_config_updated', function (data) {
+            var name = (data && (data.template_name || data.templateName || data.template)) || '';
+            if (name === 'trophies') location.reload();
+        });
+
+        socket.on('psn_data_update', function(data) {
+            console.log('=== TROPHIES TEMPLATE: Received psn_data_update ===');
+            console.log('Raw data received:', data);
+            console.log('Data type:', typeof data);
+            console.log('Data keys:', data ? Object.keys(data) : 'null/undefined');
+            
+            if (data) {
+                // Log specific fields we're looking for
+                console.log('PSN Data breakdown:');
+                console.log('  - current_game_name:', data.current_game_name);
+                console.log('  - current_game_art_url:', data.current_game_art_url);
+                console.log('  - current_game_trophies:', data.current_game_trophies);
+                console.log('  - trophy_counts:', data.trophy_counts);
+                console.log('  - current_game_progress:', data.current_game_progress);
+                
+                processPSNData(data);
+            } else {
+                console.warn('TROPHIES TEMPLATE: Received null/undefined PSN data');
+            }
+        });
+
+        socket.on('psn_data_error', function(data) {
+            console.error('=== TROPHIES TEMPLATE: PSN Data Error ===');
+            console.error('Error details:', data);
+            showErrorState();
+        });
+
+        socket.on('disconnect', function(reason) {
+            console.warn('=== TROPHIES TEMPLATE: Disconnected ===');
+            console.warn('Reason:', reason);
+            console.warn('Time:', new Date().toISOString());
+        });
+
+        socket.on('connect_error', function(error) {
+            console.error('=== TROPHIES TEMPLATE: Connection Error ===');
+            console.error('Error:', error);
+        });
+
+        socket.on('debug_psn_response', function(data) {
+            console.log('=== TROPHIES TEMPLATE: Debug PSN Response ===');
+            console.log('Debug data:', data);
+        });
+
+        socket.on('trophy_update', function(data) {
+            if (data) {
+                updateTrophyData(data);
+            }
+        });
+
+        // Request PSN data from server
+        function requestPSNData() {
+            console.log('=== TROPHIES TEMPLATE: Requesting PSN data ===');
+            console.log('Socket connected:', socket.connected);
+            console.log('Request time:', new Date().toISOString());
+            setLoadingState(true);
+            socket.emit('get_psn_data');
+            console.log('get_psn_data event emitted');
+        }
+
+        // Process incoming PSN data
+        function processPSNData(data) {
+            console.log('=== TROPHIES TEMPLATE: Processing PSN data ===');
+            console.log('Processing started at:', new Date().toISOString());
+            console.log('Current trophy data before update:', JSON.parse(JSON.stringify(trophyData)));
+            
+            setLoadingState(false);
+            clearErrorState();
+            
+            var updated = false;
+            var oldTrophyCount = trophyData.userGameTrophies;
+            
+            console.log('Old trophy count:', oldTrophyCount);
+
+            // Update game information
+            console.log('Checking game name update...');
+            console.log('  Current game name:', trophyData.gameName);
+            console.log('  New game name:', data.current_game_name);
+            
+            var newGameName = data.current_game_name || {{DefaultGameName|tojson}};
+            if (newGameName !== trophyData.gameName) {
+                console.log('  -> Updating game name from', trophyData.gameName, 'to', newGameName);
+                trophyData.gameName = newGameName;
+                updated = true;
+            } else {
+                console.log('  -> No game name update needed');
+            }
+
+            console.log('Checking game icon update...');
+            console.log('  Current game icon:', trophyData.gameIcon);
+            console.log('  New game icon:', data.current_game_art_url);
+            
+            var newGameIcon = data.current_game_art_url || {{DefaultGameIcon|tojson}};
+            if (typeof newGameIcon === 'string') {
+                newGameIcon = newGameIcon.replace('/static/', '/assets/');
+            }
+            
+            if (newGameIcon !== trophyData.gameIcon) {
+                console.log('  -> Updating game icon from', trophyData.gameIcon, 'to', newGameIcon);
+                trophyData.gameIcon = newGameIcon;
+                updated = true;
+            } else {
+                console.log('  -> No game icon update needed');
+            }
+
+            // Update trophy counts
+            console.log('Checking trophy counts update...');
+            console.log('  Current game trophies data:', data.current_game_trophies);
+            if (data.current_game_trophies) {
+                var earned = data.current_game_trophies.earned;
+                var defined = data.current_game_trophies.defined;
+                
+                console.log('  Earned trophies:', earned);
+                console.log('  Defined trophies:', defined);
+                
+                if (earned && defined) {
+                    // Calculate totals by summing individual trophy types
+                    var newUserTrophies = (earned.bronze || 0) + (earned.silver || 0) + (earned.gold || 0) + (earned.platinum || 0);
+                    var newGameTrophies = (defined.bronze || 0) + (defined.silver || 0) + (defined.gold || 0) + (defined.platinum || 0);
+                    
+                    console.log('  Calculated user trophies breakdown:');
+                    console.log('    Bronze:', earned.bronze || 0);
+                    console.log('    Silver:', earned.silver || 0);
+                    console.log('    Gold:', earned.gold || 0);
+                    console.log('    Platinum:', earned.platinum || 0);
+                    console.log('    Total:', newUserTrophies);
+                    
+                    console.log('  Calculated game trophies breakdown:');
+                    console.log('    Bronze:', defined.bronze || 0);
+                    console.log('    Silver:', defined.silver || 0);
+                    console.log('    Gold:', defined.gold || 0);
+                    console.log('    Platinum:', defined.platinum || 0);
+                    console.log('    Total:', newGameTrophies);
+                    
+                    console.log('  Current user trophies:', trophyData.userGameTrophies);
+                    console.log('  New user trophies:', newUserTrophies);
+                    console.log('  Current game trophies:', trophyData.gameTrophies);
+                    console.log('  New game trophies:', newGameTrophies);
+                    
+                    if (newUserTrophies !== trophyData.userGameTrophies || 
+                        newGameTrophies !== trophyData.gameTrophies) {
+                        
+                        console.log('  -> Updating trophy counts');
+                        console.log('    User trophies:', trophyData.userGameTrophies, '->', newUserTrophies);
+                        console.log('    Game trophies:', trophyData.gameTrophies, '->', newGameTrophies);
+                        
+                        trophyData.userGameTrophies = newUserTrophies;
+                        trophyData.gameTrophies = newGameTrophies;
+                        
+                        // Show trophy change animation if enabled
+                        if (settings.showTrophyChanges && newUserTrophies > oldTrophyCount) {
+                            console.log('  -> Showing trophy change animation for +' + (newUserTrophies - oldTrophyCount));
+                            showTrophyChange(newUserTrophies - oldTrophyCount);
+                        }
+                        
+                        updated = true;
+                    } else {
+                        console.log('  -> No trophy count update needed');
+                    }
+                    
+                    // Check for platinum
+                    console.log('  Checking platinum status...');
+                    console.log('    Earned platinum count:', earned.platinum);
+                    if (earned.platinum && earned.platinum > 0) {
+                        console.log('    -> User has platinum for this game');
+                        trophyData.hasPlatinum = true;
+                    } else {
+                        console.log('    -> No platinum for this game');
+                        trophyData.hasPlatinum = false;
+                    }
+                } else {
+                    console.log('  -> Missing earned or defined trophy data');
+                }
+            } else {
+                console.log('  -> No current_game_trophies data available');
+            }
+
+            // Update total platinum count
+            console.log('Checking total platinum count update...');
+            console.log('  Trophy counts data:', data.trophy_counts);
+            if (data.trophy_counts && data.trophy_counts.platinum !== undefined) {
+                var newPlatinums = data.trophy_counts.platinum;
+                console.log('  Current total platinums:', trophyData.totalPlatinums);
+                console.log('  New total platinums:', newPlatinums);
+                if (newPlatinums !== trophyData.totalPlatinums) {
+                    console.log('  -> Updating total platinums from', trophyData.totalPlatinums, 'to', newPlatinums);
+                    trophyData.totalPlatinums = newPlatinums;
+                    updated = true;
+                } else {
+                    console.log('  -> No total platinum update needed');
+                }
+            } else {
+                console.log('  -> No trophy_counts data available');
+            }
+
+            // Update progress
+            console.log('Checking progress update...');
+            console.log('  Current game progress data:', data.current_game_progress);
+            if (data.current_game_progress !== undefined && data.current_game_progress !== null) {
+                var newProgress = data.current_game_progress;
+                console.log('  Current progress:', trophyData.progress);
+                console.log('  New progress:', newProgress);
+                if (newProgress !== trophyData.progress) {
+                    console.log('  -> Updating progress from', trophyData.progress, 'to', newProgress);
+                    trophyData.progress = newProgress;
+                    updated = true;
+                } else {
+                    console.log('  -> No progress update needed');
+                }
+            } else {
+                console.log('  -> No valid current_game_progress data available (null or undefined)');
+            }
+
+            console.log('=== TROPHIES TEMPLATE: Processing complete ===');
+            console.log('Updated flag:', updated);
+            console.log('Final trophy data:', JSON.parse(JSON.stringify(trophyData)));
+
+            if (updated) {
+                console.log('Changes detected - checking if display update is needed');
+                
+                // Throttle display updates to prevent excessive flashing
+                var now = Date.now();
+                if (now - lastDisplayUpdate > displayUpdateThrottle) {
+                    console.log('Updating display and saving state');
+                    updateDisplay();
+                    lastDisplayUpdate = now;
+                } else {
+                    console.log('Display update throttled - too soon since last update');
+                }
+                saveTrophyState();
+            } else {
+                console.log('No changes detected - skipping display update');
+            }
+        }
+
+        // Update the display
+        function updateDisplay() {
+            var container = document.getElementById('trophyContainer');
+            
+            // Handle auto-hide functionality
+            checkAutoHide();
+            
+            if (settings.enableAnimations) {
+                container.classList.add('updating');
+                setTimeout(function() {
+                    updateElements();
+                    container.classList.remove('updating');
+                    container.classList.add('updated');
+                    setTimeout(function() {
+                        container.classList.remove('updated');
+                    }, {{AnimationDuration|tojson}} * 1000);
+                }, {{AnimationDuration|tojson}} * 500);
+            } else {
+                updateElements();
+            }
+        }
+
+        // Check if container should be auto-hidden with configurable delay
+        function checkAutoHide() {
+            var container = document.getElementById('trophyContainer');
+            
+            if (settings.autoHide) {
+                var hasGame = trophyData.gameName && 
+                             trophyData.gameName !== {{DefaultGameName|tojson}} &&
+                             trophyData.gameName !== 'No Game Detected' &&
+                             trophyData.gameName !== null &&
+                             trophyData.gameName !== undefined;
+                
+                if (hasGame) {
+                    // Game detected - show immediately and cancel any pending hide timer
+                    if (autoHideTimer) {
+                        clearTimeout(autoHideTimer);
+                        autoHideTimer = null;
+                    }
+                    container.classList.remove('auto-hidden');
+                    lastGameState = true;
+                } else if (lastGameState) {
+                    // Game just disappeared - start the hide timer
+                    lastGameState = false;
+                    
+                    if (autoHideTimer) {
+                        clearTimeout(autoHideTimer);
+                    }
+                    
+                    if (settings.autoHideDelay > 0) {
+                        console.log('No game detected - starting hide timer for', settings.autoHideDelay, 'seconds');
+                        autoHideTimer = setTimeout(function() {
+                            console.log('Auto-hide timer expired - hiding trophy container');
+                            container.classList.add('auto-hidden');
+                            autoHideTimer = null;
+                        }, settings.autoHideDelay * 1000);
+                    } else {
+                        // Immediate hide if delay is 0
+                        console.log('No game detected - hiding immediately (delay = 0)');
+                        container.classList.add('auto-hidden');
+                    }
+                }
+                // If !hasGame && !lastGameState, we're already in the "no game" state, do nothing
+            } else {
+                // Auto-hide disabled - show container and cancel any timers
+                if (autoHideTimer) {
+                    clearTimeout(autoHideTimer);
+                    autoHideTimer = null;
+                }
+                container.classList.remove('auto-hidden');
+                lastGameState = true;
+            }
+        }
+
+        // Update individual elements
+        function updateElements() {
+            // Update game title
+            var gameTitle = document.getElementById('gameTitle');
+            gameTitle.textContent = trophyData.gameName || {{DefaultGameName|tojson}};
+
+            // Update game icon
+            var gameIcon = document.getElementById('gameIcon');
+            if (trophyData.gameIcon) {
+                gameIcon.src = trophyData.gameIcon;
+            }
+
+            // Update trophy message
+            var trophyMessage = document.getElementById('trophyMessage');
+            trophyMessage.textContent = trophyData.userGameTrophies + " out of " + 
+                                       trophyData.gameTrophies + " trophies";
+
+            // Update progress bar
+            var progressBar = document.getElementById('progressBar');
+            var percentage = trophyData.gameTrophies > 0 ? 
+                           Math.round((trophyData.userGameTrophies / trophyData.gameTrophies) * 100) : 0;
+            
+            progressBar.style.width = percentage + "%";
+            progressBar.textContent = percentage + "%";
+            trophyData.progress = percentage;
+
+            // Update total platinums
+            var totalPlatinums = document.getElementById('totalPlatinums');
+            totalPlatinums.textContent = trophyData.totalPlatinums;
+
+            // Update platinum indicator
+            var havePlatinum = document.getElementById('havePlatinum');
+            if (trophyData.hasPlatinum && {{ShowPlatinumIndicator|tojson}} !== 'none') {
+                havePlatinum.style.display = 'block';
+                // Only apply pulse effects if they haven't been applied already
+                if (settings.showPlatinumEffects) {
+                    var platinumIcons = document.querySelectorAll('.platinum-icon');
+                    platinumIcons.forEach(function(icon) {
+                        if (!icon.classList.contains('pulse')) {
+                            icon.classList.add('pulse');
+                        }
+                    });
+                }
+            } else {
+                havePlatinum.style.display = 'none';
+                // Remove pulse effects when platinum is not shown
+                var platinumIcons = document.querySelectorAll('.platinum-icon');
+                platinumIcons.forEach(function(icon) {
+                    icon.classList.remove('pulse');
+                });
+            }
+        }
+
+        // Show trophy change animation
+        function showTrophyChange(change) {
+            var changeElement = document.getElementById('trophyChange');
+            changeElement.textContent = '+' + change + ' trophy' + (change > 1 ? 's' : '');
+            changeElement.classList.add('show');
+            
+            setTimeout(function() {
+                changeElement.classList.remove('show');
+            }, {{TrophyChangeAnimationDuration|tojson}} * 1000);
+        }
+
+        // Set loading state
+        function setLoadingState(loading) {
+            var container = document.getElementById('trophyContainer');
+            isLoading = loading;
+            
+            if (loading) {
+                container.classList.add('loading');
+            } else {
+                container.classList.remove('loading');
+            }
+        }
+
+        // Show error state
+        function showErrorState() {
+            var container = document.getElementById('trophyContainer');
+            container.classList.add('error');
+            
+            setTimeout(function() {
+                container.classList.remove('error');
+            }, 3000);
+        }
+
+        // Clear error state
+        function clearErrorState() {
+            var container = document.getElementById('trophyContainer');
+            container.classList.remove('error');
+        }
+
+        // Start auto-update timer
+        function startAutoUpdate() {
+            if (updateTimer) {
+                clearInterval(updateTimer);
+            }
+            
+            updateTimer = setInterval(function() {
+                if (!isLoading) {
+                    requestPSNData();
+                }
+            }, settings.updateInterval * 1000);
+        }
+
+        // Stop auto-update timer
+        function stopAutoUpdate() {
+            if (updateTimer) {
+                clearInterval(updateTimer);
+                updateTimer = null;
+            }
+        }
+
+        // Update trophy data from server
+        function updateTrophyData(data) {
+            if (typeof data.gameName === 'string') trophyData.gameName = data.gameName;
+            if (typeof data.gameIcon === 'string') trophyData.gameIcon = data.gameIcon;
+            if (typeof data.userGameTrophies === 'number') trophyData.userGameTrophies = data.userGameTrophies;
+            if (typeof data.gameTrophies === 'number') trophyData.gameTrophies = data.gameTrophies;
+            if (typeof data.totalPlatinums === 'number') trophyData.totalPlatinums = data.totalPlatinums;
+            if (typeof data.hasPlatinum === 'boolean') trophyData.hasPlatinum = data.hasPlatinum;
+            
+            updateDisplay();
+            saveTrophyState();
+        }
+
+        // Save trophy state to localStorage
+        function saveTrophyState() {
+            var state = {
+                trophyData: trophyData,
+                timestamp: Date.now()
+            };
+            localStorage.setItem('trophy_state', JSON.stringify(state));
+        }
+
+        // Load trophy state from localStorage
+        function loadTrophyState() {
+            try {
+                var saved = localStorage.getItem('trophy_state');
+                if (saved) {
+                    var state = JSON.parse(saved);
+                    if (state.trophyData) {
+                        // Migrate old /static/ URLs to /assets/ URLs
+                        if (state.trophyData.gameIcon && typeof state.trophyData.gameIcon === 'string') {
+                            state.trophyData.gameIcon = state.trophyData.gameIcon.replace('/static/', '/assets/');
+                        }
+                        
+                        trophyData = Object.assign(trophyData, state.trophyData);
+                        
+                        // Save the migrated data back to localStorage
+                        saveTrophyState();
+                    }
+                    return true;
+                }
+            } catch (e) {
+                console.error('Error loading trophy state:', e);
+            }
+            return false;
+        }
+
+        // Handle page visibility changes
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden && !isLoading) {
+                requestPSNData();
+            }
+        });
+
+        // Handle settings changes
+        function updateSettings(newSettings) {
+            settings = Object.assign(settings, newSettings);
+            
+            if (settings.autoUpdate) {
+                startAutoUpdate();
+            } else {
+                stopAutoUpdate();
+            }
+        }
+
+        // Debug functions for browser console
+        window.trophiesDebug = {
+            requestPSNData: function() {
+                console.log('=== DEBUG: Manual PSN data request ===');
+                requestPSNData();
+            },
+            getCurrentData: function() {
+                console.log('=== DEBUG: Current trophy data ===');
+                console.log('Trophy data:', trophyData);
+                console.log('Settings:', settings);
+                console.log('Socket connected:', socket.connected);
+                return { trophyData, settings, socketConnected: socket.connected };
+            },
+            sendDebugRequest: function() {
+                console.log('=== DEBUG: Sending debug PSN request ===');
+                socket.emit('debug_psn_data');
+            },
+            forceUpdate: function() {
+                console.log('=== DEBUG: Force updating display ===');
+                updateDisplay();
+            }
+        };
+
+        // Initialize
+        console.log('=== TROPHIES TEMPLATE: Starting initialization ===');
+        console.log('Template loaded at:', new Date().toISOString());
+        console.log('Socket.io available:', typeof io !== 'undefined');
+        console.log('Document domain:', document.domain);
+        console.log('Location port:', location.port);
+        console.log('Debug functions available at window.trophiesDebug');
+        
+        if (!loadTrophyState()) {
+            console.log('No saved trophy state found - using defaults');
+            updateDisplay();
+        } else {
+            console.log('Loaded trophy state from localStorage');
+            updateDisplay();
+        }
+        
+        // Load template config directly from API
+        async function loadTemplateConfig() {
+            try {
+                const response = await fetch('/api/all-template-configs');
+                if (response.ok) {
+                    const allConfigs = await response.json();
+                    console.log('Loaded all template configs:', Object.keys(allConfigs));
+                    
+                    // Get the trophies config specifically
+                    const trophiesConfigData = allConfigs.trophies;
+                    if (trophiesConfigData && trophiesConfigData.elements) {
+                        console.log('Found trophies template config:', trophiesConfigData);
+                        
+                        // Extract the config values from the elements array
+                        const config = {};
+                        trophiesConfigData.elements.forEach(element => {
+                            if (element.type !== 'section') {
+                                config[element.id] = element.value;
+                            }
+                        });
+                        
+                        console.log('Parsed config values:', config);
+                        applyTemplateConfig(config);
+                    } else {
+                        console.warn('No trophies config found in response');
+                    }
+                } else {
+                    console.error('Failed to load template configs:', response.status);
+                }
+            } catch (error) {
+                console.error('Error loading template config:', error);
+            }
+        }
+
+        // Track last applied config to avoid unnecessary updates
+        var lastAppliedConfig = null;
+
+        function applyTemplateConfig(config) {
+            console.log('Applying template config:', config);
+            
+            // Check if config has actually changed
+            var configStr = JSON.stringify(config);
+            if (lastAppliedConfig === configStr) {
+                console.log('Config unchanged - skipping update');
+                return;
+            }
+            lastAppliedConfig = configStr;
+            
+            const trophyContainer = document.getElementById('trophyContainer');
+            var displayUpdateNeeded = false;
+            
+            // Apply container position and size
+            if (config.ContainerLeft !== undefined) {
+                trophyContainer.style.left = config.ContainerLeft + 'px';
+            }
+            if (config.ContainerTop !== undefined) {
+                trophyContainer.style.top = config.ContainerTop + 'px';
+            }
+            if (config.ContainerWidth !== undefined) {
+                trophyContainer.style.width = config.ContainerWidth + 'px';
+            }
+            if (config.ContainerHeight !== undefined) {
+                trophyContainer.style.height = config.ContainerHeight + 'px';
+            }
+
+            // Apply display settings
+            if (config.ShowGameIcon !== undefined) {
+                const gameIcon = document.getElementById('gameIcon');
+                if (gameIcon) {
+                    gameIcon.style.display = config.ShowGameIcon ? 'block' : 'none';
+                }
+            }
+            if (config.ShowProgress !== undefined) {
+                const progressContainer = document.querySelector('.progress-container');
+                if (progressContainer) {
+                    progressContainer.style.display = config.ShowProgress ? 'block' : 'none';
+                }
+            }
+            if (config.ShowPlatinumIndicator !== undefined) {
+                const platinumIndicator = document.getElementById('havePlatinum');
+                if (platinumIndicator) {
+                    platinumIndicator.style.display = config.ShowPlatinumIndicator ? 'block' : 'none';
+                }
+            }
+
+            // Apply text styling
+            const gameNameElement = document.getElementById('gameName');
+            if (gameNameElement) {
+                if (config.GameNameFontFamily) {
+                    gameNameElement.style.fontFamily = config.GameNameFontFamily;
+                }
+                if (config.GameNameFontSize !== undefined) {
+                    gameNameElement.style.fontSize = config.GameNameFontSize + 'px';
+                }
+                if (config.GameNameColor) {
+                    gameNameElement.style.color = config.GameNameColor;
+                }
+            }
+
+            const trophyCountElement = document.getElementById('trophyCount');
+            if (trophyCountElement) {
+                if (config.TrophyCountFontFamily) {
+                    trophyCountElement.style.fontFamily = config.TrophyCountFontFamily;
+                }
+                if (config.TrophyCountFontSize !== undefined) {
+                    trophyCountElement.style.fontSize = config.TrophyCountFontSize + 'px';
+                }
+                if (config.TrophyCountColor) {
+                    trophyCountElement.style.color = config.TrophyCountColor;
+                }
+            }
+
+            // Apply background settings
+            if (config.EnableBackground) {
+                trophyContainer.style.backgroundColor = config.BackgroundColor || 'rgba(0,0,0,0.5)';
+                trophyContainer.style.padding = (config.BackgroundPadding || 10) + 'px';
+                trophyContainer.style.borderRadius = (config.BackgroundBorderRadius || 5) + 'px';
+                if (config.BackgroundOpacity !== undefined) {
+                    trophyContainer.style.opacity = config.BackgroundOpacity;
+                }
+            } else {
+                trophyContainer.style.backgroundColor = 'transparent';
+                trophyContainer.style.padding = '0';
+                trophyContainer.style.borderRadius = '0';
+            }
+
+            // Apply animation settings
+            if (config.EnableAnimations !== undefined) {
+                settings.showTrophyChangeAnimation = config.EnableAnimations;
+                settings.showPlatinumEffects = config.EnableAnimations;
+                displayUpdateNeeded = true;
+            }
+            if (config.TrophyChangeAnimationDuration !== undefined) {
+                settings.trophyChangeAnimationDuration = config.TrophyChangeAnimationDuration;
+            }
+
+            // Apply update settings
+            if (config.AutoUpdate !== undefined) {
+                settings.autoUpdate = config.AutoUpdate;
+                if (config.AutoUpdate) {
+                    startAutoUpdate();
+                } else {
+                    stopAutoUpdate();
+                }
+            }
+            if (config.UpdateInterval !== undefined) {
+                settings.updateInterval = config.UpdateInterval;
+                if (settings.autoUpdate) {
+                    startAutoUpdate(); // Restart with new interval
+                }
+            }
+            if (config.AutoHide !== undefined) {
+                settings.autoHide = config.AutoHide;
+                displayUpdateNeeded = true;
+            }
+            if (config.AutoHideDelay !== undefined) {
+                settings.autoHideDelay = config.AutoHideDelay;
+                // Reset game state when delay changes to re-evaluate timing
+                lastGameState = true;
+                displayUpdateNeeded = true;
+            }
+
+            // Only update display if animation settings changed
+            if (displayUpdateNeeded) {
+                console.log('Animation settings changed - updating display');
+                updateDisplay();
+            } else {
+                console.log('No display update needed for config change');
+            }
+        }
+
+        // Load config on startup
+        loadTemplateConfig();
+        
+        // Periodically reload config to pick up changes (every 30 seconds)
+        setInterval(loadTemplateConfig, 30000);
+
+        console.log('=== TROPHIES TEMPLATE: Initialization complete ===');
+        console.log('Final initial trophy data:', trophyData);
+        console.log('Final initial settings:', settings);
+    </script>
+</body>
+</html> 

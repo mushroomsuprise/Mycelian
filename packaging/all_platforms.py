@@ -13,7 +13,9 @@ PyInstaller (like every other Python packager) only builds for the OS it runs on
 3. Each job hands back one archive: ``packaged/<os>/`` for the updater, the installers, and
    ``result.json`` with the updater's file list. The list is made on the platform itself
    because Windows can't store execute bits or links.
-4. The archives are checked, unpacked into the project, and the branch is deleted.
+4. The archives are checked and unpacked into the project. Then the branch and the run, with
+   its logs and archives, are deleted from GitHub. A failed build stays there for
+   ``--resume`` until the next build starts.
 
 Nothing is published: committing the result and making the release stay manual.
 
@@ -52,6 +54,10 @@ API = "https://api.github.com"
 POLL_SECONDS = 15
 RUN_START_TIMEOUT = 5 * 60
 RUN_TIMEOUT = 3 * 60 * 60
+CANCEL_TIMEOUT = 2 * 60
+# GitHub drops a job it finds no machine for in 15 minutes, which happens with Macs.
+NO_MACHINE = "not acquired by Runner"
+NO_MACHINE_TRIES = 8
 REQUEST_TRIES = 8
 
 # Not needed to build, and most of the project's size.
@@ -70,6 +76,10 @@ _GITHUB_REMOTE_RE = re.compile(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/
 
 class RemoteBuildError(RuntimeError):
     """The all-platform build can't go on. The message is shown as is."""
+
+
+class NotOnGitHub(RemoteBuildError):
+    """GitHub answered 404: deleted, or the login may not see it."""
 
 
 @dataclass
@@ -169,9 +179,13 @@ def _used_by_build(path: str) -> bool:
     parts = PurePosixPath(path).parts
     if path == WORKFLOW:
         return True
+    if "__pycache__" in parts:
+        return False
     if len(parts) == 1:
         return path.endswith(".py")
     if parts[0] == "modules":
+        return True
+    if path.startswith("packaging/macos/scripts/"):  # preinstall and postinstall: no extension
         return True
     return parts[0] == "packaging" and (len(parts) == 2 or path.endswith((".sh", ".desktop", ".xml")))
 
@@ -209,7 +223,11 @@ def delete_branch(root: Path, branch: str) -> None:
     """Delete a branch this module made. Refuses any other branch."""
     if not branch.startswith(BRANCH_PREFIX):
         raise RemoteBuildError(f"Not a temporary build branch: {branch}")
-    _git(root, "push", "--no-verify", "--quiet", REMOTE, "--delete", f"refs/heads/{branch}")
+    try:
+        _git(root, "push", "--no-verify", "--quiet", REMOTE, "--delete", f"refs/heads/{branch}")
+    except RemoteBuildError as e:
+        if "remote ref does not exist" not in str(e):  # already deleted
+            raise
 
 
 def ignored_release_files(root: Path, platforms: Iterable[str]) -> List[str]:
@@ -303,7 +321,8 @@ class GitHub:
                 problem = f"HTTP {response.status_code}"
                 continue
             if response.status_code in (401, 403, 404):
-                raise RemoteBuildError(
+                kind = NotOnGitHub if response.status_code == 404 else RemoteBuildError
+                raise kind(
                     f"GitHub refused the request (HTTP {response.status_code}). The saved login needs "
                     "access to this repository and its Actions."
                 )
@@ -311,6 +330,46 @@ class GitHub:
                 raise RemoteBuildError(f"GitHub answered HTTP {response.status_code}")
             return response
         raise RemoteBuildError(f"GitHub can't be reached ({problem})")
+
+    def _change(self, method: str, path: str) -> int:
+        import requests
+
+        problem = ""
+        for attempt in range(REQUEST_TRIES):
+            if attempt:
+                self._sleep(min(60, 2 ** attempt))
+            try:
+                response = self._session.request(
+                    method, f"{API}/repos/{self.repo}{path}", headers=self._headers, timeout=(15, 120)
+                )
+            except requests.RequestException as e:
+                problem = type(e).__name__
+                continue
+            if response.status_code != 429 and response.status_code < 500:
+                return response.status_code
+            problem = f"HTTP {response.status_code}"
+        raise RemoteBuildError(f"GitHub can't be reached ({problem})")
+
+    def delete_run(self, run_id: int) -> None:
+        """Delete a build this module started, with its logs and files. Refuses any other run."""
+        try:
+            run = self.run(run_id)
+        except NotOnGitHub:
+            return  # already deleted
+        if (
+            str(run.get("path", "")).split("@")[0] != WORKFLOW
+            or not str(run.get("head_branch") or "").startswith(BRANCH_PREFIX)
+        ):
+            raise RemoteBuildError(f"Not a temporary build: {run.get('html_url') or run_id}")
+        if run.get("status") != "completed":  # GitHub keeps a run that is still going
+            self._change("POST", f"/actions/runs/{run_id}/cancel")
+            for _ in range(CANCEL_TIMEOUT // POLL_SECONDS):
+                self._sleep(POLL_SECONDS)
+                if self.run(run_id).get("status") == "completed":
+                    break
+        status = self._change("DELETE", f"/actions/runs/{run_id}")
+        if status not in (204, 404):  # 404: already deleted
+            raise RemoteBuildError(f"GitHub refused to delete the build (HTTP {status})")
 
     def repository(self) -> dict:
         return self._get("").json()
@@ -327,6 +386,16 @@ class GitHub:
 
     def job_log(self, job_id: int) -> str:
         return self._get(f"/actions/jobs/{job_id}/logs").text
+
+    def job_problems(self, job_id: int) -> List[str]:
+        """What GitHub itself says about a job, for jobs that never ran and have no log."""
+        found = self._get(f"/check-runs/{job_id}/annotations").json()
+        return [str(a.get("message") or "") for a in found]
+
+    def rerun_failed(self, run_id: int) -> None:
+        status = self._change("POST", f"/actions/runs/{run_id}/rerun-failed-jobs")
+        if status != 201:
+            raise RemoteBuildError(f"GitHub refused to run the failed jobs again (HTTP {status})")
 
     def artifacts(self, run_id: int) -> Dict[str, dict]:
         found = self._get(f"/actions/runs/{run_id}/artifacts", per_page=100).json().get("artifacts", [])
@@ -389,8 +458,13 @@ def wait_for_run(
         sleep(POLL_SECONDS)
 
     shown: Dict[str, str] = {}
+    attempt = 0
+    tries = 0
     while True:
         run = github.run(state.run_id)
+        if int(run.get("run_attempt") or 1) < attempt and clock() - started <= RUN_TIMEOUT:  # not listed yet
+            sleep(POLL_SECONDS)
+            continue
         jobs = [j for j in github.jobs(state.run_id) if j.get("name") in state.platforms]
         for job in jobs:
             text = _job_text(job)
@@ -398,8 +472,16 @@ def wait_for_run(
                 shown[job["name"]] = text
                 say(f"{job['name']}: {text}")
         if run.get("status") == "completed":
-            break
-        if clock() - started > RUN_TIMEOUT:
+            waiting = _without_machine(github, jobs)
+            if not waiting or tries >= NO_MACHINE_TRIES or clock() - started > RUN_TIMEOUT:
+                break
+            tries += 1
+            attempt = int(run.get("run_attempt") or 1) + 1
+            say(f"GitHub had no free machine for {', '.join(waiting)}. Trying again ({tries} of {NO_MACHINE_TRIES})")
+            for name in waiting:
+                shown.pop(name, None)
+            github.rerun_failed(state.run_id)
+        elif clock() - started > RUN_TIMEOUT:
             raise RemoteBuildError("The build is taking too long. Collect it later with: build.py --resume")
         sleep(POLL_SECONDS)
 
@@ -411,6 +493,8 @@ def wait_for_run(
         say(f"--- end of the {job['name']} log ---")
         try:
             lines = github.job_log(int(job["id"])).splitlines()
+        except NotOnGitHub:
+            lines = github.job_problems(int(job["id"])) or ["The job never ran."]
         except RemoteBuildError as e:
             lines = [str(e)]
         for line in _log_tail(lines):
@@ -420,6 +504,16 @@ def wait_for_run(
         f"Build failed for: {names}. packaged/ was not changed. Full log: {run.get('html_url')}\n"
         "    If it was a hiccup on GitHub's side, choose 'Re-run failed jobs' there, then: build.py --resume"
     )
+
+
+def _without_machine(github: GitHub, jobs: Sequence[dict]) -> List[str]:
+    """The jobs GitHub dropped before they started, if that is all that went wrong."""
+    failed = [j for j in jobs if j.get("conclusion") != "success"]
+    for job in failed:
+        # A job someone cancelled while it was waiting looks the same, except for the reason.
+        if job.get("steps") or not any(NO_MACHINE in p for p in github.job_problems(int(job["id"]))):
+            return []
+    return [j["name"] for j in failed]
 
 
 def _log_tail(lines: Sequence[str], count: int = 40) -> List[str]:
@@ -573,3 +667,22 @@ def collect(root: Path, github: GitHub, state: RunState, say: Callable[[str], No
         results.append(unpack_job_result(archive, root / WORK_DIR / name, name, state.version))
         archive.unlink()
     return results
+
+
+def clean_up(root: Path, github: GitHub, state: RunState, say: Callable[[str], None]) -> None:
+    """Remove a build from GitHub: its files, logs and branch. Never fails the build."""
+    if state.repo != github.repo:
+        return
+    try:
+        run_id = state.run_id or (github.find_run(state.branch, state.commit) or {}).get("id")
+        if run_id:
+            github.delete_run(int(run_id))
+    except RemoteBuildError as e:
+        say(
+            f"The build files are still on GitHub ({e}). They disappear after 3 days, or delete the run at "
+            f"https://github.com/{state.repo}/actions"
+        )
+    try:
+        delete_branch(root, state.branch)
+    except RemoteBuildError as e:
+        say(f"Delete the branch {state.branch} on GitHub yourself: {e}")

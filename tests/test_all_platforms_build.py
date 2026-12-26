@@ -74,6 +74,7 @@ def test_only_build_inputs_are_sent_and_ignored_files_never_are(project):
     (project / "modules" / "gone.py").unlink()
     put(project, "modules/new.py")
     put(project, "modules/new 2.py")  # cloud-sync copy
+    put(project, "modules/__pycache__/a.cpython-314.pyc")
     put(project, "secret.py")
     put(project, "config.json", b"my key\n")  # tracked, but .gitignore says it is local
     put(project, "notes.txt")
@@ -83,6 +84,7 @@ def test_only_build_inputs_are_sent_and_ignored_files_never_are(project):
     put(project, "packaging/linux/mycelian.pkg.tar.zst")
     put(project, "packaging/linux/install.sh")
     put(project, "packaging/linux/mycelian.desktop")
+    put(project, "packaging/macos/scripts/preinstall")
     put(project, "packaging/helper.py")
     put(project, remote.WORKFLOW)
     put(project, "Mycelian.iss")
@@ -90,7 +92,8 @@ def test_only_build_inputs_are_sent_and_ignored_files_never_are(project):
     base = remote.public_base(project, "main")
     assert remote.files_to_send(project, base, ["templates/used.html", "templates/chat.html"]) == sorted([
         "modules/a.py", "modules/gone.py", "modules/new.py", "templates/used.html", "packaging/helper.py",
-        "packaging/linux/install.sh", "packaging/linux/mycelian.desktop", remote.WORKFLOW, "Mycelian.iss",
+        "packaging/linux/install.sh", "packaging/linux/mycelian.desktop",
+        "packaging/macos/scripts/preinstall", remote.WORKFLOW, "Mycelian.iss",
     ])
 
 
@@ -134,6 +137,7 @@ def test_snapshot_holds_the_working_copy_and_leaves_the_project_alone(project):
     assert "[windows][linux] [layout=folder]" in log and "secret message" not in log
 
     remote.delete_branch(project, branch)
+    remote.delete_branch(project, branch)  # already gone is fine
     assert git(origin, "branch", "--format=%(refname:short)").split() == ["main"]
 
 
@@ -230,6 +234,7 @@ class Session:
     def __init__(self, *answers):
         self.answers = list(answers)
         self.urls = []
+        self.changes = []
 
     def get(self, url, **kwargs):
         self.urls.append(url)
@@ -237,6 +242,10 @@ class Session:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    def request(self, method, url, **kwargs):
+        self.changes.append((method, url.removeprefix(f"{remote.API}/repos/o/r")))
+        return self.answers.pop(0)
 
 
 def test_api_waits_out_outages_but_not_refusals():
@@ -270,6 +279,40 @@ def test_find_run_matches_the_pushed_commit():
     assert api.find_run("b", "abc")["id"] == 2
 
 
+def _run(status="completed", branch="mycelian-build/1-x", path=remote.WORKFLOW):
+    return Response(data={"id": 7, "status": status, "head_branch": branch, "path": path})
+
+
+def test_delete_run_stops_it_first_when_it_is_still_going():
+    session = Session(_run(), Response(204))
+    remote.GitHub("o/r", "t", session=session).delete_run(7)
+    assert session.changes == [("DELETE", "/actions/runs/7")]
+
+    waits = []
+    session = Session(_run("queued"), Response(202), _run("in_progress"), _run(), Response(204))
+    remote.GitHub("o/r", "t", session=session, sleep=waits.append).delete_run(7)
+    assert session.changes == [("POST", "/actions/runs/7/cancel"), ("DELETE", "/actions/runs/7")]
+    assert waits == [remote.POLL_SECONDS] * 2
+
+
+@pytest.mark.parametrize("other", [
+    {"branch": "main"}, {"branch": None}, {"path": ".github/workflows/release.yml"},
+])
+def test_delete_run_refuses_everything_else(other):
+    session = Session(_run(**other))
+    with pytest.raises(remote.RemoteBuildError, match="Not a temporary build"):
+        remote.GitHub("o/r", "t", session=session).delete_run(7)
+    assert session.changes == []
+
+
+def test_delete_run_that_is_gone_or_refused():
+    session = Session(Response(404))
+    remote.GitHub("o/r", "t", session=session).delete_run(7)
+    assert session.changes == []
+    with pytest.raises(remote.RemoteBuildError, match="HTTP 403"):
+        remote.GitHub("o/r", "t", session=Session(_run(), Response(403))).delete_run(7)
+
+
 # --------------------------------------------------------------------------- waiting
 
 
@@ -278,6 +321,20 @@ class FakeGitHub:
         self.rounds = rounds  # one (status, jobs) per poll
         self.zips = artifacts or {}
         self.started = 2  # polls before GitHub lists the run
+        self.repo = "o/r"
+        self.deleted = []
+
+        self.problems = []
+        self.attempt = 1
+
+    def delete_run(self, run_id):
+        self.deleted.append(run_id)
+
+    def job_problems(self, job_id):
+        return self.problems
+
+    def rerun_failed(self, run_id):
+        self.attempt += 1
 
     def find_run(self, branch, commit):
         self.started -= 1
@@ -285,7 +342,7 @@ class FakeGitHub:
 
     def run(self, run_id):
         self.current = self.rounds.pop(0) if len(self.rounds) > 1 else self.rounds[0]
-        return {"status": self.current[0], "html_url": "https://example/run/7"}
+        return {"status": self.current[0], "html_url": "https://example/run/7", "run_attempt": self.attempt}
 
     def jobs(self, run_id):
         return self.current[1]
@@ -310,6 +367,43 @@ def job(name, status, conclusion=None, step=None):
 def _state(**kwargs):
     values = dict(repo="o/r", branch="mycelian-build/1-x", commit="abc", version="1", platforms=["windows", "linux"])
     return remote.RunState(**{**values, **kwargs})
+
+
+NO_MACHINE = "The job was not acquired by Runner of type hosted even after multiple attempts"
+
+
+def test_waits_again_when_github_has_no_machine():
+    dropped = ("completed", [job("windows", "completed", "success"), job("linux", "completed", "cancelled")])
+    good = ("completed", [job("windows", "completed", "success"), job("linux", "completed", "success")])
+    github = FakeGitHub([dropped, dropped, ("queued", [job("linux", "queued")]), good])
+    github.problems = [NO_MACHINE]
+    said = []
+    remote.wait_for_run(github, _state(run_id=7), said.append, sleep=lambda s: None, clock=lambda: 0)
+    assert github.attempt == 3
+    assert [line for line in said if "no free machine for linux" in line] == [
+        "GitHub had no free machine for linux. Trying again (1 of 8)",
+        "GitHub had no free machine for linux. Trying again (2 of 8)",
+    ]
+
+    github = FakeGitHub([dropped])  # never gets one
+    github.problems = [NO_MACHINE]
+    github.job_log = lambda job_id: (_ for _ in ()).throw(remote.NotOnGitHub("HTTP 404"))
+    said.clear()
+    with pytest.raises(remote.RemoteBuildError, match="Build failed for: linux"):
+        remote.wait_for_run(github, _state(run_id=7), said.append, sleep=lambda s: None, clock=lambda: 0)
+    assert github.attempt == 1 + remote.NO_MACHINE_TRIES and NO_MACHINE in said
+
+
+@pytest.mark.parametrize("jobs,problems", [
+    ([job("windows", "completed", "success"), job("linux", "completed", "cancelled")], ["Canceled by someone"]),
+    ([job("windows", "completed", "failure", step="Build"), job("linux", "completed", "cancelled")], [NO_MACHINE]),
+])
+def test_real_failures_and_manual_cancels_are_not_tried_again(jobs, problems):
+    github = FakeGitHub([("completed", jobs)])
+    github.problems = problems
+    with pytest.raises(remote.RemoteBuildError, match="Build failed"):
+        remote.wait_for_run(github, _state(run_id=7), lambda m: None, sleep=lambda s: None, clock=lambda: 0)
+    assert github.attempt == 1
 
 
 def test_wait_reports_each_change_once():
@@ -507,6 +601,27 @@ def test_one_run_builds_every_platform_from_any_os(all_env, monkeypatch, host):
     assert all_env.order == ["tests", "stamp", "plugin", "cleared"]
     assert git(all_env.root.parent / "origin.git", "branch", "--format=%(refname:short)").split() == ["main"]
     assert not (all_env.root / remote.WORK_DIR).exists()
+    assert all_env.github.deleted == [7]
+
+
+def test_build_survives_a_failed_clean_up(all_env, monkeypatch, capsys):
+    def refuse(run_id):
+        raise remote.RemoteBuildError("HTTP 403")
+
+    all_env.github.delete_run = refuse
+    bld.main()
+    assert "still on GitHub (HTTP 403)" in capsys.readouterr().out
+    assert (all_env.root / "Installers" / "setup-linux").is_file()
+    assert git(all_env.root.parent / "origin.git", "branch", "--format=%(refname:short)").split() == ["main"]
+
+
+def test_new_build_removes_the_unfinished_one(all_env, project):
+    base = remote.public_base(project, "main")
+    old, commit = remote.push_snapshot(project, base, [], "0.9", ["linux"], "folder")
+    remote.save_state(project, remote.RunState("o/r", old, commit, "0.9", ["linux"], run_id=3))
+    bld.main()
+    assert all_env.github.deleted == [3, 7]
+    assert git(project.parent / "origin.git", "branch", "--format=%(refname:short)").split() == ["main"]
 
 
 def test_failed_platform_changes_nothing_and_can_be_resumed(all_env, monkeypatch, capsys):
@@ -519,6 +634,7 @@ def test_failed_platform_changes_nothing_and_can_be_resumed(all_env, monkeypatch
     assert "Build failed for: macos" in capsys.readouterr().out
     assert (all_env.root / "packaged/windows/Mycelian.exe").read_bytes() == b"first\n"
     assert not (all_env.root / "packaged/manifest.json").exists() and "cleared" not in all_env.order
+    assert all_env.github.deleted == []  # --resume still needs it
 
     all_env.github.rounds = good  # "Re-run failed jobs" worked
     all_env.order.clear()

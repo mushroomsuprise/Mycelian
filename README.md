@@ -155,8 +155,10 @@ Installers land in `Installers/`, ready to attach to a release, and the updater'
 
 PyInstaller only builds for the OS it runs on, so the first form uses GitHub's build machines:
 it copies the project to a temporary `mycelian-build/...` branch, waits for
-`.github/workflows/build-platforms.yml` to build all three, checks and collects the results, and
-deletes the branch. Nothing is committed or released for you. It needs push access to the
+`.github/workflows/build-platforms.yml` to build all three, then downloads, checks and unpacks the
+results. After that it deletes the branch and the build with its files and logs from GitHub. A failed
+build stays on GitHub for `--resume` until you start the next one. Nothing is committed or released
+for you. It needs push access to the
 repository with a login git has saved (or `gh auth login`, or `GH_TOKEN`) that has the `repo` and
 `workflow` scopes.
 
