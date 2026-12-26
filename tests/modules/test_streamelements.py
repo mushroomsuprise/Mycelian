@@ -881,6 +881,101 @@ def test_connect_realtime_errors_close_and_send_failures(env, fake_ws):
     assert fake_ws.instances[0].sent == []
 
 
+# --------------------------------------------------------------------------- one tip, both sockets
+
+
+def _astro_tip(c, tip_id="t1", username="Ada", amount=5, currency="USD", message="hi"):
+    c._handle_tip_message(
+        {
+            "topic": "channel.tips",
+            "data": {
+                "_id": tip_id,
+                "approved": "allowed",
+                "status": "success",
+                "donation": {
+                    "user": {"username": username}, "amount": amount, "currency": currency, "message": message,
+                },
+            },
+        }
+    )
+
+
+def _realtime_packets(c, fake_ws, *packets):
+    fake_ws.script = [lambda app, p=p: app.msg("42" + json.dumps(list(p))) for p in packets]
+    c._connect_realtime("tok")
+
+
+def _activity(tip_id="a1", username="ada", amount=5.0, **data):
+    return ("event", {"_id": tip_id, "type": "tip", "data": {"username": username, "amount": amount, **data}})
+
+
+def test_tip_on_both_sockets_alerts_once(env, fake_ws):
+    c = se.StreamElementsClient()
+    _astro_tip(c)
+    _realtime_packets(c, fake_ws, _activity(currency="USD"), _activity(currency="USD"))  # and a redelivery
+    assert [a["event_id"] for a in env.alerts] == ["t1"]
+
+
+def test_tip_on_both_sockets_alerts_once_realtime_first(env, fake_ws):
+    c = se.StreamElementsClient()
+    _realtime_packets(c, fake_ws, _activity())  # no currency on this one
+    _astro_tip(c)
+    assert [a["event_id"] for a in env.alerts] == ["a1"]
+
+
+def test_realtime_tip_in_both_shapes_alerts_once(env, fake_ws):
+    c = se.StreamElementsClient()
+    latest = ("event", {"listener": "tip-latest", "event": {"name": "Ada", "amount": 5}})
+    _realtime_packets(c, fake_ws, _activity(), latest)
+    assert len(env.alerts) == 1
+
+
+def test_identical_real_tips_each_alert(env, fake_ws):
+    c = se.StreamElementsClient()
+    _astro_tip(c, "t1")
+    _astro_tip(c, "t2")
+    _realtime_packets(c, fake_ws, _activity("a1"), _activity("a2"))
+    assert [a["event_id"] for a in env.alerts] == ["t1", "t2"]
+
+
+def test_different_tips_across_sockets_all_alert(env, fake_ws):
+    c = se.StreamElementsClient()
+    _astro_tip(c)
+    _realtime_packets(
+        c, fake_ws, _activity("a1", amount=6), _activity("a2", username="Bob"), _activity("a3", currency="EUR")
+    )
+    assert len(env.alerts) == 4
+
+
+def test_one_socket_alone_still_delivers(env, fake_ws):
+    c = se.StreamElementsClient()
+    _realtime_packets(c, fake_ws, _activity("a1"), _activity("a2"))
+    assert len(env.alerts) == 2
+
+
+def test_emulated_tips_always_alert(env, fake_ws):
+    c = se.StreamElementsClient()
+    _astro_tip(c)
+    emulate = ("event:test", {"listener": "tip-latest", "event": {"name": "Ada", "amount": 5}})
+    _realtime_packets(c, fake_ws, emulate, emulate)
+    assert len(env.alerts) == 3
+
+
+def test_matching_forgets_old_tips(env, fake_ws, monkeypatch):
+    c = se.StreamElementsClient()
+    now = [1000.0]
+    monkeypatch.setattr(se.time, "monotonic", lambda: now[0])
+    _astro_tip(c)
+    now[0] += se.TIP_MATCH_SECONDS + 1
+    _realtime_packets(c, fake_ws, _activity())
+    assert len(env.alerts) == 2
+
+
+def test_realtime_tip_id_prefers_the_tip_over_the_activity():
+    tip = se.normalize_realtime_tip({"_id": "activity", "type": "tip", "data": {"tipId": "tip", "amount": 1}})
+    assert tip["event_id"] == "tip"
+
+
 # --------------------------------------------------------------------------- module API
 
 

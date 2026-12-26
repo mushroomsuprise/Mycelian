@@ -33,6 +33,8 @@ ASTRO_URL = "wss://astro.streamelements.com/"
 REALTIME_URL = "wss://realtime.streamelements.com/socket.io/?EIO=4&transport=websocket"
 CHANNELS_ME = "https://api.streamelements.com/kappa/v2/channels/me"
 TIP_TOPICS = ("channel.tips", "channel.tips.moderation")
+# How long one tip can take to arrive on both sockets and still count as one tip.
+TIP_MATCH_SECONDS = 600.0
 
 _client: Optional["StreamElementsClient"] = None
 _start_lock = HubSafeLock()
@@ -173,7 +175,10 @@ def normalize_realtime_tip(payload: Any) -> Optional[dict]:
     username = data.get("username") or data.get("displayName") or payload.get("name") or "Anonymous"
     message = data.get("message") or ""
     currency = str(data.get("currency") or payload.get("currency") or "").strip().upper()
-    tip_id = str(data.get("_id") or payload.get("_id") or payload.get("activityId") or "").strip()
+    # ``_id`` on an activity is the activity's own id; the tip's id, when sent, matches Astro's.
+    tip_id = str(
+        data.get("tipId") or data.get("_id") or payload.get("_id") or payload.get("activityId") or ""
+    ).strip()
     return _with_avatar({
         "username": str(username).strip() or "Anonymous",
         "amount": _tip_amount(data.get("amount", payload.get("amount"))),
@@ -246,6 +251,52 @@ class TipGate:
         return normalize_streamelements_tip(data)
 
 
+class TipMatcher:
+    """Recognise one tip that arrives on more than one feed.
+
+    A real tip comes in on Astro and on the realtime socket, usually with different ids, so
+    the donor and amount are compared instead. Each feed can claim a remembered tip once:
+    two identical tips from the same donor on the same feed are two tips.
+    """
+
+    def __init__(self) -> None:
+        self._lock = HubSafeLock()
+        self._tips: list[dict] = []
+
+    def is_repeat(self, tip: dict, feed: str) -> bool:
+        """True when *tip* was already seen, on another feed or with the same id."""
+        donor = str(tip.get("username") or "").strip().casefold()
+        cents = round(_tip_amount(tip.get("amount")) * 100)
+        currency = str(tip.get("currency") or "").strip().upper()
+        tip_id = str(tip.get("event_id") or "")
+        now = time.monotonic()
+        with self._lock:
+            self._tips = [seen for seen in self._tips if now - seen["at"] < TIP_MATCH_SECONDS]
+            if tip_id:
+                for seen in self._tips:
+                    if tip_id in seen["ids"]:
+                        seen["feeds"].add(feed)
+                        return True
+            for seen in self._tips:
+                if feed in seen["feeds"] or (donor, cents) != (seen["donor"], seen["cents"]):
+                    continue
+                if currency and seen["currency"] and currency != seen["currency"]:
+                    continue
+                seen["feeds"].add(feed)
+                if tip_id:
+                    seen["ids"].add(tip_id)
+                return True
+            self._tips.append({
+                "donor": donor,
+                "cents": cents,
+                "currency": currency,
+                "ids": {tip_id} if tip_id else set(),
+                "feeds": {feed},
+                "at": now,
+            })
+            return False
+
+
 class StreamElementsClient:
     def __init__(self) -> None:
         self._stop = threading.Event()
@@ -254,6 +305,7 @@ class StreamElementsClient:
         self._ws: Optional[websocket.WebSocketApp] = None
         self._realtime_ws: Optional[websocket.WebSocketApp] = None
         self._gate = TipGate()
+        self._matcher = TipMatcher()
         self._reconnect_token = ""
         self._realtime_authenticated = False
         self._lock = HubSafeLock()
@@ -524,7 +576,22 @@ class StreamElementsClient:
         donation = self._gate.consider(data)
         if not donation:
             return
-        self._emit_normalized(donation)
+        self._emit_once(donation, "astro")
+
+    def _emit_once(self, donation: dict, feed: str) -> None:
+        """Alert a real tip unless another feed already delivered it."""
+        repeat = self._matcher.is_repeat(donation, feed)
+        logger.info(
+            "StreamElements tip from %s %.2f %s (%s, id %s)%s",
+            donation["username"],
+            donation["amount"],
+            donation["currency"] or get_settings().alert_currency or "USD",
+            feed,
+            donation.get("event_id") or "none",
+            ": already shown, skipped" if repeat else "",
+        )
+        if not repeat:
+            self._emit_normalized(donation)
 
     def _emit_normalized(self, donation: dict) -> None:
         from .donation_alerts import emit_donation_alert
@@ -542,7 +609,7 @@ class StreamElementsClient:
         )
 
     def _realtime_loop(self) -> None:
-        """Overlay Emulate tips arrive here, not on the Astro tips topic."""
+        """Overlay Emulate tips arrive here only; real tips arrive here and on Astro."""
         delay = 2.0
         while not self._stop.is_set():
             jwt = get_settings().streamelements_jwt.strip()
@@ -620,13 +687,12 @@ class StreamElementsClient:
             donation = normalize_realtime_tip(payload)
             if not donation:
                 return
-            logger.info(
-                "StreamElements tip from %s %.2f %s",
-                donation["username"],
-                donation["amount"],
-                donation["currency"] or get_settings().alert_currency or "USD",
-            )
-            self._emit_normalized(donation)
+            if name == "event:test":
+                logger.info("StreamElements test tip from %s", donation["username"])
+                self._emit_normalized(donation)
+                return
+            latest = payload.get("listener") == "tip-latest"
+            self._emit_once(donation, "realtime latest" if latest else "realtime activity")
 
         def on_error(_ws, error) -> None:
             text = str(error)
