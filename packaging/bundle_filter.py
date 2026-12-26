@@ -100,7 +100,15 @@ _RULES = (
 )
 
 _QT_LIBRARY = re.compile(r"^PyQt6/Qt6/lib/[^/]+$")
-_SYSTEM_LIBRARIES = frozenset({"libstdc++.so.6", "libgcc_s.so.1"})
+# Linux: libraries from the build computer's system folders stay out of the app. Graphics
+# drivers and the desktop load the system's own copies into the same process, and an older
+# copy from the build computer in between breaks them on a newer system. The installers
+# declare what is needed instead (DEPENDS in linux_packages.py).
+_SYSTEM_FOLDER = re.compile(r"^(/usr)?/lib(64)?(/[a-z0-9_]+-linux-gnu)?(/nss|/pulseaudio)?/[^/]+$")
+# Except these: small, compatible with any version of the rest, and often not installed.
+_BUNDLED_SYSTEM_LIBRARY = re.compile(
+    r"^(libpython3[^/]*|libxcb-(cursor|icccm|image|keysyms|render-util|util))\.so"
+)
 # The native window can't open without these.
 REQUIRED_QT = (
     "PyQt6/Qt6/lib/libQt6WebEngineCore.so.6",
@@ -166,16 +174,33 @@ def filter_unused_data(datas: Iterable[Sequence]) -> tuple[list, dict]:
     return kept, removed
 
 
+def _base_name(path) -> str:
+    return str(path).replace("\\", "/").rsplit("/", 1)[-1]
+
+
 def trim_linux_libraries(binaries: Iterable[Sequence], imports_of) -> tuple[list, list]:
-    """Drop Qt libraries nothing links to once QML is gone, and the C++ runtime.
+    """Drop Qt libraries nothing links to once QML is gone, and the system's libraries.
 
     ``binaries`` are PyInstaller TOC entries ``(dest, source, type)``, where a ``SYMLINK``
     entry's source is the destination it points to. ``imports_of(path)`` gives the names of
     the libraries a file links to. Returns ``(kept, dropped destinations)``.
     """
+    binaries = list(binaries)
+    entries = [e for e in binaries if unused_data_rule(e[0]) is None]
+    # A system Python links to more libraries (OpenSSL, SQLite) than the packages declare.
+    # uv's own Python, which the release builds use, has them built in.
+    python_uses, window_uses = set(), set()
+    for dest, source, kind in entries:
+        if kind != "SYMLINK" and "/lib-dynload/" in str(source):
+            python_uses |= set(imports_of(source))
+        elif kind != "SYMLINK" and normalize_dest(dest).startswith("PyQt6/"):
+            window_uses |= set(imports_of(source))
     entries = [
-        e for e in binaries
-        if unused_data_rule(e[0]) is None and normalize_dest(e[0]) not in _SYSTEM_LIBRARIES
+        e for e in entries
+        if e[2] == "SYMLINK"
+        or not _SYSTEM_FOLDER.match(str(e[1]))
+        or _BUNDLED_SYSTEM_LIBRARY.match(_base_name(e[1]))
+        or _base_name(e[1]) in python_uses - window_uses
     ]
     libraries = {
         normalize_dest(e[0]).rsplit("/", 1)[-1]: e

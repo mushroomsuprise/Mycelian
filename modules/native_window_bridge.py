@@ -538,6 +538,9 @@ def _open_window_with_mycelian_env(*args, **kwargs):
     _tray_mode = os.environ.get(_MYCELIAN_TRAY_MODE_ENV, "").strip() == "1"
 
     _capture_open_window_context(orig, args, kwargs)
+    from .linux_webview import install as install_linux_webview
+
+    install_linux_webview()
     try:
         _patch_create_window()
     except Exception as e:

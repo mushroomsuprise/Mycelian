@@ -10,7 +10,7 @@ Balances size optimization with proper NiceGUI and web engine support.
 
 PyInstaller only builds for the OS it runs on, so the first form builds on GitHub's
 machines and brings the results back (packaging/all_platforms.py). Either way the
-installers land in Output/ and the updater's files in packaged/.
+installers land in Installers/ (kept out of git) and the updater's files in packaged/.
 """
 
 import argparse
@@ -2003,9 +2003,11 @@ def _copy_build_artifact(src: Path, dest: Path) -> None:
 
 
 def installer_output_dir(project_root: Path) -> Path:
-    """Folder Inno Setup already uses for finished installers."""
-    output_dir = project_root / "Output"
+    """Folder for finished installers, ready to attach to a release. Git ignores all of it."""
+    output_dir = project_root / "Installers"
     output_dir.mkdir(parents=True, exist_ok=True)
+    # In the folder itself: the project's own .gitignore is not shared between computers.
+    (output_dir / ".gitignore").write_text("*\n", encoding="utf-8")
     return output_dir
 
 
@@ -2440,46 +2442,35 @@ def build_inno_setup(project_root: Path) -> Path:
     return installer
 
 
-def _linux_is_arch() -> bool:
-    """True for Arch Linux and derivatives such as CachyOS."""
-    os_release = Path("/etc/os-release")
-    if not os_release.is_file():
-        return False
-    values = {}
-    for line in os_release.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip().strip('"').strip("'")
-    distro_id = values.get("ID", "")
-    like = values.get("ID_LIKE", "").split()
-    return distro_id in {"arch", "cachyos"} or "arch" in like
+def _load_linux_packages_module():
+    """Load packaging/linux_packages.py (same loader rules as payload.py)."""
+    import importlib.util
+
+    path = get_project_root() / "packaging" / "linux_packages.py"
+    spec = importlib.util.spec_from_file_location("mycelian_linux_packages", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load the Linux package builder: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def _arch_package_arch() -> str:
-    machine = platform.machine().lower()
-    return {
-        "x86_64": "x86_64",
-        "amd64": "x86_64",
-        "aarch64": "aarch64",
-        "arm64": "aarch64",
-        "i686": "i686",
-    }.get(machine, machine)
+def build_linux_packages(project_root: Path) -> list:
+    """Build the .deb, .rpm, pacman and .tar.gz installers from the app in the project folder."""
 
+    def stage(payload: Path) -> None:
+        _load_payload_module().stage_install_payload(payload, project_root)
+        for name in (app_binary_name(), merge_helper_name(), WINDOWS_RUNTIME_DIR):
+            _copy_build_artifact(project_root / name, payload / name)
 
-def _replace_pkgbuild_line(text: str, key: str, new_line: str) -> str:
-    lines = []
-    found = False
-    for line in text.splitlines(keepends=True):
-        if line.lstrip().startswith(key):
-            ending = "\n" if line.endswith("\n") else ""
-            lines.append(new_line + ending)
-            found = True
-        else:
-            lines.append(line)
-    if not found:
-        raise RuntimeError(f"PKGBUILD is missing a {key!r} line")
-    return "".join(lines)
+    return _load_linux_packages_module().build_packages(
+        project_root,
+        VERSION,
+        project_root / "builds" / "linux-packages",
+        installer_output_dir(project_root),
+        stage,
+        progress.update,
+    )
 
 
 def _normalize_lf(path: Path) -> None:
@@ -2487,64 +2478,6 @@ def _normalize_lf(path: Path) -> None:
     normalized = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     if normalized != data:
         path.write_bytes(normalized)
-
-
-def build_arch_package(project_root: Path) -> Path:
-    """Build a pacman package. Install it with ``sudo pacman -U``."""
-    if hasattr(os, "geteuid") and os.geteuid() == 0:
-        raise RuntimeError(
-            "makepkg cannot be run as root. Re-run build.py as a normal user."
-        )
-    if not _linux_is_arch():
-        raise RuntimeError(
-            "Linux installers are built as an Arch pacman package. "
-            "This machine does not look like Arch or an Arch derivative."
-        )
-    makepkg = shutil.which("makepkg")
-    if makepkg is None:
-        raise RuntimeError(
-            "makepkg was not found. Install the base-devel package group."
-        )
-
-    arch_dir = project_root / "packaging" / "arch"
-    pkgbuild = arch_dir / "PKGBUILD"
-    text = pkgbuild.read_text(encoding="utf-8")
-    text = _replace_pkgbuild_line(text, "pkgver=", f"pkgver={VERSION}")
-    text = _replace_pkgbuild_line(
-        text, "arch=", f"arch=('{_arch_package_arch()}')"
-    )
-    pkgbuild.write_text(text, encoding="utf-8", newline="\n")
-    for script_name in ("PKGBUILD", "mycelian.install", "mycelian.sh"):
-        _normalize_lf(arch_dir / script_name)
-
-    payload = arch_dir / "payload"
-    if payload.exists():
-        shutil.rmtree(payload)
-    _load_payload_module().stage_install_payload(payload, project_root)
-    for name in (app_binary_name(), merge_helper_name(), WINDOWS_RUNTIME_DIR):
-        _copy_build_artifact(project_root / name, payload / name)
-
-    output_dir = installer_output_dir(project_root)
-    env = os.environ.copy()
-    env["PKGDEST"] = str(output_dir)
-    progress.update("Running makepkg")
-    result = subprocess.run(
-        [makepkg, "-f", "--noconfirm"],
-        cwd=arch_dir,
-        env=env,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"makepkg failed with exit code {result.returncode}")
-
-    packages = sorted(
-        output_dir.glob(f"mycelian-{VERSION}-*.pkg.tar.*"),
-        key=lambda path: path.stat().st_mtime,
-    )
-    if not packages:
-        raise FileNotFoundError(
-            f"makepkg finished but no package was found in {output_dir}"
-        )
-    return packages[-1]
 
 
 def _macos_host_arch() -> str:
@@ -2661,14 +2594,14 @@ def build_macos_pkg(project_root: Path) -> Path:
     return installer
 
 
-def build_installer(project_root: Path) -> Path:
-    """Build the installer for the OS this script is running on."""
+def build_installers(project_root: Path) -> list:
+    """Build the installers for the OS this script is running on: one, or several for Linux."""
     if CURRENT_OS == "windows":
-        return build_inno_setup(project_root)
+        return [build_inno_setup(project_root)]
     if CURRENT_OS == "linux":
-        return build_arch_package(project_root)
+        return build_linux_packages(project_root)
     if CURRENT_OS == "macos":
-        return build_macos_pkg(project_root)
+        return [build_macos_pkg(project_root)]
     raise RuntimeError(f"No installer is configured for {CURRENT_OS}")
 
 
@@ -2835,14 +2768,14 @@ def build_ci_job(project_root: Path) -> Path:
     entries, notes = release_binary_entries(project_root)
 
     progress.next_step("Building installer")
-    installer = None
+    installers = []
     if CURRENT_OS == "windows" and not (project_root / remote.INNO_SCRIPT).is_file():
         notes.append(f"No Windows installer: {remote.INNO_SCRIPT} is not in the project folder")
     else:
-        installer = build_installer(project_root)
+        installers = build_installers(project_root)
 
     progress.next_step("Packing the result")
-    archive = remote.pack_job_result(project_root, CURRENT_OS, VERSION, entries, installer, notes)
+    archive = remote.pack_job_result(project_root, CURRENT_OS, VERSION, entries, installers, notes)
     progress.update(f"{archive} ({archive.stat().st_size / (1024 * 1024):.1f} MB)")
     return archive
 
@@ -3052,8 +2985,8 @@ def main():
             progress.update("Installer skipped (--skip-installer)")
         else:
             progress.next_step("Building installer")
-            installer_path = build_installer(project_root)
-            progress.update(f"Installer: {installer_path}")
+            for installer in build_installers(project_root):
+                progress.update(f"Installer: {installer}")
             progress.success()
 
         finish_forced_settings(project_root)

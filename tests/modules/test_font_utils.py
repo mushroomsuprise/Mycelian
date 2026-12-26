@@ -77,7 +77,7 @@ def test_fc_list_parses_output(monkeypatch):
 
     monkeypatch.setattr(fu.subprocess, "run", fake_run)
     assert fu._families_fc_list() == {"DejaVu Sans", "DejaVu Sans Condensed", "Noto Serif", "Plain"}
-    assert calls[0][0] == ["fc-list", ":family"]
+    assert calls[0][0] == ["fc-list", ":", "family"]
     assert calls[0][1]["check"] is False
 
 
@@ -132,12 +132,14 @@ def test_get_available_font_families_sorted_and_cached(monkeypatch):
     assert len(scans) == 2
 
 
-def test_get_available_font_families_linux_merges_fc_list(monkeypatch):
+def test_get_available_font_families_linux_prefers_fc_list(monkeypatch):
     monkeypatch.setattr(fu.platform, "system", lambda: "Linux")
     monkeypatch.setattr(fu, "_font_directories", lambda: [])
     monkeypatch.setattr(fu, "_families_from_paths", lambda p: {"FileFont"})
-    monkeypatch.setattr(fu, "_families_fc_list", lambda: {"FcFont", "FileFont"})
-    assert fu.get_available_font_families() == [fu.SYSTEM_DEFAULT_LABEL, "FcFont", "FileFont"]
+    monkeypatch.setattr(fu, "_families_fc_list", lambda: {"FcFont"})
+    assert fu.get_available_font_families() == [fu.SYSTEM_DEFAULT_LABEL, "FcFont"]
+    monkeypatch.setattr(fu, "_families_fc_list", set)
+    assert fu.get_available_font_families(refresh=True) == [fu.SYSTEM_DEFAULT_LABEL, "FileFont"]
 
 
 @pytest.mark.parametrize("family", [None, "", fu.SYSTEM_DEFAULT_LABEL])

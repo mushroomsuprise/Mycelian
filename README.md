@@ -150,7 +150,8 @@ uv run python build.py            # Windows, macOS and Linux, from any of them
 uv run python build.py --local    # only the OS you are on
 ```
 
-Installers land in `Output/` and the updater's files in `packaged/`.
+Installers land in `Installers/`, ready to attach to a release, and the updater's files in
+`packaged/`. Git ignores `Installers/`; commit `packaged/` with the release.
 
 PyInstaller only builds for the OS it runs on, so the first form uses GitHub's build machines:
 it copies the project to a temporary `mycelian-build/...` branch, waits for
@@ -167,17 +168,33 @@ repository with a login git has saved (or `gh auth login`, or `GH_TOKEN`) that h
 | `--local --skip-installer` | Build for this OS without the installer |
 
 The Windows installer needs `Mycelian.iss` in the project folder; without it, Windows gets the app
-and updater files only. macOS builds are for Apple silicon, and the Linux package is for Arch-based
-systems. `packaged/` holds one version for every OS, so build all of them for a release.
+and updater files only. macOS builds are for Apple silicon. `packaged/` holds one version for every
+OS, so build all of them for a release.
 
 GitHub refuses files of 100 MB or more in a repository, and that is where in-app updates download
 from (installers go on the release page, which allows 2 GB). Linux needs Qt's 204 MB web engine, so
 the Linux build is a folder like the Windows one, with that single file stored as `.xz` (61 MB) and
 unpacked by the updater. It only changes when Qt does, so normal updates stay small.
 
-Installing a newer Linux package over a copy that updated itself in the app needs
-`sudo pacman -U --overwrite '/opt/mycelian/*' mycelian-<version>-x86_64.pkg.tar.zst`, because pacman
-doesn't know the files the app added.
+### Linux installers
+
+One Linux build makes four installers for 64-bit Intel/AMD computers:
+
+| Installer | For | Install or upgrade with |
+| --- | --- | --- |
+| `.deb` | Ubuntu 22.04+, Debian 12+, Linux Mint 21+, Pop!_OS 22.04+ | `sudo apt install ./mycelian_<version>-1_amd64.deb` |
+| `.rpm` | Fedora, Nobara | `sudo dnf install ./mycelian-<version>-1.x86_64.rpm` |
+| `.rpm` | openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./mycelian-<version>-1.x86_64.rpm` |
+| `.pkg.tar.zst` | Arch, CachyOS, EndeavourOS, Manjaro | `sudo pacman -U --overwrite '/opt/mycelian/*' mycelian-<version>-1-x86_64.pkg.tar.zst` |
+| `.tar.gz` | SteamOS, Bazzite and everything else | unpack it, then `./install.sh` as your normal user |
+
+- The packages install to `/opt/mycelian`, owned by you so in-app updates work. `install.sh` installs
+  to `~/.local/share/mycelian` without administrator rights; `./install.sh --uninstall` removes it.
+- Upgrading and removing keep your settings and overlays.
+- pacman needs `--overwrite` once Mycelian has updated itself, because pacman doesn't know the files
+  the app added.
+- The build runs on Ubuntu 22.04 and works on systems with glibc 2.34 or later. An app built with
+  `--local` on a newer distribution only runs on systems at least that new.
 
 `build.py` runs the whole test suite first. If any test fails it lists the failures and asks
 whether to build anyway. Use `--skip-tests` to skip the tests, or `--ignore-test-failures` to keep
@@ -199,7 +216,7 @@ throwaway data folder, and the run fails if any real data file changes while it 
 
 - **npm** is required to build the Stream Deck plugin (`streamdeck-plugin/mycelian/`)
 - **macOS:** Xcode command line tools must be installed (`xcode-select --install`)
-- **Linux:** Native window support requires the Qt packages from `uv sync` (see Quick Start); they are kept in Linux PyInstaller builds and excluded on Windows/macOS
+- **Linux:** Native window support requires the Qt packages from `uv sync` (see Quick Start); they are kept in Linux PyInstaller builds and excluded on Windows/macOS. Installing them needs a C compiler and the kernel headers for `evdev` (Ubuntu: `sudo apt install gcc libc6-dev linux-libc-dev`). The packages are made by [nfpm](https://nfpm.goreleaser.com), which the build downloads once into `builds/tools`
 
 ---
 

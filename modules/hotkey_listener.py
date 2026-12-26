@@ -371,12 +371,17 @@ class HotkeyListener:
                     logger.error(
                         "Neither pynput nor keyboard library available for hotkey listening"
                     )
+                    if _is_wayland_session():  # pynput is there but needs an X server
+                        reason = "your Linux desktop runs without X11 support (XWayland)."
+                        hint = "Use Stream Deck or the phone remote to run connectors, or log in with X11."
+                    else:
+                        reason = "the keyboard library is missing."
+                        hint = "Reinstall Mycelian. If you run it from source, install pynput."
                     self._unavailable = (
                         "unavailable",
                         "Hotkeys aren't available",
-                        "Hotkey connectors won't run on this computer because the keyboard "
-                        "library is missing.",
-                        "Reinstall Mycelian. If you run it from source, install pynput.",
+                        f"Hotkey connectors won't run on this computer because {reason}",
+                        hint,
                         None,
                     )
                     self._report_unavailable()
@@ -426,6 +431,10 @@ class HotkeyListener:
             def _canonical(key):
                 listener = listener_holder["listener"]
                 ck = listener.canonical(key) if listener else key
+                # canonical() turns F9, space or an arrow into a bare key code, which is
+                # never equal to the Key.f9 that _parse_key_combination asks for.
+                if isinstance(key_enum, type) and isinstance(key, key_enum) and ck not in modifier_names:
+                    return key
                 char = getattr(ck, "char", None)
                 if isinstance(char, str) and len(char) == 1:
                     # macOS Option / Shift layers report the produced character

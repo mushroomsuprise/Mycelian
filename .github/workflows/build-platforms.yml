@@ -79,28 +79,35 @@ jobs:
   linux:
     if: contains(github.event.head_commit.message, '[linux]')
     runs-on: ubuntu-24.04
-    # The Linux installer is a pacman package, so it is built on Arch itself.
-    container: archlinux:base-devel
+    # The oldest Linux the app should run on: a build works on this glibc and every newer
+    # one. PyQt6 needs 2.34 or later. One build makes all the Linux installers.
+    container: ubuntu:22.04
     timeout-minutes: 60
     steps:
       - name: Install system packages
-        # The libraries Qt and its web view load; PyInstaller bundles the ones it finds.
-        run: >
-          pacman -Syu --noconfirm --needed
-          git uv alsa-lib dbus fontconfig freetype2 libglvnd libpulse libx11 libxcb
-          libxcomposite libxdamage libxkbcommon libxkbcommon-x11 libxkbfile libxrandr
-          libxshmfence libxtst nspr nss wayland xcb-util-cursor xcb-util-image
-          xcb-util-keysyms xcb-util-renderutil xcb-util-wm
+        # gcc and the kernel headers: evdev (hotkeys) has no ready-made build. The rest are
+        # the libraries Qt and its web view link to, so PyInstaller can follow them.
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            binutils ca-certificates curl gcc git libasound2 libc6-dev libdbus-1-3 libegl1 \
+            libfontconfig1 libfreetype6 libgl1 libglib2.0-0 libgssapi-krb5-2 libnspr4 libnss3 \
+            libpulse0 libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-6 libx11-xcb1 \
+            libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-util1 \
+            libxcb-xfixes0 libxcb-xkb1 libxcb1 libxcomposite1 libxdamage1 libxkbcommon-x11-0 \
+            libxkbcommon0 libxkbfile1 libxrandr2 libxtst6 linux-libc-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build app and package
-        # makepkg refuses to run as root.
-        run: |
-          useradd --create-home builder
-          chown -R builder: "$GITHUB_WORKSPACE"
-          runuser -u builder -- env HOME=/home/builder bash -euo pipefail -c \
-            'uv sync && uv run --no-sync python build.py --ci-job'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: "false"
+      - name: Install dependencies
+        run: uv sync
+      - name: Build app and packages
+        run: uv run --no-sync python build.py --ci-job
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mycelian-linux

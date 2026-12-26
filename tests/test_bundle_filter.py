@@ -282,22 +282,50 @@ class LinuxQtTests(unittest.TestCase):
             ("Mycelian", "app", "EXTENSION"),
             ("PyQt6/QtWebEngineCore.abi3.so", "webengine-binding", "EXTENSION"),
             ("PyQt6/Qt6/qml/QtQuick3D/libplugin.so", "qml-plugin", "BINARY"),
-            ("libstdc++.so.6", "libstdc++.so.6", "BINARY"),
-            ("libgcc_s.so.1", "libgcc_s.so.1", "BINARY"),
-            ("libnss3.so", "libnss3.so", "BINARY"),
+            ("libstdc++.so.6", "/lib/x86_64-linux-gnu/libstdc++.so.6", "BINARY"),
+            ("libnss3.so", "/usr/lib/libnss3.so", "BINARY"),
+            ("nss/libsoftokn3.so", "/usr/lib/x86_64-linux-gnu/nss/libsoftokn3.so", "BINARY"),
+            ("libxcb-cursor.so.0", "/usr/lib64/libxcb-cursor.so.0", "BINARY"),
+            ("libxcb-randr.so.0", "/usr/lib64/libxcb-randr.so.0", "BINARY"),
+            ("libpython3.14.so.1.0", "/usr/lib/libpython3.14.so.1.0", "BINARY"),
+            ("pillow.libs/libtiff.so.6", "/p/site-packages/pillow.libs/libtiff.so.6", "BINARY"),
         ]
 
     def test_keeps_what_is_linked_and_drops_the_rest_with_its_links(self) -> None:
         kept, dropped = bf.trim_linux_libraries(self._binaries(), lambda path: self.LINKS.get(path, set()))
         self.assertEqual(
             {e[0] for e in kept},
-            {"Mycelian", "PyQt6/QtWebEngineCore.abi3.so", "libnss3.so"}
+            {
+                "Mycelian", "PyQt6/QtWebEngineCore.abi3.so", "libxcb-cursor.so.0", "libpython3.14.so.1.0",
+                "pillow.libs/libtiff.so.6",
+            }
             | {f"{p}libQt6{n}.so.6" for p in ("", self.LIB) for n in ("Core", "WebEngineCore", "Quick")},
         )
         self.assertEqual(
             set(dropped),
-            {"libstdc++.so.6", "libgcc_s.so.1", "PyQt6/Qt6/qml/QtQuick3D/libplugin.so"}
+            {
+                "libstdc++.so.6", "libnss3.so", "nss/libsoftokn3.so", "libxcb-randr.so.0",
+                "PyQt6/Qt6/qml/QtQuick3D/libplugin.so",
+            }
             | {f"{p}libQt6{n}.so.6" for p in ("", self.LIB) for n in ("Quick3D", "ShaderTools")},
+        )
+
+    def test_system_python_keeps_the_libraries_only_it_uses(self) -> None:
+        links = {
+            "/usr/lib/python3.14/lib-dynload/_ssl.so": {"libssl.so.3", "libz.so.1"},
+            "qtcore": {"libz.so.1"},
+        }
+        kept, _ = bf.trim_linux_libraries(
+            [
+                ("python3.14/lib-dynload/_ssl.so", "/usr/lib/python3.14/lib-dynload/_ssl.so", "EXTENSION"),
+                ("PyQt6/QtCore.abi3.so", "qtcore", "EXTENSION"),
+                ("libssl.so.3", "/usr/lib/libssl.so.3", "BINARY"),
+                ("libz.so.1", "/usr/lib/libz.so.1", "BINARY"),
+            ],
+            lambda path: links.get(path, set()),
+        )
+        self.assertEqual(
+            [e[0] for e in kept], ["python3.14/lib-dynload/_ssl.so", "PyQt6/QtCore.abi3.so", "libssl.so.3"]
         )
 
     def test_window_parts_are_kept_and_required(self) -> None:

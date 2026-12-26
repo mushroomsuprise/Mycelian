@@ -3,7 +3,7 @@
 """Tests for build.py, part 2: version stamping, binary names and copying, the updater
 manifest, the merge helper, the Windows/Linux/macOS installers, argument parsing and main().
 
-Every subprocess (PyInstaller, git, ISCC, makepkg, pkgbuild, productbuild, xcode-select)
+Every subprocess (PyInstaller, git, ISCC, pkgbuild, productbuild, xcode-select)
 is faked, and every path is under tmp_path.
 """
 
@@ -12,6 +12,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import types
@@ -269,8 +271,35 @@ def test_copy_build_artifact_file(tmp_path, set_os, os_name, executable):
 
 def test_installer_output_dir(tmp_path):
     out = bld.installer_output_dir(tmp_path)
-    assert out == tmp_path / "Output" and out.is_dir()
+    assert out == tmp_path / "Installers" and out.is_dir()
     assert bld.installer_output_dir(tmp_path) == out
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_installers_never_show_up_in_git(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    out = bld.installer_output_dir(tmp_path)
+    (out / "Mycelian v1.2.3.exe").write_bytes(b"setup")
+    (tmp_path / "other.txt").write_text("x")
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    ).stdout
+    assert status == "?? other.txt\n"
+
+
+def test_windows_installer_ships_the_same_files_as_the_other_platforms():
+    """Mycelian.iss lists its files itself; packaging/payload.py feeds macOS, Linux and the updater."""
+    root = Path(bld.__file__).resolve().parent
+    script = (root / "Mycelian.iss").read_text(encoding="utf-8")
+    sources = {m.replace("\\", "/") for m in re.findall(r'^Source: "([^"]+)"', script, re.MULTILINE)}
+    payload = bld._load_payload_module()
+    folders = {*payload.ALWAYS_DIRS, *payload.ONLY_IF_MISSING, "templates/_boilerplates", "runtime"}
+    files = {"README.md", "Mycelian.exe", "merge_template_configs.exe"}
+    files |= {f"templates/{stem}.html" for stem in payload.TEMPLATE_STEMS}
+    files |= {f"templates/template_configs/{stem}.json" for stem in payload.TEMPLATE_STEMS}
+    files |= {f"templates/_spore/{stem}.spore.json" for stem in payload.SPORE_SIDECARS}
+    assert sources == files | {f"{folder}/*" for folder in folders}
 
 
 def test_copy_binaries_to_project_root(tmp_path, set_os):
@@ -699,7 +728,7 @@ def test_build_inno_setup_missing_script(tmp_path, monkeypatch):
 
 
 def test_build_inno_setup_success(inno_env, run, messages):
-    out = inno_env / "Output"
+    out = inno_env / "Installers"
     run.on([FAKE_ISCC], effect=lambda c, k: (out / "Mycelian v3.0.0.exe").write_bytes(b"x"))
     assert bld.build_inno_setup(inno_env) == out / "Mycelian v3.0.0.exe"
     assert run.calls[0] == ([FAKE_ISCC, f"/O{out}", str(inno_env / "Mycelian.iss")], {"cwd": inno_env})
@@ -707,7 +736,7 @@ def test_build_inno_setup_success(inno_env, run, messages):
 
 
 def test_build_inno_setup_falls_back_to_latest_match(inno_env, run):
-    out = inno_env / "Output"
+    out = inno_env / "Installers"
 
     def make(c, k):
         (out / "Mycelian v1.0.0.exe").write_bytes(b"x")
@@ -729,65 +758,6 @@ def test_build_inno_setup_failure(inno_env, run):
         bld.build_inno_setup(inno_env)
 
 
-# --------------------------------------------------------------------------- Arch Linux
-
-
-@pytest.fixture
-def os_release(tmp_path, monkeypatch):
-    target = tmp_path / "os-release"
-    real_path = bld.Path
-
-    def fake_path(*parts):
-        if parts == ("/etc/os-release",):
-            return target
-        return real_path(*parts)
-
-    monkeypatch.setattr(bld, "Path", fake_path)
-    return target
-
-
-def test_linux_is_arch_missing_file(os_release):
-    assert bld._linux_is_arch() is False
-
-
-@pytest.mark.parametrize(
-    "content,expected",
-    [
-        ('# comment\n\nNAME="Arch Linux"\nID=arch\n', True),
-        ("ID='cachyos'\n", True),
-        ('ID=endeavouros\nID_LIKE="arch"\n', True),
-        ('ID=manjaro\nID_LIKE="manjaro arch"\n', True),
-        ("ID=ubuntu\nID_LIKE=debian\nnot a pair\n", False),
-        ("", False),
-    ],
-)
-def test_linux_is_arch(os_release, content, expected):
-    os_release.write_text(content, encoding="utf-8")
-    assert bld._linux_is_arch() is expected
-
-
-@pytest.mark.parametrize(
-    "machine,expected",
-    [("x86_64", "x86_64"), ("AMD64", "x86_64"), ("aarch64", "aarch64"), ("arm64", "aarch64"), ("i686", "i686"), ("riscv64", "riscv64")],
-)
-def test_arch_package_arch(monkeypatch, machine, expected):
-    monkeypatch.setattr(bld.platform, "machine", lambda: machine)
-    assert bld._arch_package_arch() == expected
-
-
-def test_replace_pkgbuild_line():
-    text = "pkgname=mycelian\n  pkgver=1.0\narch=('any')"
-    out = bld._replace_pkgbuild_line(text, "pkgver=", "pkgver=2.0")
-    assert out == "pkgname=mycelian\npkgver=2.0\narch=('any')"
-    out = bld._replace_pkgbuild_line(out, "arch=", "arch=('x86_64')")
-    assert out.endswith("arch=('x86_64')")  # no newline added when the last line had none
-
-
-def test_replace_pkgbuild_line_missing():
-    with pytest.raises(RuntimeError, match="PKGBUILD is missing a 'pkgver=' line"):
-        bld._replace_pkgbuild_line("pkgname=x\n", "pkgver=", "pkgver=1")
-
-
 def test_normalize_lf(tmp_path):
     path = tmp_path / "f"
     path.write_bytes(b"a\r\nb\rc\n")
@@ -802,101 +772,36 @@ def test_normalize_lf_unchanged_not_rewritten(tmp_path, monkeypatch):
     bld._normalize_lf(path)
 
 
-@pytest.fixture
-def arch_env(tmp_path, monkeypatch, set_os):
+# --------------------------------------------------------------------------- Linux packages
+
+
+def test_build_linux_packages_hands_over_the_app_and_its_files(tmp_path, monkeypatch, set_os):
     set_os("linux")
     monkeypatch.setattr(bld, "VERSION", "4.5.6")
-    monkeypatch.setattr(bld.os, "geteuid", lambda: 1000, raising=False)
-    monkeypatch.setattr(bld, "_linux_is_arch", lambda: True)
-    monkeypatch.setattr(bld, "_arch_package_arch", lambda: "x86_64")
-    monkeypatch.setattr(bld.shutil, "which", lambda name: "/usr/bin/makepkg" if name == "makepkg" else None)
-    arch = tmp_path / "packaging" / "arch"
-    arch.mkdir(parents=True)
-    (arch / "PKGBUILD").write_bytes(b"pkgname=mycelian\r\npkgver=0.0.1\r\narch=('any')\r\n")
-    (arch / "mycelian.install").write_bytes(b"post_install() {\r\n}\r\n")
-    (arch / "mycelian.sh").write_bytes(b"#!/bin/sh\n")
-    (arch / "payload" / "stale").mkdir(parents=True)
     (tmp_path / "Mycelian").write_bytes(b"app")
     (tmp_path / "runtime").mkdir()
     (tmp_path / "runtime" / "libpython3.14.so").write_bytes(b"lib")
     (tmp_path / "merge_template_configs").write_bytes(b"helper")
     staged = []
+    payload = types.SimpleNamespace(stage_install_payload=lambda dest, root: staged.append((dest, root)))
+    monkeypatch.setattr(bld, "_load_payload_module", lambda: payload)
+    folder = tmp_path / "payload"
+    folder.mkdir()
 
-    def stage(dest, project_root):
-        staged.append((dest, project_root))
-        dest.mkdir(parents=True)
-        (dest / "templates").mkdir()
+    def build_packages(project, version, work, output, stage, say):
+        assert (project, version) == (tmp_path, "4.5.6")
+        assert work == tmp_path / "builds" / "linux-packages" and output == tmp_path / "Installers"
+        stage(folder)
+        return ["made"]
 
-    monkeypatch.setattr(bld, "_load_payload_module", lambda: types.SimpleNamespace(stage_install_payload=stage))
-    return types.SimpleNamespace(root=tmp_path, arch=arch, staged=staged)
-
-
-def test_build_arch_package_success(arch_env, run, messages):
-    out = arch_env.root / "Output"
-
-    def makepkg(cmd, kwargs):
-        older = out / "mycelian-4.5.6-1-x86_64.pkg.tar.xz"
-        newer = out / "mycelian-4.5.6-2-x86_64.pkg.tar.zst"
-        older.write_bytes(b"")
-        newer.write_bytes(b"")
-        os.utime(older, (1, 1))
-        os.utime(newer, (2, 2))
-
-    run.on(["/usr/bin/makepkg"], effect=makepkg)
-    result = bld.build_arch_package(arch_env.root)
-    assert result == out / "mycelian-4.5.6-2-x86_64.pkg.tar.zst"
-    assert (arch_env.arch / "PKGBUILD").read_bytes() == b"pkgname=mycelian\npkgver=4.5.6\narch=('x86_64')\n"
-    assert (arch_env.arch / "mycelian.install").read_bytes() == b"post_install() {\n}\n"
-    payload = arch_env.arch / "payload"
-    assert arch_env.staged == [(payload, arch_env.root)]
-    assert not (payload / "stale").exists()
-    assert (payload / "Mycelian").read_bytes() == b"app"
-    assert (payload / "runtime" / "libpython3.14.so").read_bytes() == b"lib"
-    assert (payload / "merge_template_configs").read_bytes() == b"helper"
-    cmd, kwargs = run.calls[0]
-    assert cmd == ["/usr/bin/makepkg", "-f", "--noconfirm"]
-    assert kwargs["cwd"] == arch_env.arch and kwargs["env"]["PKGDEST"] == str(out)
-    assert "PKGDEST" not in os.environ
-    assert _texts(messages) == ["Running makepkg"]
-
-
-def test_build_arch_package_as_root(arch_env, monkeypatch):
-    monkeypatch.setattr(bld.os, "geteuid", lambda: 0, raising=False)
-    with pytest.raises(RuntimeError, match="cannot be run as root"):
-        bld.build_arch_package(arch_env.root)
-
-
-def test_build_arch_package_without_geteuid(arch_env, monkeypatch, run):
-    monkeypatch.delattr(bld.os, "geteuid", raising=False)
-    run.on(["/usr/bin/makepkg"], returncode=1)
-    with pytest.raises(RuntimeError, match="makepkg failed with exit code 1"):
-        bld.build_arch_package(arch_env.root)
-
-
-def test_build_arch_package_not_arch(arch_env, monkeypatch):
-    monkeypatch.setattr(bld, "_linux_is_arch", lambda: False)
-    with pytest.raises(RuntimeError, match="does not look like Arch"):
-        bld.build_arch_package(arch_env.root)
-
-
-def test_build_arch_package_without_makepkg(arch_env, monkeypatch):
-    monkeypatch.setattr(bld.shutil, "which", lambda name: None)
-    with pytest.raises(RuntimeError, match="makepkg was not found"):
-        bld.build_arch_package(arch_env.root)
-
-
-def test_build_arch_package_no_output(arch_env, run):
-    run.on(["/usr/bin/makepkg"])
-    with pytest.raises(FileNotFoundError, match="no package was found"):
-        bld.build_arch_package(arch_env.root)
-
-
-def test_build_arch_package_no_existing_payload(arch_env, run):
-    import shutil
-
-    shutil.rmtree(arch_env.arch / "payload")
-    run.on(["/usr/bin/makepkg"], effect=lambda c, k: (arch_env.root / "Output" / "mycelian-4.5.6-1-any.pkg.tar.zst").write_bytes(b""))
-    assert bld.build_arch_package(arch_env.root).name == "mycelian-4.5.6-1-any.pkg.tar.zst"
+    monkeypatch.setattr(
+        bld, "_load_linux_packages_module", lambda: types.SimpleNamespace(build_packages=build_packages)
+    )
+    assert bld.build_linux_packages(tmp_path) == ["made"]
+    assert staged == [(folder, tmp_path)]
+    assert (folder / "Mycelian").read_bytes() == b"app"
+    assert (folder / "runtime" / "libpython3.14.so").read_bytes() == b"lib"
+    assert (folder / "merge_template_configs").read_bytes() == b"helper"
 
 
 # --------------------------------------------------------------------------- macOS pkg
@@ -950,7 +855,7 @@ def test_build_macos_pkg_success(mac_env, run, messages):
 
     run.on(["/usr/bin/pkgbuild"], effect=pkgbuild).on(["/usr/bin/productbuild"], effect=productbuild)
     installer = bld.build_macos_pkg(root)
-    assert installer == root / "Output" / "Mycelian-7.7.7.pkg"
+    assert installer == root / "Installers" / "Mycelian-7.7.7.pkg"
     assert seen["files"] == ["Mycelian", "merge_template_configs", "templates"]
     assert seen["postinstall"][0] == b"#!/bin/sh\nexit 0\n"
     if POSIX_MODES:
@@ -995,21 +900,22 @@ def test_build_macos_pkg_productbuild_fails(mac_env, run):
         bld.build_macos_pkg(mac_env.root)
 
 
-# --------------------------------------------------------------------------- build_installer / args
+# --------------------------------------------------------------------------- build_installers / args
 
 
-@pytest.mark.parametrize("os_name,func", [("windows", "build_inno_setup"), ("linux", "build_arch_package"), ("macos", "build_macos_pkg")])
-def test_build_installer_dispatch(tmp_path, set_os, monkeypatch, os_name, func):
+@pytest.mark.parametrize("os_name,func", [("windows", "build_inno_setup"), ("linux", "build_linux_packages"), ("macos", "build_macos_pkg")])
+def test_build_installers_dispatch(tmp_path, set_os, monkeypatch, os_name, func):
     set_os(os_name)
-    for name in ("build_inno_setup", "build_arch_package", "build_macos_pkg"):
+    for name in ("build_inno_setup", "build_macos_pkg"):
         monkeypatch.setattr(bld, name, lambda root, name=name: (name, root))
-    assert bld.build_installer(tmp_path) == (func, tmp_path)
+    monkeypatch.setattr(bld, "build_linux_packages", lambda root: [("build_linux_packages", root)])
+    assert bld.build_installers(tmp_path) == [(func, tmp_path)]
 
 
-def test_build_installer_unknown_os(tmp_path, set_os):
+def test_build_installers_unknown_os(tmp_path, set_os):
     set_os("plan9")
     with pytest.raises(RuntimeError, match="No installer is configured for plan9"):
-        bld.build_installer(tmp_path)
+        bld.build_installers(tmp_path)
 
 
 def test_parse_args_skip_installer():
@@ -1060,7 +966,7 @@ def main_env(tmp_path, monkeypatch, set_os, messages, run):
     step("copy_binaries_to_project_root", (tmp_path / "Mycelian", tmp_path / "merge_template_configs"))
     step("publish_packaged_release", tmp_path / "packaged" / "manifest.json")
     step("post_build_tasks")
-    step("build_installer", tmp_path / "Output" / "pkg")
+    step("build_installers", [tmp_path / "Installers" / "pkg"])
     monkeypatch.setattr(bld.progress, "next_step", lambda m: order.append(("step", m)))
     monkeypatch.setattr(bld.progress, "summary", lambda: order.append("summary"))
     monkeypatch.setattr(bld.progress, "total_steps", bld.progress.total_steps)
@@ -1079,14 +985,14 @@ def test_main_full_build(main_env, messages, capsys):
     assert calls == [
         "ensure_dependencies", "clean_build", "update_version_across_files", "apply_forced_template_settings",
         "build_streamdeck_plugin", "build_executable", "build_merge_helper", "copy_binaries_to_project_root",
-        "publish_packaged_release", "post_build_tasks", "build_installer",
+        "publish_packaged_release", "post_build_tasks", "build_installers",
         "clear_forced_template_settings",  # only once everything else worked
         "summary",
     ]
     steps = [m for o in main_env.order if isinstance(o, tuple) for m in o[1:]]
     assert steps[-1] == "Building installer"
     assert "Checking dependencies" in steps and "Copying binaries into the project folder" in steps
-    assert f"Installer: {main_env.root / 'Output' / 'pkg'}" in _texts(messages)
+    assert f"Installer: {main_env.root / 'Installers' / 'pkg'}" in _texts(messages)
     assert "Cleaned up 1 temporary files" in _texts(messages)
     assert not (main_env.root / "pyi_rth_dll_fix.py").exists()
     out = capsys.readouterr().out
@@ -1097,7 +1003,7 @@ def test_main_full_build(main_env, messages, capsys):
 def test_main_skip_installer(main_env, monkeypatch, messages):
     monkeypatch.setattr(sys, "argv", ["build.py", "--local", "--skip-tests", "--skip-installer"])
     bld.main()
-    assert "build_installer" not in main_env.order
+    assert "build_installers" not in main_env.order
     assert "Installer skipped (--skip-installer)" in _texts(messages)
     assert "summary" in main_env.order
     assert "Building installer" not in [m for o in main_env.order if isinstance(o, tuple) for m in o[1:]]
@@ -1115,7 +1021,7 @@ def test_main_bad_forced_setting_stops_the_build(main_env, monkeypatch, messages
 
 
 def test_main_failed_installer_keeps_forced_settings(main_env, monkeypatch, messages):
-    monkeypatch.setattr(bld, "build_installer", lambda root: (_ for _ in ()).throw(RuntimeError("iscc")))
+    monkeypatch.setattr(bld, "build_installers", lambda root: (_ for _ in ()).throw(RuntimeError("iscc")))
     with pytest.raises(SystemExit):
         bld.main()
     assert "clear_forced_template_settings" not in main_env.order
@@ -1199,11 +1105,11 @@ def test_main_keyboard_interrupt(main_env, monkeypatch, messages):
 
 def test_main_unexpected_error(main_env, monkeypatch, messages, capsys):
     (main_env.root / "pyi_rth_a.py").write_text("")
-    monkeypatch.setattr(bld, "build_installer", lambda root: (_ for _ in ()).throw(RuntimeError("makepkg exploded")))
+    monkeypatch.setattr(bld, "build_installers", lambda root: (_ for _ in ()).throw(RuntimeError("nfpm exploded")))
     with pytest.raises(SystemExit) as exc:
         bld.main()
     assert exc.value.code == 1
-    assert _texts(messages, "error") == ["Build failed: makepkg exploded"]
+    assert _texts(messages, "error") == ["Build failed: nfpm exploded"]
     assert "Traceback" in capsys.readouterr().err
     # finally block still cleans the runtime hooks
     assert not (main_env.root / "pyi_rth_a.py").exists()

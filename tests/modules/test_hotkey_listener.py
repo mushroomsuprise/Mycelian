@@ -317,7 +317,9 @@ def test_run_listener_falls_back_to_keyboard(monkeypatch):
     assert calls == ["keyboard"]
 
 
-def test_run_listener_without_libraries(monkeypatch, notes):
+@pytest.mark.parametrize("wayland,advice", [(False, "Reinstall Mycelian"), (True, "Stream Deck")])
+def test_run_listener_without_libraries(monkeypatch, notes, wayland, advice):
+    monkeypatch.setattr(hl, "_is_wayland_session", lambda: wayland)
     monkeypatch.setitem(sys.modules, "pynput", None)
     monkeypatch.setitem(sys.modules, "keyboard", None)
     lis = hl.HotkeyListener()
@@ -325,6 +327,7 @@ def test_run_listener_without_libraries(monkeypatch, notes):
     lis._run_listener()
     assert lis._unavailable[0] == "unavailable"
     assert notes[0][1]["title"] == "Hotkeys aren't available"
+    assert advice in lis._unavailable[3]
 
 
 def test_run_listener_crash_reported(monkeypatch, notes):
@@ -410,6 +413,39 @@ def test_pynput_loop_rebuilds_when_woken_dirty(monkeypatch):
     lis._wake = ScriptedWake([change, lambda: setattr(lis, "is_running", False)])
     lis._run_pynput_listener()
     assert [h.keys for h in lis._pynput_hotkeys] == [["Key.f3"]]
+
+
+@pytest.mark.parametrize("combo,pressed", [
+    ("f8", ["f8"]),
+    ("ctrl+shift+f9", ["ctrl_l", "shift_r", "f9"]),
+    ("ctrl+space", ["ctrl_r", "space"]),
+    ("alt+left", ["alt_l", "left"]),
+    ("enter", ["enter"]),
+    ("ctrl+k", ["ctrl_l", "k"]),
+    ("ctrl+shift+1", ["ctrl_l", "shift", "!"]),
+])
+def test_hotkeys_fire_with_the_real_keyboard_library(monkeypatch, combo, pressed):
+    """The stand-ins above can't show how pynput really reports keys: special keys never matched."""
+    try:
+        from pynput import keyboard
+    except Exception as e:  # Linux without a screen
+        pytest.skip(f"pynput needs a desktop: {e}")
+    lis = hl.HotkeyListener()
+    lis.is_running = True
+    lis._wake = ScriptedWake([lambda: setattr(lis, "is_running", False)])
+    fired = []
+    lis._on_hotkey_pressed = fired.append
+    keys = [getattr(keyboard.Key, k, None) or keyboard.KeyCode.from_char(k) for k in pressed]
+
+    def play(listener):
+        for key in keys:
+            listener.on_press(key, False)
+
+    monkeypatch.setattr(keyboard.Listener, "start", play)
+    monkeypatch.setattr(keyboard.Listener, "stop", lambda self: None)
+    lis.hotkey_mappings = {combo: ["c1"], "ctrl+f7": ["other"]}
+    lis._run_pynput_listener()
+    assert fired == [combo]
 
 
 def test_pynput_canonical_keeps_char_when_keycode_fails(monkeypatch):

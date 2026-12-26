@@ -1055,6 +1055,8 @@ class _FilePicker:
         if window is not None:
             try:
                 paths = await window.create_file_dialog(
+                    # Linux opens in Mycelian's own folder unless told otherwise.
+                    directory=str(Path.home()) if sys.platform.startswith("linux") else "",
                     allow_multiple=True, file_types=_dialog_file_types(self.cfg.extensions)
                 )
             except Exception:

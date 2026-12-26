@@ -34,7 +34,11 @@ import time
 from pathlib import Path
 
 from modules.app_startup import is_spawn_child
+from modules.linux_env import prepare as prepare_linux
 from modules.ssl_certs import ensure_ssl_certificates
+
+# Before anything can start another program.
+prepare_linux()
 
 # Frozen spawn children (webview, tray) run this file as __main__ until
 # freeze_support() diverts them; dev children are already renamed by spawn.

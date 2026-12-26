@@ -1316,7 +1316,9 @@ def _sanitized_env() -> dict:
     process exits, so the restart then fails to load python314.dll.
     ``PYINSTALLER_RESET_ENVIRONMENT`` makes the bootloader start clean.
     """
-    env = os.environ.copy()
+    from .linux_env import system_env
+
+    env = system_env()
     for name in _PYINSTALLER_ENV_VARS:
         env.pop(name, None)
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"

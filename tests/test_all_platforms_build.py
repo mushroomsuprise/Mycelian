@@ -80,7 +80,9 @@ def test_only_build_inputs_are_sent_and_ignored_files_never_are(project):
     put(project, "templates/private.html")
     put(project, "templates/used.html")
     put(project, "tests/test_a.py", b"edited\n")
-    put(project, "packaging/arch/mycelian.pkg.tar.zst")
+    put(project, "packaging/linux/mycelian.pkg.tar.zst")
+    put(project, "packaging/linux/install.sh")
+    put(project, "packaging/linux/mycelian.desktop")
     put(project, "packaging/helper.py")
     put(project, remote.WORKFLOW)
     put(project, "Mycelian.iss")
@@ -88,7 +90,7 @@ def test_only_build_inputs_are_sent_and_ignored_files_never_are(project):
     base = remote.public_base(project, "main")
     assert remote.files_to_send(project, base, ["templates/used.html", "templates/chat.html"]) == sorted([
         "modules/a.py", "modules/gone.py", "modules/new.py", "templates/used.html", "packaging/helper.py",
-        remote.WORKFLOW, "Mycelian.iss",
+        "packaging/linux/install.sh", "packaging/linux/mycelian.desktop", remote.WORKFLOW, "Mycelian.iss",
     ])
 
 
@@ -348,14 +350,14 @@ def test_wait_gives_up_when_actions_never_start():
 # --------------------------------------------------------------------------- results
 
 
-def _job_archive(tmp_path, monkeypatch, os_name, files, version="1", installer=None):
+def _job_archive(tmp_path, monkeypatch, os_name, files, version="1", installers=()):
     """Run the build machine's side for real and wrap it the way GitHub does."""
     root = tmp_path / f"job-{os_name}"
     for name, data in files.items():
         put(root, f"packaged/{os_name}/{name}", data)
     monkeypatch.setattr(bld, "CURRENT_OS", os_name)
     entries, notes = bld.release_binary_entries(root)
-    made = put(root, f"Output/{installer}", b"setup") if installer else None
+    made = [put(root, f"Installers/{name}", b"setup") for name in installers]
     archive = remote.pack_job_result(root, os_name, version, entries, made, notes)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as bundle:
@@ -368,13 +370,13 @@ def test_results_replace_packaged_and_reach_output(tmp_path, monkeypatch):
     put(root, "packaged/windows/stale.dll")
     put(root, "packaged/linux/Mycelian", b"kept")
     data, entries = _job_archive(
-        tmp_path, monkeypatch, "windows", {"Mycelian.exe": b"exe", "runtime/a.dll": b"dll"}, installer="Mycelian v1.exe"
+        tmp_path, monkeypatch, "windows", {"Mycelian.exe": b"exe", "runtime/a.dll": b"dll"}, installers=["Mycelian v1.exe"]
     )
     github = FakeGitHub([], {"mycelian-windows": data})
     results = remote.collect(root, github, _state(platforms=["windows"], run_id=7), lambda m: None)
     assert (root / "packaged/windows/stale.dll").exists()  # nothing changes until it is all checked
-    (root / "Output").mkdir()
-    assert remote.install_results(root, results, root / "Output") == [root / "Output" / "Mycelian v1.exe"]
+    (root / "Installers").mkdir()
+    assert remote.install_results(root, results, root / "Installers") == [root / "Installers" / "Mycelian v1.exe"]
     assert (root / "packaged/windows/runtime/a.dll").read_bytes() == b"dll"
     assert not (root / "packaged/windows/stale.dll").exists()
     assert (root / "packaged/linux/Mycelian").read_bytes() == b"kept"
@@ -414,7 +416,7 @@ def test_wrong_version_damage_and_expiry_are_refused(tmp_path, monkeypatch):
         remote.collect(tmp_path / "w", FakeGitHub([], {"mycelian-linux": data}), state, lambda m: None)
 
 
-@pytest.mark.parametrize("name", ["../evil", "packaged/linux/../../evil", "packaged/macos/x", "Output/a/b", "/etc/x"])
+@pytest.mark.parametrize("name", ["../evil", "packaged/linux/../../evil", "packaged/macos/x", "Installers/a/b", "/etc/x"])
 def test_files_outside_the_expected_places_are_refused(tmp_path, name):
     packed = io.BytesIO()
     with tarfile.open(fileobj=packed, mode="w:gz") as tar:
@@ -437,11 +439,11 @@ def test_packed_file_arrives_and_is_checked_as_stored(tmp_path, monkeypatch):
 
 def test_linux_over_the_github_limit_still_ships_its_package(tmp_path, monkeypatch):
     monkeypatch.setattr(bld, "GITHUB_MAX_FILE_BYTES", 3)
-    data, entries = _job_archive(tmp_path, monkeypatch, "linux", {"Mycelian": b"big elf"}, installer="m.pkg.tar.zst")
+    data, entries = _job_archive(tmp_path, monkeypatch, "linux", {"Mycelian": b"big elf"}, installers=["m.deb", "m.pkg.tar.zst"])
     assert entries == []
     result = remote.collect(tmp_path / "w", FakeGitHub([], {"mycelian-linux": data}),
                             _state(platforms=["linux"], run_id=7), lambda m: None)[0]
-    assert result.installer == "m.pkg.tar.zst" and "no in-app updates" in result.notes[0]
+    assert result.installers == ["m.deb", "m.pkg.tar.zst"] and "no in-app updates" in result.notes[0]
     assert not (result.folder / "packaged").exists()
 
     monkeypatch.setattr(bld, "CURRENT_OS", "windows")
@@ -473,7 +475,7 @@ def all_env(project, tmp_path, monkeypatch):
     monkeypatch.setattr(remote, "find_token", lambda root, repo: "t")
     monkeypatch.setattr(remote.time, "sleep", lambda s: None)
     archives = {
-        f"mycelian-{name}": _job_archive(tmp_path, monkeypatch, name, files, installer=f"setup-{name}")[0]
+        f"mycelian-{name}": _job_archive(tmp_path, monkeypatch, name, files, installers=[f"setup-{name}"])[0]
         for name, files in {
             "windows": {"Mycelian.exe": b"exe"},
             "macos": {"Mycelian.app/Contents/MacOS/Mycelian": b"macho"},
@@ -501,7 +503,7 @@ def test_one_run_builds_every_platform_from_any_os(all_env, monkeypatch, host):
         ("macos", "packaged/macos/Mycelian.app/Contents/MacOS/Mycelian"),
         ("windows", "packaged/windows/Mycelian.exe"),
     ]
-    assert sorted(p.name for p in (all_env.root / "Output").iterdir()) == ["setup-linux", "setup-macos", "setup-windows"]
+    assert sorted(p.name for p in (all_env.root / "Installers").glob("setup-*")) == ["setup-linux", "setup-macos", "setup-windows"]
     assert all_env.order == ["tests", "stamp", "plugin", "cleared"]
     assert git(all_env.root.parent / "origin.git", "branch", "--format=%(refname:short)").split() == ["main"]
     assert not (all_env.root / remote.WORK_DIR).exists()
@@ -573,7 +575,7 @@ def test_ci_job_packs_its_platform(tmp_path, monkeypatch, os_name, script, has_i
     monkeypatch.setattr(
         bld, "copy_binaries_to_project_root", lambda root, dist: (root / bld.app_binary_name(os_name), None)
     )
-    monkeypatch.setattr(bld, "build_installer", lambda root: put(root, "Output/setup", b"setup"))
+    monkeypatch.setattr(bld, "build_installers", lambda root: [put(root, "Installers/setup", b"setup")])
     monkeypatch.setattr(bld, "run_test_gate", lambda *a: pytest.fail("tests run once, on the starting computer"))
     monkeypatch.setattr(bld.progress, "total_steps", bld.progress.total_steps)
     monkeypatch.setattr(sys, "argv", ["build.py", "--ci-job", "--layout", "onefile"])
@@ -583,7 +585,7 @@ def test_ci_job_packs_its_platform(tmp_path, monkeypatch, os_name, script, has_i
         names = tar.getnames()
         result = json.load(tar.extractfile("result.json"))
     assert f"packaged/{os_name}/{app}" in names
-    assert ("Output/setup" in names) is has_installer
+    assert ("Installers/setup" in names) is has_installer
     assert bool(result["notes"]) is not has_installer
     assert result["version"] == bld.VERSION
 

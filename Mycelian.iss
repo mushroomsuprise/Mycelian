@@ -19,6 +19,7 @@ DefaultDirName=C:\{#MyAppName}
 DisableDirPage=no
 ChangesAssociations=yes
 DisableProgramGroupPage=no
+OutputDir=Installers
 OutputBaseFilename=Mycelian v{#MyAppVersion}
 Compression=lzma
 SolidCompression=yes

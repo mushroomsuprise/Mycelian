@@ -10,7 +10,7 @@ PyInstaller (like every other Python packager) only builds for the OS it runs on
    checked-out branch, the index and the working files are not touched.
 2. Pushing that branch starts ``.github/workflows/build-platforms.yml``, which runs
    ``build.py --ci-job`` on Windows, macOS and Linux at the same time.
-3. Each job hands back one archive: ``packaged/<os>/`` for the updater, the installer, and
+3. Each job hands back one archive: ``packaged/<os>/`` for the updater, the installers, and
    ``result.json`` with the updater's file list. The list is made on the platform itself
    because Windows can't store execute bits or links.
 4. The archives are checked, unpacked into the project, and the branch is deleted.
@@ -40,6 +40,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence
 PLATFORMS = ("windows", "macos", "linux")
 WORKFLOW = ".github/workflows/build-platforms.yml"
 INNO_SCRIPT = "Mycelian.iss"
+INSTALLER_DIR = "Installers"
 REMOTE = "origin"
 BRANCH_PREFIX = "mycelian-build/"
 ARTIFACT_PREFIX = "mycelian-"
@@ -54,11 +55,13 @@ RUN_TIMEOUT = 3 * 60 * 60
 REQUEST_TRIES = 8
 
 # Not needed to build, and most of the project's size.
-NOT_SENT = ("build", "builds", "logs", "Output", "packaged", "runtime", "streamdeck-plugin", "tests")
+NOT_SENT = (
+    "build", "builds", "logs", "Output", INSTALLER_DIR, "packaged", "runtime", "streamdeck-plugin", "tests",
+)
 # Files build.py itself changes on every release, so they need no confirmation.
 STAMPED = frozenset({
     "build.py", "pyproject.toml", "uv.lock", "modules/database_init.py",
-    "modules/release_info.py", "packaging/forced_settings.json",
+    "modules/release_info.py", "packaging/forced_settings.json", INNO_SCRIPT,
 })
 # "name 2.ext": copies left behind by cloud folder sync.
 _SYNC_COPY_RE = re.compile(r" \d+(\.[^/]*)?$")
@@ -86,7 +89,7 @@ class PlatformResult:
     os_name: str
     folder: Path
     entries: List[dict] = field(default_factory=list)
-    installer: Optional[str] = None
+    installers: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
 
 
@@ -170,7 +173,7 @@ def _used_by_build(path: str) -> bool:
         return path.endswith(".py")
     if parts[0] == "modules":
         return True
-    return parts[0] == "packaging" and len(parts) == 2
+    return parts[0] == "packaging" and (len(parts) == 2 or path.endswith((".sh", ".desktop", ".xml")))
 
 
 def push_snapshot(
@@ -446,7 +449,7 @@ def _os_path(path: Path) -> Path:
 
 
 def pack_job_result(
-    root: Path, os_name: str, version: str, entries: List[dict], installer: Optional[Path], notes: List[str]
+    root: Path, os_name: str, version: str, entries: List[dict], installers: Sequence[Path], notes: List[str]
 ) -> Path:
     """Runs on the build machine: put everything build.py needs back into one archive."""
     job_dir = root / JOB_DIR
@@ -457,7 +460,7 @@ def pack_job_result(
             {
                 "os": os_name,
                 "version": version,
-                "installer": installer.name if installer else None,
+                "installers": [installer.name for installer in installers],
                 "entries": entries,
                 "notes": notes,
             },
@@ -471,8 +474,8 @@ def pack_job_result(
         for entry in entries:
             if entry["action"] != "symlink":  # the updater makes links from the list
                 tar.add(root / entry["path"], entry["path"], recursive=False)
-        if installer:
-            tar.add(installer, f"Output/{installer.name}")
+        for installer in installers:
+            tar.add(installer, f"{INSTALLER_DIR}/{installer.name}")
     return archive
 
 
@@ -491,7 +494,7 @@ def unpack_job_result(archive_zip: Path, dest: Path, os_name: str, version: str)
             expected = (
                 member.name == "result.json"
                 or parts[:2] == ("packaged", os_name)
-                or (len(parts) == 2 and parts[0] == "Output")
+                or (len(parts) == 2 and parts[0] == INSTALLER_DIR)
             )
             if not member.isfile() or not expected or ".." in parts or "\\" in member.name:
                 raise RemoteBuildError(f"Unexpected file in the {os_name} build: {member.name}")
@@ -506,7 +509,7 @@ def unpack_job_result(archive_zip: Path, dest: Path, os_name: str, version: str)
         raise RemoteBuildError(
             f"The {os_name} build is {data['os']} {data['version']}, but build.py says {version}."
         )
-    result = PlatformResult(os_name, dest, data["entries"], data["installer"], data["notes"])
+    result = PlatformResult(os_name, dest, data["entries"], data["installers"], data["notes"])
     for entry in result.entries:
         if entry["action"] == "symlink":
             continue
@@ -516,13 +519,14 @@ def unpack_job_result(archive_zip: Path, dest: Path, os_name: str, version: str)
             raise RemoteBuildError(f"The {os_name} build arrived damaged: {entry['path']}")
         if entry.get("exec") and os.name != "nt":
             path.chmod(0o755)
-    if result.installer and not (dest / "Output" / result.installer).is_file():
-        raise RemoteBuildError(f"The {os_name} installer is missing from the build")
+    for installer in result.installers:
+        if not (dest / INSTALLER_DIR / installer).is_file():
+            raise RemoteBuildError(f"An installer is missing from the {os_name} build: {installer}")
     return result
 
 
 def install_results(root: Path, results: Sequence[PlatformResult], output_dir: Path) -> List[Path]:
-    """Move checked results into ``packaged/`` and ``Output/``; returns the installers."""
+    """Move checked results into ``packaged/`` and ``Installers/``; returns the installers."""
     installers = []
     for result in results:
         target = root / "packaged" / result.os_name
@@ -532,10 +536,9 @@ def install_results(root: Path, results: Sequence[PlatformResult], output_dir: P
         if built.is_dir():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(_os_path(built)), str(_os_path(target)))
-        if result.installer:
-            installer = output_dir / result.installer
-            os.replace(result.folder / "Output" / result.installer, installer)
-            installers.append(installer)
+        for name in result.installers:
+            os.replace(result.folder / INSTALLER_DIR / name, output_dir / name)
+            installers.append(output_dir / name)
     return installers
 
 

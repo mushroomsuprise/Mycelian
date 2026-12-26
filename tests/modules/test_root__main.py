@@ -837,7 +837,7 @@ def test_startup_progress_callback_updates_splash(startup):
 
 def test_startup_splash_closes_after_delay(startup, monkeypatch):
     startup.run_main()
-    splash = [t for t in FakeThread.created if t.name != "NiceGUIImport"]
+    splash = [t for t in FakeThread.created if getattr(t.target, "__name__", "") == "close_splash"]
     assert len(splash) == 1 and splash[0].daemon is True and splash[0].started
     assert startup.mod("modules.mainuiwindow").close_splash_screen.calls == []
     sleeps = []

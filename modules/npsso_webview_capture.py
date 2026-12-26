@@ -163,6 +163,10 @@ def main() -> int:
     import webview
     from webview.menu import Menu, MenuAction
 
+    from modules.linux_webview import install as install_linux_webview
+
+    install_linux_webview()
+
     window: webview.Window
     state: dict = {
         "fetching": False,

@@ -51,7 +51,7 @@ def _families_from_paths(paths: List[Path]) -> Set[str]:
 def _families_fc_list() -> Set[str]:
     try:
         out = subprocess.run(
-            ["fc-list", ":family"],
+            ["fc-list", ":", "family"],
             capture_output=True,
             text=True,
             timeout=8,
@@ -96,10 +96,10 @@ def get_available_font_families(*, refresh: bool = False) -> List[str]:
     if _cached_families is not None and not refresh:
         return list(_cached_families)
 
-    families: Set[str] = set()
-    families |= _families_from_paths(_font_directories())
-    if platform.system() == "Linux":
-        families |= _families_fc_list()
+    # fontconfig knows the real names; file names are only a guess at them.
+    families = _families_fc_list() if platform.system() == "Linux" else set()
+    if not families:
+        families = _families_from_paths(_font_directories())
 
     sorted_names = sorted(families, key=lambda s: s.lower())
     _cached_families = [SYSTEM_DEFAULT_LABEL] + sorted_names
