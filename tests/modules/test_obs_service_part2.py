@@ -305,7 +305,8 @@ def test_enqueue_refresh_mycelian_browser_sources():
     marker = done_future("queued")
     csvc = connected_svc(marker)
     assert csvc.enqueue_refresh_mycelian_browser_sources(5000, [" alerts ", "", "chat"]) is marker
-    assert csvc.seen == [("__refresh_mycelian_browser_sources__", {"port": 5000, "template_routes": ["alerts", "chat"]})]
+    assert csvc.seen == [("__refresh_mycelian_browser_sources__", {
+        "port": 5000, "template_routes": ["alerts", "chat"], "status": None, "pressed": None})]
 
 
 # --------------------------------------------------------------------------- press refresh + create input
@@ -917,3 +918,59 @@ def test_health_stats_round():
     out = svc._health_stats_locked()
     assert out["stats"] == {"cpuUsage": 5} and out["replay_buffer"] is None and out["virtual_cam"] is True
     assert out["scene"] == "Main" and out["stream"] == {} and out["record"] == {}
+
+
+# --- refresh only the sources whose page isn't connected
+
+
+class _RefreshClient:
+    def __init__(self, sources):
+        self.sources = sources  # name -> (settings, showing)
+        self.pressed = []
+
+    def get_input_list(self, kind=None):
+        return {"inputs": [{"inputName": n, "inputKind": "browser_source"} for n in self.sources]}
+
+    def get_input_settings(self, name):
+        return {"inputSettings": self.sources[name][0]}
+
+    def get_source_active(self, name):
+        showing = self.sources[name][1]
+        if showing is None:
+            raise RuntimeError("no such source")
+        return {"videoShowing": showing}
+
+    def press_input_properties_button(self, name, prop):
+        self.pressed.append((name, prop))
+
+
+def test_refresh_only_sources_that_are_not_connected(monkeypatch):
+    monkeypatch.setattr(obs, "_BROWSER_REFRESH_STAGGER_SEC", 0)
+    base = "http://127.0.0.1:5000/"
+    client = _RefreshClient({
+        "ok": ({"url": base + "alerts"}, True),
+        "dead": ({"url": base + "Chat"}, True),
+        "pair 1": ({"url": base + "title"}, True),
+        "pair 2": ({"url": base + "title"}, True),
+        "hidden": ({"url": base + "poll", "shutdown": True}, False),
+        "shown": ({"url": base + "roulette", "shutdown": True}, True),
+        "unknown": ({"url": base + "counter", "shutdown": True}, None),
+        "other": ({"url": "https://example.com/chat"}, True),
+    })
+    svc = obs.ObsServiceImpl()
+    svc._req_client = client
+    routes = ["alerts", "chat", "title", "poll", "roulette", "counter"]
+    status = {"alerts": {"open": 1, "served": 0}, "title": {"open": 1, "served": 0}}
+    pressed: dict = {}
+    result = svc._refresh_mycelian_browser_sources_locked(5000, routes, lambda: status, pressed)
+    assert result["refreshed"] == ["dead", "pair 1", "pair 2", "shown", "unknown"]
+    assert {prop for _, prop in client.pressed} == {"refreshnocache"}
+
+    # Next round: chat loaded but has no socket, title is complete, the rest still never loaded.
+    status.update({"chat": {"open": 0, "served": pressed["chat"]}, "title": {"open": 2, "served": 0}})
+    result = svc._refresh_mycelian_browser_sources_locked(5000, routes, lambda: status, pressed)
+    assert result["refreshed"] == ["shown", "unknown"]
+
+
+def test_connection_session_starts_at_zero():
+    assert obs.ObsServiceImpl().connection_session() == 0

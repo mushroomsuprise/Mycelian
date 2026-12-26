@@ -185,9 +185,27 @@
   <li>When you quit OBS while Mycelian is running, Mycelian points <strong>only its own</strong> docks at a small local page that says <em>"Waiting for Mycelian…"</em>. The next time OBS starts first, the dock waits and then loads instead of failing. Docks for Twitch, StreamElements and other sites are left alone.</li>
 </ul>
 
-<h2>Refreshing sources after a late start</h2>
+<h2>You don't need to refresh sources</h2>
 
-<p>If OBS is already open when Mycelian starts, Mycelian's scene sources may have failed to load. With OBS WebSocket connected (<span class="hx-path"><span>Settings</span><span>OBS</span></span>), Mycelian refreshes <strong>its own</strong> scene browser sources once after it connects. Other browser sources (StreamElements, YouTube and so on) are left alone. Docks are not covered; see above.</p>
+<p>Start OBS and Mycelian in any order. Mycelian keeps its own sources connected and current:</p>
+<div class="hx-table-wrap"><table>
+<thead><tr><th>What happens</th><th>What Mycelian does</th></tr></thead>
+<tbody>
+<tr><td>OBS opened before Mycelian</td><td>Reloads its sources that came up blank, a few seconds after it starts. Needs OBS WebSocket <strong>or</strong> the OBS helper (below)</td></tr>
+<tr><td>Mycelian closes and opens again</td><td>Open sources reconnect by themselves within a few seconds and catch up</td></tr>
+<tr><td>You save a template's settings</td><td>The source shows the change by itself. Several quick changes count as one</td></tr>
+<tr><td>A template file changes, or Mycelian updates</td><td>The source reloads once. If an alert is playing, it waits for the alert to end</td></tr>
+</tbody>
+</table></div>
+<p>Sources from other sites (StreamElements, YouTube and so on) are never touched. Docks work differently; see above.</p>
+
+<h3>OBS helper, if you don't use OBS WebSocket</h3>
+<ol>
+  <li>Open <span class="hx-path"><span>Settings</span><span>OBS</span></span> and click <strong>Install OBS helper</strong>.</li>
+  <li>If OBS is open, close it once while Mycelian is running, then open it again.</li>
+</ol>
+<p>The helper is a small script that OBS runs itself. You can see it in OBS under <strong>Tools → Scripts</strong>. Before Mycelian adds it to your scene collections, it saves a copy of each one. <strong>Remove</strong> on the same page takes it out again.</p>
+<p>If the status stays on <em>Waiting</em> (for example with portable OBS), add it yourself: <strong>Tools → Scripts</strong>, click <strong>+</strong>, and pick the script file shown on the OBS page.</p>
 
 <h2>Troubleshooting</h2>
 
@@ -196,7 +214,7 @@
   <ul>
     <li>Check that Mycelian is running and the <strong>Overlay Server</strong> badge says Running.</li>
     <li>Compare the URL with the one on the About tab.</li>
-    <li>Right-click the source in OBS → <strong>Properties</strong> → <strong>Refresh cache of current page</strong>.</li>
+    <li>If OBS opened before Mycelian, connect OBS WebSocket or install the OBS helper (above). To reload one source right now, right-click it in OBS → <strong>Properties</strong> → <strong>Refresh cache of current page</strong>.</li>
     <li>A blank alerts source is normal until an alert plays. Click <strong>Test Alert</strong> on the Alerts tab.</li>
   </ul>
   <p>More: <a href="help:troubleshooting_alerts">Troubleshooting Alerts</a>.</p>

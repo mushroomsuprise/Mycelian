@@ -242,6 +242,13 @@ class _LoopDriver:
             self.client._live_running = False
 
 
+@pytest.fixture(autouse=True)
+def _no_jitter(monkeypatch):
+    from modules import reconnect
+
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
+
+
 @pytest.fixture
 def discord(monkeypatch):
     from modules import discord_service
@@ -350,6 +357,99 @@ def test_live_loop_hooks_and_errors_are_contained(client, monkeypatch):
     client.start_live_chat_monitoring()
     assert client.youtube_data.live_chat_status == "Error"
     assert driver.sleeps == [yt._LIVE_OFFLINE_BACKOFF_SEC] * 2
+
+
+def _script_discovery(client, monkeypatch, results):
+    """Each result is a chat id, None (no stream) or "error" (YouTube didn't answer)."""
+    found = iter(results)
+
+    def discover():
+        value = next(found)
+        client._oauth_failure = "error" if value == "error" else ""
+        return None if value == "error" else value
+
+    monkeypatch.setattr(client, "_discover_active_live_chat_id", discover)
+
+
+def test_live_loop_outage_isnt_reported_as_a_stream_change(client, monkeypatch, discord):
+    _live_ready(client)
+    client.youtube_data.live_chat_status = "Live"
+    client._live_chat_id = "CHAT1"
+    driver = _LoopDriver(client, 7)
+    monkeypatch.setattr(client, "_live_sleep", driver)
+    polls = iter([None, None, None, yt._LIVE_CHAT_LOST, 1000])
+    monkeypatch.setattr(client, "_poll_live_chat_once", lambda: next(polls))
+    _script_discovery(client, monkeypatch, ["error", "error", "CHAT1"])
+    client.start_live_chat_monitoring()
+    # Delays grow; the stream never "ended" or "started" as far as anyone else is told.
+    assert driver.sleeps == [5.0, 10.0, 20.0, 40.0, 60.0, 60.0, 1.0]
+    assert discord == [] and client.youtube_data.live_chat_status == "Live"
+
+
+def test_live_loop_lost_chat_and_no_stream_means_offline(client, monkeypatch, discord):
+    _live_ready(client)
+    client.youtube_data.live_chat_status = "Live"
+    client._live_chat_id = "CHAT1"
+    monkeypatch.setattr(client, "_live_sleep", _LoopDriver(client, 3))
+    monkeypatch.setattr(client, "_poll_live_chat_once", lambda: yt._LIVE_CHAT_LOST)
+    _script_discovery(client, monkeypatch, [None, None])
+    client.start_live_chat_monitoring()
+    assert discord == [("offline", "youtube")]  # once
+    assert client.youtube_data.live_chat_status == "Offline"
+
+
+def test_live_loop_unreachable_isnt_offline(client, monkeypatch, discord):
+    _live_ready(client)
+    client.youtube_data.live_chat_status = "Offline"
+    monkeypatch.setattr(client, "_live_sleep", _LoopDriver(client, 1))
+    _script_discovery(client, monkeypatch, ["error"])
+    client.start_live_chat_monitoring()
+    assert client.youtube_data.live_chat_status == yt._LIVE_UNREACHABLE and discord == []
+
+
+def test_live_loop_status_recovers_after_an_error(client, monkeypatch, discord):
+    _live_ready(client)
+    client._live_chat_id = "CHAT1"
+    client.youtube_data.live_chat_status = "Token refresh failed"
+    monkeypatch.setattr(client, "_live_sleep", _LoopDriver(client, 1))
+    monkeypatch.setattr(client, "_poll_live_chat_once", lambda: 1000)
+    client.start_live_chat_monitoring()
+    assert client.youtube_data.live_chat_status == "Live"
+
+
+def test_live_sleep_ends_when_the_network_returns(client, monkeypatch):
+    from modules import reconnect
+
+    client._live_running = True
+    naps = []
+
+    def nap(seconds):
+        naps.append(seconds)
+        reconnect.notify_network_restored()
+
+    monkeypatch.setattr(yt.time, "sleep", nap)
+    client._live_sleep(60)
+    assert len(naps) == 1
+
+
+def test_poll_reports_a_lost_chat_and_drops_a_stale_page(client, monkeypatch):
+    client._live_chat_id = "CHAT"
+    client._live_page_token = "old"
+    client._live_bootstrap_done = True
+
+    def failing(reason):
+        def get(_path, _params):
+            client._oauth_failure = reason
+            return None
+        return get
+
+    monkeypatch.setattr(client, "_oauth_get", failing("error"))
+    assert client._poll_live_chat_once() is None and client._live_page_token == "old"
+    monkeypatch.setattr(client, "_oauth_get", failing("bad_page"))
+    assert client._poll_live_chat_once() is None and client._live_page_token is None
+    assert client._live_bootstrap_done is True  # messages sent during the outage still count
+    monkeypatch.setattr(client, "_oauth_get", failing("not_found"))
+    assert client._poll_live_chat_once() is yt._LIVE_CHAT_LOST
 
 
 def test_stop_live_chat_monitoring(client):

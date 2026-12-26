@@ -1821,6 +1821,7 @@ _TEXT_SUFFIXES = {
     ".toml",
     ".ini",
     ".cfg",
+    ".lua",
 }
 
 

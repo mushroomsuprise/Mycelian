@@ -330,6 +330,7 @@ class RunGenerationTests(unittest.TestCase):
             [
                 "_web_engine_heartbeat_loop",
                 "_startup_client_sync_loop",
+                "_overlay_keeper_loop",
                 "_template_control_emit_loop",
             ],
         )

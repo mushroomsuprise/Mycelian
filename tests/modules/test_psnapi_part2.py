@@ -5,10 +5,13 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -379,6 +382,48 @@ def test_connect_other_errors(monkeypatch, exc_cls, isolate):
     assert c.connect() is False
     assert c.psn_data.connection_status == "Authentication Failed" and not c.authenticated
     assert isolate.notes.forbidden == []
+
+
+@pytest.mark.parametrize("exc", [
+    requests.ConnectionError("offline"), requests.Timeout("slow"), psnapi.PSNAWPServerError("down"),
+    psnapi.PSNAWPTooManyRequestsError("slow down"),
+])
+def test_connect_outage_isnt_a_sign_in_problem(monkeypatch, exc, isolate):
+    api = FakeAPI()
+    api.me_exc = exc
+    monkeypatch.setattr(psnapi, "PSNAWP", APIFactory(api))
+    c = psnapi.PSNClient("tok")
+    assert c.connect() is False
+    assert c.psn_data.connection_status == "Disconnected" and not c.is_auth_expired()
+
+
+def test_only_one_connect_at_a_time(monkeypatch, isolate):
+    attempts = []
+
+    def factory(_code):
+        attempts.append(1)
+        time.sleep(0.05)
+        return FakeAPI()
+
+    monkeypatch.setattr(psnapi, "PSNAWP", factory)
+    c = psnapi.PSNClient("tok")
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(c.connect())) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert results == [True] * 3 and attempts == [1]
+
+
+def test_requests_have_a_time_limit():
+    c = psnapi.PSNClient(npsso_code="tok")
+    sent = []
+    builder = SimpleNamespace(session=SimpleNamespace(hooks={}), request=lambda method, **kw: sent.append(kw))
+    c._install_request_hooks(SimpleNamespace(authenticator=SimpleNamespace(request_builder=builder)))
+    builder.request("get", url="u")
+    builder.request("get", url="u", timeout=5)
+    assert [kw["timeout"] for kw in sent] == [psnapi._REQUEST_TIMEOUT, 5]
 
 
 def test_repeated_unexpected_connect_error_logs_one_traceback(monkeypatch, isolate, caplog):

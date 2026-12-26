@@ -39,6 +39,7 @@ import requests
 
 from .dataobjects import YouTubeData, state_manager
 from .hub_safe_lock import HubSafeLock
+from .reconnect import Backoff, network_generation
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,11 @@ YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 _LIVE_OFFLINE_BACKOFF_SEC = 60.0
 _LIVE_CHAT_ERROR_BACKOFF_SEC = 5.0
 _LIVE_CHAT_ENDED = object()
+# YouTube no longer knows this chat. That isn't proof the stream ended, so look it up again.
+_LIVE_CHAT_LOST = object()
+_LIVE_UNREACHABLE = "Can't reach YouTube"
+# After a video check in which no channel answered, try again this soon.
+_VIDEO_RETRY_SEC = 300.0
 _YOUTUBE_VIDEO_PERSIST_FIELDS = (
     "channels",
     "latest_video_id",
@@ -289,6 +295,9 @@ class YouTubeClient:
         self._seen_message_ids: Set[str] = set()
         self._seen_message_id_order: list = []
         self._live_bootstrap_done = False
+        # Why the last _oauth_get returned None: "" (it didn't), "error", "not_found", "bad_page".
+        self._oauth_failure = ""
+        self._video_update_failed = False
 
         # Load existing data from state manager
         self.load_youtube_data()
@@ -1213,6 +1222,7 @@ class YouTubeClient:
                 else:
                     logger.debug("Global latest YouTube video unchanged")
 
+            self._video_update_failed = updated_channels == 0 and not self.is_quota_blocked()
             if updated_channels == 0:
                 logger.warning("Failed to update video data for any channels")
 
@@ -1242,7 +1252,10 @@ class YouTubeClient:
 
                 # Calculate precise sleep time to maintain exact intervals
                 elapsed = time.time() - start_time
-                sleep_time = max(0, self.update_interval - elapsed)
+                interval = self.update_interval
+                if self._video_update_failed:
+                    interval = min(interval, _VIDEO_RETRY_SEC)
+                sleep_time = max(0, interval - elapsed)
                 if sleep_time > 0:
                     self._interruptible_sleep(sleep_time)
                 else:
@@ -1653,6 +1666,9 @@ class YouTubeClient:
                 self.update_field("refresh_token", token_data["refresh_token"])
             state_manager.save_changes()
             return True
+        except requests.RequestException as e:
+            logger.warning("YouTube token refresh couldn't reach Google: %s", e)
+            return False
         except Exception as e:
             logger.error("Error refreshing YouTube access token: %s", e, exc_info=True)
             return False
@@ -1661,7 +1677,10 @@ class YouTubeClient:
         return {"Authorization": f"Bearer {self.youtube_data.access_token}"}
 
     def _oauth_get(self, path: str, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Authenticated GET against YouTube Data API. Handles quota / auth errors."""
+        """Authenticated GET against YouTube Data API. Handles quota / auth errors.
+
+        ``_oauth_failure`` says why when the result is None."""
+        self._oauth_failure = "error"
         if self.is_quota_blocked():
             return None
         if not self.ensure_valid_access_token():
@@ -1698,6 +1717,7 @@ class YouTubeClient:
                         _notify_youtube_quota()
                         return None
                     if "liveChatEnded" in reasons or "liveChatDisabled" in reasons:
+                        self._oauth_failure = ""
                         return {"__live_chat_ended__": True}
                 except Exception:
                     pass
@@ -1713,8 +1733,17 @@ class YouTubeClient:
                     response.status_code,
                     response.text[:300],
                 )
+                if response.status_code == 404:
+                    self._oauth_failure = "not_found"
+                elif response.status_code == 400 and params.get("pageToken"):
+                    self._oauth_failure = "bad_page"
                 return None
-            return response.json()
+            payload = response.json()
+            self._oauth_failure = ""
+            return payload
+        except requests.RequestException as e:
+            logger.warning("YouTube unreachable (%s): %s", path, e)
+            return None
         except Exception as e:
             logger.error("YouTube OAuth GET error (%s): %s", path, e, exc_info=True)
             return None
@@ -1755,6 +1784,9 @@ class YouTubeClient:
             return
         self._live_running = True
         logger.info("Started YouTube live chat monitoring loop")
+        errors = Backoff(_LIVE_CHAT_ERROR_BACKOFF_SEC, _LIVE_OFFLINE_BACKOFF_SEC)
+        # YouTube lost our chat mid-stream; the next lookup says whether the stream is over.
+        lost_while_live = False
         while self._live_running:
             try:
                 if self.is_quota_blocked():
@@ -1769,19 +1801,30 @@ class YouTubeClient:
 
                 if not self._live_chat_id:
                     chat_id = self._discover_active_live_chat_id()
+                    prev_status = (
+                        getattr(self.youtube_data, "live_chat_status", "") or ""
+                    )
+                    if not chat_id and self._oauth_failure:
+                        # No answer: we don't know whether a stream is on.
+                        if prev_status in ("", "Offline", "Error", "Not authorized"):
+                            self.update_field("live_chat_status", _LIVE_UNREACHABLE)
+                        self._live_sleep(errors.next())
+                        continue
+                    errors.reset()
                     if not chat_id:
                         self.update_field("live_chat_status", "Offline")
+                        if lost_while_live:
+                            lost_while_live = False
+                            self._announce_stream_offline()
                         self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
                         continue
                     self._live_chat_id = chat_id
                     self._live_page_token = None
                     self._live_bootstrap_done = False
-                    prev_status = (
-                        getattr(self.youtube_data, "live_chat_status", "") or ""
-                    )
                     self.update_field("live_chat_status", "Live")
                     logger.info("YouTube live chat discovered: %s", chat_id)
-                    if prev_status != "Live":
+                    announced, lost_while_live = lost_while_live, False
+                    if prev_status != "Live" and not announced:
                         try:
                             from . import discord_service
 
@@ -1804,20 +1847,20 @@ class YouTubeClient:
                     self._live_bootstrap_done = False
                     self.update_field("live_chat_status", "Offline")
                     if was_live:
-                        try:
-                            from . import discord_service
-
-                            discord_service.notify_platform_offline("youtube")
-                        except Exception:
-                            logger.debug(
-                                "Discord YouTube offline hook failed",
-                                exc_info=True,
-                            )
-                        self._emit_stream_state("youtube_stream_offline")
+                        self._announce_stream_offline()
                     self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
+                elif interval_ms is _LIVE_CHAT_LOST:
+                    logger.warning("YouTube live chat not found; looking for it again")
+                    self._live_chat_id = None
+                    lost_while_live = True
+                    self._live_sleep(errors.next())
                 elif interval_ms is None:
-                    self._live_sleep(_LIVE_CHAT_ERROR_BACKOFF_SEC)
+                    self._live_sleep(errors.next())
                 else:
+                    errors.reset()
+                    if self.youtube_data.live_chat_status != "Live":
+                        # A failed refresh or an error changed it, but chat works again.
+                        self.update_field("live_chat_status", "Live")
                     self._live_sleep(max(interval_ms / 1000.0, 1.0))
             except Exception as e:
                 logger.error(
@@ -1828,18 +1871,33 @@ class YouTubeClient:
 
         logger.info("Stopped YouTube live chat monitoring loop")
 
+    def _announce_stream_offline(self) -> None:
+        try:
+            from . import discord_service
+
+            discord_service.notify_platform_offline("youtube")
+        except Exception:
+            logger.debug("Discord YouTube offline hook failed", exc_info=True)
+        self._emit_stream_state("youtube_stream_offline")
+
     def stop_live_chat_monitoring(self) -> None:
         self._live_running = False
         logger.info("Stopping YouTube live chat monitoring")
 
     def _live_sleep(self, seconds: float) -> None:
         end = time.time() + max(0.1, seconds)
+        generation = network_generation()
         while self._live_running and time.time() < end:
+            if generation != network_generation():
+                return  # the internet is back: try now
             time.sleep(min(0.5, end - time.time()))
 
     def _interruptible_sleep(self, seconds: float) -> None:
         end = time.time() + max(0.0, seconds)
+        was_connected = self.is_connected
         while self.running and time.time() < end:
+            if self.is_connected and not was_connected:
+                return  # the connection monitor got through: load the videos now
             time.sleep(min(0.5, end - time.time()))
 
     def _persist_video_fields(self) -> None:
@@ -1852,6 +1910,7 @@ class YouTubeClient:
                 logger.debug("Failed to persist YouTube field %s: %s", field, e)
 
     def _discover_active_live_chat_id(self) -> Optional[str]:
+        self._oauth_failure = ""
         data = self._oauth_get(
             "liveBroadcasts",
             {
@@ -1877,7 +1936,7 @@ class YouTubeClient:
         Poll liveChatMessages once.
 
         Returns pollingIntervalMillis on success, _LIVE_CHAT_ENDED when the chat ended,
-        or None on a fatal error.
+        _LIVE_CHAT_LOST when YouTube doesn't know the chat, or None on any other error.
         """
         if not self._live_chat_id:
             return None
@@ -1890,8 +1949,15 @@ class YouTubeClient:
         if self._live_page_token:
             params["pageToken"] = self._live_page_token
 
+        self._oauth_failure = ""
         data = self._oauth_get("liveChat/messages", params)
         if data is None:
+            if self._oauth_failure == "not_found":
+                return _LIVE_CHAT_LOST
+            if self._oauth_failure == "bad_page":
+                # Too old after an outage. Start from the newest page; messages already
+                # handled are skipped by id.
+                self._live_page_token = None
             return None
         # The caller sets "Offline" (it checks the previous status for the offline hook).
         if data.get("__live_chat_ended__"):

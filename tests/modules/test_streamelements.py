@@ -26,6 +26,7 @@ import pytest  # noqa: E402
 import requests  # noqa: E402
 
 from modules import donation_alerts, notification_engine  # noqa: E402
+from modules import reconnect  # noqa: E402
 from modules import streamelements as se  # noqa: E402
 
 
@@ -571,6 +572,11 @@ def test_resolve_channel_id_uses_id_key(env, monkeypatch):
 # --------------------------------------------------------------------------- Astro loop
 
 
+@pytest.fixture(autouse=True)
+def _no_jitter(monkeypatch):
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
+
+
 def _client_with_event(waits=None):
     c = se.StreamElementsClient()
     c._stop = FakeEvent(waits)
@@ -639,6 +645,37 @@ def test_run_connects_and_reconnects_with_backoff(env):
     assert connects == [("tok", "chan"), ("tok", "chan")]
     assert c._stop.wait_args == [2.0, 4.0]
     assert ("streamelements", "Connecting", "Reconnecting to StreamElements.") in env.statuses
+
+
+def test_run_moves_servers_at_once_when_asked(env, monkeypatch):
+    env.settings.streamelements_jwt = "tok"
+    now = [0.0]
+    monkeypatch.setattr(reconnect.time, "monotonic", lambda: now[0])
+    c = _client_with_event(waits=[False, True])
+    c._resolve_channel_id = lambda jwt: "ch"
+    up_for = iter([1800.0, 0.0])
+
+    def connect(jwt, channel):
+        c._backoff.connected()
+        now[0] += next(up_for)
+        c._reconnect_token = "rt"
+
+    c._connect = connect
+    c._run()
+    # The second one lasted no time at all, so it waits like any other failure.
+    assert c._stop.wait_args == [0.0, 4.0]
+
+
+def test_start_after_stop_never_revives_the_old_worker(env):
+    env.settings.streamelements_jwt = "tok"
+    c = se.StreamElementsClient()
+    c._run = c._realtime_loop = lambda: None
+    c.start()
+    old = c._stop
+    c.stop()
+    c.start()
+    assert old.is_set() and c._stop is not old and not c._stop.is_set()
+    c.stop()
 
 
 def test_run_returns_when_stopped_during_connect(env):

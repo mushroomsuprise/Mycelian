@@ -617,7 +617,8 @@ def test_run_loop_special_ops_with_client():
     snaps = []
     svc._refresh_snapshot_locked = lambda: snaps.append(1)
     svc._lookup_browser_source_size_locked = lambda route, port: {"route": route, "port": port}
-    svc._refresh_mycelian_browser_sources_locked = lambda port, routes: {"port": port, "routes": routes}
+    svc._refresh_mycelian_browser_sources_locked = lambda port, routes, status, pressed: {
+        "port": port, "routes": routes}
     svc._create_browser_source_locked = lambda kw: {"kw": kw}
     svc._scene_browser_urls_locked = lambda: {"urls": 1}
     svc._dispatch_connector_operation = lambda op, kw: snaps.append((op, kw))

@@ -170,7 +170,7 @@
 <h2>What the connection does</h2>
 
 <ul>
-<li><strong>Refreshes Mycelian's own browser sources</strong> once after the WebSocket connects, so overlays that loaded before Mycelian was ready recover. Other browser sources (StreamElements, YouTube and the rest) are left alone.</li>
+<li><strong>Reloads Mycelian sources that didn't load</strong>, each time OBS connects or the overlay server starts. If OBS opened before Mycelian, blank sources come back within a few seconds. Sources that are already working, and other browser sources (StreamElements, YouTube and the rest), are left alone.</li>
 <li><strong>Add to OBS</strong>: the OBS button on each card under <span class="hx-path"><span>Settings</span><span>About</span></span> → <strong>Browser source URLs</strong> creates the browser source in a scene for you.</li>
 <li><strong>Connector actions</strong>: OBS actions such as <em>Set program scene</em>, <em>Show/hide scene item</em>, <em>Toggle input mute</em> and <em>Start stream</em>. See <a href="help:connector_actions">Connector Actions</a>.</li>
 </ul>

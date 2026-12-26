@@ -66,10 +66,12 @@ from psnawp_api.utils.endpoints import API_PATH, BASE_PATH
 
 from . import api_usage
 from .database_manager import database_manager
-from .hub_safe_lock import HubSafeLock
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .psn_data import PSNData, PSNGameMismatch
 
 logger = logging.getLogger(__name__)
+
+_REQUEST_TIMEOUT = (10.0, 30.0)  # seconds to connect, seconds without any data
 
 # Database path for PSN game data cache
 PSN_GAME_DATA_PATH = "PSNGameData/games"
@@ -674,6 +676,7 @@ class PSNClient:
         self.user_online_id: str | None = None
         self.account_id: str | None = None
         self.authenticated: bool = False
+        self._connect_lock = HubSafeRLock()
         self._auth_expired: bool = False
         self._auth_expired_warned: bool = False
         self._cached_target_account_id: str | None = None
@@ -724,6 +727,8 @@ class PSNClient:
         def guarded(method, **kwargs):
             if backoff.active():
                 raise PSNAWPTooManyRequestsError(f"PSN rate limit: waiting {backoff.remaining():.0f} s")
+            # psnawp sets no time limit, so a dead connection would hang the PSN thread for good.
+            kwargs.setdefault("timeout", _REQUEST_TIMEOUT)
             return original(method, **kwargs)
 
         builder.request = guarded
@@ -944,6 +949,11 @@ class PSNClient:
         return delete_psn_game_cache_in_db(np_communication_id)
 
     def connect(self) -> bool:
+        """Connect to PSN. One attempt at a time: the updater and the connection monitor both call this."""
+        with self._connect_lock:
+            return self._connect()
+
+    def _connect(self) -> bool:
         """
         Connects to the PSN API using the provided NPSSO code.
         Fetches basic user information upon successful connection.
@@ -1032,7 +1042,8 @@ class PSNClient:
             else:
                 logger.warning("PSN connection failed again: %s", kind)
             self.authenticated = False
-            self.psn_data.connection_status = "Authentication Failed"
+            unavailable = _is_psn_connection_error(e) or _is_psn_rate_limited(e)
+            self.psn_data.connection_status = "Disconnected" if unavailable else "Authentication Failed"
 
         return False
 

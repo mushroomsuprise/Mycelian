@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 
 from nicegui import run, ui
 
-from ... import dataobjects
+from ... import dataobjects, obs_helper_script
 from ...dataobjects import OBSData, state_manager
 from ...notification_engine import notify, notify_progress
 from ...obs_service import obs_service
@@ -64,6 +64,9 @@ class ObsTab:
         self._test_in_progress: bool = False
         self._page: Optional[IntegrationPage] = None
         self._card: Optional[AccountCard] = None
+        self._helper_label: Optional[Any] = None
+        self._helper_install: Optional[Any] = None
+        self._helper_remove: Optional[Any] = None
 
     def on_enter(self) -> None:
         if self._status_timer is not None:
@@ -71,6 +74,7 @@ class ObsTab:
         if self._page is not None:
             self._page.set_active(True)
         layout_schedule(0.05, self._refresh_status, once=True)
+        layout_schedule(0.05, self._refresh_helper, once=True)
 
     def on_exit(self) -> None:
         if self._status_timer is not None:
@@ -123,6 +127,73 @@ class ObsTab:
                 self._card.set_meta(meta)
         except Exception:
             logger.debug("OBS status refresh failed", exc_info=True)
+
+    def _refresh_helper(self) -> None:
+        """Show whether the OBS helper is installed, waiting for OBS to close, or absent."""
+        if self._helper_label is None:
+            return
+        installed = obs_helper_script.is_installed()
+        if not installed:
+            text = "Not installed"
+        elif obs_helper_script.is_registered():
+            text = "Installed"
+        else:
+            text = "Waiting: close OBS once and Mycelian finishes the install"
+        self._helper_label.set_text(text)
+        self._helper_install.set_visibility(not installed)
+        self._helper_remove.set_visibility(installed)
+
+    async def _install_helper(self) -> None:
+        try:
+            result = await run.io_bound(obs_helper_script.install)
+        except Exception as e:
+            logger.error("OBS helper install failed: %s", e, exc_info=True)
+            notify(
+                "",
+                type="error",
+                source="obs",
+                title="Couldn't install the OBS helper",
+                hint="Check that your disk isn't full and your user folder isn't read-only, then try again.",
+                details=f"{type(e).__name__}: {e}",
+            )
+            return
+        if result == "ready":
+            notify("It starts with OBS from now on.", type="positive", source="obs", title="OBS helper installed")
+        elif result == "waiting":
+            notify(
+                "Close OBS once while Mycelian is running, then open it again.",
+                type="info",
+                source="obs",
+                title="One step left for the OBS helper",
+                hint="To skip the restart, open Tools → Scripts in OBS, click + and pick the script file shown here.",
+            )
+        else:
+            notify(
+                "Mycelian didn't find OBS scene files on this computer.",
+                type="warning",
+                source="obs",
+                title="Add the OBS helper by hand",
+                hint="In OBS, open Tools → Scripts, click + and pick the script file shown here.",
+            )
+        self._refresh_helper()
+
+    async def _remove_helper(self) -> None:
+        try:
+            result = await run.io_bound(obs_helper_script.uninstall)
+        except Exception as e:
+            logger.error("OBS helper removal failed: %s", e, exc_info=True)
+            notify(
+                "",
+                type="error",
+                source="obs",
+                title="Couldn't remove the OBS helper",
+                hint="Close OBS and try again.",
+                details=f"{type(e).__name__}: {e}",
+            )
+            return
+        message = "" if result == "removed" else "OBS still lists it. Mycelian clears that when you close OBS."
+        notify(message, type="positive", source="obs", title="OBS helper removed")
+        self._refresh_helper()
 
     def _load_from_state(self) -> None:
         raw = state_manager.get_obs_data()
@@ -301,6 +372,25 @@ class ObsTab:
                     "OBS on another computer? Use that computer's IP address as the host, and allow the port "
                     "through its firewall."
                 )
+            with section("autorenew", "Overlays that opened before Mycelian"):
+                hint(
+                    "Open OBS first and its Mycelian sources come up blank. With OBS WebSocket connected, Mycelian "
+                    "reloads those sources by itself and you don't need anything else."
+                )
+                hint(
+                    "Not using WebSocket? Install the <b>OBS helper</b>, a small script that does the same from "
+                    "inside OBS. It only touches Mycelian sources that didn't load."
+                )
+                with ui.row().classes("items-center gap-2").style("margin-top:8px"):
+                    self._helper_label = ui.label("").classes("text-sm")
+                    self._helper_install = outline_button(
+                        "Install OBS helper", self._install_helper, icon="download"
+                    ).props("dense").classes("px-3")
+                    self._helper_remove = outline_button(
+                        "Remove", self._remove_helper, icon="delete"
+                    ).props("dense").classes("px-3")
+                CopyRow("Script file", str(obs_helper_script.script_path()), copied="Script path copied")
+                self._refresh_helper()
             with section("dock_to_left", "OBS docks"):
                 for route, label in DOCKS:
                     CopyRow(label, dock_address(route), copied=f"{label} dock address copied")

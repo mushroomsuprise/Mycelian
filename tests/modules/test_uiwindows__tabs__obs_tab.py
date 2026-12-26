@@ -84,6 +84,37 @@ class FakeObs:
         return self.snapshot_result
 
 
+class FakeHelper:
+    """OBS helper installer that touches no files."""
+
+    def __init__(self) -> None:
+        self.installed = False
+        self.registered = False
+        self.result: Any = "ready"
+
+    def is_installed(self):
+        return self.installed
+
+    def is_registered(self):
+        return self.registered
+
+    def script_path(self):
+        return Path("/helper/mycelian_overlays.lua")
+
+    def install(self):
+        if isinstance(self.result, Exception):
+            raise self.result
+        self.installed = True
+        self.registered = self.result == "ready"
+        return self.result
+
+    def uninstall(self):
+        if isinstance(self.result, Exception):
+            raise self.result
+        self.installed = False
+        return self.result
+
+
 class Progress:
     def __init__(self, title, **kw):
         self.title, self.kw = title, kw
@@ -115,6 +146,8 @@ def env(monkeypatch):
     monkeypatch.setattr(help_render, "_shared_stylesheets", set())
     monkeypatch.setattr(tabmod, "state_manager", e.state)
     monkeypatch.setattr(tabmod, "obs_service", e.obs)
+    e.helper = FakeHelper()
+    monkeypatch.setattr(tabmod, "obs_helper_script", e.helper)
     monkeypatch.setattr(tabmod, "notify", lambda message, **kw: e.notes.append({"message": message, **kw}))
 
     def progress(title, **kw):
@@ -532,3 +565,37 @@ def test_dock_addresses(monkeypatch):
     monkeypatch.setattr(web_engine, "web_engine_instance", NS(port=5123, _local_connect_host=lambda: "localhost"))
     assert ot.dock_address("activity_feed") == "http://localhost:5123/activity_feed"
     assert [d[0] for d in ot.DOCKS] == ["stream_health", "queue_dock", "ads_dock", "activity_feed", "source_controls"]
+
+
+@pytest.mark.parametrize("result, title, status", [
+    ("ready", "OBS helper installed", "Installed"),
+    ("waiting", "One step left for the OBS helper", "Waiting"),
+    ("no_obs", "Add the OBS helper by hand", "Waiting"),
+])
+def test_helper_install_and_remove(env, result, title, status):
+    tab = tabmod.ObsTab()
+
+    async def scenario():
+        with ui.card() as parent:
+            tab.build(parent)
+        assert tab._helper_label.text == "Not installed"
+        assert tab._helper_install.visible and not tab._helper_remove.visible
+        env.helper.result = result
+        await tab._install_helper()
+        assert tab._helper_label.text.startswith(status)
+        assert tab._helper_remove.visible and not tab._helper_install.visible
+        assert env.notes[-1]["title"] == title
+        env.helper.result = "removed"
+        await tab._remove_helper()
+        assert tab._helper_label.text == "Not installed"
+
+    run_ui(scenario)
+
+
+def test_helper_errors_are_reported(env):
+    tab = tabmod.ObsTab()
+    env.helper.result = OSError("disk full")
+    asyncio.run(tab._install_helper())
+    asyncio.run(tab._remove_helper())
+    assert [n["type"] for n in env.notes] == ["error", "error"]
+    assert "disk full" in env.notes[0]["details"]

@@ -14,12 +14,13 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Set
 from urllib.parse import urlparse
 
 import requests
 
 from .hub_safe_lock import HubSafeLock
+from .reconnect import StopSignal, notify_network_restored
 from .shutdown import is_shutdown_in_progress
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,13 @@ _SERVICE_PROBE_CACHE_SEC = 30.0
 
 # --- Monitor loop ---
 _MONITOR_INTERVAL_SEC = 25.0
+# While the internet looks down, look again this often so services come back quickly.
+_MONITOR_OFFLINE_INTERVAL_SEC = 10.0
+# Wait between attempts for one service: doubles after each attempt that didn't help.
 _RECONNECT_COOLDOWN_SEC = 60.0
+_RECONNECT_COOLDOWN_MAX_SEC = 300.0
+# The wall clock moving on this much more than we waited means the computer slept.
+_SLEEP_GAP_SEC = 30.0
 
 _external_fail_streak = 0
 _internet_online = True
@@ -54,9 +61,15 @@ _connectivity_lock = HubSafeLock()
 
 _service_probe_cache: Dict[str, tuple[bool, float]] = {}
 _last_reconnect_mono: Dict[str, float] = {}
+_reconnect_attempts: Dict[str, int] = {}
+_unreachable_services: Set[str] = set()
+# A round failed (or the computer slept) and no round has succeeded since.
+_network_suspect = False
 
 _monitor_thread: Optional[threading.Thread] = None
-_monitor_stop = threading.Event()
+# Ends its wait early when the internet comes back (see modules/reconnect.py).
+_monitor_stop = StopSignal()
+_service_workers: Dict[str, threading.Thread] = {}
 
 # Background refresh for UI-loop readers: probes queued in request order and run
 # serially on one worker thread (the same order the UI loop used to run them inline).
@@ -137,7 +150,9 @@ def is_background_refresh_pending(key: str) -> bool:
 
 def _internet_cache_stale(now: float) -> bool:
     cache_ttl = (
-        _INTERNET_ONLINE_CACHE_SEC if _internet_online else _INTERNET_OFFLINE_CACHE_SEC
+        _INTERNET_ONLINE_CACHE_SEC
+        if _internet_online and not _network_suspect
+        else _INTERNET_OFFLINE_CACHE_SEC
     )
     return now - _last_external_probe_mono >= cache_ttl
 
@@ -185,8 +200,9 @@ def _update_internet_state(*, force: bool = False) -> bool:
     """Run Tier 1 probes and update streak / online flag. Returns internet online."""
     global _external_fail_streak, _internet_online, _internet_status_label
     global _last_external_probe_mono, _last_external_result_online
-    global _internet_settled_label
+    global _internet_settled_label, _network_suspect
 
+    became_online = recovered = False
     now = time.monotonic()
     with _connectivity_lock:
         if not force and not _internet_cache_stale(now):
@@ -202,21 +218,12 @@ def _update_internet_state(*, force: bool = False) -> bool:
 
         if round_ok:
             became_online = not _internet_online
+            recovered, _network_suspect = _network_suspect or became_online, False
             _external_fail_streak = 0
             _internet_online = True
             _internet_status_label = "Online"
-            if became_online:
-                logger.info("Internet connectivity restored")
-                try:
-                    from . import web_engine
-
-                    web_engine.broadcast_overlay_recovery("internet", "restored")
-                except Exception:
-                    logger.debug(
-                        "overlay recovery broadcast failed after internet restore",
-                        exc_info=True,
-                    )
         else:
+            _network_suspect = True
             _external_fail_streak += 1
             if _external_fail_streak >= _EXTERNAL_OFFLINE_STREAK_REQUIRED:
                 _internet_online = False
@@ -236,7 +243,48 @@ def _update_internet_state(*, force: bool = False) -> bool:
                 )
 
         _internet_settled_label = _internet_status_label
-        return _internet_online
+        online = _internet_online
+
+    if became_online:
+        logger.info("Internet connectivity restored")
+        try:
+            from . import web_engine
+
+            web_engine.broadcast_overlay_recovery("internet", "restored")
+        except Exception:
+            logger.debug(
+                "overlay recovery broadcast failed after internet restore",
+                exc_info=True,
+            )
+    if recovered:
+        _on_network_recovered()
+    return online
+
+
+def _on_network_recovered() -> None:
+    """Retry everything now instead of sitting out delays that grew during the outage."""
+    with _connectivity_lock:
+        _service_probe_cache.clear()
+        _last_reconnect_mono.clear()
+        _reconnect_attempts.clear()
+    notify_network_restored()
+    if not _auto_reconnect_enabled():
+        return
+    try:
+        from . import twitch
+
+        twitch.on_network_restored()
+    except Exception:
+        logger.debug("Twitch network-restored hook failed", exc_info=True)
+
+
+def _note_computer_woke() -> None:
+    """Connections made before sleep are usually dead: check the internet again, then retry."""
+    global _network_suspect
+    logger.info("The computer was asleep; checking connections")
+    with _connectivity_lock:
+        _network_suspect = True
+    _update_internet_state(force=True)
 
 
 def is_internet_available(
@@ -376,13 +424,24 @@ def _auto_reconnect_enabled() -> bool:
 
 
 def _reconnect_cooldown_elapsed(key: str) -> bool:
-    now = time.monotonic()
-    last = _last_reconnect_mono.get(key, 0.0)
-    return now - last >= _RECONNECT_COOLDOWN_SEC
+    last = _last_reconnect_mono.get(key)
+    if last is None:
+        return True
+    attempts = max(1, _reconnect_attempts.get(key, 1))
+    cooldown = min(
+        _RECONNECT_COOLDOWN_SEC * 2 ** min(attempts - 1, 10), _RECONNECT_COOLDOWN_MAX_SEC
+    )
+    return time.monotonic() - last >= cooldown
 
 
 def _mark_reconnect_attempt(key: str) -> None:
     _last_reconnect_mono[key] = time.monotonic()
+    _reconnect_attempts[key] = _reconnect_attempts.get(key, 0) + 1
+
+
+def _clear_reconnect_cooldown(key: str) -> None:
+    _last_reconnect_mono.pop(key, None)
+    _reconnect_attempts.pop(key, None)
 
 
 @dataclass
@@ -452,6 +511,46 @@ def _build_registry() -> List[_ServiceEntry]:
     return entries
 
 
+def _check_service(entry: _ServiceEntry) -> None:
+    """Reconnect one service if it's down, reachable and not cooling off."""
+    key = entry.key
+    try:
+        if not entry.is_disconnected():
+            _reconnect_attempts.pop(key, None)  # healthy: the next drop starts at 60 s
+            return
+        if not is_service_reachable(key):
+            _unreachable_services.add(key)
+            return
+        if key in _unreachable_services:
+            # The service itself just came back, so earlier failures don't count.
+            _unreachable_services.discard(key)
+            _clear_reconnect_cooldown(key)
+        if not _reconnect_cooldown_elapsed(key):
+            return
+        if _monitor_stop.is_set() or is_shutdown_in_progress():
+            return
+        logger.info("Connection monitor attempting auto-reconnect for %s", key)
+        _mark_reconnect_attempt(key)
+        entry.attempt_reconnect()
+    except Exception:
+        logger.debug("monitor reconnect failed for %s", key, exc_info=True)
+
+
+def _start_service_check(entry: _ServiceEntry) -> None:
+    """Check a service on its own thread, so one slow reconnect can't hold up the others."""
+    running = _service_workers.get(entry.key)
+    if running is not None and running.is_alive():
+        return
+    worker = threading.Thread(
+        target=_check_service,
+        args=(entry,),
+        name=f"Reconnect-{entry.key}",
+        daemon=True,
+    )
+    _service_workers[entry.key] = worker
+    worker.start()
+
+
 def _monitor_loop() -> None:
     logger.info("Connection monitor started")
     registry = _build_registry()
@@ -466,30 +565,26 @@ def _monitor_loop() -> None:
                 for entry in registry:
                     if _monitor_stop.is_set() or is_shutdown_in_progress():
                         break
-                    key = entry.key
                     try:
-                        if not entry.is_configured():
-                            continue
-                        if not entry.is_disconnected():
-                            continue
-                        if not _reconnect_cooldown_elapsed(key):
-                            continue
-                        if not is_service_reachable(key):
-                            continue
-                        logger.info(
-                            "Connection monitor attempting auto-reconnect for %s",
-                            key,
-                        )
-                        _mark_reconnect_attempt(key)
-                        entry.attempt_reconnect()
+                        if entry.is_configured():
+                            _start_service_check(entry)
                     except Exception:
                         logger.debug(
-                            "monitor reconnect failed for %s", key, exc_info=True
+                            "monitor check failed for %s", entry.key, exc_info=True
                         )
         except Exception:
             logger.error("Connection monitor loop error", exc_info=True)
 
-        _monitor_stop.wait(_MONITOR_INTERVAL_SEC)
+        interval = (
+            _MONITOR_OFFLINE_INTERVAL_SEC if _network_suspect else _MONITOR_INTERVAL_SEC
+        )
+        before = time.time()
+        _monitor_stop.wait(interval)
+        if time.time() - before > interval + _SLEEP_GAP_SEC and not _monitor_stop.is_set():
+            try:
+                _note_computer_woke()
+            except Exception:
+                logger.debug("connection check after sleep failed", exc_info=True)
 
     logger.info("Connection monitor stopped")
 
@@ -512,6 +607,7 @@ def start() -> None:
 def stop() -> None:
     """Signal the connection monitor to stop."""
     _monitor_stop.set()
-    thread = _monitor_thread
-    if thread is not None and thread.is_alive():
-        thread.join(timeout=5.0)
+    deadline = time.monotonic() + 5.0
+    for thread in (_monitor_thread, *list(_service_workers.values())):
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=max(0.0, deadline - time.monotonic()))

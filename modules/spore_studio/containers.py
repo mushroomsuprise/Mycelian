@@ -1060,6 +1060,10 @@ def render_shell(container: Dict[str, Any]) -> str:
         '<script src="/assets/default_assets/spore_studio/container_layout.js"></script>',
         '<script src="/assets/default_assets/spore_studio/container_measure.js"></script>',
         '<script src="/assets/default_assets/spore_studio/container_shell.js"></script>',
+        # Says hello like any overlay, so it is found when it never loaded and reloads when edited.
+        '<script src="/assets/default_assets/socket.io.min.js"></script>',
+        '<script src="/assets/default_assets/overlay_recovery.js"></script>',
+        "<script>if (window.MycelianOverlay && window.io) { MycelianOverlay.connect(location.origin); }</script>",
         "</body></html>",
     ]
     return "".join(parts)

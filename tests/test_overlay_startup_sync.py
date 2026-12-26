@@ -19,11 +19,8 @@ from modules import obs_service as obs_mod  # noqa: E402
 from modules.obs_service import ObsServiceImpl  # noqa: E402
 from modules.web_engine import (  # noqa: E402
     WebEngine,
-    _claim_obs_browser_refresh_this_process,
     _claim_obs_dock_reload_this_process,
-    _obs_browser_refresh_already_done,
     _obs_dock_reload_already_done,
-    _reset_obs_browser_refresh_gate_for_tests,
     _reset_obs_dock_reload_gate_for_tests,
 )
 
@@ -52,20 +49,6 @@ class FakeReqClient:
         self.pressed.append((input_name, prop_name))
 
 
-class ObsBrowserRefreshGateTests(unittest.TestCase):
-    def setUp(self) -> None:
-        _reset_obs_browser_refresh_gate_for_tests()
-
-    def tearDown(self) -> None:
-        _reset_obs_browser_refresh_gate_for_tests()
-
-    def test_claim_only_succeeds_once(self) -> None:
-        self.assertFalse(_obs_browser_refresh_already_done())
-        self.assertTrue(_claim_obs_browser_refresh_this_process())
-        self.assertTrue(_obs_browser_refresh_already_done())
-        self.assertFalse(_claim_obs_browser_refresh_this_process())
-
-
 class OverlayClientCountTests(unittest.TestCase):
     def _engine(self) -> WebEngine:
         eng = object.__new__(WebEngine)
@@ -86,54 +69,6 @@ class OverlayClientCountTests(unittest.TestCase):
         eng._socket_connected_count = 2
         eng._preview_iframe_tokens = {"sid-a": "tok", "sid-b": "tok"}
         self.assertEqual(eng._overlay_socket_connected_count(), 0)
-
-
-class StartupObsEnqueueTests(unittest.TestCase):
-    def setUp(self) -> None:
-        _reset_obs_browser_refresh_gate_for_tests()
-        # overlay_source_routes() also lists containers saved under templates/;
-        # keep whatever is on disk out of these route assertions.
-        containers = patch("modules.spore_studio.containers.list_enabled_routes", return_value=[])
-        containers.start()
-        self.addCleanup(containers.stop)
-
-    def tearDown(self) -> None:
-        _reset_obs_browser_refresh_gate_for_tests()
-
-    def _engine(self) -> WebEngine:
-        eng = object.__new__(WebEngine)
-        eng.port = 5000
-        eng._registered_template_routes = {"alerts", "chat"}
-        return eng
-
-    def test_skips_when_obs_disconnected(self) -> None:
-        eng = self._engine()
-        mock_obs = MagicMock()
-        mock_obs.is_connected.return_value = False
-        with patch("modules.obs_service.obs_service", mock_obs):
-            self.assertFalse(eng._maybe_enqueue_startup_obs_refresh())
-        mock_obs.enqueue_refresh_mycelian_browser_sources.assert_not_called()
-        self.assertFalse(_obs_browser_refresh_already_done())
-
-    def test_skips_when_no_template_routes(self) -> None:
-        eng = self._engine()
-        eng._registered_template_routes = set()
-        self.assertFalse(eng._maybe_enqueue_startup_obs_refresh())
-        self.assertFalse(_obs_browser_refresh_already_done())
-
-    def test_second_enqueue_is_noop(self) -> None:
-        eng = self._engine()
-        mock_obs = MagicMock()
-        mock_obs.is_connected.return_value = True
-        with patch("modules.obs_service.obs_service", mock_obs):
-            self.assertTrue(eng._maybe_enqueue_startup_obs_refresh())
-            self.assertTrue(eng._maybe_enqueue_startup_obs_refresh())
-        self.assertEqual(
-            mock_obs.enqueue_refresh_mycelian_browser_sources.call_count, 1
-        )
-        mock_obs.enqueue_refresh_mycelian_browser_sources.assert_called_once_with(
-            5000, ["alerts", "chat"]
-        )
 
 
 class StartupOverlayRecoveryTests(unittest.TestCase):
@@ -231,9 +166,7 @@ class OverlayHelloRouteTests(unittest.TestCase):
 
 
 class StartupLoopDockWakeTests(unittest.TestCase):
-    def test_connected_overlay_clients_still_refresh_sources_and_wake_docks(self) -> None:
-        # Some sources can be connected while others are stuck, so the one-shot
-        # OBS source refresh runs even when overlay clients are already connected.
+    def test_connected_overlay_clients_still_wake_docks(self) -> None:
         eng = object.__new__(WebEngine)
         eng.is_running = True
         eng.socketio = MagicMock()
@@ -243,11 +176,9 @@ class StartupLoopDockWakeTests(unittest.TestCase):
         eng._STARTUP_CLIENT_SYNC_POLL_SEC = 0
         eng._overlay_socket_connected_count = lambda: 2
         eng._emit_startup_overlay_recovery_once = MagicMock()
-        eng._maybe_enqueue_startup_obs_refresh = MagicMock(return_value=True)
         eng._maybe_enqueue_startup_dock_wake = MagicMock(return_value=True)
         eng._startup_client_sync_loop()
         eng._emit_startup_overlay_recovery_once.assert_called()
-        eng._maybe_enqueue_startup_obs_refresh.assert_called_once()
         eng._maybe_enqueue_startup_dock_wake.assert_called_once()
 
 

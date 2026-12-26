@@ -29,7 +29,7 @@ test("matchesService: no filter, no service and global services always match", (
 
 test("mergeSocketOptions starts from the defaults and lets callers override", () => {
     const { I } = setup();
-    const defaults = { reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 10000, timeout: 20000, transports: ["websocket", "polling"] };
+    const defaults = { reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 2000, timeout: 20000, transports: ["websocket", "polling"] };
     assert.deepEqual(plain(I.mergeSocketOptions()), defaults);
     assert.deepEqual(plain(I.mergeSocketOptions({})), defaults);
     const merged = plain(I.mergeSocketOptions({ socketOptions: { timeout: 5, query: { a: 1 } } }));
@@ -191,4 +191,103 @@ test("loaded before alert_queue.js, connect() gets the handshake guard", () => {
 test("exports the public API", () => {
     const { O } = setup();
     assert.deepEqual(Object.keys(O).sort(), ["connect", "installHandlers", "requestChatBanner", "runSporeRecovery"]);
+});
+
+test("hello reports the page revision and whether the page is inside a container", () => {
+    const { O, win } = setup("http://h/alerts");
+    win.__MYCELIAN_REV__ = { html: "h1", config: "c1" };
+    const s = O.connect("u");
+    s.connect();
+    assert.deepEqual(plain(s.emitted[0]), ["overlay_hello", { path: "/alerts", html: "h1", config: "c1" }]);
+    win.top = {};
+    s.connect();
+    assert.equal(s.emitted[1][1].embed, true);
+});
+
+function timed(url) {
+    const ctx = setup(url);
+    const timers = [];
+    ctx.win.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+    ctx.reloads = [];
+    ctx.win.location.reload = () => ctx.reloads.push(1);
+    const store = new Map();
+    Object.defineProperty(ctx.win, "sessionStorage", { configurable: true, value: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) } });
+    ctx.run = () => timers.splice(0).forEach((t) => t.fn());
+    ctx.timers = timers;
+    return ctx;
+}
+
+test("only a reconnect runs recovery, and Mycelian's startup message right after is skipped", () => {
+    const { O, run } = timed();
+    const got = [];
+    const s = O.connect("u", { onRecovery: (d) => got.push(d.reason) });
+    s.connect();
+    run();
+    assert.deepEqual(got, []);
+    s._recv("disconnect", "transport close");
+    s.connect();
+    run();
+    s._recv("overlay-recovery", { service: "web_engine", reason: "startup" });
+    assert.deepEqual(got, ["reconnect"]);
+    s._recv("overlay-recovery", { service: "internet", reason: "restored" });
+    assert.deepEqual(got, ["reconnect", "restored"]);
+});
+
+test("a socket the server closed is opened again", () => {
+    const { O, run, timers } = timed();
+    const s = O.connect("u");
+    let opened = 0;
+    s.connect = () => { opened++; };
+    s._recv("disconnect", "transport close");
+    assert.equal(timers.length, 0, "Socket.IO retries this one by itself");
+    s._recv("disconnect", "io server disconnect");
+    run();
+    assert.equal(opened, 1);
+});
+
+test("overlay_reload reloads once per revision and ignores the one already shown", () => {
+    const { O, win, run, reloads } = timed();
+    win.__MYCELIAN_REV__ = { html: "h1", config: "c1" };
+    const s = O.connect("u");
+    s._recv("overlay_reload", { rev: "h1" });
+    s._recv("overlay_reload", {});
+    run();
+    assert.equal(reloads.length, 0);
+    s._recv("overlay_reload", { rev: "h2" });
+    s._recv("overlay_reload", { rev: "h2" });
+    run();
+    s._recv("overlay_reload", { rev: "h2" });
+    run();
+    assert.equal(reloads.length, 1, "no reload loop");
+    s._recv("overlay_reload", { rev: "h3" });
+    run();
+    assert.equal(reloads.length, 2);
+});
+
+test("a reload waits for a playing alert, and previews never reload", () => {
+    const { O, win, run, reloads } = timed();
+    const s = O.connect("u");
+    O.busy = true;
+    s._recv("overlay_reload", { rev: "h2" });
+    run();
+    run();
+    assert.equal(reloads.length, 0);
+    O.busy = false;
+    run();
+    assert.equal(reloads.length, 1);
+    const preview = timed("http://h/chat?__preview_token=t");
+    preview.O.connect("u")._recv("overlay_reload", { rev: "h2" });
+    preview.run();
+    assert.equal(preview.reloads.length, 0);
+    assert.ok(win);
+});
+
+test("a settings event for this page updates the revision it reports", () => {
+    const { O, win } = setup("http://h/Chat.html");
+    win.__MYCELIAN_REV__ = { html: "h1", config: "c1" };
+    const s = O.connect("u");
+    s._recv("template_config_updated", { template: "alerts", config_rev: "zz" });
+    assert.equal(win.__MYCELIAN_REV__.config, "c1");
+    s._recv("template_config_updated", { template: "chat", config_rev: "c2" });
+    assert.equal(win.__MYCELIAN_REV__.config, "c2");
 });

@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 import pytest  # noqa: E402
 
-from modules import database_manager, heart_rate_service as hr  # noqa: E402
+from modules import database_manager, heart_rate_service as hr, reconnect  # noqa: E402
 from modules.connector_core import TriggerType  # noqa: E402
 from modules.connector_triggers import CONNECTOR_EVENT_TYPES, create_trigger  # noqa: E402
 
@@ -129,3 +129,43 @@ def test_tab_status_parts():
     assert HeartRateTab.status_parts({"status": "connected", "bpm": 90}, s)[:2] == ("ok", "90 BPM")
     assert HeartRateTab.status_parts({"status": "connected", "bpm": None}, s)[0] == "warn"
     assert HeartRateTab.status_parts({"status": "error", "detail": "bad"}, s)[3] == "bad"
+
+
+# -- reconnecting ------------------------------------------------------------------------
+
+
+class FakeStop:
+    def __init__(self, rounds):
+        self.rounds, self.waits = rounds, []
+
+    def is_set(self):
+        return len(self.waits) >= self.rounds
+
+    def wait(self, timeout=None):
+        self.waits.append(timeout)
+        return self.is_set()
+
+
+class Refused(Exception):
+    status_code = 403
+
+
+@pytest.mark.parametrize("error, waits, detail", [
+    (OSError("network is unreachable"), [2.0, 4.0, 8.0], "network is unreachable"),
+    (Refused("Handshake status 403 Forbidden"), [hr.REFUSED_RETRY_S] * 3, "The token was refused"),
+])
+def test_reconnect_delays(svc, monkeypatch, error, waits, detail):
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
+    monkeypatch.setattr(hr, "run_websocket", lambda app, stop, **kw: app.on_error(app, error))
+    svc._stop = FakeStop(3)
+    svc._run()
+    assert svc._stop.waits == waits
+    assert svc.status == "error" and detail in svc.status_detail
+
+
+def test_server_that_accepts_then_drops_is_not_hammered(svc, monkeypatch):
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
+    monkeypatch.setattr(hr, "run_websocket", lambda app, stop, **kw: app.on_open(app))
+    svc._stop = FakeStop(3)
+    svc._run()
+    assert svc._stop.waits == [2.0, 4.0, 8.0]

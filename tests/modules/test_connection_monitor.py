@@ -50,6 +50,18 @@ class FakeThread:
         self.joined.append(timeout)
 
 
+class InlineThread(FakeThread):
+    """Runs its target inside ``start``."""
+
+    def __init__(self, target=None, args=(), **kw):
+        super().__init__(target=target, **kw)
+        self.args = args
+
+    def start(self):
+        super().start()
+        self.target(*self.args)
+
+
 @pytest.fixture
 def cmenv(monkeypatch):
     FakeThread.created = []
@@ -62,7 +74,8 @@ def cmenv(monkeypatch):
         "_external_fail_streak": 0, "_internet_online": True, "_internet_status_label": "Online",
         "_internet_settled_label": "Online", "_last_external_probe_mono": 0.0,
         "_last_external_result_online": True, "_service_probe_cache": {}, "_last_reconnect_mono": {},
-        "_monitor_thread": None, "_bg_refresh_pending": [], "_bg_refresh_thread": None,
+        "_reconnect_attempts": {}, "_unreachable_services": set(), "_network_suspect": False,
+        "_service_workers": {}, "_monitor_thread": None, "_bg_refresh_pending": [], "_bg_refresh_thread": None,
         "_bg_refresh_active": None, "_bg_refresh_listeners": [],
     }.items():
         monkeypatch.setattr(cm, name, value)
@@ -475,6 +488,118 @@ def test_reconnect_cooldown(cmenv):
     assert cm._reconnect_cooldown_elapsed("twitch") is True
 
 
+def test_reconnect_cooldown_grows_and_caps(cmenv):
+    for expected in (60, 120, 240, 300, 300):
+        cm._mark_reconnect_attempt("twitch")
+        cmenv.clock.t += expected - 1
+        assert cm._reconnect_cooldown_elapsed("twitch") is False
+        cmenv.clock.t += 1
+        assert cm._reconnect_cooldown_elapsed("twitch") is True
+    cm._clear_reconnect_cooldown("twitch")
+    cm._mark_reconnect_attempt("twitch")
+    cmenv.clock.t += 60
+    assert cm._reconnect_cooldown_elapsed("twitch") is True
+
+
+def test_healthy_service_starts_its_cooldown_over(cmenv, monkeypatch):
+    monkeypatch.setattr(cm, "is_service_reachable", lambda key: True)
+    cm._reconnect_attempts["a"] = 5
+    cm._check_service(_entry("a", disconnected=False, log=[]))
+    assert "a" not in cm._reconnect_attempts
+
+
+def test_service_that_comes_back_is_retried_at_once(cmenv, monkeypatch):
+    up, log = {"on": True}, []
+    monkeypatch.setattr(cm, "is_service_reachable", lambda key: up["on"])
+    monkeypatch.setattr(cm, "_monitor_stop", StopAfter())
+    entry = _entry("a", log=log)
+    cm._check_service(entry)
+    cm._check_service(entry)
+    assert log == ["a"]  # cooling off
+    up["on"] = False
+    cm._check_service(entry)
+    up["on"] = True
+    cm._check_service(entry)
+    assert log == ["a", "a"]
+
+
+def test_a_stuck_reconnect_blocks_only_its_own_service(cmenv):
+    a, b = _entry("a", log=[]), _entry("b", log=[])
+    cm._start_service_check(a)
+    FakeThread.created[0].alive = True
+    cm._start_service_check(a)
+    cm._start_service_check(b)
+    assert [t.name for t in FakeThread.created] == ["Reconnect-a", "Reconnect-b"]
+
+
+# --------------------------------------------------------------------------- outage over / sleep
+
+@pytest.fixture
+def recovery(cmenv, monkeypatch):
+    from modules import twitch, web_engine
+
+    log = []
+    monkeypatch.setattr(web_engine, "broadcast_overlay_recovery", lambda *a: log.append("overlays"))
+    monkeypatch.setattr(twitch, "on_network_restored", lambda: log.append("twitch"))
+    monkeypatch.setattr(cm, "notify_network_restored", lambda: log.append("waits"))
+    monkeypatch.setattr(cm, "_auto_reconnect_enabled", lambda: True)
+    return log
+
+
+def test_network_recovery_wakes_everything_once(cmenv, recovery):
+    cm._mark_reconnect_attempt("spotify")
+    cmenv.probes["up"] = False
+    for _ in range(cm._EXTERNAL_OFFLINE_STREAK_REQUIRED):
+        cm._update_internet_state(force=True)
+    assert recovery == [] and cm._network_suspect
+    cmenv.probes["up"] = True
+    cm._update_internet_state(force=True)
+    cm._update_internet_state(force=True)
+    assert recovery == ["overlays", "waits", "twitch"]
+    assert cm._last_reconnect_mono == {} and cm._reconnect_attempts == {} and not cm._network_suspect
+
+
+def test_short_blip_retries_without_the_overlay_message(cmenv, recovery):
+    cmenv.probes["up"] = False
+    cm._update_internet_state(force=True)
+    cmenv.probes["up"] = True
+    cm._update_internet_state(force=True)
+    assert recovery == ["waits", "twitch"]
+
+
+def test_recovery_leaves_twitch_alone_when_auto_reconnect_is_off(cmenv, recovery, monkeypatch):
+    monkeypatch.setattr(cm, "_auto_reconnect_enabled", lambda: False)
+    cm._on_network_recovered()
+    assert recovery == ["waits"]
+
+
+def test_monitor_checks_often_while_offline_and_notices_sleep(cmenv, recovery, monkeypatch):
+    wall = [1000.0]
+    monkeypatch.setattr(cm.time, "time", lambda: wall[0])
+    monkeypatch.setattr(cm, "_build_registry", lambda: [])
+    monkeypatch.setattr(cm, "is_internet_available", lambda: True)
+    woke = []
+    monkeypatch.setattr(cm, "_note_computer_woke", lambda: woke.append(wall[0]))
+
+    class Stop(StopAfter):
+        def wait(self, timeout):
+            super().wait(timeout)
+            wall[0] += 7200 if len(self.waits) == 2 else timeout
+            cm._network_suspect = len(self.waits) == 2
+
+    stop = Stop(4)
+    monkeypatch.setattr(cm, "_monitor_stop", stop)
+    cm._monitor_loop()
+    assert stop.waits == [cm._MONITOR_INTERVAL_SEC, cm._MONITOR_INTERVAL_SEC,
+                          cm._MONITOR_OFFLINE_INTERVAL_SEC, cm._MONITOR_INTERVAL_SEC]
+    assert len(woke) == 1
+
+
+def test_waking_up_checks_the_internet_then_retries(cmenv, recovery):
+    cm._note_computer_woke()
+    assert cmenv.probes["urls"] and recovery == ["waits", "twitch"]
+
+
 # --------------------------------------------------------------------------- registry
 
 def _fake_service_modules(monkeypatch):
@@ -563,6 +688,7 @@ def test_monitor_loop_reconnects_eligible_services(cmenv, monkeypatch):
     monkeypatch.setattr(cm, "_build_registry", lambda: reg)
     stop = StopAfter(1)
     monkeypatch.setattr(cm, "_monitor_stop", stop)
+    monkeypatch.setattr(cm.threading, "Thread", InlineThread)
     monkeypatch.setattr(cm, "is_internet_available", lambda: True)
     monkeypatch.setattr(cm, "_auto_reconnect_enabled", lambda: True)
     cm._last_reconnect_mono["cooling"] = cmenv.clock.t
@@ -609,6 +735,7 @@ def test_monitor_loop_inner_shutdown_stops_iteration(cmenv, monkeypatch):
     reg = [cm._ServiceEntry("a", lambda: True, lambda: True, first_reconnect), _entry("b", log=log)]
     monkeypatch.setattr(cm, "_build_registry", lambda: reg)
     monkeypatch.setattr(cm, "_monitor_stop", StopAfter(1))
+    monkeypatch.setattr(cm.threading, "Thread", InlineThread)
     monkeypatch.setattr(cm, "is_internet_available", lambda: True)
     monkeypatch.setattr(cm, "_auto_reconnect_enabled", lambda: True)
     monkeypatch.setattr(cm, "is_service_reachable", lambda key: True)

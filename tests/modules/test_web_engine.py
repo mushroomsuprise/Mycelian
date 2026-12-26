@@ -839,16 +839,8 @@ def test_is_alert_skip_template_action(tn, an, ev, expected):
 # --------------------------------------------------------------------------- one-shot gates
 
 
-def test_obs_refresh_and_dock_gates(monkeypatch):
-    monkeypatch.setattr(we, "_obs_browser_refresh_done_this_process", False)
+def test_obs_dock_gate(monkeypatch):
     monkeypatch.setattr(we, "_obs_dock_reload_done_this_process", False)
-    assert we._obs_browser_refresh_already_done() is False
-    assert we._claim_obs_browser_refresh_this_process() is True
-    assert we._claim_obs_browser_refresh_this_process() is False
-    assert we._obs_browser_refresh_already_done() is True
-    we._reset_obs_browser_refresh_gate_for_tests()
-    assert we._obs_browser_refresh_already_done() is False
-
     assert we._obs_dock_reload_already_done() is False
     assert we._claim_obs_dock_reload_this_process() is True
     assert we._claim_obs_dock_reload_this_process() is False

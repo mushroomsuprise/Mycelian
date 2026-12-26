@@ -359,14 +359,6 @@ def test_invalidate_all_template_configs_cache(engine):
     assert engine._template_config_generation == 1
 
 
-def test_broadcast_template_config_updated(engine):
-    engine.safe_emit = mock.Mock()
-    engine.broadcast_template_config_updated("")
-    engine.safe_emit.assert_not_called()
-    engine.broadcast_template_config_updated("alerts")
-    engine.safe_emit.assert_called_once_with("template_config_updated", {"template": "alerts"})
-
-
 def test_assets_watch_templates(engine):
     engine.register_assets_watch_template(" b ")
     engine.register_assets_watch_template("a")

@@ -235,3 +235,15 @@ test("exports the public API", () => {
     const { AQ } = setup();
     assert.deepEqual(Object.keys(AQ).sort(), ["attach", "currentRoute", "guardHandshakeEmits", "isAllowedHolder", "parseSeq", "skipMatches"]);
 });
+
+test("a playing alert marks the page busy until it completes", () => {
+    const { AQ, win, socket } = setup();
+    const q = AQ.attach(socket);
+    q.playing(3);
+    assert.equal(win.MycelianOverlay.busy, true);
+    q.complete(3);
+    assert.equal(win.MycelianOverlay.busy, false);
+    q.playing(4);
+    q.cancelComplete();
+    assert.equal(win.MycelianOverlay.busy, false);
+});

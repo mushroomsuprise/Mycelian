@@ -688,6 +688,19 @@ def test_is_psn_api_disconnected(env):
     assert ps.is_psn_api_disconnected() is False
     c.authenticated = False
     assert ps.is_psn_api_disconnected() is True
+    env.mp.setattr(c, "is_auth_expired", lambda: True, raising=False)
+    assert ps.is_psn_api_disconnected() is False  # only a new NPSSO code helps
+
+
+def test_monitor_reconnect_ends_the_updaters_retry_delay(env, monitor):
+    c = FakeClient(npsso="tok", authenticated=False)
+    env.mp.setattr(ps, "psn_client_instance", c)
+    env.mp.setattr(ps, "start_psn_data_updater_thread", lambda: None)
+    woken = []
+    env.mp.setattr(ps, "stop_psn_thread_event", SimpleNamespace(wake=lambda: woken.append(1)))
+    assert ps.attempt_auto_reconnect() is True and woken == [1]
+    c.connect_result = False
+    assert ps.attempt_auto_reconnect() is False and woken == [1]
 
 
 @pytest.fixture

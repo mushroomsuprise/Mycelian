@@ -568,6 +568,21 @@ def test_stage_expired_tokens_refresh(st, manager, monkeypatch):
     assert run(a.stage_chatbot_api()) is True and refreshed
 
 
+@pytest.mark.parametrize("expired", [True, False])
+def test_stage_outage_is_marked_and_never_signs_in(st, manager, monkeypatch, expired):
+    st.expired = expired
+    st.users_error = ConnectionError("offline")
+    a = chatbot.Chatbot_API()
+
+    async def refresh():
+        a._last_refresh_transient = True
+        return False
+
+    monkeypatch.setattr(a, "refresh_auth_token", refresh)
+    assert run(a.stage_chatbot_api()) is False
+    assert a._last_stage_transient is True and ("oauth",) not in st.calls
+
+
 def test_stage_expired_refresh_fails_runs_oauth(st, manager, monkeypatch):
     st.expired = True
     a = chatbot.Chatbot_API()

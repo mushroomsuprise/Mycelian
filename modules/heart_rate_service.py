@@ -25,6 +25,7 @@ from typing import Any, Callable, Dict, Optional
 from urllib.parse import quote
 
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .reconnect import Backoff, StopSignal, run_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,8 @@ PULSOID_URL = "wss://dev.pulsoid.net/api/v1/data/real_time?access_token={token}"
 HYPERATE_URL = "wss://app.hyperate.io/socket/websocket?token={token}"
 HYPERATE_HEARTBEAT_S = 10.0
 STALE_AFTER_S = 15.0
+# A refused token won't fix itself soon, so look again only now and then.
+REFUSED_RETRY_S = 600.0
 MIN_BPM, MAX_BPM = 20, 250
 _SECRETS = ("pulsoid_token", "hyperate_api_key")
 
@@ -93,7 +96,7 @@ class HeartRateService:
         self._lock = HubSafeRLock()
         self.settings = HeartRateSettings()
         self._loaded = False
-        self._stop = threading.Event()
+        self._stop = StopSignal()
         self._thread: Optional[threading.Thread] = None
         self._ws: Any = None
         self.status = "off"  # off | connecting | connected | error
@@ -226,9 +229,10 @@ class HeartRateService:
         if not settings.enabled or not settings.credentials_ready():
             self._set_status("off", "" if not settings.enabled else "Add your token first")
             return
-        if self._thread is not None and self._thread.is_alive():
+        if self._thread is not None and self._thread.is_alive() and not self._stop.is_set():
             return
-        self._stop.clear()
+        # A new signal per worker: clearing a shared one could revive a worker still closing.
+        self._stop = StopSignal()
         self._thread = threading.Thread(target=self._run, name="HeartRate", daemon=True)
         self._thread.start()
 
@@ -258,16 +262,17 @@ class HeartRateService:
     def _run(self) -> None:
         import websocket  # websocket-client
 
-        delay = 2.0
-        while not self._stop.is_set():
+        stop = self._stop
+        backoff = Backoff(2.0, 60.0)
+        while not stop.is_set():
+            refused = False
             settings = self.settings
             hyperate = settings.provider == "hyperate"
             parse = parse_hyperate if hyperate else parse_pulsoid
             beat_stop = threading.Event()
 
             def on_open(ws: Any) -> None:
-                nonlocal delay
-                delay = 2.0
+                backoff.connected()
                 self._set_status("connecting" if hyperate else "connected", "Waiting for the first reading")
                 if hyperate:
                     ws.send(hyperate_join(settings.hyperate_session))
@@ -289,28 +294,35 @@ class HeartRateService:
                     self.on_reading(bpm)
 
             def on_error(_ws: Any, error: Any) -> None:
+                nonlocal refused
+                if stop.is_set():
+                    return
                 text = str(error)
-                if "401" in text or "403" in text:
+                if getattr(error, "status_code", None) in (401, 403) or "status 401" in text or "status 403" in text:
+                    refused = True
                     self._set_status("error", "The token was refused. Check it in Settings → Heart rate.")
                 else:
                     self._set_status("error", text[:200])
 
             self._set_status("connecting", "")
-            self._ws = websocket.WebSocketApp(self._url(settings), on_open=on_open, on_message=on_message,
-                                              on_error=on_error)
+            ws_app = websocket.WebSocketApp(self._url(settings), on_open=on_open, on_message=on_message,
+                                            on_error=on_error)
+            self._ws = ws_app
             try:
-                self._ws.run_forever(ping_interval=30, ping_timeout=10)
+                run_websocket(ws_app, stop, ping_interval=30, ping_timeout=10)
             except Exception as exc:
-                self._set_status("error", str(exc)[:200])
+                if not stop.is_set():
+                    self._set_status("error", str(exc)[:200])
             finally:
                 beat_stop.set()
-                self._ws = None
-            if self._stop.is_set():
+                if self._ws is ws_app:
+                    self._ws = None
+            if stop.is_set():
                 break
             if self.status != "error":
                 self._set_status("connecting", "Reconnecting…")
-            self._stop.wait(delay)
-            delay = min(60.0, delay * 2)
+            delay = backoff.next()
+            stop.wait(REFUSED_RETRY_S if refused else delay)
 
 
 _instance: Optional[HeartRateService] = None

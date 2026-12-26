@@ -323,55 +323,7 @@ def test_emit_startup_overlay_recovery_once(engine):
 
 @pytest.fixture
 def gates(monkeypatch):
-    monkeypatch.setattr(we, "_obs_browser_refresh_done_this_process", False)
     monkeypatch.setattr(we, "_obs_dock_reload_done_this_process", False)
-
-
-@pytest.fixture
-def obs(monkeypatch):
-    import modules.obs_service as obs_mod
-
-    svc = types.SimpleNamespace(is_enabled=lambda: True, is_connected=lambda: True,
-                                enqueue_refresh_mycelian_browser_sources=mock.Mock())
-    monkeypatch.setattr(obs_mod, "obs_service", svc)
-    return svc
-
-
-def test_startup_obs_refresh_branches(engine, gates, obs, monkeypatch):
-    engine.overlay_source_routes = lambda: []
-    assert engine._maybe_enqueue_startup_obs_refresh() is False
-    engine.overlay_source_routes = lambda: ["alerts"]
-    obs.is_enabled = lambda: False
-    assert engine._maybe_enqueue_startup_obs_refresh() is True
-    obs.is_enabled = lambda: True
-    obs.is_connected = lambda: False
-    assert engine._maybe_enqueue_startup_obs_refresh() is False
-    obs.is_connected = lambda: True
-    assert engine._maybe_enqueue_startup_obs_refresh() is True
-    obs.enqueue_refresh_mycelian_browser_sources.assert_called_once_with(5996, ["alerts"])
-    assert we._obs_browser_refresh_already_done() is True
-    assert engine._maybe_enqueue_startup_obs_refresh() is True  # gate spent
-    assert obs.enqueue_refresh_mycelian_browser_sources.call_count == 1
-
-
-def test_startup_obs_refresh_lost_claim_and_enqueue_error(engine, gates, obs, monkeypatch):
-    engine.overlay_source_routes = lambda: ["alerts"]
-    monkeypatch.setattr(we, "_claim_obs_browser_refresh_this_process", lambda: False)
-    assert engine._maybe_enqueue_startup_obs_refresh() is True
-    obs.enqueue_refresh_mycelian_browser_sources.assert_not_called()
-    monkeypatch.undo()
-
-
-def test_startup_obs_refresh_enqueue_error(engine, gates, obs):
-    engine.overlay_source_routes = lambda: ["alerts"]
-    obs.enqueue_refresh_mycelian_browser_sources.side_effect = RuntimeError("ws closed")
-    assert engine._maybe_enqueue_startup_obs_refresh() is True
-
-
-def test_startup_obs_refresh_import_failure(engine, gates):
-    engine.overlay_source_routes = lambda: ["alerts"]
-    with mock.patch.dict(sys.modules, {"modules.obs_service": None}):
-        assert engine._maybe_enqueue_startup_obs_refresh() is False
 
 
 # --------------------------------------------------------------------------- startup dock wake
@@ -485,19 +437,16 @@ def _sync_engine(engine, clock):
 def test_startup_sync_loop_completes_when_both_attempted(engine, clock, gates):
     _sync_engine(engine, clock)
     engine._overlay_socket_connected_count = lambda: 2
-    obs = iter([False, True])
-    engine._maybe_enqueue_startup_obs_refresh = lambda: next(obs)
-    engine._maybe_enqueue_startup_dock_wake = mock.Mock(return_value=True)
+    engine._maybe_enqueue_startup_dock_wake = mock.Mock(side_effect=[False, True])
     engine._startup_client_sync_loop()
     assert clock.sleeps == [engine._STARTUP_CLIENT_SYNC_SETTLE_SEC, engine._STARTUP_CLIENT_SYNC_POLL_SEC]
     assert engine._emit_startup_overlay_recovery_once.call_count == 2
-    assert engine._maybe_enqueue_startup_dock_wake.call_count == 1
+    assert engine._maybe_enqueue_startup_dock_wake.call_count == 2
 
 
 def test_startup_sync_loop_gives_up_at_deadline(engine, clock):
     _sync_engine(engine, clock)
     engine._overlay_socket_connected_count = lambda: 0
-    engine._maybe_enqueue_startup_obs_refresh = lambda: False
     engine._maybe_enqueue_startup_dock_wake = lambda: False
     engine._startup_client_sync_loop()
     assert sum(clock.sleeps) >= engine._STARTUP_CLIENT_SYNC_SETTLE_SEC + engine._STARTUP_CLIENT_SYNC_OBS_WAIT_SEC
@@ -507,14 +456,14 @@ def test_startup_sync_loop_gives_up_at_deadline(engine, clock):
 def test_startup_sync_loop_exits_on_sleep_error_or_stale_run(engine, clock):
     _sync_engine(engine, clock)
     engine.socketio.sleep = mock.Mock(side_effect=RuntimeError)
-    engine._maybe_enqueue_startup_obs_refresh = mock.Mock()
+    engine._maybe_enqueue_startup_dock_wake = mock.Mock()
     engine._startup_client_sync_loop()
-    engine._maybe_enqueue_startup_obs_refresh.assert_not_called()
+    engine._maybe_enqueue_startup_dock_wake.assert_not_called()
 
     engine.socketio.sleep = clock.sleep
     engine.is_running = False
     engine._startup_client_sync_loop()
-    engine._maybe_enqueue_startup_obs_refresh.assert_not_called()
+    engine._maybe_enqueue_startup_dock_wake.assert_not_called()
 
     # Poll sleep fails mid-loop
     engine.is_running = True
@@ -525,10 +474,9 @@ def test_startup_sync_loop_exits_on_sleep_error_or_stale_run(engine, clock):
 
     engine.socketio.sleep = mock.Mock(side_effect=settle_then_fail)
     engine._overlay_socket_connected_count = lambda: 0
-    engine._maybe_enqueue_startup_obs_refresh = mock.Mock(return_value=False)
     engine._maybe_enqueue_startup_dock_wake = mock.Mock(return_value=False)
     engine._startup_client_sync_loop()
-    assert engine._maybe_enqueue_startup_obs_refresh.call_count == 1
+    assert engine._maybe_enqueue_startup_dock_wake.call_count == 1
 
 
 # --------------------------------------------------------------------------- heartbeat loop / tick

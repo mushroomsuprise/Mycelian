@@ -978,7 +978,7 @@
             { key: "ap_show_self_items", label: "Items players find for themselves", type: "checkbox",
               tooltip: "Mossling found their Copper Compass" },
             { key: "ap_show_hints", label: "Hints", type: "checkbox",
-              tooltip: "Hints that involve your slot (the server only sends those to you)" },
+              tooltip: "Hints that involve your slot, or everyone's hints with Follow without joining (Settings \u203a Archipelago)" },
             { key: "ap_show_goals", label: "Goals, releases and collects", type: "checkbox",
               tooltip: "A player finishes their goal, releases or collects their items" },
             { key: "ap_show_countdown", label: "Countdowns", type: "checkbox", tooltip: "The !countdown before a race" },

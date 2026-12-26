@@ -17,7 +17,7 @@ from .integration_ui import AccountCard, IntegrationPage, field, fields, hint, s
 
 logger = logging.getLogger(__name__)
 
-_FIELDS = ("enabled", "server", "slot", "password")
+_FIELDS = ("enabled", "no_join", "server", "slot", "password")
 
 
 class ArchipelagoTab:
@@ -67,7 +67,8 @@ class ArchipelagoTab:
         if not settings.enabled:
             return "off", "Turned off", name, "Turn it on below to show your room's console"
         if not settings.credentials_ready():
-            return "off", "Not set up", name, "Add the room link and your slot name below, then Save"
+            needed = "the room link" if settings.no_join else "the room link and your slot name"
+            return "off", "Not set up", name, f"Add {needed} below, then Save"
         status = snap.get("status")
         if status == "connected":
             return "ok", "Connected", str(snap.get("slot") or name), str(snap.get("detail") or "Connected")
@@ -127,6 +128,13 @@ class ArchipelagoTab:
                     bool(b.enabled),
                     lambda v: self._set("enabled", bool(v)),
                 )
+                self.ui_elements["no_join"] = switch_row(
+                    "Follow without joining",
+                    "Read the room's website instead of joining as your slot. Lines show 1 to 3 minutes late, "
+                    "with items, hints and goals only",
+                    bool(b.no_join),
+                    lambda v: self._set("no_join", bool(v)),
+                )
                 with fields(one=True):
                     self.ui_elements["server"] = field(
                         "Room link or server address", value=b.server,
@@ -138,7 +146,8 @@ class ArchipelagoTab:
                 with fields():
                     self.ui_elements["slot"] = field(
                         "Slot name", value=b.slot, placeholder="Your player name",
-                        tip="The name from your YAML, exactly as in the room's player list (not an alias)",
+                        tip="The name from your YAML, exactly as in the room's player list (not an alias). "
+                            "Optional with Follow without joining, where it only marks which items are yours.",
                         on_change=lambda e: self._set("slot", str(e.value or "").strip()),
                     )
                     self.ui_elements["password"] = field(
@@ -146,7 +155,8 @@ class ArchipelagoTab:
                         on_change=lambda e: self._set("password", str(e.value or "")),
                     )
                 hint("Mycelian joins as a text-only viewer of your slot, so the room shows "
-                     "&ldquo;<i>yourname</i> viewing &hellip; has joined&rdquo;. It never plays or sends items.")
+                     "&ldquo;<i>yourname</i> viewing &hellip; has joined&rdquo;. It never plays or sends items. "
+                     "Turn on <b>Follow without joining</b> if you don't want that; it needs a room link.")
         with page.column():
             with section("checklist", "Use it"):
                 steps([
@@ -156,7 +166,7 @@ class ArchipelagoTab:
                      False),
                 ])
                 hint("Every item sent in the room shows. Hints only show when they involve your slot "
-                     "(the server sends other players' hints only to them).")
+                     "(the server sends other players' hints only to them), unless you follow without joining.")
         self._timer = layout_schedule(2.0, self._refresh_status, active=True)
         self._refresh_status()
 
@@ -165,7 +175,9 @@ class ArchipelagoTab:
     def save(self) -> None:
         if self.buffer.server.strip():
             try:
-                parse_server(self.buffer.server)
+                target = parse_server(self.buffer.server)
+                if self.buffer.no_join and "room_id" not in target:
+                    raise ValueError("Follow without joining needs a room link (…/room/<id>), not a server address")
             except ValueError as exc:
                 notify(str(exc), type="error", source="app", title="Check the room link")
                 return

@@ -797,7 +797,7 @@ def test_get_current_playback_rejected_token_refresh_fails(client, clock, http_f
     http_fake(Resp(401), Resp(500, text="bad"))
     assert client.get_current_playback() is None
     assert client.is_authenticated is False
-    assert client.spotify_data.connection_status == "Authorization Required"
+    assert client.spotify_data.connection_status == "Disconnected"  # Spotify's trouble, not the sign-in
 
 
 def test_get_current_playback_rejected_twice_stops(client, clock, http_fake):
@@ -866,9 +866,27 @@ def test_authenticate_refreshes_expired_token(client, clock, http_fake):
 
 def test_authenticate_refresh_fails(client, clock, http_fake):
     _ready(client, clock)
-    http_fake(Resp(500, text="x"))
+    http_fake(Resp(403, text="x"))
     assert client.authenticate() is False
     assert client.spotify_data.connection_status == "Authorization Required"
+
+
+@pytest.mark.parametrize("answer", [
+    Resp(500, text="x"), Resp(503, text="x"), Resp(429), Resp(200, {"no_access": True}), OSError("offline"),
+])
+@pytest.mark.parametrize("token_expired", [True, False])
+def test_authenticate_keeps_retrying_when_spotify_is_down(client, clock, http_fake, answer, token_expired):
+    from modules.connection_status_tracker import _SPOTIFY_RECONNECTABLE
+
+    if token_expired:
+        _ready(client, clock, access="")
+    else:
+        _authed(client, clock)
+        if getattr(answer, "status_code", 0) == 200:
+            answer = Resp(200, json_error=ValueError("a sign-in page, not JSON"))
+    http_fake(answer)
+    assert client.authenticate() is False
+    assert client.spotify_data.connection_status in _SPOTIFY_RECONNECTABLE
 
 
 def test_authenticate_refresh_fails_into_cooldown(client, clock, http_fake, monkeypatch):

@@ -129,11 +129,19 @@
             });
         }
 
+        /* While an alert plays, overlay_recovery.js holds back a template reload. */
+        function setBusy(busy) {
+            if (global.MycelianOverlay) {
+                global.MycelianOverlay.busy = !!busy;
+            }
+        }
+
         function playing(seq) {
             var n = parseSeq(seq);
             if (n == null || !socket) {
                 return;
             }
+            setBusy(true);
             socket.emit('alert_playing', { queue_seq: n, route: currentRoute() });
         }
 
@@ -159,6 +167,7 @@
             if (n == null || !socket) {
                 return;
             }
+            setBusy(false);
             pendingCompleteSeq = n;
             clearRetry();
             function send() {
@@ -172,6 +181,7 @@
         }
 
         function cancelComplete() {
+            setBusy(false);
             pendingCompleteSeq = null;
             clearRetry();
         }

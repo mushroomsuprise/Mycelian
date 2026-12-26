@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 _BOT_INVITE_PERMISSIONS = 1024 | 2048 | 16384 | 65536
 
 _READY_TIMEOUT_SEC = 45.0
+# discord.py retries a dropped connection by itself; after this long, start a new one.
+_RECONNECT_OVERDUE_SEC = 120.0
 
 
 def _normalize_channel_targets(raw: Any) -> List[Dict[str, str]]:
@@ -348,6 +350,9 @@ class DiscordService:
         self._stop_requested = False
         self._token: str = ""
         self._status: str = "Disconnected"
+        self._reconnecting_since: Optional[float] = None
+        # The user clicked Disconnect: stay off until they connect again or restart the app.
+        self.user_disconnected = False
         self.go_live = GoLiveAnnouncer()
         # Why the last send_to_channels call failed, per channel (for notices).
         self.last_send_errors: List[str] = []
@@ -363,7 +368,7 @@ class DiscordService:
                 self._client
                 and self._ready.is_set()
                 and not self._stop_requested
-                and self._status not in ("Auth Failed", "Error")
+                and self._status not in ("Auth Failed", "Error", "Intents needed")
             )
             bot_name = ""
             bot_id = ""
@@ -487,7 +492,7 @@ class DiscordService:
             # After a failed login or crash the bot thread is already closing its client and
             # loop; let it finish so disconnect() doesn't queue a close on a loop about to stop.
             thread = self._thread
-            if status in ("Auth Failed", "Error") and thread is not None and thread is not threading.current_thread():
+            if status in ("Auth Failed", "Error", "Intents needed") and thread is not None and thread is not threading.current_thread():
                 thread.join(timeout=5.0)
             self.disconnect(join_timeout=5.0)
             self._set_status(status if status != "Disconnected" else "Error")
@@ -583,13 +588,38 @@ class DiscordService:
         except Exception as e:
             logger.error("Discord service start failed: %s", e, exc_info=True)
 
+    def reconnect_overdue(self) -> bool:
+        """True when discord.py has been retrying for a while.
+
+        Its own delays grow to many minutes, so after a long outage the bot could stay away
+        long after the internet is back."""
+        since = self._reconnecting_since
+        return (
+            self._status == "Reconnecting"
+            and since is not None
+            and time.monotonic() - since >= _RECONNECT_OVERDUE_SEC
+        )
+
+    def needs_auto_reconnect(self) -> bool:
+        """False while connected or connecting, and when only the user can fix or change it."""
+        if self.user_disconnected or self._status in ("Auth Failed", "Intents needed"):
+            return False
+        if self.reconnect_overdue():
+            return True
+        if self._status in ("Connecting", "Connected", "Reconnecting"):
+            return False
+        return not self.is_connected()
+
     def attempt_auto_reconnect(self) -> bool:
-        if self.is_connected():
+        if self.reconnect_overdue():
+            logger.info("Discord is still reconnecting; starting a new connection")
+            self.disconnect(join_timeout=8.0)
+        elif self.is_connected():
             return True
         try:
             data = state_manager.get_discord_data()
             token = (getattr(data, "bot_token", "") or "").strip()
-            if not token:
+            if not token or self.user_disconnected:
                 return False
             return self.connect_with_token(token)
         except Exception:
@@ -602,6 +632,10 @@ class DiscordService:
 
     def _set_status(self, status: str) -> None:
         with self._lock:
+            if status != "Reconnecting":
+                self._reconnecting_since = None
+            elif self._reconnecting_since is None:
+                self._reconnecting_since = time.monotonic()
             self._status = status
 
     def _persist_status_fields(self, token: Optional[str] = None) -> None:
@@ -967,10 +1001,13 @@ def get_discord_status() -> Dict[str, Any]:
 
 
 def connect_with_token(token: str, *, wait_for_ready: bool = True) -> bool:
+    discord_service.user_disconnected = False
     return discord_service.connect_with_token(token, wait_for_ready=wait_for_ready)
 
 
 def disconnect() -> None:
+    """Disconnect because the user (or shutdown) asked: no automatic reconnect."""
+    discord_service.user_disconnected = True
     discord_service.disconnect()
 
 

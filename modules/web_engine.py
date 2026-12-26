@@ -83,6 +83,7 @@ from .template_log import (
     inject_template_logger,
     process_template_log,
 )
+from .overlay_sync import OverlaySyncMixin, inject_overlay_revision
 from .theme_manager import generate_css_variables, get_theme_manager
 
 logger = logging.getLogger(__name__)
@@ -156,9 +157,12 @@ def _embed_cache_variant() -> tuple:
         return ()
 
 
-def _finalize_served_overlay_html(html: str) -> str:
-    """Inject overlay scripts, and mute/volume when the page is inside a container."""
-    html = _inject_served_overlay_scripts(html)
+def _finalize_served_overlay_html(html: str, revs: Optional[Tuple[str, str]] = None) -> str:
+    """Inject overlay scripts, and mute/volume when the page is inside a container.
+
+    *revs* is the page's HTML and settings revision; None leaves it out (drafts, previews).
+    """
+    html = inject_overlay_revision(_inject_served_overlay_scripts(html), revs)
     try:
         if request is None or request.args.get("mycelian_embed") != "1":
             return html
@@ -1327,33 +1331,9 @@ web_engine_running = False
 # Global instance for access by other modules
 web_engine_instance = None
 
-# One OBS browser-source refresh per Mycelian process (not per overlay-server restart).
-_obs_browser_refresh_done_this_process = False
-_obs_browser_refresh_lock = HubSafeLock()
 # One custom-browser-dock wake per Mycelian process (docks are not OBS inputs).
 _obs_dock_reload_done_this_process = False
 _obs_dock_reload_lock = HubSafeLock()
-
-
-def _obs_browser_refresh_already_done() -> bool:
-    with _obs_browser_refresh_lock:
-        return _obs_browser_refresh_done_this_process
-
-
-def _claim_obs_browser_refresh_this_process() -> bool:
-    """Return True if this caller won the one-shot OBS refresh gate."""
-    global _obs_browser_refresh_done_this_process
-    with _obs_browser_refresh_lock:
-        if _obs_browser_refresh_done_this_process:
-            return False
-        _obs_browser_refresh_done_this_process = True
-        return True
-
-
-def _reset_obs_browser_refresh_gate_for_tests() -> None:
-    global _obs_browser_refresh_done_this_process
-    with _obs_browser_refresh_lock:
-        _obs_browser_refresh_done_this_process = False
 
 
 def _obs_dock_reload_already_done() -> bool:
@@ -1534,7 +1514,7 @@ def evaluate_bottleneck(
 _RUN_GENERATION_LOCK = HubSafeLock()
 
 
-class WebEngine:
+class WebEngine(OverlaySyncMixin):
     # Bumped by every run(). Each run gets a fresh gevent hub on a new thread;
     # loops and the run's finally only touch shared state for their own run, so
     # a frozen hub that unblocks after a restart cannot clobber the new one.
@@ -1824,6 +1804,7 @@ class WebEngine:
                     _bottleneck_print(
                         f"slow_route path={request.path} elapsed={elapsed_ms:.0f}ms"
                     )
+            self._note_overlay_page_response(response)
             if (request.path or "").startswith(("/remote", "/api/streamdeck/")):
                 # The phone remote is same-origin only, and the Stream Deck routes are
                 # for the plugin's own process: no CORS for either.
@@ -4733,13 +4714,6 @@ class WebEngine:
         if isinstance(overlay_cache, dict):
             overlay_cache.clear()
 
-    def broadcast_template_config_updated(self, template_name: str) -> None:
-        """Notify overlays that a template JSON was saved (reload via single-config API)."""
-        if not template_name:
-            return
-        # Called from NiceGUI / save paths (foreign threads): must be safe_emit.
-        self.safe_emit("template_config_updated", {"template": str(template_name)})
-
     def register_assets_watch_template(self, template_name: str) -> None:
         """Limit Spore assets mtime polling to active preview/editor templates."""
         name = (template_name or "").strip()
@@ -5679,7 +5653,7 @@ class WebEngine:
             self._watchdog_thread.start()
 
     def ensure_startup_client_sync(self) -> None:
-        """Arm the one-shot overlay startup sync (soft recovery / optional OBS refresh)."""
+        """Arm the one-shot overlay startup sync (soft recovery / dock wake)."""
         with self._startup_client_sync_lock:
             if self._startup_client_sync_started:
                 return
@@ -5703,45 +5677,6 @@ class WebEngine:
             self.broadcast_overlay_recovery("web_engine", "startup")
         except Exception as e:
             logger.debug("WebEngine startup overlay-recovery failed: %s", e)
-
-    def _maybe_enqueue_startup_obs_refresh(self) -> bool:
-        """Enqueue at most one Mycelian browser-source refresh this process.
-
-        Returns True when a refresh was queued, the process gate is already
-        spent, or OBS WebSocket is disabled (nothing to wait for).
-        Returns False when this attempt should be retried (OBS down, no routes).
-        """
-        if _obs_browser_refresh_already_done():
-            return True
-        routes = self.overlay_source_routes()
-        if not routes:
-            logger.info(
-                "WebEngine startup sync: skip OBS refresh (no template routes)"
-            )
-            return False
-        try:
-            from .obs_service import obs_service
-        except Exception as e:
-            logger.debug("WebEngine startup sync: OBS service import failed: %s", e)
-            return False
-        if not obs_service.is_enabled():
-            return True
-        if not obs_service.is_connected():
-            return False
-        if not _claim_obs_browser_refresh_this_process():
-            return True
-        try:
-            obs_service.enqueue_refresh_mycelian_browser_sources(self.port, routes)
-            logger.warning(
-                "WebEngine startup sync: queued one-shot OBS refresh of "
-                "Mycelian browser sources (%s routes)",
-                len(routes),
-            )
-        except Exception as e:
-            logger.warning(
-                "WebEngine startup sync: OBS refresh enqueue failed: %s", e
-            )
-        return True
 
     def _maybe_enqueue_startup_dock_wake(self) -> bool:
         """Wake Mycelian OBS custom browser docks that have not connected.
@@ -5832,7 +5767,11 @@ class WebEngine:
         return True
 
     def _startup_client_sync_loop(self) -> None:
-        """After settle: overlay-recovery, optional OBS source refresh, dock wake."""
+        """After settle: overlay-recovery, then dock wake.
+
+        Browser sources that never loaded are handled by the overlay keeper
+        (``overlay_sync``), which also covers OBS opening or reconnecting later.
+        """
         gen = self._hub_run_generation()
         try:
             self.socketio.sleep(self._STARTUP_CLIENT_SYNC_SETTLE_SEC)
@@ -5842,25 +5781,20 @@ class WebEngine:
             return
 
         deadline = time.monotonic() + self._STARTUP_CLIENT_SYNC_OBS_WAIT_SEC
-        obs_attempted = False
         dock_attempted = False
         while self._run_is_current(gen):
             overlay_clients = self._overlay_socket_connected_count()
             if overlay_clients > 0:
                 self._emit_startup_overlay_recovery_once()
 
-            if not obs_attempted:
-                obs_attempted = self._maybe_enqueue_startup_obs_refresh()
-
             if not dock_attempted:
                 dock_attempted = self._maybe_enqueue_startup_dock_wake()
 
-            if obs_attempted and dock_attempted:
+            if dock_attempted:
                 logger.warning(
                     "WebEngine startup sync: %s overlay client(s); "
-                    "OBS source refresh attempted=%s dock wake attempted=%s",
+                    "dock wake attempted=%s",
                     overlay_clients,
-                    _obs_browser_refresh_already_done(),
                     _obs_dock_reload_already_done(),
                 )
                 return
@@ -5868,9 +5802,8 @@ class WebEngine:
             if time.monotonic() >= deadline:
                 logger.warning(
                     "WebEngine startup sync: finished wait overlay_clients=%s "
-                    "OBS refresh attempted=%s dock wake attempted=%s",
+                    "dock wake attempted=%s",
                     overlay_clients,
-                    obs_attempted,
                     dock_attempted,
                 )
                 return
@@ -6245,6 +6178,7 @@ class WebEngine:
                 self._socket_connected_count = 0
                 if getattr(self, "_overlay_hello_routes", None) is not None:
                     self._overlay_hello_routes = {}
+            self._reset_overlay_clients()
         except Exception as e:
             logger.debug("WebEngine client tracking reset failed: %s", e)
 
@@ -7122,6 +7056,27 @@ class WebEngine:
             "Template route registration complete. Total routes: %s", len(self._registered_template_routes)
         )
 
+    def _note_overlay_page_response(self, response) -> None:
+        """Record overlay pages OBS loads (not previews or pages inside a container)."""
+        try:
+            path = request.path or "/"
+            if (
+                request.method != "GET"
+                or response.status_code != 200
+                or path.count("/") != 1
+                or "OBS/" not in (request.headers.get("User-Agent") or "")
+                or request.args.get("__preview_token")
+                or request.args.get("mycelian_embed") == "1"
+            ):
+                return
+            from .obs_browser_source_match import overlay_template_route_from_path
+
+            route = overlay_template_route_from_path(path)
+            if route:
+                self.note_overlay_served(route, request.headers.get("User-Agent"))
+        except Exception as exc:
+            logger.debug("Overlay page note skipped: %s", exc)
+
     def overlay_source_routes(self):
         """Template routes plus enabled container routes, for OBS matching."""
         routes = set(self._registered_template_routes)
@@ -7195,8 +7150,9 @@ class WebEngine:
         model = load_container(route)
         if not model or not model.get("enabled", True):
             return None
+        revs = self.overlay_revisions(route)
         try:
-            html = render_shell(model)
+            html = inject_overlay_revision(render_shell(model), revs)
         except Exception as exc:
             logger.error("Container shell render failed for %s: %s", route, exc)
             return (f"Error loading scene /{route}: {exc}", 500)
@@ -7304,6 +7260,7 @@ class WebEngine:
                                 draft_config = dc
 
                         html_cache_key = None
+                        page_revs = None
                         if (
                             draft_html is None
                             and not mycelian_preview_mode
@@ -7319,6 +7276,9 @@ class WebEngine:
                             )
                             if cached_html is not None:
                                 return _theme_dock_html(template, cached_html)
+                            # Read before rendering too: a save mid-render then looks
+                            # newer than this page, which reloads it.
+                            page_revs = engine_self.overlay_revisions(template)
 
                         if draft_html is not None and draft_config is not None:
                             template_config = copy.deepcopy(draft_config)
@@ -7358,7 +7318,7 @@ class WebEngine:
                                 mycelian_html_stem=str(template),
                                 mycelian_preview_mode=mycelian_preview_mode,
                             )
-                        html = _finalize_served_overlay_html(html)
+                        html = _finalize_served_overlay_html(html, page_revs)
                         if html_cache_key is not None:
                             engine_self._store_overlay_html(
                                 template, html, html_cache_key
@@ -7510,6 +7470,11 @@ class WebEngine:
                 )
 
                 template_vars = WebEngine._template_variable_map(template_config)
+                page_revs = (
+                    None
+                    if draft_html is not None or mycelian_preview_mode or overrides
+                    else engine_self.overlay_revisions(template_name)
+                )
 
                 if draft_html is not None:
                     html = render_template(
@@ -7525,7 +7490,7 @@ class WebEngine:
                         mycelian_html_stem=str(template_name),
                         mycelian_preview_mode=mycelian_preview_mode,
                     )
-                html = _finalize_served_overlay_html(html)
+                html = _finalize_served_overlay_html(html, page_revs)
                 html = _theme_dock_html(template_name, html)
                 if mycelian_preview_mode and preview_token:
                     if "</body>" in html:
@@ -8369,6 +8334,7 @@ class WebEngine:
             except Exception:
                 pass
             self._unregister_overlay_hello(request.sid)
+            self._forget_overlay_client(request.sid)
 
         @self.socketio.on("overlay_hello")
         def handle_overlay_hello(data=None):
@@ -8377,6 +8343,11 @@ class WebEngine:
                 path = data.get("path") or data.get("route") or ""
             try:
                 self._register_overlay_hello(request.sid, path)
+                route = self._overlay_hello_route_for_sid(request.sid)
+                if route:
+                    self._sync_overlay_client(
+                        request.sid, route, data, request.headers.get("User-Agent")
+                    )
             except Exception as e:
                 logger.debug("overlay_hello failed for %s: %s", request.sid, e)
 
@@ -13074,6 +13045,7 @@ class WebEngine:
             try:
                 self.ensure_web_engine_heartbeat()
                 self.ensure_startup_client_sync()
+                self.ensure_overlay_keeper()
                 self.ensure_template_control_emit_worker()
             except Exception as exc:
                 logger.debug("WebEngine startup worker arm failed: %s", exc)

@@ -27,6 +27,7 @@ import websocket
 
 from .donation_settings import clear_secret, get_settings, set_status, update_settings
 from .hub_safe_lock import HubSafeLock
+from .reconnect import Backoff, StopSignal, run_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -271,13 +272,16 @@ class _CallbackServer(TCPServer):
 
 class StreamlabsClient:
     def __init__(self) -> None:
-        self._stop = threading.Event()
+        self._stop = StopSignal()
+        self._backoff = Backoff(2.0, 60.0)
         self._thread: Optional[threading.Thread] = None
         self._poll_thread: Optional[threading.Thread] = None
         self._ws: Optional[websocket.WebSocketApp] = None
         self._deduper = DonationDeduper()
         self._lock = HubSafeLock()
         self._oauth_lock = HubSafeLock()
+        # The socket and poll threads share one refresh token, and it works only once.
+        self._refresh_lock = HubSafeLock()
 
     def status(self) -> str:
         return get_settings().streamlabs_connection_status or "Disconnected"
@@ -287,13 +291,14 @@ class StreamlabsClient:
 
     def start(self) -> None:
         with self._lock:
-            if self._thread and self._thread.is_alive():
+            if self._thread and self._thread.is_alive() and not self._stop.is_set():
                 return
             settings = get_settings()
             if not settings.streamlabs_access_token:
                 set_status("streamlabs", "Disconnected")
                 return
-            self._stop.clear()
+            # A new signal per start: clearing a shared one could revive a worker still closing.
+            self._stop = StopSignal()
             self._deduper = DonationDeduper()
             self._thread = threading.Thread(
                 target=self._socket_loop, name="StreamlabsSocket", daemon=True
@@ -431,12 +436,17 @@ class StreamlabsClient:
             )
         except requests.RequestException as exc:
             logger.warning("Streamlabs token refresh failed: %s", exc)
-            set_status("streamlabs", "Token expired", "Reconnect Streamlabs.")
-            return ""
+            return self._refresh_unavailable()
+        if response.status_code >= 500 or response.status_code in (408, 429):
+            logger.warning("Streamlabs token refresh failed: HTTP %s", response.status_code)
+            return self._refresh_unavailable()
         if response.status_code >= 400:
             set_status("streamlabs", "Token expired", "Reconnect Streamlabs.")
             return ""
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError:
+            return self._refresh_unavailable()
         access = str(payload.get("access_token") or "")
         if not access:
             set_status("streamlabs", "Token expired", "Reconnect Streamlabs.")
@@ -448,13 +458,24 @@ class StreamlabsClient:
         )
         return access
 
+    @staticmethod
+    def _refresh_unavailable() -> str:
+        """Streamlabs didn't answer properly. The sign-in may be fine, so don't call it expired."""
+        set_status("streamlabs", "Error", "Couldn't reach Streamlabs. Trying again.")
+        return ""
+
     def _api_get(self, url: str, params: Optional[dict] = None) -> Optional[dict]:
         access = get_settings().streamlabs_access_token
         if not access:
             return None
         response = self._authorized_get(url, access, params)
         if response is not None and response.status_code == 401:
-            access = self._refresh_access_token()
+            with self._refresh_lock:
+                current = get_settings().streamlabs_access_token
+                if current and current != access:
+                    access = current  # the other thread refreshed it while we waited
+                else:
+                    access = self._refresh_access_token()
             if not access:
                 return None
             response = self._authorized_get(url, access, params)
@@ -491,11 +512,16 @@ class StreamlabsClient:
         return str(payload.get("socket_token") or "")
 
     def _socket_loop(self) -> None:
-        delay = 2.0
-        while not self._stop.is_set():
+        stop = self._stop
+        backoff = self._backoff = Backoff(2.0, 60.0)
+        while not stop.is_set():
             set_status("streamlabs", "Connecting")
-            token = self._socket_token()
-            if self._stop.is_set():
+            try:
+                token = self._socket_token()
+            except Exception:
+                logger.warning("Streamlabs socket token request failed", exc_info=True)
+                token = ""
+            if stop.is_set():
                 return
             if not token:
                 if get_settings().streamlabs_connection_status not in {
@@ -503,18 +529,15 @@ class StreamlabsClient:
                     "Authentication failed",
                 }:
                     set_status("streamlabs", "Error", "Could not get a Streamlabs socket token.")
-                if self._stop.wait(delay):
+                if stop.wait(backoff.next()):
                     return
-                delay = min(delay * 2, 60.0)
                 continue
-            delay = 2.0
             self._connect_socket(token)
-            if self._stop.is_set():
+            if stop.is_set():
                 return
             set_status("streamlabs", "Connecting", "Reconnecting to Streamlabs.")
-            if self._stop.wait(delay):
+            if stop.wait(backoff.next()):
                 return
-            delay = min(delay * 2, 30.0)
 
     def _connect_socket(self, socket_token: str) -> None:
         url = (
@@ -560,6 +583,7 @@ class StreamlabsClient:
                     ping_thread["thread"] = worker
                     worker.start()
                 opened["ok"] = True
+                self._backoff.connected()
                 set_status("streamlabs", "Connected", "")
             elif raw == "2":
                 _send("3")
@@ -588,10 +612,11 @@ class StreamlabsClient:
         try:
             # WebSocket pings notice a connection that died silently (an internet outage)
             # within ~35 s; the loop then reconnects. Socket.IO's own pings don't detect that.
-            app.run_forever(ping_interval=25, ping_timeout=10)
+            run_websocket(app, self._stop, ping_interval=25, ping_timeout=10)
         finally:
             ping_stop.set()
-            self._ws = None
+            if self._ws is app:
+                self._ws = None
 
     def _handle_socket_event(self, event: dict) -> None:
         for donation in iter_streamlabs_donations(event):
@@ -612,9 +637,13 @@ class StreamlabsClient:
         )
 
     def _poll_loop(self) -> None:
-        while not self._stop.is_set():
-            self._poll_once()
-            if self._stop.wait(POLL_SEC):
+        stop = self._stop
+        while not stop.is_set():
+            try:
+                self._poll_once()
+            except Exception:
+                logger.warning("Streamlabs donation check failed", exc_info=True)
+            if stop.wait(POLL_SEC):
                 return
 
     def _poll_once(self) -> None:

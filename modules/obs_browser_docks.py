@@ -439,6 +439,16 @@ def ensure_obs_exit_dock_boot_watcher() -> None:
     ).start()
 
 
+def _register_helper_script() -> None:
+    """OBS just quit: its scene files can take the helper script now."""
+    try:
+        from .obs_helper_script import register_if_possible
+
+        register_if_possible()
+    except Exception as exc:
+        logger.warning("OBS helper registration failed: %s", exc)
+
+
 def _obs_exit_dock_boot_loop() -> None:
     was_running = False
     try:
@@ -453,6 +463,7 @@ def _obs_exit_dock_boot_loop() -> None:
                 time.sleep(_OBS_EXIT_FLUSH_SEC)
                 if not obs_process_is_running():
                     changed = _try_migrate_dock_boot_now()
+                    _register_helper_script()
                     if changed:
                         logger.warning(
                             "Retargeted Mycelian OBS docks to a local boot page "

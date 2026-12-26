@@ -26,6 +26,7 @@ import websocket
 
 from .donation_settings import clear_secret, get_settings, set_status, update_settings
 from .hub_safe_lock import HubSafeLock
+from .reconnect import Backoff, StopSignal, run_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -299,7 +300,9 @@ class TipMatcher:
 
 class StreamElementsClient:
     def __init__(self) -> None:
-        self._stop = threading.Event()
+        self._stop = StopSignal()
+        self._backoff = Backoff(2.0, 60.0)
+        self._realtime_backoff = Backoff(2.0, 30.0)
         self._thread: Optional[threading.Thread] = None
         self._realtime_thread: Optional[threading.Thread] = None
         self._ws: Optional[websocket.WebSocketApp] = None
@@ -318,8 +321,11 @@ class StreamElementsClient:
 
     def start(self) -> None:
         with self._lock:
-            astro_alive = bool(self._thread and self._thread.is_alive())
-            realtime_alive = bool(self._realtime_thread and self._realtime_thread.is_alive())
+            stopping = self._stop.is_set()  # old workers may still be closing
+            astro_alive = bool(not stopping and self._thread and self._thread.is_alive())
+            realtime_alive = bool(
+                not stopping and self._realtime_thread and self._realtime_thread.is_alive()
+            )
             if astro_alive and realtime_alive:
                 return
             jwt = get_settings().streamelements_jwt.strip()
@@ -333,7 +339,9 @@ class StreamElementsClient:
                     "Paste a new JWT from the StreamElements dashboard.",
                 )
                 return
-            self._stop.clear()
+            if stopping:
+                # Clearing the old signal could revive a worker that is still closing.
+                self._stop = StopSignal()
             self._realtime_authenticated = False
             self._gate = TipGate()
             if not astro_alive:
@@ -436,15 +444,16 @@ class StreamElementsClient:
         return channel_id
 
     def _run(self) -> None:
-        delay = 2.0
-        while not self._stop.is_set():
+        stop = self._stop
+        backoff = self._backoff = Backoff(2.0, 60.0)
+        while not stop.is_set():
             jwt = get_settings().streamelements_jwt.strip()
             if not jwt:
                 set_status("streamelements", "Disconnected")
                 return
             set_status("streamelements", "Connecting")
             channel_id = self._resolve_channel_id(jwt)
-            if self._stop.is_set():
+            if stop.is_set():
                 return
             if get_settings().streamelements_connection_status in {
                 "Authentication failed",
@@ -456,16 +465,18 @@ class StreamElementsClient:
                     "Error",
                     "Could not read the channel id from the JWT.",
                 )
-                if self._stop.wait(delay):
+                if stop.wait(backoff.next()):
                     return
-                delay = min(delay * 2, 60.0)
                 continue
+            started = time.monotonic()
             self._connect(jwt, channel_id)
-            if self._stop.is_set():
+            if stop.is_set():
                 return
-            if self._stop.wait(delay):
+            delay = backoff.next()
+            if self._reconnect_token and time.monotonic() - started >= 5.0:
+                delay = 0.0  # StreamElements asked us to move to another server now
+            if stop.wait(delay):
                 return
-            delay = min(delay * 2, 30.0)
             set_status("streamelements", "Connecting", "Reconnecting to StreamElements.")
 
     def _connect(self, jwt: str, channel_id: str) -> None:
@@ -510,6 +521,7 @@ class StreamElementsClient:
                 return
             kind = message.get("type")
             if kind == "welcome":
+                self._backoff.connected()
                 if not skip_subscribe:
                     _subscribe()
                 else:
@@ -545,9 +557,10 @@ class StreamElementsClient:
         )
         self._ws = app
         try:
-            app.run_forever(ping_interval=20, ping_timeout=10)
+            run_websocket(app, self._stop, ping_interval=20, ping_timeout=10)
         finally:
-            self._ws = None
+            if self._ws is app:
+                self._ws = None
 
     def _handle_response(self, message: dict, subscribed: dict) -> None:
         error = message.get("error")
@@ -610,22 +623,22 @@ class StreamElementsClient:
 
     def _realtime_loop(self) -> None:
         """Overlay Emulate tips arrive here only; real tips arrive here and on Astro."""
-        delay = 2.0
-        while not self._stop.is_set():
+        stop = self._stop
+        backoff = self._realtime_backoff = Backoff(2.0, 30.0)
+        while not stop.is_set():
             jwt = get_settings().streamelements_jwt.strip()
             if not jwt:
                 return
             self._connect_realtime(jwt)
-            if self._stop.is_set():
+            if stop.is_set():
                 return
             if get_settings().streamelements_connection_status in {
                 "Authentication failed",
                 "Token expired",
             }:
                 return
-            if self._stop.wait(delay):
+            if stop.wait(backoff.next()):
                 return
-            delay = min(delay * 2, 30.0)
 
     def _connect_realtime(self, jwt: str) -> None:
         def _send(payload: str) -> None:
@@ -671,6 +684,7 @@ class StreamElementsClient:
                     if channel_id:
                         update_settings(streamelements_channel_id=channel_id)
                 self._realtime_authenticated = True
+                self._realtime_backoff.connected()
                 self._note_connected()
                 logger.info("StreamElements realtime socket authenticated")
                 return
@@ -721,9 +735,10 @@ class StreamElementsClient:
         try:
             # WebSocket pings notice a connection that died silently (an internet outage)
             # within ~35 s; the loop then reconnects.
-            app.run_forever(ping_interval=25, ping_timeout=10, sslopt=sslopt)
+            run_websocket(app, self._stop, ping_interval=25, ping_timeout=10, sslopt=sslopt)
         finally:
-            self._realtime_ws = None
+            if self._realtime_ws is app:
+                self._realtime_ws = None
 
 
 def get_streamelements_client() -> StreamElementsClient:

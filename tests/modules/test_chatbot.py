@@ -317,6 +317,40 @@ def test_auto_reconnect_failure_notifies(cb, reachable, result, details):
     assert chatbot._chatbot_reconnect_in_progress is False
 
 
+def test_auto_reconnect_leaves_a_signed_out_chatbot_alone(cb, reachable):
+    bot = Bot(connected=False)
+    bot.auth_token = bot.refresh_token = ""
+    bot.load_auth_data = lambda: False
+    chatbot.chatbot_api = bot
+    assert chatbot.attempt_auto_reconnect() is False and cb.threads == []
+    # The database answers now (it may have been unreachable at startup).
+    bot.load_auth_data = lambda: bot.__dict__.update(auth_token="t", refresh_token="r") or True
+    assert chatbot.attempt_auto_reconnect() is True
+
+
+@pytest.mark.parametrize("result", [False, ConnectionError("offline")])
+def test_auto_reconnect_outage_doesnt_ask_to_sign_in(cb, reachable, result):
+    bot = Bot(connected=False)
+    bot.stage_result = result
+    bot._last_stage_transient = result is False
+    chatbot.chatbot_api = bot
+    chatbot.attempt_auto_reconnect()
+    cb.threads[0].run()
+    assert cb.shown.calls == [] and chatbot._chatbot_reconnect_in_progress is False
+
+
+def test_auto_reconnect_never_opens_the_browser(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(chatbot, "create_twitch_client", lambda *a: pytest.fail("started a sign-in"))
+    api = chatbot.Chatbot_API()
+    token = chatbot._background_reconnect.set(True)
+    try:
+        assert asyncio.run(api.authenticate_with_oauth()) is False
+    finally:
+        chatbot._background_reconnect.reset(token)
+
+
 # --------------------------------------------------------------------------- initialize
 
 

@@ -24,6 +24,7 @@ SOFTWARE.
 """
 
 import asyncio
+import contextvars
 import logging
 import multiprocessing
 import os
@@ -99,6 +100,20 @@ def _notify_chatbot(
         )
     except Exception:
         logger.debug("Could not show a chatbot notification", exc_info=True)
+
+
+# Set while the connection monitor reconnects by itself: never open a browser sign-in then.
+_background_reconnect: contextvars.ContextVar = contextvars.ContextVar(
+    "chatbot_background_reconnect", default=False
+)
+
+
+def _is_unreachable_error(error: BaseException) -> bool:
+    """True for "couldn't reach Twitch", which says nothing about the sign-in."""
+    return isinstance(
+        error,
+        (aiohttp.ClientConnectionError, asyncio.TimeoutError, TimeoutError, ConnectionError, OSError),
+    )
 
 
 def notify_chatbot_signin_failed(details: str = "") -> None:
@@ -326,6 +341,8 @@ class Chatbot_API:
         self._refresh_lock = HubSafeLock()
         # True when the last token refresh failed for a network reason (try again later, no sign-in).
         self._last_refresh_transient = False
+        # True when the last staging stopped only because Twitch couldn't be reached.
+        self._last_stage_transient = False
         self._last_refresh_attempt = None
         # Why the last chat send failed: (kind, technical text) or None.
         # kind: auth / channel / refused / dropped (see _report_twitch_send_problem).
@@ -669,6 +686,9 @@ class Chatbot_API:
 
     async def authenticate_with_oauth(self):
         """Handle the OAuth flow to get new authentication tokens"""
+        if _background_reconnect.get():
+            logger.info("The chatbot needs a new sign-in; waiting for the user to start it")
+            return False
         try:
             logger.debug("Starting chatbot OAuth authentication flow")
 
@@ -776,6 +796,7 @@ class Chatbot_API:
 
     async def stage_chatbot_api(self):
         """Stage the Chatbot API for use"""
+        self._last_stage_transient = False
         try:
             logger.debug("Staging Chatbot API connection")
 
@@ -815,6 +836,7 @@ class Chatbot_API:
                     if not refresh_success and getattr(self, "_last_refresh_transient", False):
                         # Offline or Twitch down: the tokens may be fine. No browser sign-in;
                         # the connection monitor retries once Twitch is reachable.
+                        self._last_stage_transient = True
                         logger.warning("Twitch unreachable while refreshing the chatbot token; will retry")
                         return False
                     if not refresh_success:
@@ -881,8 +903,8 @@ class Chatbot_API:
                             logger.debug(
                                 "Existing chatbot tokens still invalid: %s", e
                             )
-                        if isinstance(e, (aiohttp.ClientConnectionError, asyncio.TimeoutError, TimeoutError,
-                                          ConnectionError, OSError)):
+                        if _is_unreachable_error(e):
+                            self._last_stage_transient = True
                             logger.warning("Twitch unreachable while checking the chatbot tokens; will retry")
                             return False
                         logger.info(
@@ -913,6 +935,7 @@ class Chatbot_API:
                                 )
                                 refresh_success = False
                         if not refresh_success and getattr(self, "_last_refresh_transient", False):
+                            self._last_stage_transient = True
                             logger.warning("Twitch unreachable while refreshing the chatbot token; will retry")
                             return False
                         if not refresh_success:
@@ -1697,6 +1720,10 @@ def attempt_auto_reconnect() -> bool:
         return False
     if chatbot_api.is_connected:
         return True
+    if not (chatbot_api.auth_token and chatbot_api.refresh_token):
+        chatbot_api.load_auth_data()
+        if not (chatbot_api.auth_token and chatbot_api.refresh_token):
+            return False  # signed out: only the user can sign in again
     try:
         from .connection_monitor import (
             is_internet_available,
@@ -1715,13 +1742,19 @@ def attempt_auto_reconnect() -> bool:
 
     def _run_reconnect() -> None:
         global _chatbot_reconnect_in_progress
+        token = _background_reconnect.set(True)
         try:
             if not asyncio.run(chatbot_api.stage_chatbot_api()):
-                notify_chatbot_signin_failed("Automatic chatbot reconnect failed")
+                if getattr(chatbot_api, "_last_stage_transient", False):
+                    logger.info("Twitch unreachable for the chatbot; will retry")
+                else:
+                    notify_chatbot_signin_failed("Automatic chatbot reconnect failed")
         except Exception as e:
             logger.error("Chatbot auto-reconnect failed", exc_info=True)
-            notify_chatbot_signin_failed(f"{type(e).__name__}: {e}")
+            if not _is_unreachable_error(e):
+                notify_chatbot_signin_failed(f"{type(e).__name__}: {e}")
         finally:
+            _background_reconnect.reset(token)
             _chatbot_reconnect_in_progress = False
 
     threading.Thread(
@@ -1784,6 +1817,9 @@ def _run_chatbot_init() -> None:
         )
     if not asyncio.run(chatbot_api.stage_chatbot_api()) and not chatbot_api.using_fallback:
         # Fallback mode (no dedicated credentials) posts as the main account instead.
+        if getattr(chatbot_api, "_last_stage_transient", False):
+            logger.info("Twitch unreachable for the chatbot; the connection monitor will retry")
+            return
         notify_chatbot_signin_failed("Chatbot sign-in failed at startup")
 
 

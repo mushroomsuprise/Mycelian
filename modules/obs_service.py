@@ -16,7 +16,7 @@ import queue
 from collections.abc import Mapping
 import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .hub_safe_lock import HubSafeLock
 
@@ -475,6 +475,7 @@ class ObsServiceImpl:
         self._request_timed_out = False  # a reply may still be in flight: reconnect to resync
         self._obs_seen_running: Optional[bool] = None
         self._obs_started_at = 0.0
+        self._session = 0  # goes up each time OBS WebSocket connects
         # Replay buffer saves: the last file and the callers waiting for the next one.
         self._replay_lock = HubSafeLock()
         self._replay_waiters: List[concurrent.futures.Future[str]] = []
@@ -635,6 +636,10 @@ class ObsServiceImpl:
 
     def is_connected(self) -> bool:
         return self.get_connection_phase() == "connected" and self._req_client is not None
+
+    def connection_session(self) -> int:
+        """Number of the current (or last) OBS WebSocket connection; 0 before the first."""
+        return self._session
 
     def is_enabled(self) -> bool:
         """True when OBS WebSocket integration is enabled in Settings."""
@@ -873,6 +878,8 @@ class ObsServiceImpl:
                             payload = self._refresh_mycelian_browser_sources_locked(
                                 kw.get("port"),
                                 kw.get("template_routes") or [],
+                                kw.get("status"),
+                                kw.get("pressed"),
                             )
                             if fut:
                                 fut.set_result((True, None, payload))
@@ -1155,6 +1162,7 @@ class ObsServiceImpl:
         self._last_error = None
         self._logged_error_kinds.clear()
         self._request_timed_out = False
+        self._session += 1
         self._set_phase("connected")
 
         logger.info(
@@ -1660,8 +1668,15 @@ class ObsServiceImpl:
         self,
         overlay_port: Any,
         template_routes: Any,
+        *,
+        status: Optional[Callable[[], Dict[str, Dict[str, int]]]] = None,
+        pressed: Optional[Dict[str, int]] = None,
     ) -> concurrent.futures.Future[Any]:
-        """One-shot refresh of OBS browser sources whose URL is a Mycelian template.
+        """Refresh OBS browser sources whose URL is a Mycelian template.
+
+        *status* returns ``route -> {open, served}``; with it, only sources whose page
+        isn't connected are refreshed. *pressed* keeps ``route -> epoch`` of earlier
+        refreshes between calls, so a page that did load afterwards is left alone.
 
         Does not refresh StreamElements, YouTube, or other localhost pages.
         No-op (failed future) when OBS is disconnected or *template_routes* is empty.
@@ -1680,7 +1695,7 @@ class ObsServiceImpl:
             return fut
         return self.enqueue_obs_request(
             "__refresh_mycelian_browser_sources__",
-            {"port": overlay_port, "template_routes": routes},
+            {"port": overlay_port, "template_routes": routes, "status": status, "pressed": pressed},
         )
 
     @staticmethod
@@ -1917,13 +1932,42 @@ class ObsServiceImpl:
             urls_by_scene[scene_name] = urls
         return {"taken_names": taken_names, "urls_by_scene": urls_by_scene}
 
+    def _source_showing_locked(self, source_name: str) -> bool:
+        """True when OBS shows the source anywhere; True too when OBS can't say."""
+        cl = self._req_client
+        try:
+            shown = _attr(cl.get_source_active(source_name), "video_showing", "videoShowing")
+        except Exception as e:
+            logger.debug("OBS source state skip %s: %s", source_name, e)
+            return True
+        return True if shown is None else bool(shown)
+
+    @staticmethod
+    def _sources_not_loaded(
+        by_route: Dict[str, List[str]], status: Dict[str, Dict[str, int]], pressed: Any
+    ) -> List[str]:
+        """Sources whose template has fewer connected pages than open sources."""
+        pressed = pressed if isinstance(pressed, dict) else {}
+        out: List[str] = []
+        for route, names in by_route.items():
+            info = status.get(route) or {}
+            if int(info.get("open") or 0) >= len(names):
+                continue
+            before = pressed.get(route)
+            if before is not None and int(info.get("served") or 0) >= before:
+                continue  # it loaded after the last refresh; another one won't help
+            pressed[route] = int(time.time())
+            out.extend(names)
+        return out
+
     def _refresh_mycelian_browser_sources_locked(
-        self, port: Any, template_routes: Any
+        self, port: Any, template_routes: Any, status: Any = None, pressed: Any = None
     ) -> Dict[str, Any]:
         """Worker-thread: refreshnocache only for registered Mycelian overlay URLs."""
         from .obs_browser_source_match import (
             is_local_overlay_host,
             is_mycelian_overlay_url,
+            overlay_template_route_from_url,
             parse_browser_source_url,
         )
 
@@ -1958,6 +2002,7 @@ class ObsServiceImpl:
             return result
 
         to_refresh: List[str] = []
+        by_route: Dict[str, List[str]] = {}
         local_unmatched: List[str] = []
         for row in inputs_list:
             name = _attr(row, "input_name", "inputName")
@@ -1992,7 +2037,18 @@ class ObsServiceImpl:
                     url,
                 )
                 continue
+            if status is not None:
+                if settings.get("shutdown") and not self._source_showing_locked(source_name):
+                    # "Shutdown source when not visible": no page open, loads when shown.
+                    result["skipped"].append({"source_name": source_name, "reason": "not_open"})
+                    continue
+                route = overlay_template_route_from_url(url, overlay_port, routes) or ""
+                by_route.setdefault(route.lower(), []).append(source_name)
+                continue
             to_refresh.append(source_name)
+
+        if status is not None:
+            to_refresh = self._sources_not_loaded(by_route, status(), pressed)
 
         for index, source_name in enumerate(to_refresh):
             if index > 0 and _BROWSER_REFRESH_STAGGER_SEC > 0:
@@ -2011,7 +2067,8 @@ class ObsServiceImpl:
                     e,
                 )
 
-        logger.warning(
+        logger.log(
+            logging.WARNING if result["refreshed"] else logging.INFO,
             "OBS Mycelian browser refresh done refreshed=%s skipped=%s",
             result["refreshed"],
             len(result["skipped"]),

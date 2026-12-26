@@ -26,6 +26,7 @@ import pytest  # noqa: E402
 import requests  # noqa: E402
 
 from modules import api_credentials_manager, donation_alerts  # noqa: E402
+from modules import reconnect  # noqa: E402
 from modules import streamlabs as sl  # noqa: E402
 
 
@@ -626,6 +627,12 @@ def test_refresh_access_token_paths(env, monkeypatch):
 
     monkeypatch.setattr(sl.requests, "post", boom)
     assert c._refresh_access_token() == ""
+    for unavailable in (FakeResponse(503), FakeResponse(429), FakeResponse(200, bad_json=True)):
+        monkeypatch.setattr(sl.requests, "post", lambda *a, _r=unavailable, **k: _r)
+        assert c._refresh_access_token() == ""
+    # Streamlabs being down says nothing about the sign-in.
+    assert [s[1] for s in env.statuses] == ["Error"] * 4
+    env.statuses.clear()
     monkeypatch.setattr(sl.requests, "post", lambda *a, **k: FakeResponse(401))
     assert c._refresh_access_token() == ""
     monkeypatch.setattr(sl.requests, "post", lambda *a, **k: FakeResponse(200, {"access_token": ""}))
@@ -703,6 +710,24 @@ def test_api_get_refreshes_on_401(env):
     assert c._api_get("u") is None
 
 
+def test_api_get_uses_the_token_another_thread_refreshed(env):
+    env.settings.streamlabs_access_token = "tok"
+    c = sl.StreamlabsClient()
+    used = []
+
+    def fake_get(url, access, params):
+        used.append(access)
+        if access == "tok":
+            env.settings.streamlabs_access_token = "newer"  # the other thread got there first
+            return FakeResponse(401)
+        return FakeResponse(200, {"ok": 3})
+
+    c._authorized_get = fake_get
+    c._refresh_access_token = lambda: pytest.fail("refresh tokens work only once")
+    assert c._api_get("u") == {"ok": 3}
+    assert used == ["tok", "newer"]
+
+
 def test_socket_token(env):
     c = sl.StreamlabsClient()
     c._api_get = lambda url, params=None: None
@@ -714,6 +739,11 @@ def test_socket_token(env):
 
 
 # --------------------------------------------------------------------------- socket loop
+
+
+@pytest.fixture(autouse=True)
+def _no_jitter(monkeypatch):
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
 
 
 def _client(waits=None):
@@ -762,8 +792,37 @@ def test_socket_loop_connects_and_reconnects(env):
     c._connect_socket = lambda t: seen.append(t)
     c._socket_loop()
     assert seen == ["t", "t"]
-    assert c._stop.wait_args == [2.0, 2.0]  # delay resets to 2 after each good token
+    assert c._stop.wait_args == [2.0, 4.0]  # a good token alone doesn't reset the delay
     assert ("streamlabs", "Connecting", "Reconnecting to Streamlabs.") in env.statuses
+
+
+def test_socket_loop_starts_over_after_a_long_connection(env, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(reconnect.time, "monotonic", lambda: now[0])
+    c = _client(waits=[False, False, True])
+    c._socket_token = lambda: "t"
+    up_for = iter([0.0, 0.0, 3600.0])
+
+    def connect(_token):
+        c._backoff.connected()
+        now[0] += next(up_for)
+
+    c._connect_socket = connect
+    c._socket_loop()
+    assert c._stop.wait_args == [2.0, 4.0, 2.0]
+
+
+def test_poll_loop_survives_a_bad_answer(env):
+    c = _client(waits=[False, True])
+    calls = []
+
+    def poll():
+        calls.append(1)
+        raise TypeError("odd payload")
+
+    c._poll_once = poll
+    c._poll_loop()
+    assert len(calls) == 2
 
 
 def test_socket_loop_returns_when_stopped_during_connect(env):

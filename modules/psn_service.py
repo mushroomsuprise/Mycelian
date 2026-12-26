@@ -37,6 +37,7 @@ from .dataobjects import state_manager
 # Assuming these modules are in paths accessible by your main script
 from .hub_safe_lock import HubSafeLock
 from .psn_data import PSNData, PSNGameMismatch
+from .reconnect import StopSignal
 from .psnapi import (  # PSN client + matching helpers (psnawp)
     PSNClient,
     find_best_fuzzy_game_name_match,
@@ -49,7 +50,7 @@ logger = logging.getLogger(__name__)  # Ensure logger is configured in your app
 # --- Global PSN Module Variables ---
 psn_client_instance: Optional[PSNClient] = None
 psn_update_thread: Optional[threading.Thread] = None
-stop_psn_thread_event = threading.Event()
+stop_psn_thread_event = StopSignal()
 
 # Updater cadence — budgeted against PSNAWP's default 1 HTTP request / 3s limiter
 SLEEP_PRESENCE = 6  # Presence poll interval (also used when idle / no game)
@@ -1310,6 +1311,8 @@ def is_psn_api_disconnected() -> bool:
         return False
     if not (psn_client_instance.psn_data.npsso_code or "").strip():
         return False
+    if getattr(psn_client_instance, "is_auth_expired", lambda: False)():
+        return False  # needs a new NPSSO code from the user
     return not psn_client_instance.is_connected()
 
 
@@ -1330,6 +1333,8 @@ def attempt_auto_reconnect() -> bool:
         return False
     ok = bool(psn_client_instance.connect())
     if ok:
-        # The app may have started offline, before the updater ever ran: make sure it's running.
+        # The app may have started offline, before the updater ever ran: make sure it's running,
+        # and don't let it sit out a retry delay (up to 15 min) that no longer applies.
         start_psn_data_updater_thread()
+        getattr(stop_psn_thread_event, "wake", lambda: None)()
     return ok

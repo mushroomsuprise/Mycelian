@@ -38,6 +38,7 @@ from . import live_platforms as lp
 from .events import Event
 from .events import publish as publish_event
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .reconnect import Backoff, StopSignal, run_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,6 @@ BROWSER_HEADERS = {
     "Accept": "application/json",
 }
 _SECRETS = ("client_secret", "access_token", "refresh_token", "bot_access_token", "bot_refresh_token")
-_RECONNECT_S = (2, 5, 10, 30, 60)
 
 
 @dataclass
@@ -205,6 +205,8 @@ def pkce_pair() -> Tuple[str, str]:
 class KickService:
     def __init__(self) -> None:
         self._lock = HubSafeRLock()
+        # One token refresh at a time: Kick's refresh tokens work once.
+        self._token_lock = HubSafeLock()
         self.settings = KickSettings()
         self._loaded = False
         self.status = "off"            # off | connecting | connected | error
@@ -212,7 +214,8 @@ class KickService:
         self.live = False
         self._ws: Any = None
         self._thread: Optional[threading.Thread] = None
-        self._stop = threading.Event()
+        self._stop = StopSignal()
+        self._backoff = Backoff(2.0, 60.0)
         self._seen: Dict[str, float] = {}  # chat ids (both chatroom channels repeat some messages)
         # Text this app just posted (time sent). Kick echoes our own messages
         # back as chat; connectors skip them so a Kick chat connector that
@@ -339,9 +342,10 @@ class KickService:
         if not self.settings.can_read():
             self.status = "off"
             return
-        if self._thread is not None and self._thread.is_alive():
+        if self._thread is not None and self._thread.is_alive() and not self._stop.is_set():
             return
-        self._stop.clear()
+        # A new signal per worker: clearing a shared one could revive a worker still closing.
+        self._stop = StopSignal()
         self._thread = threading.Thread(target=self._run, name="KickRealtime", daemon=True)
         self._thread.start()
 
@@ -365,31 +369,36 @@ class KickService:
     def _run(self) -> None:
         import websocket
 
-        attempt = 0
-        while not self._stop.is_set():
+        stop = self._stop
+        backoff = self._backoff = Backoff(2.0, 60.0)
+        while not stop.is_set():
             self.status, self.detail = "connecting", "Connecting to Kick…"
             if not self.resolve_channel():
+                if stop.is_set():
+                    break
                 self.status = "error"
-                self._stop.wait(60)
+                stop.wait(backoff.next())
                 continue
             key, cluster = self.pusher_key()
+            ws_app = None
             try:
-                self._ws = websocket.WebSocketApp(
+                ws_app = self._ws = websocket.WebSocketApp(
                     PUSHER_URL.format(cluster=cluster, key=key),
                     header=[f"User-Agent: {BROWSER_HEADERS['User-Agent']}", "Origin: https://kick.com"],
                     on_message=lambda ws, msg: self.on_frame(msg, ws),
                 )
-                self._ws.run_forever(ping_interval=60, ping_timeout=20)
+                run_websocket(ws_app, stop, ping_interval=60, ping_timeout=20)
             except Exception as exc:
                 logger.warning("Kick websocket failed: %s", exc)
-            self._ws = None
-            if self._stop.is_set():
+            if self._ws is ws_app:
+                self._ws = None
+            if stop.is_set():
                 break
             self.status = "connecting"
             self.detail = "Reconnecting to Kick…"
-            self._stop.wait(_RECONNECT_S[min(attempt, len(_RECONNECT_S) - 1)])
-            attempt += 1
-        self.status = "off"
+            stop.wait(backoff.next())
+        if self._stop is stop:
+            self.status = "off"
 
     def on_frame(self, raw: str, ws: Any = None) -> None:
         try:
@@ -400,6 +409,7 @@ class KickService:
         if event == "pusher:connection_established":
             for channel in self.channels():
                 self._send(ws, {"event": "pusher:subscribe", "data": {"auth": "", "channel": channel}})
+            self._backoff.connected()
             self.status, self.detail = "connected", f"Reading {self.settings.channel_slug or 'your channel'}'s chat"
             return
         if event == "pusher:ping":
@@ -668,15 +678,19 @@ class KickService:
             return ""
         if time.time() < float(getattr(self.settings, prefix + "token_expires_at") or 0):
             return token
-        refresh = getattr(self.settings, prefix + "refresh_token")
-        if not refresh:
-            return token
-        ok, tokens = self._token_request({"grant_type": "refresh_token", "refresh_token": refresh})
-        if not ok:
-            logger.warning("Kick token refresh failed: %s", tokens.get("message"))
-            return token
-        self._store_tokens(tokens, bot=bot)
-        return getattr(self.settings, prefix + "access_token")
+        with self._token_lock:
+            token = getattr(self.settings, prefix + "access_token")
+            if time.time() < float(getattr(self.settings, prefix + "token_expires_at") or 0):
+                return token  # another thread refreshed it while we waited
+            refresh = getattr(self.settings, prefix + "refresh_token")
+            if not refresh:
+                return token
+            ok, tokens = self._token_request({"grant_type": "refresh_token", "refresh_token": refresh})
+            if not ok:
+                logger.warning("Kick token refresh failed: %s", tokens.get("message"))
+                return token
+            self._store_tokens(tokens, bot=bot)
+            return getattr(self.settings, prefix + "access_token")
 
     # -- chat out --------------------------------------------------------------------------
 

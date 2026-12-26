@@ -22,6 +22,7 @@ from typing import Optional
 from . import api_usage
 from .dataobjects import state_manager
 from .hub_safe_lock import HubSafeLock
+from .reconnect import StopSignal
 from .steam_data import SteamData
 from .steamapi import (
     SteamAPIError,
@@ -38,13 +39,15 @@ logger = logging.getLogger(__name__)
 
 steam_client_instance: Optional[SteamClient] = None
 steam_update_thread: Optional[threading.Thread] = None
-stop_steam_thread_event = threading.Event()
+stop_steam_thread_event = StopSignal()
 _steam_init_lock = HubSafeLock()
 
 SUMMARY_SEC = 15  # Profile and current game
 ACHIEVEMENTS_SEC = 15  # Current game's achievements (and right away when the game changes)
 LEVEL_SEC = 3600  # Steam level
 RETRY_SEC = 60  # Reconnect attempts while disconnected
+# Problems that need new settings. Checked only every RETRY_SEC * 5, in case Steam was wrong.
+SETTINGS_STATUSES = ("Invalid API Key", "Profile Not Found", "Profile Not Set")
 
 
 def _emit(event: str, payload: dict) -> None:
@@ -135,10 +138,9 @@ def steam_data_update_loop() -> None:
         wait = SUMMARY_SEC
         try:
             if not client.is_connected():
-                if client.steam_data.connection_status in ("Invalid API Key", "Profile Not Found", "Profile Not Set"):
-                    wait = RETRY_SEC * 5  # needs new settings; check rarely
-                elif not attempt_auto_reconnect():
-                    wait = RETRY_SEC
+                needs_settings = client.steam_data.connection_status in SETTINGS_STATUSES
+                if not attempt_auto_reconnect():
+                    wait = RETRY_SEC * 5 if needs_settings else RETRY_SEC
             else:
                 _poll_once(client, state)
         except SteamRateLimited as e:
@@ -257,7 +259,9 @@ def steam_configured_for_monitor() -> bool:
 
 def is_steam_api_disconnected() -> bool:
     client = steam_client_instance
-    return bool(client and client.api_key and not client.is_connected())
+    if not client or not client.api_key or client.is_connected():
+        return False
+    return client.steam_data.connection_status not in SETTINGS_STATUSES
 
 
 def attempt_auto_reconnect() -> bool:

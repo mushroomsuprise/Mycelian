@@ -25,6 +25,10 @@ def test_status_parts():
     assert at.ArchipelagoTab.status_parts({}, s)[:2] == ("off", "Turned off")
     s.enabled = True
     assert at.ArchipelagoTab.status_parts({}, s)[1] == "Not set up"
+    assert "slot name" in at.ArchipelagoTab.status_parts({}, s)[3]
+    s.no_join = True
+    assert at.ArchipelagoTab.status_parts({}, s)[3] == "Add the room link below, then Save"
+    s.no_join = False
     s.server, s.slot = "archipelago.gg:1", "Mossling"
     kind, short, name, line = at.ArchipelagoTab.status_parts(
         {"status": "connected", "slot": "Mossling", "detail": "Connected as Mossling: 3 players, 2 games"}, s)
@@ -76,6 +80,19 @@ def test_save_checks_address_then_saves_and_reconnects(svc):
     assert svc.store[ap.DB_PATH]["password"] != "pw"
 
 
+def test_save_without_joining_needs_a_room_link(svc):
+    tab = at.ArchipelagoTab()
+    tab._load()
+    assert tab.buffer.no_join is False
+    tab._set("no_join", True)
+    tab._set("server", "archipelago.gg:38281")
+    tab.save()
+    assert tab.dirty and ap.DB_PATH not in svc.store and "room link" in svc.notes[-1][0][0]
+    tab._set("server", "https://archipelago.gg/room/abc")
+    tab.save()
+    assert not tab.dirty and svc.store[ap.DB_PATH]["no_join"] is True
+
+
 def test_save_failure_keeps_changes(svc, monkeypatch):
     monkeypatch.setattr(svc, "save_settings", lambda settings, restart=True: False)
     tab = at.ArchipelagoTab()
@@ -100,6 +117,8 @@ def test_build_and_discard(svc):
     def build():
         tab.build(ui.element("div"))
         tab._set("slot", "Changed")
+        tab.ui_elements["no_join"].value = True
+        assert tab.buffer.no_join
         tab.discard()
 
     async def check(user):
@@ -107,6 +126,8 @@ def test_build_and_discard(svc):
         await user.should_see("Room link or server address")
         await user.should_see("Slot name")
         await user.should_see("Reconnect")
+        await user.should_see("Follow without joining")
+        assert tab.ui_elements["no_join"].value is False
         assert tab.buffer.slot == "Mossling" and not tab.dirty
         assert tab.ui_elements["slot"].value == "Mossling"
 

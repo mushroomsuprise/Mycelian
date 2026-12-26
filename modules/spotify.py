@@ -256,6 +256,7 @@ class SpotifyClient:
         self._last_api_success = False
         # True when the last API request got no response at all (offline, DNS, timeout).
         self._last_network_error = False
+        self._last_http_status = 0
         self._refresh_lock = HubSafeLock()
         self._api_backoff_until = 0.0
         self._auth_failure_until = 0.0
@@ -483,9 +484,26 @@ class SpotifyClient:
                 logger.error("Spotify API request failed: %s", e, exc_info=True)
             return None
         self._last_network_error = False
+        self._last_http_status = response.status_code
         if response.status_code == 429:
             self._apply_rate_limit_backoff(response)
         return response
+
+    def _set_signed_out_or_unreachable(self) -> None:
+        """Status after a failed check. Call it right after the request that failed.
+
+        No answer, a 5xx, a rate limit or a garbled reply isn't about the sign-in: "Disconnected"
+        keeps the connection monitor retrying. "Authorization Required" stops it until the user
+        signs in again, so it is only for a real refusal."""
+        self.is_authenticated = False
+        status = self._last_http_status
+        answered = not self._last_network_error and not self.is_in_api_backoff()
+        if answered and 400 <= status < 500 and status not in (408, 429):
+            self.update_field("connection_status", "Authorization Required")
+            logger.warning("Spotify authentication failed - may need re-authorization")
+        else:
+            self.update_field("connection_status", "Disconnected")
+            logger.info("Spotify unavailable; Mycelian keeps retrying")
 
     def _get_monitor_sleep_seconds(self) -> float:
         now = time.monotonic()
@@ -624,7 +642,7 @@ class SpotifyClient:
                 return True
 
             error_code = self._parse_oauth_error(response)
-            if response.status_code == 400 and error_code in (
+            if response.status_code in (400, 401) and error_code in (
                 "invalid_client",
                 "invalid_grant",
             ):
@@ -674,8 +692,9 @@ class SpotifyClient:
 
             if response.status_code == 200:
                 logger.debug("Successfully retrieved playback data")
+                playback = response.json()
                 self._last_api_success = True
-                return response.json()
+                return playback
             if response.status_code == 204:
                 logger.debug("No active playback (status 204)")
                 self._last_api_success = True
@@ -689,8 +708,8 @@ class SpotifyClient:
                 )
                 if _allow_auth_retry and self.refresh_token(force=True):
                     return self.get_current_playback(_allow_auth_retry=False)
-                self.is_authenticated = False
-                self.update_field("connection_status", "Authorization Required")
+                if not self.is_in_auth_cooldown():
+                    self._set_signed_out_or_unreachable()
                 return None
             if response.status_code == 502:
                 logger.warning("Bad gateway (502), attempting token refresh")
@@ -841,8 +860,7 @@ class SpotifyClient:
                     if self.is_in_auth_cooldown():
                         return False
                     logger.warning("Token refresh on authenticate failed")
-                    self.update_field("connection_status", "Authorization Required")
-                    self.is_authenticated = False
+                    self._set_signed_out_or_unreachable()
                     return False
 
             if not self.spotify_data.access_token:
@@ -864,16 +882,8 @@ class SpotifyClient:
                 return True
 
             self.is_authenticated = False
-            if self._last_network_error:
-                # No answer at all (an outage): not a sign-in problem. "Disconnected" keeps the
-                # connection monitor retrying; "Authorization Required" would stop it for good.
-                self.update_field("connection_status", "Disconnected")
-                logger.info("Spotify unreachable; Mycelian keeps retrying")
-            elif not self.is_in_auth_cooldown():
-                self.update_field("connection_status", "Authorization Required")
-                logger.warning(
-                    "Spotify authentication failed - may need re-authorization"
-                )
+            if not self.is_in_auth_cooldown():
+                self._set_signed_out_or_unreachable()
             return False
 
         except Exception as e:

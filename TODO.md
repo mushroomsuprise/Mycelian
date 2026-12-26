@@ -62,7 +62,7 @@ General:
     [x] - Remove the "Configuration: {name}" label from the Source Settings UI
     [x] - Fix button styling of the "duplicate" in every sub tab for the Alerts tab. They are all in full caps and the icon appears too large
     [x] - In the Source Controls UI, move the search option to be in the same row/height as the refresh button
-    [] - Add connection checking logic to all services (Twitch, OBS (already exists), PSN, Spotify, etc etc) that will monitor the connection stat and if the service is disconnected, it should automatically try to reconnect (IE: if the user loses internet). This should have some logic to test the validity of the user's internet connection first before attempting to connect to any disconnected services, as its pointless without it. Note: The database is unique because the user can be on a local database, which should never disconnect.
+    [x] - Add connection checking logic to all services (Twitch, OBS (already exists), PSN, Spotify, etc etc) that will monitor the connection stat and if the service is disconnected, it should automatically try to reconnect (IE: if the user loses internet). This should have some logic to test the validity of the user's internet connection first before attempting to connect to any disconnected services, as its pointless without it. Note: The database is unique because the user can be on a local database, which should never disconnect.
 
 YouTube Integration:
     [x] - Add secondary credentials system for YouTube to have a "chatbot", similar to the Twitch system
@@ -110,6 +110,7 @@ New Features:
 -Channel point rewards can control the Hype Cup: shake it, start an earthquake, smash it, launch the marbles, turn on low gravity or slow motion, repair it and more, each with its own cooldown
 -Added Hype Cup modifiers, which are if/then rules for marbles (for example, Tier 3 subs smash the cup, or gift subs explode into smaller marbles). Comes with 19 ready-made recipes
 -Added Archipelago support (Settings > Archipelago). Connect to your multiworld room to show who found which item for whom, plus hints, goals and more. Mycelian joins as a text-only viewer, so it never affects your game
+-Archipelago can also follow a room without joining it (Follow without joining, off by default). It reads the room's page on archipelago.gg, so items, hints and goals show 1 to 3 minutes late
 -Added an Archipelago Console block to Spore Studio, with a ready-made template. Pick which messages show, filter by item type, and change the colors, fonts and layout
 -The chat overlay can also show Archipelago messages, with your own message formats and colors. Off by default (Source Settings > chat)
 -Alerts can now be tied to a template with the new "Tied overlay" option in the Alerts tab. That template shows the alert instead of the main alerts overlay, and other alerts wait until it's done
@@ -118,10 +119,17 @@ New Features:
 -Chatbot commands, mini-games, Q&A, song requests and the viewer queue can now work in YouTube chat. Off by default (Settings > YouTube)
 -Added chatbot events for Kick (chat messages, follows, subs, gifted subs, hosts and Kicks) and Discord (messages and new members). Off by default, turn them on in the Kick and Discord settings
 -Added a switch to turn chatbot commands off for Kick chat
+-You can open OBS before Mycelian now! Browser sources that came up blank load by themselves a few seconds after Mycelian starts. Needs OBS WebSocket, or the new OBS helper if you don't use it (Settings > OBS > Install OBS helper)
+-Browser sources update by themselves when you save a template, change its files or update Mycelian. They reload once, and wait for a playing alert to finish
 
 Bugfixes:
 -Chat moderation filters now hide caught messages from Kick chat too
 -Fixed Kick chat and events not being counted in Statistics
 -Fixed tips and Super Chats not being counted in Statistics
+-Fixed Twitch staying disconnected for up to 45 minutes after a long internet or Twitch outage
+-Online services now start reconnecting within seconds of your internet coming back or your computer waking up, and one stuck service no longer holds up the others
+-A Spotify, PSN, Streamlabs or chatbot outage no longer looks like a sign-in problem
+-Fixed browser sources staying blank when OBS opened before your internet was up, and missing updates after Mycelian restarted
+-Discord stays disconnected after you click Disconnect, until you connect again or restart Mycelian
 -Fixed alerts, chatbot replies and connectors running twice when Twitch sends the same event twice
 -Reworked how events from every platform are handled behind the scenes, so they all work the same way

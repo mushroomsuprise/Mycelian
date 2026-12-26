@@ -7,6 +7,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import threading
+import time
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
@@ -15,6 +17,7 @@ import pytest
 from modules import database_manager
 from modules import kick_service as ks
 from modules import live_platforms as lp
+from modules import reconnect
 
 
 class Resp:
@@ -299,3 +302,65 @@ def test_fetch_avatar_goes_from_name_to_id_to_picture(svc):
                         ("GET", "/users", Resp(200, {"data": [{"user_id": 9, "profile_picture": "https://kick.example/9"}]}))]
     assert svc.fetch_avatar("Some_Name") == "https://kick.example/9"
     assert svc.fetch_avatar("nobody") == "" and svc.fetch_avatar("not a name!") == ""
+
+
+# -- reconnecting ------------------------------------------------------------------------
+
+
+class FakeStop:
+    def __init__(self, rounds):
+        self.rounds, self.waits = rounds, []
+
+    def is_set(self):
+        return len(self.waits) >= self.rounds
+
+    def wait(self, timeout=None):
+        self.waits.append(timeout)
+        return self.is_set()
+
+
+def test_reconnect_delays_grow_and_reset_after_a_good_connection(svc, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(reconnect.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
+    up_for = iter([0.0, 0.0, 3600.0])
+
+    def run(_app, _stop, **_kw):
+        svc.on_frame(json.dumps({"event": "pusher:connection_established"}))
+        now[0] += next(up_for)
+
+    monkeypatch.setattr(ks, "run_websocket", run)
+    svc.resolve_channel = lambda: True
+    svc.pusher_key = lambda: ("k", "us2")
+    svc._stop = FakeStop(3)
+    svc._run()
+    assert svc._stop.waits == [2.0, 4.0, 2.0]
+    assert svc.status == "off" and svc._ws is None
+
+
+def test_failed_channel_lookup_retries_soon(svc, monkeypatch):
+    monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
+    svc.resolve_channel = lambda: False
+    svc._stop = FakeStop(3)
+    svc._run()
+    assert svc._stop.waits == [2.0, 4.0, 8.0]
+
+
+def test_two_threads_refresh_the_token_once(svc):
+    s = svc.settings
+    s.access_token, s.refresh_token, s.token_expires_at = "old", "once", 0
+    calls = []
+
+    def request(form):
+        calls.append(form["refresh_token"])
+        time.sleep(0.05)
+        return True, {"access_token": "new", "refresh_token": "next", "expires_in": 3600}
+
+    svc._token_request = request
+    out = []
+    threads = [threading.Thread(target=lambda: out.append(svc._valid_token(False))) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert out == ["new"] * 3 and calls == ["once"]

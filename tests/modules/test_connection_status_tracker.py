@@ -425,14 +425,13 @@ def test_disconnected_psn(monkeypatch):
     assert cst.is_remote_service_disconnected("psn") is True
 
 
-@pytest.mark.parametrize("configured,status,connected,expected", [
-    (False, "", False, False),
-    (True, "Reconnecting", False, False),
-    (True, "Error", False, True),
-    (True, "", True, False),
+@pytest.mark.parametrize("configured,needs,expected", [
+    (False, True, False),
+    (True, False, False),
+    (True, True, True),
 ])
-def test_disconnected_discord(monkeypatch, configured, status, connected, expected):
-    svc = SimpleNamespace(get_status=lambda: {"status": status}, is_connected=lambda: connected)
+def test_disconnected_discord(monkeypatch, configured, needs, expected):
+    svc = SimpleNamespace(needs_auto_reconnect=lambda: needs)
     fake_module(monkeypatch, "discord_service", discord_service=svc)
     monkeypatch.setattr(cst, "discord_configured", lambda: configured)
     assert cst.is_remote_service_disconnected("discord") is expected

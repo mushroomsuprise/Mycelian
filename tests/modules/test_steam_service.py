@@ -301,6 +301,32 @@ def test_monitor_hooks(env, monkeypatch):
     assert svc.attempt_auto_reconnect() is False
 
 
+@pytest.mark.parametrize("status", svc.SETTINGS_STATUSES)
+def test_problems_that_need_new_settings_are_retried_rarely(env, monkeypatch, status):
+    client = FakeClient("k", "me")
+    client.steam_data.connection_status = status
+    svc.steam_client_instance = client
+    assert svc.is_steam_api_disconnected() is False  # not every minute by the connection monitor
+    tries, waits = [], []
+    monkeypatch.setattr(svc, "attempt_auto_reconnect", lambda: tries.append(1) and False)
+
+    class Stop:
+        def is_set(self):
+            return bool(waits)
+
+        def wait(self, seconds):
+            waits.append(seconds)
+
+        def set(self):
+            pass
+
+        clear = set
+
+    monkeypatch.setattr(svc, "stop_steam_thread_event", Stop())
+    svc.steam_data_update_loop()
+    assert tries == [1] and waits == [svc.RETRY_SEC * 5]
+
+
 def test_emit_uses_the_web_engine(monkeypatch):
     import modules.web_engine as we
 

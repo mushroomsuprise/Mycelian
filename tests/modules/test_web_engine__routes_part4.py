@@ -1298,3 +1298,48 @@ def test_get_available_source_urls_without_parser_or_handlers(engine, monkeypatc
 def test_get_available_source_urls_error(engine):
     engine._registered_template_routes = None
     assert engine.get_available_source_urls() == []
+
+
+# ------------------------------------------------------------------ overlay revisions and presence
+
+OBS_AGENT = {"User-Agent": "Mozilla/5.0 Chrome/103.0 OBS/30.1.2 Safari/537.36"}
+
+
+def _page_revs(html):
+    start = html.index("window.__MYCELIAN_REV__=") + len("window.__MYCELIAN_REV__=")
+    return json.loads(html[start:html.index("</script>", start)])
+
+
+def test_page_carries_its_revision_and_an_outdated_one_is_told_to_reload(engine, dirs):
+    sio = engine.socketio.test_client(
+        engine.app, headers=OBS_AGENT, flask_test_client=engine.app.test_client())
+    engine._server_thread_ident = threading.get_ident()  # emit directly, like the server thread
+    page = dirs.templates / "alpha.html"
+    page.write_text("<html><head></head><body>one</body></html>", encoding="utf-8")
+    web = engine.app.test_client()
+    revs = _page_revs(web.get("/alpha", headers=OBS_AGENT).get_data(as_text=True))
+    assert engine.overlay_status()["alpha"]["served"] > 0
+
+    sio.emit("overlay_hello", {"path": "/alpha", **revs})
+    assert received(sio, "overlay_reload") == []
+    assert engine.overlay_status()["alpha"]["open"] == 1
+
+    page.write_text("<html><head></head><body>two</body></html>", encoding="utf-8")
+    os.utime(page, (time.time() + 5, time.time() + 5))
+    sio.emit("overlay_hello", {"path": "/alpha", **revs})
+    now = _page_revs(web.get("/alpha").get_data(as_text=True))
+    assert now["html"] != revs["html"]
+    assert received(sio, "overlay_reload") == [{"rev": now["html"]}]
+
+    sio.disconnect()
+    assert engine.overlay_status()["alpha"]["open"] == 0
+
+
+def test_only_direct_obs_page_loads_are_recorded(engine, dirs):
+    (dirs.templates / "alpha.html").write_text("<html><head></head></html>", encoding="utf-8")
+    web = engine.app.test_client()
+    web.get("/alpha")
+    web.get("/alpha?mycelian_embed=1", headers=OBS_AGENT)
+    web.get("/alpha?__preview_token=t", headers=OBS_AGENT)
+    web.get("/missing_page", headers=OBS_AGENT)
+    assert engine.overlay_status() == {}

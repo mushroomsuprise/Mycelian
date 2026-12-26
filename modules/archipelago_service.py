@@ -11,6 +11,8 @@ resolved through each game's DataPackage, which is cached on disk by checksum.
   (``https://archipelago.gg/room/<id>``). A room link is looked up again on every
   (re)connect through ``/api/room_status/<id>`` because the port changes when a sleeping
   room restarts.
+* With ``no_join`` set, the room is followed through its website's tracker API instead
+  (``archipelago_tracker``): nobody sees Mycelian join, but lines are late and fewer.
 * Every message goes to overlays as ``archipelago_message``; the last ``BACKLOG_SIZE`` are
   replayed to an overlay that sends ``archipelago_request_backlog`` (refresh, scene switch).
 * Settings live in the database at ``Archipelago/settings``; the password is encrypted.
@@ -34,6 +36,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .reconnect import Backoff, StopSignal
 
 logger = logging.getLogger(__name__)
 
@@ -82,9 +85,11 @@ class ArchipelagoSettings:
     server: str = ""
     slot: str = ""
     password: str = ""
+    no_join: bool = False  # follow the website's tracker instead of joining as the slot
 
     def credentials_ready(self) -> bool:
-        return bool(self.server.strip() and self.slot.strip())
+        # The tracker lists every player, so the slot name only marks which one is the user.
+        return bool(self.server.strip() and (self.slot.strip() or self.no_join))
 
 
 # -- server address ----------------------------------------------------------------------
@@ -371,7 +376,8 @@ class ArchipelagoService:
         self._lock = HubSafeRLock()
         self.settings = ArchipelagoSettings()
         self._loaded = False
-        self._stop = threading.Event()
+        self._stop = StopSignal()
+        self._backoff = Backoff(2.0, 60.0)
         self._thread: Optional[threading.Thread] = None
         self._ws: Any = None
         self._uuid = uuid.uuid4().hex
@@ -534,6 +540,7 @@ class ArchipelagoService:
                 self.ctx.set_players(packet.get("players"))
                 self.ctx.set_slot_info(packet.get("slot_info"))
                 self._joined = True
+            self._backoff.connected()
             snap = self.snapshot()
             self._set_status("connected", f"Connected as {snap['slot']}: {snap['players']} players, "
                                           f"{snap['games']} games")
@@ -579,11 +586,13 @@ class ArchipelagoService:
     def start(self) -> None:
         settings = self.load()
         if not settings.enabled or not settings.credentials_ready():
-            self._set_status("off", "" if not settings.enabled else "Add the server and slot name first")
+            missing = "Add the room link first" if settings.no_join else "Add the server and slot name first"
+            self._set_status("off", "" if not settings.enabled else missing)
             return
         if self._thread is not None and self._thread.is_alive():
             return
-        self._stop.clear()
+        # A new event per worker: one that outlived stop() (a slow request) must stay stopped.
+        self._stop = StopSignal()
         self._thread = threading.Thread(target=self._run, name="Archipelago", daemon=True)
         self._thread.start()
 
@@ -627,10 +636,10 @@ class ArchipelagoService:
         return connect(uri, ssl=ssl_ctx, max_size=MAX_FRAME, open_timeout=15, compression="deflate",
                        ping_interval=30, ping_timeout=30, user_agent_header="Mycelian")
 
-    def _connect_any(self, uris: List[str]) -> Any:
+    def _connect_any(self, uris: List[str], stop: StopSignal) -> Any:
         last: Optional[BaseException] = None
         for uri in uris:
-            if self._stop.is_set():
+            if stop.is_set():
                 return None
             try:
                 return self._open(uri)
@@ -639,8 +648,8 @@ class ArchipelagoService:
                 last = exc
         raise ConnectionError(str(last) if last else "Couldn't connect")
 
-    def _session(self, ws: Any) -> None:
-        while not self._stop.is_set():
+    def _session(self, ws: Any, stop: StopSignal) -> None:
+        while not stop.is_set():
             try:
                 raw = ws.recv(timeout=1.0)
             except TimeoutError:
@@ -658,21 +667,58 @@ class ArchipelagoService:
             if replies:
                 ws.send(json.dumps(replies))
 
+    def _tracker_feed(self) -> Any:
+        from .archipelago_tracker import TrackerFeed
+
+        target = parse_server(self.settings.server)
+        if "room_id" not in target:
+            raise ValueError("Following without joining needs a room link (…/room/<id>), not a server address")
+        return TrackerFeed(target["room_id"], target["base"], self.settings.slot)
+
+    def _follow_tracker(self, feed: Any, stop: StopSignal) -> None:
+        from .archipelago_tracker import POLL_INTERVAL_S
+
+        while not stop.is_set():
+            packets = feed.poll()
+            if stop.is_set():
+                return
+            with self._lock:
+                self.ctx = feed.ctx
+                self._games = feed.games
+                self._joined = True
+            self._backoff.connected()
+            snap = self.snapshot()
+            self._set_status("connected", f"Following without joining: {snap['players']} players, "
+                                          f"{snap['games']} games")
+            for packet in packets:
+                self.handle_print_json(packet)
+            stop.wait(POLL_INTERVAL_S)
+
     def _run(self) -> None:
-        delay = 2.0
-        while not self._stop.is_set():
+        stop = self._stop
+        backoff = self._backoff = Backoff(2.0, 60.0)
+        feed: Any = None  # kept across retries so nothing is missed or shown twice
+        while not stop.is_set():
             self._joined = False
             try:
                 self._set_status("connecting", "")
-                ws = self._connect_any(self._targets())
-                if ws is None:
+                if self.settings.no_join:
+                    if feed is None:
+                        feed = self._tracker_feed()
+                    self._follow_tracker(feed, stop)
+                    break
+                ws = self._connect_any(self._targets(), stop)
+                if ws is None or stop.is_set():
+                    if ws is not None:
+                        ws.close()
                     break
                 self._ws = ws
                 self._set_status("connecting", "Joining the room…")
                 try:
-                    self._session(ws)
+                    self._session(ws, stop)
                 finally:
-                    self._ws = None
+                    if self._ws is ws:
+                        self._ws = None
                     try:
                         ws.close()
                     except Exception:
@@ -685,21 +731,20 @@ class ArchipelagoService:
                     return
                 self._set_status("error", f"Refused: {refused}")
             except ValueError as exc:  # unusable address or unknown room: the user has to fix settings
+                if stop.is_set():
+                    break
                 self._set_status("error", str(exc)[:200])
                 return
             except Exception as exc:
-                if self._stop.is_set():
+                if stop.is_set():
                     break
                 if self._joined:
                     self._set_status("connecting", "Connection lost, reconnecting…")
                 else:
                     self._set_status("error", (str(exc) or type(exc).__name__)[:200])
-            if self._stop.is_set():
+            if stop.is_set():
                 break
-            if self._joined:
-                delay = 2.0
-            self._stop.wait(delay)
-            delay = min(60.0, delay * 2)
+            stop.wait(backoff.next())
 
 
 _instance: Optional[ArchipelagoService] = None

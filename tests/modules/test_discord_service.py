@@ -1001,6 +1001,49 @@ def test_attempt_auto_reconnect(svc, state, monkeypatch):
     assert svc.attempt_auto_reconnect() is True
 
 
+@pytest.mark.parametrize("status, connected, expected", [
+    ("Connecting", False, False), ("Connected", True, False), ("Reconnecting", False, False),
+    ("Auth Failed", False, False), ("Intents needed", False, False),  # only the user can fix these
+    ("Error", False, True), ("Disconnected", False, True),
+])
+def test_needs_auto_reconnect(svc, monkeypatch, status, connected, expected):
+    monkeypatch.setattr(svc, "is_connected", lambda: connected)
+    svc._set_status(status)
+    assert svc.needs_auto_reconnect() is expected
+
+
+def test_disconnect_by_the_user_stays_disconnected(svc, state, monkeypatch):
+    monkeypatch.setattr(ds, "discord_service", svc)
+    connects = []
+    monkeypatch.setattr(svc, "connect_with_token", lambda tok, **kw: connects.append(tok) or True)
+    state.data.bot_token = "t"
+    assert svc.needs_auto_reconnect() is True
+    ds.disconnect()
+    assert svc.needs_auto_reconnect() is False and svc.attempt_auto_reconnect() is False
+    assert connects == []
+    ds.connect_with_token("t")
+    assert svc.user_disconnected is False and connects == ["t"]
+
+
+def test_long_library_retry_is_replaced_by_a_new_connection(svc, state, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(ds.time, "monotonic", lambda: now[0])
+    log = []
+    monkeypatch.setattr(svc, "is_connected", lambda: True)  # discord.py still holds the client
+    monkeypatch.setattr(svc, "disconnect", lambda **kw: log.append("close"))
+    monkeypatch.setattr(svc, "connect_with_token", lambda tok: log.append("connect") or True)
+    state.data.bot_token = "t"
+    svc._set_status("Reconnecting")
+    now[0] += ds._RECONNECT_OVERDUE_SEC - 1
+    svc._set_status("Reconnecting")  # each failed retry reports again; the clock keeps running
+    assert svc.needs_auto_reconnect() is False
+    now[0] += 1
+    assert svc.needs_auto_reconnect() is True
+    assert svc.attempt_auto_reconnect() is True and log == ["close", "connect"]
+    svc._set_status("Connected")
+    assert svc.reconnect_overdue() is False
+
+
 # --------------------------------------------------------------------------- module wrappers
 
 

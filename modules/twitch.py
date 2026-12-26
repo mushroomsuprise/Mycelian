@@ -749,6 +749,9 @@ _NEW_SUB_DEBOUNCE_SECONDS = 2.0
 # twitchAPI retries a dropped EventSub websocket for about 255 s, then gives up while still
 # saying "reconnecting". Past this, Mycelian stops trusting that flag and rebuilds the session.
 EVENTSUB_LIBRARY_RECONNECT_MAX_SEC = 360.0
+# Its delays between tries grow to 128 s. When the internet returns and it has been at it for
+# longer than this, start a fresh session now rather than wait out the delay.
+EVENTSUB_RESTART_AFTER_SEC = 10.0
 # EventSubWebsocket.start() waits with no time limit for its first connect; this bounds it.
 EVENTSUB_START_TIMEOUT_SEC = 300.0
 
@@ -1992,6 +1995,11 @@ class Twitch_API:
         self._reconnect_lock = HubSafeLock()
         self._reconnect_in_progress = False
         self._eventsub_reconnecting_since: Optional[float] = None
+        self._eventsub_gave_up_logged = False
+        # Subscriptions made when the session was built, and how many health checks in a row
+        # found fewer (twitchAPI can lose some when it re-subscribes on a shaky connection).
+        self._eventsub_expected_subs = 0
+        self._eventsub_missing_checks = 0
         # True when the last token refresh failed for a network reason (try again later, no sign-in).
         self._last_refresh_transient = False
         self._eventsub_subscriptions_ready = False
@@ -5622,18 +5630,64 @@ class Twitch_API:
         eventsub = self.eventsub
         if eventsub is None or not getattr(eventsub, "_is_reconnecting", False):
             self._eventsub_reconnecting_since = None
+            self._eventsub_gave_up_logged = False
+            return False
+        if self._eventsub_worker_ended():
             return False
         now = time.monotonic()
         since = getattr(self, "_eventsub_reconnecting_since", None)
         if since is None:
             since = self._eventsub_reconnecting_since = now
         if now - since > EVENTSUB_LIBRARY_RECONNECT_MAX_SEC:
-            logger.warning(
-                "Twitch EventSub has been reconnecting for over %d s; rebuilding the session",
-                int(EVENTSUB_LIBRARY_RECONNECT_MAX_SEC),
-            )
+            if not getattr(self, "_eventsub_gave_up_logged", False):
+                self._eventsub_gave_up_logged = True
+                logger.warning(
+                    "Twitch EventSub has been reconnecting for over %d s; rebuilding the session",
+                    int(EVENTSUB_LIBRARY_RECONNECT_MAX_SEC),
+                )
             return False
         return True
+
+    def _eventsub_worker_ended(self) -> bool:
+        """True when a twitchAPI task that reads or reconnects the websocket has ended.
+
+        Neither ends while the session is in use, so no more events can arrive."""
+        eventsub = self.eventsub
+        tasks = getattr(eventsub, "_tasks", None)
+        if getattr(eventsub, "_running", False) is not True or not isinstance(tasks, (list, tuple)):
+            return False
+        return any(task.done() for task in tasks)
+
+    def _eventsub_gave_up(self) -> bool:
+        """True when twitchAPI has stopped trying. It still shows its last session as active."""
+        if self.eventsub is None:
+            return False
+        if self._eventsub_worker_ended():
+            return True
+        return bool(
+            getattr(self.eventsub, "_is_reconnecting", False)
+        ) and not self._eventsub_is_reconnecting()
+
+    def _eventsub_lost_subscriptions(self) -> bool:
+        """True when two health checks in a row found fewer subscriptions than we made."""
+        active = getattr(self.eventsub, "_active_subscriptions", None)
+        if not isinstance(active, dict) or len(active) >= self._eventsub_expected_subs:
+            self._eventsub_missing_checks = 0
+            return False
+        self._eventsub_missing_checks += 1
+        return self._eventsub_missing_checks >= 2
+
+    def restart_eventsub_after_outage(self) -> None:
+        """The internet is back: don't wait for twitchAPI's next, possibly distant, retry."""
+        since = getattr(self, "_eventsub_reconnecting_since", None)
+        slow = (
+            self._eventsub_is_reconnecting()
+            and since is not None
+            and time.monotonic() - since > EVENTSUB_RESTART_AFTER_SEC
+        )
+        if slow or self._eventsub_gave_up():
+            logger.info("Internet is back; starting a new Twitch EventSub session")
+            self.reconnect()
 
     @staticmethod
     def _start_eventsub_bounded(eventsub, timeout: float = EVENTSUB_START_TIMEOUT_SEC) -> bool:
@@ -5673,6 +5727,8 @@ class Twitch_API:
         """True when EventSub reports an active websocket session."""
         if self._eventsub_is_reconnecting():
             return True
+        if self._eventsub_gave_up():
+            return False
         return (
             self.eventsub is not None
             and hasattr(self.eventsub, "active_session")
@@ -5712,10 +5768,15 @@ class Twitch_API:
                     and hasattr(self.eventsub, "active_session")
                     and self.eventsub.active_session is not None
                     and self._eventsub_subscriptions_ready
+                    and not self._eventsub_gave_up()
                 ):
                     self.last_health_check = datetime.now()
                     self.is_connected = True
                     twitch_connected = True
+                    if not self._eventsub_is_reconnecting() and self._eventsub_lost_subscriptions():
+                        self._eventsub_missing_checks = 0
+                        logger.warning("Twitch EventSub came back without all its subscriptions")
+                        self._schedule_eventsub_rebuild("missing subscriptions")
                     if self.last_event_time is not None:
                         idle_s = (datetime.now() - self.last_event_time).total_seconds()
                         logger.debug(
@@ -6350,6 +6411,8 @@ class Twitch_API:
                     twitch_connected = False
                 return False
 
+            self._eventsub_expected_subs = len(getattr(eventsub, "_active_subscriptions", None) or {})
+            self._eventsub_missing_checks = 0
             self._eventsub_subscriptions_ready = True
             self.is_connected = True
             twitch_connected = True
@@ -7863,6 +7926,16 @@ def attempt_auto_reconnect() -> bool:
         return False
     api.reconnect()
     return True
+
+
+def on_network_restored() -> None:
+    """Called by the connection monitor when the internet comes back. Returns at once."""
+    api = twitch_api
+    if api is None or not _staging_complete.is_set() or not twitch_has_tokens_configured():
+        return
+    threading.Thread(
+        target=api.restart_eventsub_after_outage, daemon=True, name="TwitchAfterOutage"
+    ).start()
 
 
 def get_twitch_token_status():
