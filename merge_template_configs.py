@@ -147,6 +147,36 @@ def merge_config(new_obj: Any, old_obj: Any) -> Any:
     return result
 
 
+def find_settings(config: Any, setting_id: str) -> List[dict]:
+    """Every element with this ``id`` and a ``value``, at any depth."""
+    found: List[dict] = []
+    if is_array(config):
+        for item in config:
+            found.extend(find_settings(item, setting_id))
+    elif is_object(config):
+        if config.get("id") == setting_id and "value" in config:
+            found.append(config)
+        for key, child in config.items():
+            if key != "value":
+                found.extend(find_settings(child, setting_id))
+    return found
+
+
+def force_setting(config: Any, forced: dict) -> Any:
+    """Overwrite one setting's value in place, whatever the user has; returns the old value.
+
+    ``forced`` holds ``id``, ``value`` and, for colors, ``transparent``. A config without
+    that setting is left as it is.
+    """
+    old = None
+    for element in find_settings(config, forced["id"]):
+        old = element["value"]
+        element["value"] = clone_value(forced["value"])
+        if "transparent" in forced:
+            element["transparent"] = forced["transparent"]
+    return old
+
+
 def ensure_directory(path: Path) -> None:
     """Ensure directory exists, creating parents as needed."""
     path.mkdir(parents=True, exist_ok=True)

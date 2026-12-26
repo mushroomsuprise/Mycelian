@@ -120,8 +120,8 @@ def version_env(root, monkeypatch):
     (root / "modules" / "database_init.py").write_text(
         "INFO = {\n    'version': '1.0.0',\n    'build_date': 'old',\n    'build_number': 'dev',\n}\n", encoding="utf-8"
     )
-    (root / "modules" / "dataobjects.py").write_text(
-        'class AppSettings:\n    version: str = "1.0.0"\n    build_date: str = "old"\n    build_number: str = "dev"\n',
+    (root / "modules" / "release_info.py").write_text(
+        'VERSION = "1.0.0"\nBUILD_NUMBER = "dev"\nBUILD_DATE = "old"\n\n\ndef version():\n    return VERSION\n',
         encoding="utf-8",
     )
     (root / "Mycelian.iss").write_text('#define MyAppVersion "1.0.0"\n#define Other "x"\n', encoding="utf-8")
@@ -138,9 +138,9 @@ def test_update_version_across_files_all(version_env, root):
     assert lock.endswith('name = "mycelian"\nsource = { editable = "." }\nversion = "9.8.7"\n')
     db = (root / "modules" / "database_init.py").read_text()
     assert "'version': '9.8.7'," in db and "'build_date': 'Jan 1st 2030'," in db and "'build_number': 'abc123'," in db
-    do = (root / "modules" / "dataobjects.py").read_text()
-    assert 'version: str = "9.8.7"' in do and 'build_date: str = "Jan 1st 2030"' in do
-    assert 'build_number: str = "abc123"' in do
+    assert (root / "modules" / "release_info.py").read_text() == (
+        'VERSION = "9.8.7"\nBUILD_NUMBER = "abc123"\nBUILD_DATE = "Jan 1st 2030"\n\n\ndef version():\n    return VERSION\n'
+    )
     iss = (root / "Mycelian.iss").read_text()
     assert '#define MyAppVersion "9.8.7"' in iss and '#define Other "x"' in iss
 
@@ -180,7 +180,7 @@ def test_update_version_file_configured_but_missing(version_env, root, monkeypat
 
 
 def test_update_version_only_pyproject(version_env, root):
-    for name in ("uv.lock", "Mycelian.iss", "modules/database_init.py", "modules/dataobjects.py"):
+    for name in ("uv.lock", "Mycelian.iss", "modules/database_init.py", "modules/release_info.py"):
         (root / name).unlink()
     assert bld.update_version_across_files() is True
     assert 'version = "9.8.7"' in (root / "pyproject.toml").read_text()
@@ -1046,6 +1046,8 @@ def main_env(tmp_path, monkeypatch, set_os, messages, run):
     step("ensure_dependencies")
     step("clean_build")
     step("update_version_across_files", True)
+    step("apply_forced_template_settings", [])
+    step("clear_forced_template_settings", False)
     step("build_streamdeck_plugin", True)
     step("build_executable", (True, dist))
     step("build_merge_helper", True)
@@ -1069,9 +1071,11 @@ def test_main_full_build(main_env, messages, capsys):
     bld.main()
     calls = [c for c in _calls(main_env.order) if "test" not in c]
     assert calls == [
-        "ensure_dependencies", "clean_build", "update_version_across_files", "build_streamdeck_plugin",
-        "build_executable", "build_merge_helper", "copy_binaries_to_project_root", "publish_packaged_release",
-        "post_build_tasks", "build_installer", "summary",
+        "ensure_dependencies", "clean_build", "update_version_across_files", "apply_forced_template_settings",
+        "build_streamdeck_plugin", "build_executable", "build_merge_helper", "copy_binaries_to_project_root",
+        "publish_packaged_release", "post_build_tasks", "build_installer",
+        "clear_forced_template_settings",  # only once everything else worked
+        "summary",
     ]
     steps = [m for o in main_env.order if isinstance(o, tuple) for m in o[1:]]
     assert steps[-1] == "Building installer"
@@ -1091,6 +1095,24 @@ def test_main_skip_installer(main_env, monkeypatch, messages):
     assert "Installer skipped (--skip-installer)" in _texts(messages)
     assert "summary" in main_env.order
     assert "Building installer" not in [m for o in main_env.order if isinstance(o, tuple) for m in o[1:]]
+
+
+def test_main_bad_forced_setting_stops_the_build(main_env, monkeypatch, messages):
+    def refuse(root):
+        raise bld.ForcedSettingsError("chat.Nope: no setting with that id in chat.json")
+
+    monkeypatch.setattr(bld, "apply_forced_template_settings", refuse)
+    with pytest.raises(SystemExit):
+        bld.main()
+    assert "FORCE_TEMPLATE_SETTINGS in build.py: chat.Nope: no setting with that id in chat.json" in _texts(messages)
+    assert "build_executable" not in main_env.order and "clear_forced_template_settings" not in main_env.order
+
+
+def test_main_failed_installer_keeps_forced_settings(main_env, monkeypatch, messages):
+    monkeypatch.setattr(bld, "build_installer", lambda root: (_ for _ in ()).throw(RuntimeError("iscc")))
+    with pytest.raises(SystemExit):
+        bld.main()
+    assert "clear_forced_template_settings" not in main_env.order
 
 
 def test_main_without_main_py(main_env, messages):

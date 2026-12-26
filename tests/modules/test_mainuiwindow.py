@@ -366,7 +366,7 @@ def test_reschedule_periodic_update_timer(monkeypatch, caplog):
     from modules import updater
 
     seen = []
-    monkeypatch.setattr(updater, "update_manager", SimpleNamespace(reschedule_periodic_timer=lambda: seen.append(1)))
+    monkeypatch.setattr(updater, "update_manager", SimpleNamespace(settings_changed=lambda: seen.append(1)))
     mw.reschedule_periodic_update_timer()
     assert seen == [1]
     monkeypatch.setattr(updater, "update_manager", SimpleNamespace())

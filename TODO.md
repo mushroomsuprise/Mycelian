@@ -107,6 +107,9 @@ New Features:
 -You can open OBS before Mycelian now! Browser sources that came up blank load by themselves a few seconds after Mycelian starts. Needs OBS WebSocket, or the new OBS helper if you don't use it (Settings > OBS > Install OBS helper)
 -Browser sources update by themselves when you save a template, change its files or update Mycelian. They reload once, and template file changes wait for a playing alert to finish
 -Archipelago can now follow a room without joining it (Follow without joining, off by default). It reads the room's page on archipelago.gg, so items, hints and goals show 1 to 3 minutes late
+-Updates download much less: most are now a few MB instead of about 30. The first update to this version is still a big one
+-Updates that only change overlays or help pages install without restarting Mycelian
+-New Update on close button: downloads the update now and installs it when you close Mycelian
 
 Bugfixes:
 -Fixed StreamElements tips showing twice
@@ -115,3 +118,6 @@ Bugfixes:
 -Online services now start reconnecting within seconds of your internet coming back or your computer waking up, and one stuck service no longer holds up the others
 -A Spotify, PSN, Streamlabs or chatbot outage no longer looks like a sign-in problem
 -Discord stays disconnected after you click Disconnect, until you connect again or restart Mycelian
+-Turning on automatic update checks now works right away instead of after a restart, and a check that fails is tried again a few minutes later
+-Clicking Not now on an update stops the reminders until you restart Mycelian, also if you opened the update yourself
+-A dropped connection or busy GitHub no longer cancels an update; the download picks up again

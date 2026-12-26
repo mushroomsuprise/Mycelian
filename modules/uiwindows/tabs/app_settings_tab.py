@@ -980,7 +980,7 @@ class AppSettingsTab:
         try:
             from ... import updater
 
-            updater.update_manager.reschedule_periodic_timer()
+            updater.update_manager.settings_changed()
         except Exception:
             logger.debug("could not reschedule update checks", exc_info=True)
 

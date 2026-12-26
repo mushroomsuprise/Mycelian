@@ -223,6 +223,7 @@ class UpdateDialog:
         *,
         on_update: Callable[[], None],
         on_later: Callable[[], None],
+        on_close_install: Optional[Callable[[], None]] = None,
     ) -> None:
         self._reset("offer")
         self._on_close = on_later  # closing the offer is the same as "Not now"
@@ -250,13 +251,15 @@ class UpdateDialog:
                 f'<div class="upd-fact">{icon("difference")}<div><b>Changed files only</b>'
                 "Files you already have aren't downloaded again</div></div>"
                 f'<div class="upd-fact">{icon("tune")}<div><b>Settings kept</b>Your template values carry over</div></div>'
-                f'<div class="upd-fact">{icon("restart_alt")}<div><b>Quick restart</b>Mycelian reopens when it\'s done</div></div>'
+                f'<div class="upd-fact">{icon("restart_alt")}<div><b>Restart only if needed</b>Overlay and help changes install without one</div></div>'
                 "</div>",
                 sanitize=False,
             )
         with self.foot:
             self._github_link(info.get("release_url"))
             outline_button("Not now", lambda: on_later())
+            if on_close_install is not None:
+                outline_button("Update on close", lambda: on_close_install())
             primary_button(f"Update to {version}", lambda: on_update(), icon="system_update")
 
     def _github_link(self, url: Any) -> None:
@@ -370,7 +373,9 @@ class UpdateDialog:
 
     # ----- progress -----------------------------------------------------------
 
-    def show_progress(self, version: str, *, downgrade: bool, on_cancel: Callable[[], None]) -> None:
+    def show_progress(
+        self, version: str, *, downgrade: bool, on_cancel: Callable[[], None], cancellable: bool = True
+    ) -> None:
         self._reset("progress")
         if downgrade:
             self._set_head(
@@ -425,8 +430,9 @@ class UpdateDialog:
                     )
             p["extra"] = ui.element("div").classes("contents")
         with self.foot:
-            ui.html(f'<span class="upd-note">{icon("lock_outline")}Nothing is changed until the restart</span>', sanitize=False)
+            ui.html(f'<span class="upd-note">{icon("lock_outline")}Nothing is changed until everything is downloaded</span>', sanitize=False)
             p["cancel"] = outline_button("Cancel update" if not downgrade else "Cancel", lambda: on_cancel(), icon="close")
+            p["cancel"].set_visibility(cancellable)
 
     def _put(self, key: str, value: Any, apply: Callable[[Any], None]) -> None:
         """Send a change to the browser only when it differs from what is shown."""
@@ -556,6 +562,39 @@ class UpdateDialog:
         with self.foot:
             ui.element("span").classes("upd-note")
             outline_button("Close", self.dismiss)
+
+    def show_updated_live(self, version: str) -> None:
+        """Installed while running. The window reloads so no page still holds the old files."""
+        self._reset("updated")
+        self._set_head(
+            _badge_html("check_circle", "is-ok"),
+            f"Mycelian {version} is installed",
+            "No restart needed. Overlays in OBS refresh by themselves.",
+        )
+        self._on_close = self._reload_window
+        self.body.set_visibility(False)
+        with self.foot:
+            ui.html(f'<span class="upd-note">{icon("info")}This window reloads when you click Finish</span>', sanitize=False)
+            primary_button("Finish", self._reload_window, icon="refresh")
+
+    def _reload_window(self) -> None:
+        try:
+            self.client.run_javascript("window.location.reload()")
+        finally:
+            self.dismiss()
+
+    def show_ready_on_close(self, version: str, *, on_restart: Callable[[], None]) -> None:
+        self._reset("ready")
+        self._set_head(
+            _badge_html("download_done", "is-ok"),
+            f"Mycelian {version} is ready",
+            "It installs when you close Mycelian. Keep using it until then.",
+        )
+        self.body.set_visibility(False)
+        with self.foot:
+            ui.element("span").classes("upd-note")
+            outline_button("Restart now", lambda: on_restart(), icon="restart_alt")
+            primary_button("OK", self.dismiss)
 
     def show_restarting(self) -> None:
         try:

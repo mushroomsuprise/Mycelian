@@ -412,6 +412,11 @@ if __name__ == "__main__":
         if not ensure_single_instance():
             sys.exit(0)
 
+        # Before anything reads the templates (see build.py FORCE_TEMPLATE_SETTINGS).
+        from modules.forced_settings import apply_pending as _apply_forced_settings
+
+        _apply_forced_settings()
+
         # =========================================
         # Phase 1: Critical Path (Blocking)
         # =========================================

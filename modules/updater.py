@@ -27,6 +27,7 @@ import asyncio
 import copy
 import logging
 import os
+import sys
 import threading
 import time
 from typing import Any, Dict, Optional, Tuple
@@ -511,9 +512,63 @@ STARTUP_SETTLE_SECONDS = 10.0
 PRE_CHECK_DELAY_SECONDS = 3.0
 # Start periodic timer scheduling shortly after on_ui_ready (reads settings from state).
 PERIODIC_SCHEDULE_DELAY_SECONDS = 3.0
+# After an automatic check that failed (no internet yet, GitHub busy) or couldn't start,
+# try again this soon instead of waiting for the next scheduled one.
+CHECK_RETRY_SECONDS = 300.0
+CHECK_NOT_READY_RETRY_SECONDS = 15.0
 # A check that has not answered by then is reported as timed out (the worker's own
 # HTTP timeouts normally end it sooner).
 CHECK_TIMEOUT_SECONDS = 30.0
+
+
+def _system_is_shutting_down() -> bool:
+    """True while Windows is ending the session, when a file swap could be cut off half way."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))  # SM_SHUTTINGDOWN
+    except Exception:
+        return False
+
+
+def refresh_after_live_update() -> None:
+    """Make the running app use the files an update just replaced.
+
+    Overlays need nothing here: they watch their own files and reload (overlay_sync).
+    """
+    from . import dataobjects, forced_settings, release_info
+
+    def templates() -> None:
+        forced_settings.apply_pending()
+        from . import web_engine
+        from .template_config_parser import get_shared_parser
+
+        get_shared_parser().invalidate_cache()
+        engine = getattr(web_engine, "web_engine_instance", None)
+        if engine is not None:
+            engine.invalidate_all_template_configs_cache()
+
+    def source_controls() -> None:
+        from .uiwindows.sourcecontrols import mark_source_controls_dirty
+
+        mark_source_controls_dirty()
+
+    def help_pages() -> None:
+        from .help_system.help_render import clear_caches
+
+        clear_caches()
+
+    def version() -> None:
+        release_info.reload_from_disk()
+        dataobjects.state_manager.refresh_release_info()
+
+    for step in (version, templates, source_controls, help_pages):
+        try:
+            step()
+        except Exception as e:
+            logger.error("Refreshing %s after an update failed: %s", step.__name__, e, exc_info=True)
 
 
 def _connected_client():
@@ -546,9 +601,13 @@ class UpdateManager:
         self._periodic_schedule_timer = None
         self._check_running = False
         self._dialog_open = False
-        self._session_suppressed = False  # set when user declines an automatic update (session only)
+        # Set when the user declines an update, however the offer was opened. Nothing asks
+        # again until Mycelian restarts; Settings → About still works.
+        self._session_suppressed = False
         self._ui_ready_scheduled = False
-        self._automatic_startup_check_done = False
+        self._automatic_check_timer = None  # the startup check, or a retry
+        # Downloaded, and installed when Mycelian closes (update_sync.StagedUpdate).
+        self.staged_update: Optional[update_sync.StagedUpdate] = None
         self._pending_prompt: Optional[Dict[str, Any]] = None
         # Last check outcome, for the About tab: None (not checked this session),
         # "up_to_date", "available" or "error".
@@ -563,7 +622,11 @@ class UpdateManager:
 
     def show_available_update(self) -> bool:
         """Re-open the prompt for an update found by an earlier check. False if none."""
-        if not self.available_update or self._dialog_is_open():
+        if self._dialog_is_open():
+            return False
+        if self.staged_update is not None:
+            return self._show_staged_window()
+        if not self.available_update:
             return False
         self._show_update_modal(self.available_update, manual=True)
         return True
@@ -601,7 +664,7 @@ class UpdateManager:
 
         try:
             def _after_settle_schedule_pre_check() -> None:
-                app_schedule(PRE_CHECK_DELAY_SECONDS, self._run_initial_check, once=True)
+                self._schedule_automatic_check(PRE_CHECK_DELAY_SECONDS)
 
             self._initial_timer = app_schedule(
                 STARTUP_SETTLE_SECONDS,
@@ -647,27 +710,53 @@ class UpdateManager:
             message,
         )
 
-    def _run_initial_check(self) -> None:
-        if self._session_suppressed:
-            logger.info("UpdateManager: session suppressed; skipping initial check")
-            return
+    def _automatic_checks_allowed(self) -> bool:
+        """The switch in App Settings is on and the user hasn't answered an update already."""
+        if self._session_suppressed or self.staged_update is not None:
+            return False
+        from . import dataobjects
+
+        return bool(getattr(dataobjects.state_manager.get_app_settings(), "auto_update", False))
+
+    def _schedule_automatic_check(self, delay: float) -> None:
+        """One automatic check after ``delay``, replacing one that is still waiting."""
+        if self._automatic_check_timer is not None:
+            try:
+                self._automatic_check_timer.cancel()
+            except Exception:
+                pass
+
+        def run() -> None:
+            self._automatic_check_timer = None
+            self._automatic_check()
+
+        self._automatic_check_timer = app_schedule(delay, run, once=True)
+
+    def _automatic_check(self) -> None:
+        """The startup, scheduled and retried checks. Each reads the switch when it runs."""
         self.trigger_check_and_prompt()
 
+    def settings_changed(self) -> None:
+        """The automatic-check switch or interval was saved in App Settings."""
+        self.reschedule_periodic_timer()
+        try:
+            if self.last_check_at is None and self._automatic_checks_allowed():
+                # Just switched on, so the check at startup was skipped.
+                self._schedule_automatic_check(PRE_CHECK_DELAY_SECONDS)
+        except Exception as e:
+            logger.error(f"UpdateManager.settings_changed failed: {e}", exc_info=True)
+
     def reschedule_periodic_timer(self) -> None:
+        """(Re)start the scheduled checks, or stop them when they are off or declined."""
         try:
             from nicegui import app
 
             from . import dataobjects
 
             settings = dataobjects.state_manager.get_app_settings()
-            if not getattr(settings, "auto_update", False) or self._session_suppressed:
-                logger.info("UpdateManager: auto-update disabled; stopping periodic checks")
-                if self._periodic_timer:
-                    try:
-                        self._periodic_timer.cancel()
-                    except Exception:
-                        pass
-                    self._periodic_timer = None
+            if not self._automatic_checks_allowed():
+                logger.info("UpdateManager: automatic checks are off or declined; stopping them")
+                self._cancel_periodic()
                 return
 
             interval_minutes = max(5, min(120, int(getattr(settings, "update_check_interval_minutes", 30))))
@@ -680,22 +769,11 @@ class UpdateManager:
                     pass
                 self._periodic_timer = None
 
-            self._periodic_timer = app_schedule(interval_seconds, self._periodic_check)
+            self._periodic_timer = app_schedule(interval_seconds, self._automatic_check)
             setattr(app, "update_check_timer", self._periodic_timer)
             logger.info(f"UpdateManager: scheduled periodic checks every {interval_minutes} minutes")
         except Exception as e:
             logger.error(f"UpdateManager.reschedule_periodic_timer failed: {e}", exc_info=True)
-
-    def _periodic_check(self) -> None:
-        if self._session_suppressed:
-            logger.info("UpdateManager: session suppressed; skipping periodic check")
-            return
-        if not self._automatic_startup_check_done:
-            logger.debug(
-                "UpdateManager: skipping periodic check until startup check completes"
-            )
-            return
-        self.trigger_check_and_prompt()
 
     # ---------------- Public triggers ----------------
     def trigger_manual_check(self) -> None:
@@ -736,11 +814,13 @@ class UpdateManager:
                 logger.warning("UpdateManager: database not initialized; skipping check")
                 if manual:
                     _notify_check_not_ready()
+                else:
+                    self._schedule_automatic_check(CHECK_NOT_READY_RETRY_SECONDS)
                 return
 
             settings = dataobjects.state_manager.get_app_settings()
-            if not manual and not getattr(settings, "auto_update", False):
-                logger.info("UpdateManager: auto-update disabled; skipping automatic check")
+            if not manual and not self._automatic_checks_allowed():
+                logger.info("UpdateManager: automatic checks are off or declined; skipping")
                 return
 
             current_app_version = settings.version
@@ -819,7 +899,7 @@ class UpdateManager:
                                 actions=nav_actions_settings("About"),
                             )
                         else:
-                            self._automatic_startup_check_done = True
+                            self._schedule_automatic_check(CHECK_RETRY_SECONDS)
                         return
 
                     if result_holder["error"]:
@@ -834,14 +914,14 @@ class UpdateManager:
                                 actions=nav_actions_settings("About"),
                             )
                         else:
-                            self._automatic_startup_check_done = True
+                            self._schedule_automatic_check(CHECK_RETRY_SECONDS)
                         return
 
                     update_info = result_holder["update_info"]
                     self._record_check("available" if update_info else "up_to_date", update_info)
-                    if not manual:
-                        self._automatic_startup_check_done = True
-                    if update_info and (manual or not self._session_suppressed):
+                    # Asked again here: the switch may have been turned off, or the update
+                    # declined, while GitHub was answering.
+                    if update_info and (manual or self._automatic_checks_allowed()):
                         if manual:
                             work.close()  # the update window takes over
                         self._show_update_modal(update_info, manual=manual)
@@ -890,11 +970,11 @@ class UpdateManager:
 
     def _defer_update_prompt(self, update_info: Dict[str, Any]) -> None:
         """Hold an update prompt until a window is available, and notify the desktop."""
-        if self._pending_prompt is not None:
-            return
-        self._pending_prompt = update_info
-
         version = update_info.get("latest_version", "?")
+        waiting = self._pending_prompt
+        self._pending_prompt = update_info  # the newest one, if another came out meanwhile
+        if waiting is not None and waiting.get("latest_version") == version:
+            return
         logger.info("UpdateManager: no UI on screen; deferring prompt for v%s", version)
 
         from .system_notify import notify_async
@@ -945,8 +1025,12 @@ class UpdateManager:
                     _stop()
                 return
             _stop()
+            if self._pending_prompt is None:
+                return  # answered in another window meanwhile
             self._pending_prompt = None
             try:
+                if not self._automatic_checks_allowed():
+                    return
                 with client:
                     self._build_update_modal(update_info, manual=False)
             except Exception as e:
@@ -978,12 +1062,11 @@ class UpdateManager:
                 logger.info("UpdateManager: update dialog already open; skipping")
                 return
             dialog = self._new_dialog()
+            self._pending_prompt = None
 
             def on_later() -> None:
                 try:
-                    if not manual:
-                        self._session_suppressed = True
-                        self._cancel_periodic()
+                    self._decline_for_session()
                 finally:
                     dialog.dismiss()
 
@@ -992,6 +1075,11 @@ class UpdateManager:
                 self._current_version(),
                 on_update=lambda: self._begin_install(dialog, update_info),
                 on_later=on_later,
+                on_close_install=(
+                    (lambda: self._begin_install(dialog, update_info, on_close=True))
+                    if update_sync.can_install_on_close()
+                    else None
+                ),
             )
             dialog.open()
         except Exception as e:
@@ -1007,6 +1095,66 @@ class UpdateManager:
                 dedupe_key="updates:modal_failed",
                 actions=nav_actions_settings("About"),
             )
+
+    def _decline_for_session(self) -> None:
+        """The user said no: no reminders until Mycelian is started again."""
+        logger.info("UpdateManager: update declined; no reminders until the next start")
+        self._session_suppressed = True
+        self._pending_prompt = None
+        self._cancel_periodic()
+        if self._automatic_check_timer is not None:
+            try:
+                self._automatic_check_timer.cancel()
+            except Exception:
+                pass
+            self._automatic_check_timer = None
+
+    # ---------------- Update waiting for Mycelian to close ----------------
+    def _show_staged_window(self) -> bool:
+        client = _connected_client()
+        if client is None:
+            return False
+        with client:
+            dialog = self._new_dialog()
+            self._draw_staged(dialog)
+            dialog.open()
+        return True
+
+    def _draw_staged(self, dialog) -> None:
+        staged = self.staged_update
+        if staged is None:
+            return
+        dialog.show_ready_on_close(staged.version, on_restart=lambda: self._restart_with_staged(dialog))
+
+    def _restart_with_staged(self, dialog) -> None:
+        """Restart now for an update that was waiting for Mycelian to close."""
+        staged, self.staged_update = self.staged_update, None
+        if staged is None:
+            dialog.dismiss()
+            return
+        dialog.show_progress(staged.version, downgrade=False, on_cancel=lambda: None, cancellable=False)
+        release = dict(self.available_update or {}, latest_version=staged.version)
+        self._start_sync_flow(dialog, release, cancel_event=threading.Event(), staged=staged)
+
+    def install_staged_on_close(self, reason: str = "") -> None:
+        """Called while Mycelian shuts down: hand a waiting update to the helper."""
+        staged, self.staged_update = self.staged_update, None
+        if staged is None:
+            return
+        if reason.startswith("signal_") or _system_is_shutting_down():
+            # The computer may be turning off; a half-replaced install is worse than
+            # being offered the update again.
+            logger.info("UpdateManager: not installing %s while the system shuts down", staged.version)
+            staged.discard()
+            return
+        from .shutdown import protect_child_process_trees
+
+        try:
+            pid = update_sync.install_with_helper(staged, {}, relaunch=False)
+            protect_child_process_trees([pid])
+            logger.info("UpdateManager: installing %s after closing (helper pid %s)", staged.version, pid)
+        except Exception as e:
+            logger.error("Could not install the update while closing: %s", e, exc_info=True)
 
     def show_older_versions(self) -> bool:
         """Open the older-versions window (Settings → About). False if a window is already open."""
@@ -1069,7 +1217,9 @@ class UpdateManager:
         loading["timer"] = app_schedule(0.2, poll)
         return True
 
-    def _begin_install(self, dialog, release: Dict[str, Any], *, downgrade: bool = False) -> None:
+    def _begin_install(
+        self, dialog, release: Dict[str, Any], *, downgrade: bool = False, on_close: bool = False
+    ) -> None:
         """Switch the window to progress and start downloading ``release``."""
         release_url = str(release.get("release_url") or "")
         try:
@@ -1099,6 +1249,8 @@ class UpdateManager:
 
             def cancel() -> None:
                 cancel_event.set()
+                if not downgrade:
+                    self._decline_for_session()
                 try:
                     dialog.sub_label.set_text("Cancelling…")
                 except Exception:
@@ -1107,7 +1259,7 @@ class UpdateManager:
             dialog.show_progress(
                 str(release.get("latest_version") or "?"), downgrade=downgrade, on_cancel=cancel
             )
-            self._start_sync_flow(dialog, release, cancel_event=cancel_event, downgrade=downgrade)
+            self._start_sync_flow(dialog, release, cancel_event=cancel_event, downgrade=downgrade, on_close=on_close)
         except Exception as e:
             logger.error(f"Error starting update: {e}", exc_info=True)
             notify(
@@ -1126,7 +1278,14 @@ class UpdateManager:
         *,
         cancel_event: threading.Event,
         downgrade: bool = False,
+        on_close: bool = False,
+        staged: Optional[update_sync.StagedUpdate] = None,
     ) -> None:
+        """Download ``release`` (unless it is already ``staged``) and install it.
+
+        An update that touches no code is installed right away and Mycelian keeps running.
+        Otherwise it restarts, or with ``on_close`` waits until the user closes it.
+        """
         try:
             version = str(release.get("latest_version") or "")
             download_state: Dict[str, Any] = {
@@ -1135,30 +1294,55 @@ class UpdateManager:
                 "helper_pid": None,
                 "done": False,
             }
-            update_sync._report(download_state, "listing", 0.0, 0.0, f"Finding Mycelian {version} on GitHub...")
+            update_sync._report(
+                download_state,
+                "merging" if staged is not None else "listing",
+                0.0,
+                0.0,
+                "" if staged is not None else f"Finding Mycelian {version} on GitHub...",
+            )
+
+            def download() -> Optional[update_sync.StagedUpdate]:
+                commit_sha = update_sync.normalize_commit_sha(release.get("commit_sha"))
+                if commit_sha is None:
+                    commit_sha = asyncio.run(resolve_release_commit(str(release.get("tag_name") or "")))
+                    if commit_sha is None:
+                        raise update_sync.UpdateSyncError(
+                            f"GitHub couldn't find the files for Mycelian {version}."
+                        )
+                return asyncio.run(
+                    update_sync.stage_release(
+                        commit_sha=commit_sha,
+                        owner=GITHUB_OWNER,
+                        repo=GITHUB_REPO,
+                        state=download_state,
+                        cancel_event=cancel_event,
+                        expected_version=version or None,
+                    )
+                )
+
+            def install(ready: update_sync.StagedUpdate) -> str:
+                if ready.live:
+                    try:
+                        update_sync.install_live(ready, download_state)
+                        refresh_after_live_update()
+                        return "live"
+                    except update_sync.UpdateSyncError as e:
+                        # A file is in use, for example. The helper can do it after closing.
+                        logger.warning("Updating without a restart failed: %s", e)
+                if on_close:
+                    self.staged_update = ready
+                    return "staged"
+                download_state["helper_pid"] = update_sync.install_with_helper(
+                    ready, download_state, cancel_event
+                )
+                return "ready"
 
             def worker():
                 try:
-                    commit_sha = update_sync.normalize_commit_sha(release.get("commit_sha"))
-                    if commit_sha is None:
-                        commit_sha = asyncio.run(resolve_release_commit(str(release.get("tag_name") or "")))
-                        if commit_sha is None:
-                            raise update_sync.UpdateSyncError(
-                                f"GitHub couldn't find the files for Mycelian {version}."
-                            )
-                    helper_pid = asyncio.run(
-                        update_sync.sync_release(
-                            commit_sha=commit_sha,
-                            owner=GITHUB_OWNER,
-                            repo=GITHUB_REPO,
-                            state=download_state,
-                            cancel_event=cancel_event,
-                            expected_version=version or None,
-                        )
-                    )
-                    if helper_pid:
-                        download_state["helper_pid"] = helper_pid
-                        download_state["status"] = "ready"
+                    ready = staged if staged is not None else download()
+                    if ready is not None:
+                        download_state["status"] = install(ready)
                     elif cancel_event.is_set():
                         download_state["status"] = "cancelled"
                         download_state["error"] = "Update cancelled."
@@ -1188,7 +1372,7 @@ class UpdateManager:
                     pass
 
             def retry() -> None:
-                self._begin_install(dialog, release, downgrade=downgrade)
+                self._begin_install(dialog, release, downgrade=downgrade, on_close=on_close)
 
             def fail(message: str) -> None:
                 if dialog.is_gone:
@@ -1214,6 +1398,29 @@ class UpdateManager:
                     status = download_state["status"]
                     if status == "failed":
                         fail(str(download_state.get("error") or "Unknown error"))
+                        return
+                    if status in ("live", "staged"):
+                        if status == "live":
+                            if not downgrade:
+                                self._record_check("up_to_date")
+                            self._recheck_streamdeck_plugin()
+                        else:
+                            self._cancel_periodic()
+                        if dialog.is_gone:
+                            self._dialog_open = False
+                            if status == "live":
+                                notify(
+                                    f"Mycelian is now on version {version}. No restart was needed.",
+                                    type="success",
+                                    source="updates",
+                                    title="Update installed",
+                                )
+                            return
+                        with dialog.client:
+                            if status == "live":
+                                dialog.show_updated_live(version)
+                            else:
+                                self._draw_staged(dialog)
                         return
                     if status in ("cancelled", "current"):
                         if dialog.is_gone:
@@ -1263,6 +1470,16 @@ class UpdateManager:
             poll_holder["timer"] = app_schedule(0.2, poll_update)
         except Exception as e:
             logger.error(f"UpdateManager._start_sync_flow error: {e}", exc_info=True)
+
+    @staticmethod
+    def _recheck_streamdeck_plugin() -> None:
+        """The update may have brought a newer Stream Deck plugin; the app checks at startup only."""
+        try:
+            from .streamdeck_plugin_utils import maybe_notify_streamdeck_plugin_outdated
+
+            maybe_notify_streamdeck_plugin_outdated()
+        except Exception as e:
+            logger.debug("Stream Deck plugin check after an update failed: %s", e)
 
     def _cancel_periodic(self) -> None:
         if self._periodic_timer:

@@ -338,6 +338,13 @@ def _checkpoint_sqlite() -> None:
     database_manager.database_manager.checkpoint_wal()
 
 
+def _install_update_on_close(reason: str) -> None:
+    """Start installing an update the user asked to get when they close Mycelian."""
+    from .updater import update_manager
+
+    update_manager.install_staged_on_close(reason)
+
+
 def _save_statistics() -> None:
     from . import statistics_manager
 
@@ -1033,6 +1040,8 @@ def shutdown_application(*, reason: str, force: bool = False) -> None:
         _run_registered_flushes()
         _run_step("statistics", _save_statistics, timeout=8.0)
         _run_step("sqlite_checkpoint", _checkpoint_sqlite, timeout=3.0)
+        # After everything that saves settings, so the update merges the final values.
+        _run_step("pending_update", lambda: _install_update_on_close(reason), timeout=8.0)
     finally:
         # Leave the watchdog armed until os._exit. Cancelling it here used to
         # let sys.exit hang forever on leftover non-daemon threads.

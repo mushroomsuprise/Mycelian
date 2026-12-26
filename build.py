@@ -112,6 +112,22 @@ BUILD_NUMBER = "dev"
 # Stream Deck plugin version (manifest.json "Version"; Elgato semver, e.g. 0.2.2.0)
 STREAMDECK_PLUGIN_VERSION = "1.2.0.0"
 
+# Template settings this release resets for EVERYONE, replacing what users have set.
+# Normally an update keeps each user's values. Use the "id" from
+# templates/template_configs/<template>.json. Two forms per template:
+#
+#   FORCE_TEMPLATE_SETTINGS = {
+#       "chat": {"BGOpacity": 0.5, "BGColor": "#101010"},   # set these values
+#       "hype_cup": ["CupStyle"],                           # use the value in the JSON file
+#   }
+#
+# The build checks the names and values, writes the new values into the template JSON (so
+# new installs get them too) and records them in packaging/forced_settings.json, which ships
+# with the app. Each user gets each entry once, even if they skip versions; what they change
+# afterwards is kept. This list is emptied after a successful build.
+# Commit the template JSON and packaging/forced_settings.json with the release.
+FORCE_TEMPLATE_SETTINGS = {}
+
 # Version file path (set to None if no version file, or provide path like 'version.txt')
 VERSION_FILE = None
 
@@ -1012,6 +1028,10 @@ def get_data_files():
             data_files.append((str(help_dir), f"modules/help_system/{sub}"))
             print(f"Including help {sub}: {help_dir}")
 
+    forced_settings = get_project_root() / FORCED_SETTINGS_FILE
+    if forced_settings.is_file():
+        data_files.append((str(forced_settings), "."))
+
     factorio_mod = get_project_root() / "factorio_mod"
     if factorio_mod.is_dir():
         data_files.append((str(factorio_mod), "factorio_mod"))
@@ -1277,9 +1297,13 @@ binaries = {python_dll_binaries!r}
 # Runtime hooks (helps with DLL loading)
 runtime_hooks = [r'{runtime_hook_path}']
 
+# Folder layout: Mycelian's own code ships as loose files, so an update that changes
+# only app code does not replace the exe. See packaging/app_code.py.
+SPLIT_APP_CODE = FOLDER_LAYOUT
+
 # Analysis
 a = Analysis(
-    ['main.py'],
+    ([str(PROJECT_ROOT / 'packaging' / 'launcher.py')] if SPLIT_APP_CODE else []) + ['main.py'],
     pathex=[str(PROJECT_ROOT)],
     binaries=binaries,
     datas=datas,
@@ -1314,6 +1338,19 @@ _bf_spec.loader.exec_module(_bundle_filter)
 a.datas, _bf_removed = _bundle_filter.filter_unused_data(a.datas)
 for _bf_rule, (_bf_count, _bf_bytes) in sorted(_bf_removed.items()):
     print(f"bundle filter: dropped {{_bf_count}} {{_bf_rule}} files ({{_bf_bytes / 1048576:.1f}} MB)")
+
+if SPLIT_APP_CODE:
+    _ac_spec = _bf_util.spec_from_file_location(
+        "mycelian_app_code", PROJECT_ROOT / "packaging" / "app_code.py"
+    )
+    _app_code = _bf_util.module_from_spec(_ac_spec)
+    _ac_spec.loader.exec_module(_app_code)
+    _app_files = _app_code.split_app_code(a.pure, a.scripts, PROJECT_ROOT, Path(workpath) / "app_code")
+    a.datas += _app_files
+    print(f"app code: {{len(_app_files)}} modules shipped outside the exe")
+
+# Sorted, so the same input always gives the same bundle.
+a.datas = sorted(a.datas)
 
 # PYZ archive
 pyz = PYZ(a.pure, a.zipped_data, cipher=None)
@@ -1428,6 +1465,18 @@ else:
     return spec_path
 
 
+def reproducible_build_env() -> dict:
+    """Environment that makes PyInstaller give the same bytes for the same input.
+
+    Without it Mycelian.exe and base_library.zip differ on every build (hash order and
+    build time), and every update downloads them again although nothing in them changed.
+    """
+    env = os.environ.copy()
+    env["PYTHONHASHSEED"] = "1"
+    env["SOURCE_DATE_EPOCH"] = "1704067200"  # any fixed time: 2024-01-01 UTC
+    return env
+
+
 def build_executable():
     """Build the executable using PyInstaller"""
     project_root = get_project_root()
@@ -1460,7 +1509,9 @@ def build_executable():
         dist_dir = project_root / "dist"
 
     # Run PyInstaller
-    result = subprocess.run(cmd, cwd=project_root, capture_output=True, text=True)
+    result = subprocess.run(
+        cmd, cwd=project_root, capture_output=True, text=True, env=reproducible_build_env()
+    )
 
     if result.returncode == 0:
         progress.success("Build completed successfully")
@@ -1617,28 +1668,24 @@ def update_version_across_files():
                 f.write(content)
             files_updated.append("modules/database_init.py")
 
-        # 4. Update modules/dataobjects.py
-        dataobjects_path = project_root / "modules" / "dataobjects.py"
-        if dataobjects_path.exists():
-            with open(dataobjects_path, "r", encoding="utf-8") as f:
+        # 4. Update modules/release_info.py (what the app reports as its version)
+        release_info_path = project_root / "modules" / "release_info.py"
+        if release_info_path.exists():
+            with open(release_info_path, "r", encoding="utf-8", newline="") as f:
                 content = f.read()
-
-            # Update version and build_date lines in AppSettings class
-            content = re.sub(
-                r'version: str = ".*"', f'version: str = "{VERSION}"', content
-            )
-            content = re.sub(
-                r'build_date: str = ".*"', f'build_date: str = "{BUILD_DATE}"', content
-            )
-            content = re.sub(
-                r'build_number: str = ".*"',
-                f'build_number: str = "{BUILD_NUMBER}"',
-                content,
-            )
-
-            with open(dataobjects_path, "w", encoding="utf-8") as f:
+            for name, value in (
+                ("VERSION", VERSION),
+                ("BUILD_NUMBER", BUILD_NUMBER),
+                ("BUILD_DATE", BUILD_DATE),
+            ):
+                content, count = re.subn(
+                    rf'^{name} = "[^"\r\n]*"', f'{name} = "{value}"', content, flags=re.MULTILINE
+                )
+                if count != 1:
+                    raise RuntimeError(f"{release_info_path.name} has no {name} line to stamp")
+            with open(release_info_path, "w", encoding="utf-8", newline="") as f:
                 f.write(content)
-            files_updated.append("modules/dataobjects.py")
+            files_updated.append("modules/release_info.py")
 
         # 5. Update version.txt (Windows version info file)
         if VERSION_FILE:
@@ -1704,6 +1751,173 @@ def update_version_across_files():
 
         traceback.print_exc()
         return False
+
+
+FORCED_SETTINGS_FILE = Path("packaging") / "forced_settings.json"
+
+
+class ForcedSettingsError(ValueError):
+    """FORCE_TEMPLATE_SETTINGS names something that can't be forced."""
+
+
+def _read_config_text(path: Path) -> tuple[dict, str]:
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    return json.loads(text), text
+
+
+def _write_config_like(path: Path, config: dict, original: str) -> None:
+    """Write template JSON in the style the file already has (line endings, escapes, indent)."""
+    plain = original.replace("\r\n", "\n")
+    old = json.loads(original)
+    style = {"indent": 2, "ensure_ascii": False}
+    for candidate in ({"indent": i, "ensure_ascii": e} for i in (2, 4) for e in (False, True)):
+        if json.dumps(old, **candidate) == plain.rstrip("\n"):
+            style = candidate
+            break
+    text = json.dumps(config, **style) + ("\n" if plain.endswith("\n") else "")
+    if "\r\n" in original:
+        text = text.replace("\n", "\r\n")
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+def _check_forced_value(where: str, element: dict, value) -> None:
+    """Refuse a value the setting's control could not hold."""
+    shipped = element["value"]
+    number = (int, float)
+    if isinstance(shipped, bool) or isinstance(value, bool):
+        same_kind = isinstance(shipped, bool) and isinstance(value, bool)
+    elif isinstance(shipped, number):
+        same_kind = isinstance(value, number)
+    else:
+        same_kind = shipped is None or isinstance(value, type(shipped))
+    if not same_kind:
+        raise ForcedSettingsError(f"{where}: {value!r} is not the same kind of value as {shipped!r}")
+    if isinstance(value, number) and not isinstance(value, bool):
+        low, high = element.get("min"), element.get("max")
+        if (isinstance(low, number) and value < low) or (isinstance(high, number) and value > high):
+            raise ForcedSettingsError(f"{where}: {value!r} is outside {low} to {high}")
+    options = element.get("options")
+    if element.get("type") == "select" and isinstance(options, list) and options:
+        allowed = [o.get("value") if isinstance(o, dict) else o for o in options]
+        if value not in allowed:
+            raise ForcedSettingsError(f"{where}: {value!r} is not one of {allowed}")
+
+
+def _version_key(version: str) -> tuple:
+    return tuple(int(part) for part in re.findall(r"\d+", str(version)))
+
+
+def apply_forced_template_settings(project_root: Path, forced=None, version: str | None = None) -> list:
+    """Write FORCE_TEMPLATE_SETTINGS into the template JSON and the shipped list.
+
+    Returns ``"template.id = value"`` for each entry. Everything is checked before any file
+    is written. Entries from earlier releases stay in the shipped list for users who skip
+    versions; their value follows the template JSON, so a new install is never changed.
+    """
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    from merge_template_configs import find_settings
+
+    forced = FORCE_TEMPLATE_SETTINGS if forced is None else forced
+    version = version or VERSION
+    stems = _load_payload_module().TEMPLATE_STEMS
+    if not isinstance(forced, dict):
+        raise ForcedSettingsError("FORCE_TEMPLATE_SETTINGS must be a dictionary of templates")
+
+    configs: dict[str, tuple[dict, str]] = {}
+
+    def config_for(template: str) -> dict:
+        if template not in configs:
+            path = project_root / "templates" / "template_configs" / f"{template}.json"
+            configs[template] = _read_config_text(path)
+        return configs[template][0]
+
+    described = []
+    new_keys = []
+    edited = set()
+    for template, wanted in forced.items():
+        if template not in stems:
+            raise ForcedSettingsError(f"{template!r} is not a template that ships with Mycelian")
+        if isinstance(wanted, dict):
+            pairs = [(setting_id, True, value) for setting_id, value in wanted.items()]
+        elif isinstance(wanted, (list, tuple, set)):
+            pairs = [(setting_id, False, None) for setting_id in wanted]
+        else:
+            raise ForcedSettingsError(f"{template}: use {{'id': value}} or ['id']")
+        for setting_id, has_value, value in pairs:
+            where = f"{template}.{setting_id}"
+            elements = find_settings(config_for(template), setting_id)
+            if not elements:
+                raise ForcedSettingsError(f"{where}: no setting with that id in {template}.json")
+            if has_value:
+                for element in elements:
+                    _check_forced_value(where, element, value)
+                    if element["value"] != value or type(element["value"]) is not type(value):
+                        element["value"] = value
+                        edited.add(template)
+            new_keys.append((template, setting_id))
+            described.append(f"{where} = {elements[0]['value']!r}")
+
+    list_path = project_root / FORCED_SETTINGS_FILE
+    previous = []
+    if list_path.is_file():
+        previous = json.loads(list_path.read_text(encoding="utf-8")).get("settings", [])
+    newest: dict[tuple, str] = {}
+    for item in previous:
+        key = (item["template"], item["id"])
+        if key not in newest or _version_key(item["version"]) > _version_key(newest[key]):
+            newest[key] = item["version"]
+    for key in new_keys:
+        newest[key] = version
+
+    settings = []
+    for (template, setting_id), since in sorted(newest.items(), key=lambda kv: (_version_key(kv[1]), kv[0])):
+        # A setting or template that no longer exists has nothing left to reset.
+        elements = find_settings(config_for(template), setting_id) if template in stems else []
+        if not elements:
+            continue
+        entry = {"template": template, "id": setting_id, "value": elements[0]["value"], "version": since}
+        if "transparent" in elements[0]:
+            entry["transparent"] = elements[0]["transparent"]
+        settings.append(entry)
+
+    for template in sorted(edited):
+        config, original = configs[template]
+        path = project_root / "templates" / "template_configs" / f"{template}.json"
+        _write_config_like(path, config, original)
+    list_path.write_text(
+        json.dumps({"settings": settings}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return described
+
+
+def clear_forced_template_settings(build_script: Path) -> bool:
+    """Empty FORCE_TEMPLATE_SETTINGS in build.py; the shipped list keeps the entries."""
+    import ast
+
+    with open(build_script, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    for node in ast.parse(text).body:
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "FORCE_TEMPLATE_SETTINGS" for t in node.targets)
+        ):
+            break
+    else:
+        return False
+    if isinstance(node.value, ast.Dict) and not node.value.keys:
+        return False
+    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)  # the way ast counts lines
+    last = lines[node.end_lineno - 1]
+    ending = last[len(last.rstrip("\r\n")):]
+    lines[node.lineno - 1 : node.end_lineno] = ["FORCE_TEMPLATE_SETTINGS = {}" + ending]
+    with open(build_script, "w", encoding="utf-8", newline="") as f:
+        f.write("".join(lines))
+    return True
 
 
 def app_binary_name(os_name=None):
@@ -2483,6 +2697,12 @@ def main():
         if not update_version_across_files():
             progress.error("Version update failed")
             sys.exit(1)
+        try:
+            for line in apply_forced_template_settings(project_root):
+                progress.update(f"Resetting for every user: {line}")
+        except ForcedSettingsError as e:
+            progress.error(f"FORCE_TEMPLATE_SETTINGS in build.py: {e}")
+            sys.exit(1)
         progress.success()
 
         # Step 5: Build Stream Deck plugin into sd_plugin for the installer
@@ -2523,6 +2743,11 @@ def main():
             progress.update(f"Installer: {installer_path}")
             progress.success()
 
+        if clear_forced_template_settings(project_root / "build.py"):
+            progress.update(
+                "Emptied FORCE_TEMPLATE_SETTINGS in build.py "
+                f"(kept for users who skip versions in {FORCED_SETTINGS_FILE.as_posix()})"
+            )
         progress.summary()
 
     except KeyboardInterrupt:

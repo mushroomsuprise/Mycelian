@@ -109,6 +109,11 @@ class FakeSession:
         return route
 
 
+@pytest.fixture(autouse=True)
+def _no_retry_waits(monkeypatch):
+    monkeypatch.setattr(us, "_RETRY_DELAYS", (0.0, 0.0, 0.0))
+
+
 @pytest.fixture
 def http(monkeypatch):
     ns = SimpleNamespace(routes={}, requested=[], timeouts=[])
@@ -1080,9 +1085,17 @@ def install(monkeypatch, tmp_path, http, fake_merge):
     return ns
 
 
-def sync(state=None, cancel=None, commit=SHA):
+def stage(state=None, cancel=None, commit=SHA, version=None):
     state = {} if state is None else state
-    return run(us.sync_release(commit_sha=commit, owner="o", repo="r", state=state, cancel_event=cancel))
+    return run(us.stage_release(commit_sha=commit, owner="o", repo="r", state=state, cancel_event=cancel,
+                                expected_version=version))
+
+
+def sync(state=None, cancel=None, commit=SHA, version=None):
+    """Stage a release and hand it to the helper, the way an update with a restart does."""
+    state = {} if state is None else state
+    staged = stage(state, cancel, commit, version)
+    return None if staged is None else us.install_with_helper(staged, state, cancel)
 
 
 def test_sync_release_requires_frozen(monkeypatch):
@@ -1127,7 +1140,7 @@ def test_sync_release_already_current(install):
     assert state["phase"] == "current" and state["progress"] == 1.0
     assert "already match" in state["label"]
     assert install.stagings == [] and install.launches == []
-    assert install.http.timeouts[0].connect == 30 and install.http.timeouts[0].sock_read == 120
+    assert install.http.timeouts[0].connect == 30 and install.http.timeouts[0].sock_read == 30
 
 
 def test_sync_release_full_flow(install):
@@ -1403,9 +1416,9 @@ def test_sync_release_refuses_manifest_for_another_version(install):
     install.add("Mycelian", b"bin")
     state = {}
     with pytest.raises(us.UpdateSyncError, match="Release 2.1 contains the files for version 2.0"):
-        run(us.sync_release(commit_sha=SHA, owner="o", repo="r", state=state, expected_version="2.1"))
+        sync(state, version="2.1")
     assert install.stagings == []
-    assert run(us.sync_release(commit_sha=SHA, owner="o", repo="r", state={}, expected_version="v2.0.0")) == 4242
+    assert sync(version="v2.0.0") == 4242
 
 
 def test_same_version():

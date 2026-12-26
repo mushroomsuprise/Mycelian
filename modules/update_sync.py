@@ -35,6 +35,8 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import quote
@@ -303,6 +305,19 @@ def plan_changes(
     return {"downloads": downloads, "links": links, "deletes": deletes, "files": record}
 
 
+def _plan_with_parallel_checks(
+    entries: List[Dict[str, Any]],
+    local_manifest: Dict[str, Any],
+    dest_exists: Callable[[Dict[str, Any]], bool],
+    installed_unchanged: Callable[[Dict[str, Any]], bool],
+) -> Dict[str, Any]:
+    """``plan_changes`` with the installed files read and hashed several at a time."""
+    checked = [entry for entry in entries if entry["action"] in ("replace", "symlink")]
+    with ThreadPoolExecutor(max_workers=8, thread_name_prefix="update-check") as pool:
+        same = dict(zip(map(id, checked), pool.map(installed_unchanged, checked)))
+    return plan_changes(entries, local_manifest, dest_exists, lambda entry: same[id(entry)])
+
+
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -357,24 +372,31 @@ def content_matches(data: bytes, expected: str) -> bool:
     return _sha256_bytes(normalized.replace(b"\n", b"\r\n")) == expected
 
 
-def file_matches(path: Path, expected: str) -> bool:
+def file_matches(path: Path, expected: str, expected_size: Optional[int] = None) -> bool:
     """True when an installed file already has the release contents."""
-    if not path.is_file():
-        return False
-    if _sha256_file(path) == expected:
-        return True
     try:
+        if not path.is_file():
+            return False
         size = path.stat().st_size
+        # Keep newline folding off large binaries. Text payload files are small.
+        if size > 8 * 1024 * 1024:
+            if expected_size is not None and size != expected_size:
+                return False
+            return _sha256_file(path) == expected
+        return content_matches(path.read_bytes(), expected)
     except OSError:
         return False
-    # Keep newline folding off large binaries. Text payload files are small.
-    if size > 8 * 1024 * 1024:
-        return False
+
+
+def can_install_on_close() -> bool:
+    """False when installing would need a permission prompt, which can't appear while closing."""
     try:
-        data = path.read_bytes()
-    except OSError:
+        data_root, bundle_root = install_layout()
+    except UpdateSyncError:
         return False
-    return content_matches(data, expected)
+    return can_apply_updates() and all(
+        _directory_writable(root) for root in (data_root, bundle_root) if root is not None
+    )
 
 
 def _directory_writable(path: Path) -> bool:
@@ -400,7 +422,7 @@ UPDATE_STEPS = (
     ("comparing", "Checking installed files", 0.07),
     ("downloading", "Downloading changed files", 0.78),
     ("merging", "Merging your settings", 0.06),
-    ("restarting", "Preparing to restart", 0.06),
+    ("restarting", "Installing", 0.06),
 )
 # Seconds the steps after the download usually take, for the ETA while downloading.
 _POST_DOWNLOAD_SECONDS = 3.0
@@ -526,6 +548,37 @@ def backup_template_configs(
     return target
 
 
+@dataclass
+class StagedUpdate:
+    """A downloaded release waiting to be installed."""
+
+    staging: Path
+    version: str
+    from_version: str
+    fetched: List[Dict[str, Any]]
+    links: List[tuple[str, Path]]
+    deletes: List[Dict[str, Any]]
+    files: Dict[str, Any]
+    data_root: Path
+    bundle_root: Optional[Path]
+    elevate: bool
+
+    def destination(self, item: Dict[str, Any]) -> Path:
+        return destination_for(item, self.data_root, self.bundle_root)
+
+    @property
+    def live(self) -> bool:
+        """True when it can be installed while Mycelian runs, without a restart."""
+        return (
+            not self.elevate
+            and not self.links
+            and all(is_live_path(item) for item in (*self.fetched, *self.deletes))
+        )
+
+    def discard(self) -> None:
+        shutil.rmtree(self.staging, ignore_errors=True)
+
+
 def _is_application_binary(entry: Dict[str, Any]) -> bool:
     install = str(entry.get("install") or "").replace("\\", "/")
     if entry.get("bundle"):
@@ -541,7 +594,173 @@ def _staged_file(staging: Path, entry: Dict[str, Any]) -> Path:
     return dest
 
 
+# Requests at once. Most files are a few KB, so waiting for answers is the slow part.
+DOWNLOAD_CONCURRENCY = 16
+# Files this big are fetched in parts at the same time (one connection is often throttled).
+LARGE_FILE_BYTES = 6 * 1024 * 1024
+LARGE_FILE_PART_BYTES = 3 * 1024 * 1024
+DOWNLOAD_ATTEMPTS = 4
+_RETRY_DELAYS = (0.5, 2.0, 5.0)
+_RETRY_AFTER_MAX = 30.0
+_RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+
+
+class _RetryableDownload(UpdateSyncError):
+    """A failure that often goes away: a busy server or a damaged transfer."""
+
+    def __init__(self, message: str, retry_after: float = 0.0):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _status_error(status: int, message: str, headers: Any = None) -> UpdateSyncError:
+    if status not in _RETRY_STATUSES:
+        return UpdateSyncError(message)
+    try:
+        wait = float((headers or {}).get("Retry-After") or 0)
+    except (TypeError, ValueError):
+        wait = 0.0
+    return _RetryableDownload(message, max(0.0, min(wait, _RETRY_AFTER_MAX)))
+
+
+async def _with_retries(
+    attempt: Callable[[], Any], what: str, cancel_event: Optional[threading.Event]
+) -> Any:
+    """Await ``attempt()`` again after a dropped connection or a busy server."""
+    for number in range(DOWNLOAD_ATTEMPTS):
+        try:
+            return await attempt()
+        except (aiohttp.ClientError, asyncio.TimeoutError, _RetryableDownload) as exc:
+            if number + 1 >= DOWNLOAD_ATTEMPTS:
+                if isinstance(exc, UpdateSyncError):
+                    raise
+                raise UpdateSyncError(
+                    f"The connection to GitHub was lost while downloading {what} "
+                    f"({type(exc).__name__})."
+                ) from exc
+            delay = max(_RETRY_DELAYS[number], getattr(exc, "retry_after", 0.0))
+            logger.info("Retrying %s in %.1fs: %s: %s", what, delay, type(exc).__name__, exc)
+        deadline = time.monotonic() + delay
+        while (left := deadline - time.monotonic()) > 0:
+            if _cancelled(cancel_event):
+                raise UpdateCancelled("Update cancelled.")
+            await asyncio.sleep(min(0.25, left))
+
+
 async def _download_file(
+    session: aiohttp.ClientSession,
+    url: str,
+    dest: Path,
+    expected_sha: str,
+    progress: Callable[[int], None],
+    cancel_event: Optional[threading.Event],
+) -> None:
+    """Download one file, trying again after a dropped connection or a busy server."""
+
+    async def attempt() -> None:
+        received = 0
+
+        def count(nbytes: int) -> None:
+            nonlocal received
+            received += nbytes
+            progress(nbytes)
+
+        try:
+            await _download_once(session, url, dest, expected_sha, count, cancel_event)
+        except BaseException:
+            if received:
+                progress(-received)
+            raise
+
+    await _with_retries(attempt, dest.name, cancel_event)
+
+
+async def _download_large_file(
+    session: aiohttp.ClientSession,
+    url: str,
+    dest: Path,
+    expected_sha: str,
+    progress: Callable[[int], None],
+    cancel_event: Optional[threading.Event],
+    size: int,
+    limit: asyncio.Semaphore,
+) -> None:
+    """Download one big file in parts at the same time.
+
+    Falls back to a plain download when the server doesn't serve the exact parts.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_name(dest.name + ".partial")
+    received = 0
+    with open(partial, "wb") as handle:
+        handle.truncate(size)
+
+    async def fetch_part(start: int) -> None:
+        end = min(start + LARGE_FILE_PART_BYTES, size) - 1
+
+        async def attempt() -> None:
+            nonlocal received
+            got = 0
+            headers = {"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity"}
+            try:
+                async with session.get(url, headers=headers) as response:
+                    if response.status == 404:
+                        raise MissingReleaseFile(dest.name)
+                    if response.status in _RETRY_STATUSES:
+                        raise _status_error(
+                            response.status,
+                            f"Download failed ({response.status}) for {dest.name}.",
+                            response.headers,
+                        )
+                    expected_range = f"bytes {start}-{end}/{size}"
+                    if response.status != 206 or response.headers.get("Content-Range") != expected_range:
+                        raise _PartsNotServed(dest.name)
+                    with open(partial, "r+b") as handle:
+                        handle.seek(start)
+                        async for chunk in response.content.iter_chunked(64 * 1024):
+                            if _cancelled(cancel_event):
+                                raise UpdateCancelled("Update cancelled.")
+                            if got + len(chunk) > end - start + 1:
+                                raise _PartsNotServed(dest.name)
+                            handle.write(chunk)
+                            got += len(chunk)
+                            received += len(chunk)
+                            progress(len(chunk))
+                if got != end - start + 1:
+                    raise _RetryableDownload(f"Download of {dest.name} was cut short.")
+            except BaseException:
+                received -= got
+                if got:
+                    progress(-got)
+                raise
+
+        async with limit:
+            await _with_retries(attempt, dest.name, cancel_event)
+
+    try:
+        try:
+            await _run_all_or_fail(
+                [fetch_part(start) for start in range(0, size, LARGE_FILE_PART_BYTES)]
+            )
+            if await asyncio.to_thread(file_matches, partial, expected_sha):
+                partial.replace(dest)
+                return
+            logger.warning("%s did not match after a download in parts", dest.name)
+        except _PartsNotServed:
+            logger.info("The server doesn't serve %s in parts", dest.name)
+        if received:
+            progress(-received)
+        async with limit:
+            await _download_file(session, url, dest, expected_sha, progress, cancel_event)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+class _PartsNotServed(UpdateSyncError):
+    """The server answered a range request with something else."""
+
+
+async def _download_once(
     session: aiohttp.ClientSession,
     url: str,
     dest: Path,
@@ -558,8 +777,10 @@ async def _download_file(
             if response.status != 200:
                 body = await response.text()
                 detail = body.strip().splitlines()[0][:200] if body.strip() else ""
-                raise UpdateSyncError(
-                    f"Download failed ({response.status}) for {dest.name}. {detail}".strip()
+                raise _status_error(
+                    response.status,
+                    f"Download failed ({response.status}) for {dest.name}. {detail}".strip(),
+                    getattr(response, "headers", None),
                 )
             with open(partial, "wb") as handle:
                 async for chunk in response.content.iter_chunked(64 * 1024):
@@ -568,7 +789,7 @@ async def _download_file(
                     handle.write(chunk)
                     progress(len(chunk))
         if not file_matches(partial, expected_sha):
-            raise UpdateSyncError(
+            raise _RetryableDownload(
                 f"Downloaded {dest.name} did not match the release manifest."
             )
         partial.replace(dest)
@@ -578,9 +799,6 @@ async def _download_file(
                 partial.unlink()
             except OSError:
                 pass
-
-
-DOWNLOAD_CONCURRENCY = 8
 
 
 async def _run_all_or_fail(coros: List[Any]) -> None:
@@ -614,15 +832,21 @@ async def _fetch_manifest(
     commit_sha: str,
 ) -> Dict[str, Any]:
     url = release_file_url(owner, repo, commit_sha, MANIFEST_REPO_PATH)
-    async with session.get(url) as response:
-        if response.status != 200:
-            raise UpdateSyncError(
-                f"Could not read the release file list ({response.status})."
-            )
-        try:
-            data = await response.json(content_type=None)
-        except (json.JSONDecodeError, aiohttp.ContentTypeError) as exc:
-            raise UpdateSyncError("The release file list was not valid JSON.") from exc
+
+    async def attempt() -> Any:
+        async with session.get(url) as response:
+            if response.status != 200:
+                raise _status_error(
+                    response.status,
+                    f"Could not read the release file list ({response.status}).",
+                    getattr(response, "headers", None),
+                )
+            try:
+                return await response.json(content_type=None)
+            except (json.JSONDecodeError, aiohttp.ContentTypeError) as exc:
+                raise UpdateSyncError("The release file list was not valid JSON.") from exc
+
+    data = await _with_retries(attempt, "the release file list", None)
     if not isinstance(data, dict):
         raise UpdateSyncError("The release file list was not valid JSON.")
     return data
@@ -664,6 +888,7 @@ def _write_apply_plan(
     launch_target: Path,
     links: Optional[List[tuple[str, Path]]] = None,
     result_path: Optional[Path] = None,
+    relaunch: bool = True,
 ) -> None:
     """Write the plan the helper runs in file order.
 
@@ -675,6 +900,8 @@ def _write_apply_plan(
         _plan_line("STAGING", str(staging)),
         _plan_line("LAUNCH", launch_kind, str(launch_target)),
     ]
+    if not relaunch:
+        lines.append(_plan_line("NORELAUNCH"))
     if result_path is not None:
         lines.append(_plan_line("RESULT", str(result_path)))
     for path in deletes:
@@ -711,6 +938,7 @@ $parent = 0
 $staging = ""
 $launchTarget = ""
 $resultPath = ""
+$relaunch = $true
 foreach ($line in $ops) {
     if (-not $line) { continue }
     $parts = $line -split "`t", 3
@@ -718,6 +946,7 @@ foreach ($line in $ops) {
     elseif ($parts[0] -eq "STAGING" -and $parts.Length -ge 2) { $staging = $parts[1] }
     elseif ($parts[0] -eq "LAUNCH" -and $parts.Length -ge 3) { $launchTarget = $parts[2] }
     elseif ($parts[0] -eq "RESULT" -and $parts.Length -ge 2) { $resultPath = $parts[1] }
+    elseif ($parts[0] -eq "NORELAUNCH") { $relaunch = $false }
 }
 
 $moved = New-Object System.Collections.Generic.List[string]
@@ -736,7 +965,7 @@ function Invoke-WithRetry([scriptblock]$Action) {
 
 function Wait-ForAppExit {
     if ($parent -gt 0) {
-        while (Get-Process -Id $parent -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }
+        while (Get-Process -Id $parent -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }
     }
     if ($launchTarget) {
         # A one-file build runs as two processes. The outer one keeps the exe open
@@ -747,17 +976,33 @@ function Wait-ForAppExit {
                 try { $_.Path -and ($_.Path -ieq $launchTarget) } catch { $false }
             })
             if ($running.Count -eq 0) { break }
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 250
         }
     }
-    Start-Sleep -Seconds 1
+    # A file that is still held after this is retried by Invoke-WithRetry.
+    Start-Sleep -Milliseconds 250
+}
+
+# .NET calls instead of Copy-Item / Move-Item: an update can be hundreds of small files,
+# and each cmdlet call costs several milliseconds.
+function Remove-Path([string]$Path) {
+    if ([System.IO.File]::Exists($Path)) {
+        [System.IO.File]::SetAttributes($Path, [System.IO.FileAttributes]::Normal)
+        [System.IO.File]::Delete($Path)
+    }
+    elseif (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
+}
+
+function Move-Path([string]$From, [string]$To) {
+    if ([System.IO.File]::Exists($From)) { [System.IO.File]::Move($From, $To) }
+    else { Move-Item -LiteralPath $From -Destination $To -Force }
 }
 
 function Set-Aside([string]$Path) {
     # Keep the installed copy so a failed update can put it back.
     $old = "$Path.mycelian-old"
-    Invoke-WithRetry { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
-    Invoke-WithRetry { Move-Item -LiteralPath $Path -Destination $old -Force }
+    Invoke-WithRetry { Remove-Path $old }
+    Invoke-WithRetry { Move-Path $Path $old }
     $moved.Add($Path)
 }
 
@@ -773,11 +1018,11 @@ function Invoke-Plan {
             $src = $parts[1]
             $dest = $parts[2]
             $parentDir = Split-Path -Parent $dest
-            if ($parentDir) { New-Item -ItemType Directory -Force -Path $parentDir | Out-Null }
+            if ($parentDir) { [void][System.IO.Directory]::CreateDirectory($parentDir) }
             $tmp = "$dest.mycelian-new"
-            Invoke-WithRetry { Copy-Item -LiteralPath $src -Destination $tmp -Force }
+            Invoke-WithRetry { [System.IO.File]::Copy($src, $tmp, $true) }
             if (Test-Path -LiteralPath $dest) { Set-Aside $dest } else { $created.Add($dest) }
-            Invoke-WithRetry { Move-Item -LiteralPath $tmp -Destination $dest -Force }
+            Invoke-WithRetry { Move-Path $tmp $dest }
         }
     }
 }
@@ -789,8 +1034,8 @@ function Undo-Plan {
     for ($i = $moved.Count - 1; $i -ge 0; $i--) {
         $path = $moved[$i]
         try {
-            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
-            Move-Item -LiteralPath "$path.mycelian-old" -Destination $path -Force
+            Remove-Path $path
+            Move-Path "$path.mycelian-old" $path
         }
         catch { Write-Log "Could not restore ${path}: $($_.Exception.Message)" }
     }
@@ -807,7 +1052,7 @@ function Write-Result([string]$Text) {
 }
 
 function Start-Mycelian {
-    if (-not $launchTarget) { return }
+    if (-not $launchTarget -or -not $relaunch) { return }
     $work = Split-Path -Parent $launchTarget
     foreach ($name in @(
         "_MEIPASS2",
@@ -854,11 +1099,11 @@ catch {
     exit 1
 }
 
-foreach ($path in $moved) {
-    Remove-Item -LiteralPath "$path.mycelian-old" -Recurse -Force -ErrorAction SilentlyContinue
-}
 Write-Result "ok"
 Start-Mycelian
+foreach ($path in $moved) {
+    try { Remove-Path "$path.mycelian-old" } catch { Write-Log "Could not remove the old ${path}: $($_.Exception.Message)" }
+}
 Write-Log "Update applied"
 
 if ($success -and $staging -and (Test-Path -LiteralPath $staging)) {
@@ -885,21 +1130,23 @@ staging=""
 launch_kind=""
 launch_target=""
 result=""
+relaunch=1
 while IFS=$'\\t' read -r op a b || [[ -n "${op:-}" ]]; do
     case "$op" in
         PID) parent="$a" ;;
         STAGING) staging="$a" ;;
         LAUNCH) launch_kind="$a"; launch_target="$b" ;;
         RESULT) result="$a" ;;
+        NORELAUNCH) relaunch=0 ;;
     esac
 done < "$PLAN"
 
 if [[ "${parent:-0}" -gt 0 ]]; then
     while kill -0 "$parent" 2>/dev/null; do
-        sleep 1
+        sleep 0.2
     done
 fi
-sleep 2
+sleep 0.5
 
 moved=()
 created=()
@@ -982,7 +1229,7 @@ else
     write_result "failed"$'\\t'"Mycelian could not replace its files. See $LOG"
 fi
 
-if [[ -n "$launch_target" ]]; then
+if [[ -n "$launch_target" && "$relaunch" == 1 ]]; then
     unset _MEIPASS2 _PYI_APPLICATION_HOME_DIR _PYI_ARCHIVE_FILE \\
         _PYI_PARENT_PROCESS_LEVEL _PYI_SPLASH_IPC _PYI_BOOTSTRAP \\
         _PYI_LINUX_PROCESS_NAME PYTHONHOME PYTHONPATH
@@ -1190,7 +1437,7 @@ def launch_apply_helper(staging: Path, *, elevate: bool) -> int:
     return pid
 
 
-async def sync_release(
+async def stage_release(
     *,
     commit_sha: str,
     owner: str,
@@ -1198,8 +1445,8 @@ async def sync_release(
     state: Dict[str, Any],
     cancel_event: Optional[threading.Event] = None,
     expected_version: Optional[str] = None,
-) -> Optional[int]:
-    """Download a release commit into a staging folder and start the apply helper.
+) -> Optional[StagedUpdate]:
+    """Download what a release changes into a staging folder. Nothing installed is touched.
 
     ``commit_sha`` is the commit a published release tag points at: the latest
     release for an update, an older one for a downgrade. Files are read from
@@ -1209,9 +1456,7 @@ async def sync_release(
     for any other version means the tag was cut before the build was
     committed, so nothing is installed.
 
-    Returns the helper pid when Mycelian should exit so the helper can replace
-    files and relaunch. Returns ``None`` when the installed files already match
-    the release.
+    Returns ``None`` when the installed files already match the release.
     """
     if not can_apply_updates():
         raise UpdateSyncError(
@@ -1238,7 +1483,7 @@ async def sync_release(
     if _cancelled(cancel_event):
         raise UpdateCancelled("Update cancelled.")
 
-    timeout = aiohttp.ClientTimeout(connect=30, sock_read=120)
+    timeout = aiohttp.ClientTimeout(connect=30, sock_read=30)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         manifest = await _fetch_manifest(session, owner, repo, commit_sha)
         if expected_version and not _same_version(manifest.get("version"), expected_version):
@@ -1259,11 +1504,11 @@ async def sync_release(
                 return symlink_matches(dest, str(entry["target"]))
             if dest.is_symlink():
                 return False
-            return file_matches(dest, str(entry["sha256"]))
+            return file_matches(dest, str(entry["sha256"]), int(entry["size"]))
 
         _report(state, "comparing", 0.0, 0.0, "Comparing installed files with the release...")
         planned = await asyncio.to_thread(
-            plan_changes, entries, local, dest_exists, installed_unchanged
+            _plan_with_parallel_checks, entries, local, dest_exists, installed_unchanged
         )
         downloads: List[Dict[str, Any]] = planned["downloads"]
         links: List[Dict[str, Any]] = planned["links"]
@@ -1312,8 +1557,9 @@ async def sync_release(
 
             def on_chunk(nbytes: int) -> None:
                 nonlocal downloaded, window_start, window_bytes, speed
+                # Negative when a failed attempt's bytes are taken back before a retry.
                 downloaded += nbytes
-                window_bytes += nbytes
+                window_bytes = max(0, window_bytes + nbytes)
                 now = time.perf_counter()
                 elapsed = now - window_start
                 if elapsed >= 0.5:
@@ -1326,43 +1572,58 @@ async def sync_release(
                 _report(state, "downloading", downloaded / total, speed, label)
 
             # A release can be thousands of small files (the Windows runtime folder), so
-            # several download at once; each is still checked against its sha256.
+            # many download at once; each is still checked against its sha256.
             limit = asyncio.Semaphore(DOWNLOAD_CONCURRENCY)
 
             async def fetch(index: int, entry: Dict[str, Any]) -> None:
-                nonlocal downloaded, done_count, label
+                if int(entry["size"]) >= LARGE_FILE_BYTES:
+                    # Its parts take download slots of their own.
+                    await fetch_now(index, entry, limit)
+                    return
                 async with limit:
-                    if _cancelled(cancel_event):
-                        raise UpdateCancelled("Update cancelled.")
-                    name = Path(str(entry["install"])).name
-                    label = f"Downloading {name} ({done_count + 1} of {len(downloads)})"
-                    _report(state, "downloading", downloaded / total, speed, label)
-                    try:
-                        await _download_file(
-                            session,
-                            release_file_url(owner, repo, commit_sha, str(entry["path"])),
-                            _staged_file(staging, entry),
-                            str(entry["sha256"]),
-                            on_chunk,
-                            cancel_event,
-                        )
-                        got[index] = True
-                    except MissingReleaseFile:
-                        if _is_application_binary(entry):
-                            raise UpdateSyncError(
-                                f"The release is missing the application ({entry['path']})."
-                            ) from None
-                        logger.warning(
-                            "Release file is not in the repository; skipping %s",
-                            entry["path"],
-                        )
-                        skipped_installs.add(str(entry["install"]))
-                        downloaded += int(entry["size"])
-                        state["bytes_done"] = downloaded
-                    done_count += 1
-                    state["files_done"] = done_count
+                    await fetch_now(index, entry, None)
 
-            await _run_all_or_fail([fetch(i, e) for i, e in enumerate(downloads)])
+            async def fetch_now(
+                index: int, entry: Dict[str, Any], part_limit: Optional[asyncio.Semaphore]
+            ) -> None:
+                nonlocal downloaded, done_count, label
+                if _cancelled(cancel_event):
+                    raise UpdateCancelled("Update cancelled.")
+                name = Path(str(entry["install"])).name
+                label = f"Downloading {name} ({done_count + 1} of {len(downloads)})"
+                _report(state, "downloading", downloaded / total, speed, label)
+                target = (
+                    session,
+                    release_file_url(owner, repo, commit_sha, str(entry["path"])),
+                    _staged_file(staging, entry),
+                    str(entry["sha256"]),
+                    on_chunk,
+                    cancel_event,
+                )
+                try:
+                    if part_limit is None:
+                        await _download_file(*target)
+                    else:
+                        await _download_large_file(*target, int(entry["size"]), part_limit)
+                    got[index] = True
+                except MissingReleaseFile:
+                    if _is_application_binary(entry):
+                        raise UpdateSyncError(
+                            f"The release is missing the application ({entry['path']})."
+                        ) from None
+                    logger.warning(
+                        "Release file is not in the repository; skipping %s",
+                        entry["path"],
+                    )
+                    skipped_installs.add(str(entry["install"]))
+                    downloaded += int(entry["size"])
+                    state["bytes_done"] = downloaded
+                done_count += 1
+                state["files_done"] = done_count
+
+            # Biggest first, so one large file isn't left downloading alone at the end.
+            order = sorted(range(len(downloads)), key=lambda i: -int(downloads[i]["size"]))
+            await _run_all_or_fail([fetch(i, downloads[i]) for i in order])
             # Same order as the release file list, whatever order the downloads finished in.
             fetched: List[Dict[str, Any]] = [e for i, e in enumerate(downloads) if got[i]]
             state["files_done"] = len(downloads)
@@ -1378,87 +1639,224 @@ async def sync_release(
                 )
                 return None
 
-            _report(state, "merging", 0.0, 0.0, "Merging your template settings...")
-            if _cancelled(cancel_event):
-                raise UpdateCancelled("Update cancelled.")
-            def on_merge(done: int, count: int, name: str) -> None:
-                _report(state, "merging", done / count, 0.0, f"Merging {name} · {done + 1} of {count} templates")
-
-            await asyncio.to_thread(
-                merge_staged_templates, staging, fetched, data_root, bundle_root, on_merge
-            )
-            await asyncio.to_thread(
-                backup_template_configs, fetched, data_root, bundle_root, local.get("version") or ""
-            )
-            _report(state, "merging", 1.0, 0.0, "Merged your template settings.")
-
-            record = {
-                "version": str(manifest.get("version") or ""),
-                "files": {
+            return StagedUpdate(
+                staging=staging,
+                version=str(manifest.get("version") or ""),
+                from_version=str(local.get("version") or ""),
+                fetched=fetched,
+                links=link_ops,
+                deletes=planned["deletes"],
+                files={
                     install: meta
                     for install, meta in planned["files"].items()
                     if install not in skipped_installs
                 },
-            }
-            staged_manifest = staging / "update_manifest.json"
-            staged_manifest.write_text(
-                json.dumps(record, indent=2) + "\n",
-                encoding="utf-8",
-                newline="\n",
+                data_root=data_root,
+                bundle_root=bundle_root,
+                elevate=elevate,
             )
-            copies = [
-                (_staged_file(staging, entry), destination_for(entry, data_root, bundle_root))
-                for entry in fetched
-            ]
-            copies.append((staged_manifest, local_manifest_path()))
-            deletes: List[Path] = []
-            copy_dests = {dest for _, dest in copies} | {dest for _, dest in link_ops}
-            for item in planned["deletes"]:
-                path = destination_for(
-                    {"install": item["install"], "bundle": item["bundle"]},
-                    data_root,
-                    bundle_root,
-                )
-                if path not in copy_dests:
-                    deletes.append(path)
-            launch_kind, launch_target = _relaunch_target(data_root, bundle_root)
-            chmod_paths: List[Path] = []
-            if sys.platform != "win32":
-                if sys.platform == "darwin" and bundle_root is not None:
-                    chmod_paths.append(bundle_root / "Contents" / "MacOS" / "Mycelian")
-                else:
-                    chmod_paths.append(launch_target)
-                for entry in fetched:
-                    dest = destination_for(entry, data_root, bundle_root)
-                    if entry.get("exec") and dest not in chmod_paths:
-                        chmod_paths.append(dest)
-            result_path = update_result_path()
-            try:
-                result_path.unlink()
-            except OSError:
-                pass
-            _write_apply_plan(
-                staging,
-                copies,
-                deletes,
-                chmod_paths,
-                launch_kind,
-                launch_target,
-                links=link_ops,
-                result_path=result_path,
-            )
-            if elevate:
-                _report(
-                    state,
-                    "restarting",
-                    1.0,
-                    0.0,
-                    "Waiting for permission to replace installed files...",
-                )
-            else:
-                _report(state, "restarting", 1.0, 0.0, "Restarting Mycelian...")
-            pid = await asyncio.to_thread(launch_apply_helper, staging, elevate=elevate)
-            return pid
-        except Exception:
+        except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise
+
+
+def _merge_and_back_up(
+    staged: StagedUpdate, state: Dict[str, Any], cancel_event: Optional[threading.Event]
+) -> List[tuple[Path, Path]]:
+    """Put the user's settings into the staged templates; returns every file to copy.
+
+    Done right before installing, so settings changed since the download are kept.
+    """
+    _report(state, "merging", 0.0, 0.0, "Merging your template settings...")
+    if _cancelled(cancel_event):
+        raise UpdateCancelled("Update cancelled.")
+
+    def on_merge(done: int, count: int, name: str) -> None:
+        _report(state, "merging", done / count, 0.0, f"Merging {name} · {done + 1} of {count} templates")
+
+    merge_staged_templates(
+        staged.staging, staged.fetched, staged.data_root, staged.bundle_root, on_merge
+    )
+    backup_template_configs(
+        staged.fetched, staged.data_root, staged.bundle_root, staged.from_version
+    )
+    _report(state, "merging", 1.0, 0.0, "Merged your template settings.")
+    staged_manifest = staged.staging / "update_manifest.json"
+    staged_manifest.write_text(
+        json.dumps({"version": staged.version, "files": staged.files}, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    copies = [
+        (_staged_file(staged.staging, entry), staged.destination(entry))
+        for entry in staged.fetched
+    ]
+    # Last, so an interrupted install is still seen as the old version.
+    copies.append((staged_manifest, local_manifest_path()))
+    return copies
+
+
+def _delete_paths(staged: StagedUpdate, copies: List[tuple[Path, Path]]) -> List[Path]:
+    kept = {dest for _, dest in copies} | {dest for _, dest in staged.links}
+    return [path for path in map(staged.destination, staged.deletes) if path not in kept]
+
+
+def install_with_helper(
+    staged: StagedUpdate,
+    state: Dict[str, Any],
+    cancel_event: Optional[threading.Event] = None,
+    *,
+    relaunch: bool = True,
+) -> int:
+    """Start the helper that replaces files once Mycelian has closed; returns its pid.
+
+    With ``relaunch`` False it leaves Mycelian closed afterwards (an update the user
+    asked to install when they close the app).
+    """
+    try:
+        copies = _merge_and_back_up(staged, state, cancel_event)
+        launch_kind, launch_target = _relaunch_target(staged.data_root, staged.bundle_root)
+        chmod_paths: List[Path] = []
+        if sys.platform != "win32":
+            if sys.platform == "darwin" and staged.bundle_root is not None:
+                chmod_paths.append(staged.bundle_root / "Contents" / "MacOS" / "Mycelian")
+            else:
+                chmod_paths.append(launch_target)
+            for entry in staged.fetched:
+                dest = staged.destination(entry)
+                if entry.get("exec") and dest not in chmod_paths:
+                    chmod_paths.append(dest)
+        result_path = update_result_path()
+        try:
+            result_path.unlink()
+        except OSError:
+            pass
+        _write_apply_plan(
+            staged.staging,
+            copies,
+            _delete_paths(staged, copies),
+            chmod_paths,
+            launch_kind,
+            launch_target,
+            links=staged.links,
+            result_path=result_path,
+            relaunch=relaunch,
+        )
+        if staged.elevate:
+            label = "Waiting for permission to replace installed files..."
+        else:
+            label = "Restarting Mycelian..." if relaunch else "Installing the update..."
+        _report(state, "restarting", 1.0, 0.0, label)
+        return launch_apply_helper(staged.staging, elevate=staged.elevate)
+    except BaseException:
+        staged.discard()
+        raise
+
+
+# ----- updates that don't need a restart --------------------------------------
+
+# Files Mycelian reads again whenever it needs them. Everything else (the exe, libraries,
+# Python code) is loaded once at startup, so changing it needs a restart.
+_LIVE_FOLDERS = (
+    "templates/",
+    "assets/",
+    "themes/",
+    "factorio_mod/",
+    "sd_plugin/",
+    "runtime/assets/",
+    "runtime/factorio_mod/",
+    "runtime/modules/help_system/content/",
+    "runtime/modules/help_system/assets/",
+)
+_LIVE_FILES = frozenset(
+    {
+        "README.md",
+        "runtime/forced_settings.json",
+        # Only the version text; the running app reads it again (release_info.reload_from_disk).
+        "runtime/modules/release_info.pyc",
+    }
+)
+_CODE_SUFFIXES = (".exe", ".dll", ".pyd", ".so", ".dylib", ".py", ".pyc")
+_LIVE_RETRIES = 10
+_LIVE_RETRY_SECONDS = 0.15
+
+
+def is_live_path(item: Dict[str, Any]) -> bool:
+    """True when the running app picks up a change to this installed file by itself."""
+    install = str(item.get("install") or "").replace("\\", "/")
+    if item.get("bundle") or item.get("exec"):
+        return False
+    if install in _LIVE_FILES:
+        return True
+    return install.startswith(_LIVE_FOLDERS) and not install.lower().endswith(_CODE_SUFFIXES)
+
+
+def _retry_os(action: Callable[[], Any]) -> None:
+    # On Windows a file being served or scanned can't be replaced for a moment.
+    for attempt in range(1, _LIVE_RETRIES + 1):
+        try:
+            action()
+            return
+        except PermissionError:
+            if attempt == _LIVE_RETRIES:
+                raise
+            time.sleep(_LIVE_RETRY_SECONDS)
+
+
+def install_live(staged: StagedUpdate, state: Dict[str, Any]) -> None:
+    """Replace the files of a ``staged.live`` update while Mycelian keeps running.
+
+    Each file is swapped in one step, so an overlay loading at that moment gets the old
+    or the new one. On any error everything is put back and ``UpdateSyncError`` is raised;
+    the staged files are kept so the caller can use the helper instead.
+    """
+    if not staged.live:
+        raise UpdateSyncError("This update needs a restart.")
+    copies = _merge_and_back_up(staged, state, None)
+    deletes = _delete_paths(staged, copies)
+    set_aside: List[tuple[Path, Path]] = []
+    created: List[Path] = []
+
+    def keep_old(path: Path) -> None:
+        old = path.with_name(path.name + ".mycelian-old")
+        shutil.copy2(path, old)
+        set_aside.append((path, old))
+
+    try:
+        for index, (src, dest) in enumerate(copies):
+            _report(state, "restarting", index / len(copies), 0.0, f"Installing {dest.name}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            new = dest.with_name(dest.name + ".mycelian-new")
+            try:
+                shutil.copyfile(src, new)
+                if dest.exists():
+                    keep_old(dest)
+                else:
+                    created.append(dest)
+                _retry_os(lambda: os.replace(new, dest))
+            finally:
+                new.unlink(missing_ok=True)
+        for path in deletes:
+            if path.is_file() or path.is_symlink():
+                keep_old(path)
+                _retry_os(path.unlink)
+    except Exception as exc:
+        logger.warning("Could not update while running; restoring files: %s", exc)
+        for path in created:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as undo:
+                logger.error("Could not remove %s: %s", path, undo)
+        for path, old in reversed(set_aside):
+            try:
+                _retry_os(lambda: os.replace(old, path))
+            except OSError as undo:
+                logger.error("Could not restore %s: %s", path, undo)
+        raise UpdateSyncError(f"Could not replace installed files: {exc}") from exc
+    for _path, old in set_aside:
+        try:
+            old.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.debug("Could not remove %s: %s", old, exc)
+    staged.discard()
+    _report(state, "restarting", 1.0, 0.0, "Update installed.")

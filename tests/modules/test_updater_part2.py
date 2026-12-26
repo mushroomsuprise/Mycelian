@@ -230,7 +230,7 @@ def test_on_ui_ready_schedules_once(mgr, sched, monkeypatch):
     assert periodic.fn == mgr.reschedule_periodic_timer and periodic.interval == up.PERIODIC_SCHEDULE_DELAY_SECONDS
     settle.fn()
     pre = sched[2]
-    assert pre.interval == up.PRE_CHECK_DELAY_SECONDS and pre.once and pre.fn == mgr._run_initial_check
+    assert pre.interval == up.PRE_CHECK_DELAY_SECONDS and pre.once and mgr._automatic_check_timer is pre
     mgr.on_ui_ready()
     assert len(sched) == 3
 
@@ -252,15 +252,15 @@ def test_on_ui_ready_error_allows_retry(mgr, monkeypatch, caplog):
     assert "on_ui_ready error: no app" in caplog.text
 
 
-def test_run_initial_check(mgr, monkeypatch):
+def test_schedule_automatic_check_replaces_the_waiting_one(mgr, sched, monkeypatch):
     calls = []
     monkeypatch.setattr(mgr, "trigger_check_and_prompt", lambda manual=False: calls.append(manual))
-    mgr._session_suppressed = True
-    mgr._run_initial_check()
-    assert calls == []
-    mgr._session_suppressed = False
-    mgr._run_initial_check()
-    assert calls == [False]
+    mgr._schedule_automatic_check(5)
+    mgr._schedule_automatic_check(9)
+    first, second = sched
+    assert first.deactivated == 1 and (second.interval, second.once) == (9, True)
+    second.fn()
+    assert calls == [False] and mgr._automatic_check_timer is None
 
 
 @pytest.fixture
@@ -279,7 +279,7 @@ def test_reschedule_periodic_timer(mgr, sched, settings, ng_app, minutes, expect
     mgr.reschedule_periodic_timer()
     assert old.deactivated == 1
     (timer,) = sched
-    assert timer.interval == expected * 60.0 and timer.fn == mgr._periodic_check and not timer.once
+    assert timer.interval == expected * 60.0 and timer.fn == mgr._automatic_check and not timer.once
     assert mgr._periodic_timer is timer and ng_app.update_check_timer is timer
 
 
@@ -302,16 +302,52 @@ def test_reschedule_periodic_timer_error(mgr, sched, settings, ng_app, caplog):
     assert "reschedule_periodic_timer failed: state not ready" in caplog.text
 
 
-def test_periodic_check_gates(mgr, monkeypatch):
-    calls = []
-    monkeypatch.setattr(mgr, "trigger_check_and_prompt", lambda manual=False: calls.append(manual))
-    mgr._session_suppressed = True
-    mgr._periodic_check()
-    mgr._session_suppressed = False
-    mgr._periodic_check()  # startup check not done yet
-    mgr._automatic_startup_check_done = True
-    mgr._periodic_check()
-    assert calls == [False]
+def test_scheduled_check_runs_even_if_the_startup_check_never_did(mgr, sched, settings, client, checker, modal,
+                                                                  sync_threads):
+    """Off at startup, switched on later: the schedule must find a release posted since."""
+    settings.value.auto_update = False
+    mgr._automatic_check()
+    assert sched == [] and checker.calls == []
+    settings.value.auto_update = True
+    checker.result = INFO
+    mgr._automatic_check()
+    sched[0].fn()
+    assert modal == [(INFO, False)]
+
+
+def test_running_app_finds_an_update_posted_later(mgr, sched, settings, client, checker, modal, sync_threads):
+    mgr._automatic_check()
+    sched[-1].fn()
+    assert modal == [] and mgr.last_check_result == "up_to_date"
+    checker.result = INFO
+    mgr._automatic_check()
+    sched[-1].fn()
+    assert modal == [(INFO, False)]
+
+
+def test_settings_changed_checks_soon_when_startup_check_was_skipped(mgr, sched, settings, ng_app):
+    mgr.settings_changed()
+    periodic, soon = sched
+    assert periodic.fn == mgr._automatic_check and (soon.interval, soon.once) == (up.PRE_CHECK_DELAY_SECONDS, True)
+    mgr.last_check_at = 1.0  # already checked this session: only the schedule changes
+    mgr.settings_changed()
+    assert len(sched) == 3
+
+
+@pytest.mark.parametrize("auto, declined", [(False, False), (True, True)])
+def test_settings_changed_stays_quiet_when_off_or_declined(mgr, sched, settings, ng_app, auto, declined):
+    settings.value.auto_update = auto
+    mgr._session_suppressed = declined
+    mgr.settings_changed()
+    assert sched == []
+
+
+def test_switch_turned_off_while_checking_does_not_prompt(mgr, sched, settings, client, checker, modal, sync_threads):
+    checker.result = INFO
+    mgr._automatic_check()
+    settings.value.auto_update = False
+    sched[0].fn()
+    assert modal == [] and mgr.last_check_result == "available"
 
 
 def test_trigger_manual_check(mgr, monkeypatch):
@@ -374,7 +410,9 @@ def test_trigger_skips_when_running_or_dialog_open(mgr, sched, client):
 def test_trigger_db_not_ready(mgr, sched, settings, notes, client, monkeypatch, manual, notified):
     monkeypatch.setattr(settings.dbm.database_manager, "_initialized", False)
     mgr.trigger_check_and_prompt(manual=manual)
-    assert sched == [] and len(notes.notifications) == notified
+    # An automatic check tries again shortly instead of waiting for the next scheduled one.
+    assert [t.interval for t in sched] == ([] if manual else [up.CHECK_NOT_READY_RETRY_SECONDS])
+    assert len(notes.notifications) == notified
     assert mgr.is_checking is False
 
 
@@ -399,7 +437,7 @@ def test_trigger_auto_finds_update(mgr, sched, settings, notes, client, checker,
     poll.fn()
     assert modal == [(INFO, False)]
     assert mgr.last_check_result == "available" and mgr.available_update is INFO
-    assert mgr._automatic_startup_check_done is True and mgr.is_checking is False
+    assert mgr.is_checking is False
     assert notes.works == []
     assert poll.deactivated == 1
     poll.fn()  # a tick already queued when it was cancelled does nothing
@@ -409,10 +447,12 @@ def test_trigger_auto_finds_update(mgr, sched, settings, notes, client, checker,
 def test_trigger_auto_suppressed_records_but_does_not_prompt(mgr, sched, settings, notes, client, checker, modal,
                                                              sync_threads):
     checker.result = INFO
-    mgr._session_suppressed = True
     poll = run_check(mgr, sched, manual=False)
+    mgr._session_suppressed = True  # declined in the window a manual check opened meanwhile
     poll.fn()
     assert modal == [] and mgr.last_check_result == "available"
+    mgr._automatic_check()
+    assert len(checker.calls) == 1  # and nothing is asked again
 
 
 def test_trigger_manual_finds_update(mgr, sched, settings, notes, client, checker, modal, sync_threads):
@@ -425,7 +465,6 @@ def test_trigger_manual_finds_update(mgr, sched, settings, notes, client, checke
     poll.fn()
     assert work.calls == [("close",)]
     assert modal == [(INFO, True)]
-    assert mgr._automatic_startup_check_done is False
 
 
 def test_trigger_manual_up_to_date(mgr, sched, settings, notes, client, checker, modal, sync_threads):
@@ -439,7 +478,7 @@ def test_trigger_manual_up_to_date(mgr, sched, settings, notes, client, checker,
 def test_trigger_auto_up_to_date(mgr, sched, settings, notes, client, checker, modal, sync_threads):
     poll = run_check(mgr, sched, manual=False)
     poll.fn()
-    assert mgr.last_check_result == "up_to_date" and mgr._automatic_startup_check_done is True
+    assert mgr.last_check_result == "up_to_date"
 
 
 @pytest.mark.parametrize("manual", [True, False])
@@ -454,7 +493,7 @@ def test_trigger_reports_fetch_error(mgr, sched, settings, notes, client, checke
         assert call[0] == "fail" and call[2] == "GitHub is limiting requests right now."
         assert call[3]["details"] == "HTTP 403"
     else:
-        assert mgr._automatic_startup_check_done is True
+        assert (sched[-1].interval, sched[-1].once) == (up.CHECK_RETRY_SECONDS, True)
     assert mgr.is_checking is False
 
 
@@ -485,7 +524,7 @@ def test_trigger_poll_waits_then_times_out(mgr, sched, settings, notes, client, 
         (call,) = notes.works[0].calls
         assert call[:2] == ("done", "The update check timed out") and call[3]["type"] == "warning"
     else:
-        assert mgr._automatic_startup_check_done is True
+        assert (sched[-1].interval, sched[-1].once) == (up.CHECK_RETRY_SECONDS, True)
 
 
 def test_trigger_poll_timer_cancel_error(mgr, sched, settings, notes, client, checker, held_threads, caplog):
@@ -573,8 +612,10 @@ def test_show_update_modal_without_client_defers(mgr, client, desktop):
     assert mgr._pending_prompt is INFO
     assert desktop.notified == [("Mycelian 2.0.0 is available. Open Mycelian to update.", "Update available")]
     assert desktop.tray == [True]
-    mgr._defer_update_prompt({"latest_version": "3"})  # already pending: ignored
-    assert mgr._pending_prompt is INFO and len(desktop.notified) == 1
+    mgr._defer_update_prompt(dict(INFO))  # same release again: no second notification
+    assert mgr._pending_prompt == INFO and len(desktop.notified) == 1
+    mgr._defer_update_prompt({"latest_version": "3"})  # a newer one replaces it
+    assert mgr._pending_prompt == {"latest_version": "3"} and len(desktop.notified) == 2
 
 
 def test_defer_update_prompt_tray_error(mgr, desktop):
@@ -706,7 +747,31 @@ def test_build_update_modal_shows_offer(mgr, settings, dialogs, notes, monkeypat
     offer[2]["on_update"]()
     assert begun == [(d, INFO, {})]
     offer[2]["on_later"]()
-    assert mgr._dialog_open is False and mgr._session_suppressed is False  # manual: not suppressed
+    # However the offer was opened, "Not now" means no reminders until the next start.
+    assert mgr._dialog_open is False and mgr._session_suppressed is True
+
+
+def test_offer_has_install_on_close_only_when_possible(mgr, settings, dialogs, notes, monkeypatch):
+    begun = []
+    monkeypatch.setattr(mgr, "_begin_install", lambda d, release, **k: begun.append(k))
+    monkeypatch.setattr(update_sync, "can_install_on_close", lambda: True)
+    mgr._build_update_modal(INFO)
+    dialogs[0].named("show_offer")[0][2]["on_close_install"]()
+    assert begun == [{"on_close": True}]
+    mgr._dialog_open = False
+    monkeypatch.setattr(update_sync, "can_install_on_close", lambda: False)
+    mgr._build_update_modal(INFO)
+    assert dialogs[1].named("show_offer")[0][2]["on_close_install"] is None
+
+
+def test_decline_forgets_waiting_prompt_and_retry(mgr, sched, settings, desktop, client):
+    mgr._pending_prompt = INFO
+    mgr._schedule_automatic_check(5)
+    mgr._decline_for_session()
+    assert mgr._pending_prompt is None and sched[0].deactivated == 1
+    client.client = contextlib.nullcontext()
+    mgr.flush_pending_prompt()
+    assert len(sched) == 1
 
 
 def test_build_update_modal_later_suppresses_automatic_prompts(mgr, settings, dialogs, notes):
@@ -782,20 +847,34 @@ def test_begin_install_start_failure_notifies(mgr, notes, frozen, monkeypatch):
 
 @pytest.fixture
 def syncer(monkeypatch):
-    ns = SimpleNamespace(result=None, exc=None, state=None, kwargs=None, resolved=[], resolve_to=SHA)
+    ns = SimpleNamespace(result=None, exc=None, state=None, kwargs=None, resolved=[], resolve_to=SHA,
+                         staged=None, helper=[], live=[], live_exc=None, refreshed=[])
 
-    async def fake_sync_release(**kwargs):
+    async def fake_stage_release(**kwargs):
         ns.kwargs = kwargs
         ns.state = kwargs["state"]
         if ns.exc:
             raise ns.exc
+        return ns.staged or (SimpleNamespace(live=False, version="2.0.0") if ns.result else None)
+
+    def fake_install_with_helper(staged, state, cancel_event=None, *, relaunch=True):
+        ns.helper.append((staged, relaunch))
         return ns.result
+
+    def fake_install_live(staged, state):
+        ns.live.append(staged)
+        if ns.live_exc:
+            raise ns.live_exc
 
     async def fake_resolve(tag):
         ns.resolved.append(tag)
         return ns.resolve_to
 
-    monkeypatch.setattr(update_sync, "sync_release", fake_sync_release)
+    monkeypatch.setattr(update_sync, "stage_release", fake_stage_release)
+    monkeypatch.setattr(update_sync, "install_with_helper", fake_install_with_helper)
+    monkeypatch.setattr(update_sync, "install_live", fake_install_live)
+    monkeypatch.setattr(up, "refresh_after_live_update", lambda: ns.refreshed.append(True))
+    monkeypatch.setattr(up.UpdateManager, "_recheck_streamdeck_plugin", staticmethod(lambda: None))
     monkeypatch.setattr(up, "resolve_release_commit", fake_resolve)
     return ns
 
@@ -890,7 +969,7 @@ def test_sync_flow_failed_shows_retry(mgr, sched, syncer, sync_threads, client, 
     begun = []
     monkeypatch.setattr(mgr, "_begin_install", lambda dialog, release, **k: begun.append((dialog, release, k)))
     kwargs["on_retry"]()
-    assert begun == [(d, INFO, {"downgrade": True})]
+    assert begun == [(d, INFO, {"downgrade": True, "on_close": False})]
 
 
 def test_sync_flow_failed_after_window_closed_notifies(mgr, sched, syncer, sync_threads, client, notes):
@@ -945,6 +1024,94 @@ def test_sync_flow_ready_then_restart(mgr, sched, syncer, sync_threads, client, 
     assert launch.interval == 0.6 and launch.once
     launch.fn()
     assert finish.pids == [4242] and mgr._dialog_open is False
+
+
+def staged_update(live=False, **extra):
+    return SimpleNamespace(live=live, version="2.0.0", discard=lambda: extra.setdefault("discarded", True), extra=extra)
+
+
+def test_sync_flow_live_update_needs_no_restart(mgr, sched, syncer, sync_threads, client, finish):
+    syncer.staged = staged_update(live=True)
+    d = FakeDialog()
+    start_flow(mgr, d)
+    sched[0].fn()
+    assert syncer.live == [syncer.staged] and syncer.refreshed == [True] and syncer.helper == []
+    assert d.named("show_updated_live")[0][1] == ("2.0.0",) and finish.pids == []
+    assert mgr.last_check_result == "up_to_date"
+
+
+def test_sync_flow_live_update_after_window_closed_notifies(mgr, sched, syncer, sync_threads, client, notes):
+    syncer.staged = staged_update(live=True)
+    d = FakeDialog()
+    start_flow(mgr, d)
+    d.gone = True
+    sched[0].fn()
+    assert notes.notifications[0][1]["title"] == "Update installed"
+
+
+def test_sync_flow_live_failure_restarts_instead(mgr, sched, syncer, sync_threads, client, finish):
+    syncer.staged, syncer.result = staged_update(live=True), 77
+    syncer.live_exc = update_sync.UpdateSyncError("in use")
+    start_flow(mgr, FakeDialog())
+    assert syncer.state["status"] == "ready" and syncer.refreshed == []
+    assert syncer.helper == [(syncer.staged, True)]
+
+
+def test_install_on_close_waits_then_installs_without_relaunch(mgr, sched, syncer, sync_threads, client, settings,
+                                                               monkeypatch):
+    from modules import shutdown
+
+    protected = []
+    monkeypatch.setattr(shutdown, "protect_child_process_trees", lambda pids: protected.extend(pids))
+    syncer.staged, syncer.result = staged_update(), 88
+    d = FakeDialog()
+    mgr._start_sync_flow(d, INFO, cancel_event=threading.Event(), on_close=True)
+    sched[0].fn()
+    assert mgr.staged_update is syncer.staged and syncer.helper == []
+    assert d.named("show_ready_on_close")[0][1] == ("2.0.0",)
+    assert mgr._automatic_checks_allowed() is False  # nothing asks again meanwhile
+    mgr.install_staged_on_close("native_window_closed")
+    assert syncer.helper == [(syncer.staged, False)] and protected == [88] and mgr.staged_update is None
+    mgr.install_staged_on_close("again")
+    assert len(syncer.helper) == 1
+
+
+def test_install_on_close_skipped_while_the_system_shuts_down(mgr, syncer, monkeypatch):
+    first, second = staged_update(), staged_update()
+    mgr.staged_update = first
+    mgr.install_staged_on_close("signal_15")
+    monkeypatch.setattr(up, "_system_is_shutting_down", lambda: True)
+    mgr.staged_update = second
+    mgr.install_staged_on_close("native_window_closed")
+    assert syncer.helper == [] and first.extra["discarded"] and second.extra["discarded"]
+
+
+def test_restart_now_uses_the_waiting_download(mgr, sched, syncer, sync_threads, client, finish, dialogs):
+    client.client = contextlib.nullcontext()
+    mgr.staged_update, syncer.result = staged_update(), 99
+    waiting = mgr.staged_update
+    assert mgr.show_available_update() is True
+    dialogs[0].named("show_ready_on_close")[0][2]["on_restart"]()
+    assert syncer.kwargs is None and syncer.helper == [(waiting, True)] and mgr.staged_update is None
+
+
+def test_refresh_after_live_update_runs_every_step(monkeypatch):
+    from modules import dataobjects, forced_settings, release_info, template_config_parser, web_engine
+    from modules.help_system import help_render
+    from modules.uiwindows import sourcecontrols
+
+    seen = []
+    monkeypatch.setattr(release_info, "reload_from_disk", lambda: (_ for _ in ()).throw(OSError("busy")))
+    monkeypatch.setattr(dataobjects, "state_manager", SimpleNamespace(refresh_release_info=lambda: seen.append("v")))
+    monkeypatch.setattr(forced_settings, "apply_pending", lambda: seen.append("forced"))
+    monkeypatch.setattr(template_config_parser, "get_shared_parser",
+                        lambda: SimpleNamespace(invalidate_cache=lambda: seen.append("parser")))
+    monkeypatch.setattr(web_engine, "web_engine_instance",
+                        SimpleNamespace(invalidate_all_template_configs_cache=lambda: seen.append("engine")))
+    monkeypatch.setattr(sourcecontrols, "mark_source_controls_dirty", lambda: seen.append("controls"))
+    monkeypatch.setattr(help_render, "clear_caches", lambda: seen.append("help"))
+    up.refresh_after_live_update()  # one failing step doesn't stop the others
+    assert seen == ["forced", "parser", "engine", "controls", "help"]
 
 
 def test_sync_flow_ready_with_window_gone(mgr, sched, syncer, sync_threads, client, finish):

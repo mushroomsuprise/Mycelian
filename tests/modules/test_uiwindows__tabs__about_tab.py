@@ -22,7 +22,7 @@ from nicegui import ui  # noqa: E402
 from nicegui.client import Client  # noqa: E402
 from nicegui.testing.user_interaction import UserInteraction  # noqa: E402
 
-from modules import alert_processor, log_parser, updater, web_engine  # noqa: E402
+from modules import alert_processor, dataobjects, log_parser, updater, web_engine  # noqa: E402
 from modules.help_system import help_render  # noqa: E402
 from modules.log_parser import ActionableLogSummary, UniqueError  # noqa: E402
 from modules.uiwindows.tabs import about_tab as at  # noqa: E402
@@ -36,6 +36,8 @@ class Host:
         base = dict(version="1.2.3", build_number="abc123", build_date="2026-10-20", auto_update=True)
         base.update(settings)
         self.app_settings = SimpleNamespace(**base)
+        # What App Settings saved; the update card reads it fresh.
+        dataobjects.state_manager.get_app_settings = lambda: self.app_settings
         self.copied = []
         self.calls = []
 
@@ -65,6 +67,7 @@ class UpdateMgr:
         self.last_check_at = at
         self.available_update = available
         self.last_check_error = error
+        self.staged_update = None
         self.show = show
         self.shown = 0
 
@@ -89,6 +92,7 @@ def _isolate(monkeypatch):
     monkeypatch.setattr(help_render, "_shared_stylesheets", set())
     monkeypatch.setattr(Client, "shared_head_html", Client.shared_head_html)
     monkeypatch.setattr(updater, "update_manager", UpdateMgr())
+    monkeypatch.setattr(dataobjects, "state_manager", SimpleNamespace(get_app_settings=lambda: SimpleNamespace()))
     monkeypatch.setattr(web_engine, "web_engine_instance", None)
     monkeypatch.setattr(alert_processor, "web_engine_instance", None, raising=False)
 
@@ -264,6 +268,14 @@ def test_update_state(monkeypatch, mgr, auto, expected):
         assert len(state[3]) == 120 + 3
     else:
         assert state == expected
+
+
+def test_update_state_waiting_for_close(monkeypatch):
+    mgr = UpdateMgr(result="available", available={"latest_version": "2.0"})
+    mgr.staged_update = SimpleNamespace(version="2.0")
+    monkeypatch.setattr(at.AboutTab, "_manager", staticmethod(lambda: mgr))
+    assert at.AboutTab(Host())._update_state() == (
+        "is-available", "downloading", "Mycelian 2.0 is downloaded", "It installs when you close Mycelian", "2.0")
 
 
 def test_render_update_without_box():

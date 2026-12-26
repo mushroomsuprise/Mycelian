@@ -1925,7 +1925,7 @@ def reschedule_periodic_update_timer():
     try:
         from modules import updater
 
-        updater.update_manager.reschedule_periodic_timer()
+        updater.update_manager.settings_changed()
     except Exception as e:
         logger.error(
             f"Updater: reschedule via UpdateManager failed: {e}", exc_info=True

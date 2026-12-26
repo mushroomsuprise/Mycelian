@@ -176,12 +176,18 @@ class AboutTab:
     def _update_state(self) -> Tuple[str, str, str, str, Optional[str]]:
         """(css state, icon, title, subtitle, available version)."""
         mgr = self._manager()
-        auto = bool(getattr(self.host.app_settings, "auto_update", False))
+        from ...dataobjects import state_manager
+
+        # Read now: the switch can change while this page stays open.
+        auto = bool(getattr(state_manager.get_app_settings(), "auto_update", False))
         auto_note = "Automatic checks are on" if auto else "Automatic checks are off (App Settings)"
         if mgr is None:
             return "", "help_outline", "Update status unavailable", auto_note, None
         if mgr.is_checking:
             return "is-checking", "autorenew", "Checking for updates…", "Contacting GitHub", None
+        if mgr.staged_update is not None:
+            ver = mgr.staged_update.version
+            return "is-available", "downloading", f"Mycelian {ver} is downloaded", "It installs when you close Mycelian", ver
         result = mgr.last_check_result
         when = _ago(mgr.last_check_at)
         if result == "available":
@@ -213,7 +219,8 @@ class AboutTab:
                 ui.label(title).classes("abt-update-title")
                 ui.label(sub).classes("abt-update-sub")
             if available:
-                primary_button("Update now", self._open_update, icon="download")
+                waiting = getattr(self._manager(), "staged_update", None) is not None
+                primary_button("Restart now" if waiting else "Update now", self._open_update, icon="restart_alt" if waiting else "download")
 
     def _open_update(self) -> None:
         mgr = self._manager()

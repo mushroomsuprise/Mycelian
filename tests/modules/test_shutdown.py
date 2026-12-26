@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import threading
+import types
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -1247,15 +1248,24 @@ def test_shutdown_application_order(orchestration):
     names = [c[0] if isinstance(c, tuple) else c for c in orchestration.calls]
     assert names == ["watchdog", "ui_health_monitor", "tray", "pywebview", "pause_alerts", "connection_monitor",
                      "alert_processor", "connectors", "obs", "parallel", "deferred_services", "flushes",
-                     "statistics", "sqlite_checkpoint"]
+                     "statistics", "sqlite_checkpoint", "pending_update"]
     steps = {c[0]: c for c in orchestration.calls if isinstance(c, tuple)}
-    assert steps["sqlite_checkpoint"][1] is sh._checkpoint_sqlite  # last: after every write
+    assert steps["sqlite_checkpoint"][1] is sh._checkpoint_sqlite  # after every write
     assert steps["pywebview"][1] is sh._close_native_window and steps["pywebview"][2] == 5.0
     assert steps["statistics"][1] is sh._save_statistics and steps["statistics"][2] == 8.0
     assert steps["parallel"][1] == ["youtube", "spotify", "heart_rate", "archipelago", "kick", "discord", "psn", "steam", "game_tracker", "twitch", "chatbot"]
     assert steps["parallel"][2] == sh._SHUTDOWN_INTEGRATION_PARALLEL_TIMEOUT
     assert orchestration.exits == []
     assert sh.is_shutdown_in_progress() is True
+
+
+def test_shutdown_installs_a_waiting_update_with_the_reason(monkeypatch):
+    from modules import updater
+
+    seen = []
+    monkeypatch.setattr(updater, "update_manager", types.SimpleNamespace(install_staged_on_close=seen.append))
+    sh._install_update_on_close("signal_15")
+    assert seen == ["signal_15"]
 
 
 def test_shutdown_application_idempotent(orchestration, caplog):

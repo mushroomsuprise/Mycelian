@@ -38,6 +38,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+from . import release_info
+
 from .encryption_utils import (
     EncryptionError,
     ensure_decrypted,
@@ -216,9 +218,10 @@ class AppSettings:
 
     streamer_name: str = "mycelian"
     streamer_id: str = ""
-    version: str = "1.14.8"
-    build_number: str = "88f839a259f5b2f72b34c7c0cd3aaaadbd761feb"
-    build_date: str = "December 22nd 2026"
+    # Never saved: always what the installed release says (see release_info).
+    version: str = field(default_factory=release_info.version)
+    build_number: str = field(default_factory=release_info.build_number)
+    build_date: str = field(default_factory=release_info.build_date)
     alert_volume: float = 0.5
     auto_reconnect: bool = True
     auto_raid_helix_shoutout: bool = True
@@ -1268,6 +1271,14 @@ class StateManager:
                 self.initialize()
 
             return copy.deepcopy(self._app_settings)
+
+    def refresh_release_info(self) -> None:
+        """Show the version again after an update installed without a restart."""
+        with self._lock:
+            if self._initialized:
+                self._app_settings.version = release_info.version()
+                self._app_settings.build_number = release_info.build_number()
+                self._app_settings.build_date = release_info.build_date()
 
     def get_steam_settings_data(self) -> SteamSettingsData:
         """Get a copy of the Steam settings data."""
