@@ -190,14 +190,12 @@ def test_tab_is_a_main_tab_before_settings():
 
     labels = ui_tab_registry.MAIN_TAB_LABELS
     assert labels.index("Spore Studio") < labels.index("Games Tracker") < labels.index("Settings")
-    # Its options are a Settings sub-tab right after Game Hooks.
-    sub = ui_tab_transitions.SETTINGS_TAB_ORDER
-    assert sub[sub.index("Game Hooks") + 1] == "Games Tracker"
-    labels = [t[-1] for t in theme_mock._SUB_TABS]
-    assert labels[labels.index("Game Hooks") + 1] == "Games Tracker"
+    # Its options are a Settings page in the Games group.
+    assert "Games Tracker" in ui_tab_transitions.SETTINGS_TAB_ORDER
+    assert ui_tab_registry.settings_group_of("Games Tracker") == "Games"
     src = (ROOT / "modules" / "uiwindows" / "settings.py").read_text()
     settings_labels = ui_tab_registry.SETTINGS_TAB_LABELS
-    assert settings_labels.index("Game Hooks") < settings_labels.index("Games Tracker") < settings_labels.index("Database")
+    assert settings_labels.index("Games Tracker") < settings_labels.index("Database")
     assert dict((t.label, t.icon) for t in ui_tab_registry.SETTINGS_TABS)["Games Tracker"] == "emoji_events"
     assert '"Games Tracker": games_tracker_tab' in src and "GamesTrackerSettingsTab()" in src
     from modules.help_system.help_content import HELP_TOPICS
@@ -389,7 +387,7 @@ def test_steam_drawer_is_read_only_ids(env):
         await run_scheduled(env, "_refresh")
         tab.open_drawer(tab._games[0])
         await user.should_see("App ID")
-        await user.should_see("Steam IDs come from your library")
+        await user.should_see("The ID comes from your library")
         assert "d_npwr" not in tab.ui_elements
         tab._edit("title", "My Hades")
         await tab._save_drawer()

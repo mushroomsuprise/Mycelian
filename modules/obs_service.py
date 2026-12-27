@@ -88,6 +88,12 @@ _CONNECTOR_OPS = frozenset(
     }
 )
 
+# Input kinds that record a microphone or line-in (Windows, macOS, Linux).
+_MIC_KINDS = frozenset(
+    {"wasapi_input_capture", "coreaudio_input_capture", "pulse_input_capture", "alsa_input_capture",
+     "jack_input_capture", "pipewire_audio_input_capture"}
+)
+
 # OBS request names for the argument-less output operations.
 _SIMPLE_REQUESTS = {
     "start_replay_buffer": "StartReplayBuffer",
@@ -938,6 +944,20 @@ class ObsServiceImpl:
                     else:
                         try:
                             payload = self._scene_browser_urls_locked()
+                            if fut:
+                                fut.set_result((True, None, payload))
+                        except Exception as e:
+                            self._note_request_error(e)
+                            if fut:
+                                fut.set_result((False, str(e), None))
+                    continue
+                if op == "__go_live__":
+                    if self._req_client is None:
+                        if fut:
+                            fut.set_result((False, "Not connected", None))
+                    else:
+                        try:
+                            payload = self._go_live_locked()
                             if fut:
                                 fut.set_result((True, None, payload))
                         except Exception as e:
@@ -1882,6 +1902,64 @@ class ObsServiceImpl:
             raise RuntimeError(f'OBS already has a source named "{input_name}"')
         self._call_create_input(cl, scene_name, input_name, settings)
         return {"input_name": input_name, "scene_name": scene_name}
+
+    def _go_live_locked(self) -> Dict[str, Any]:
+        """Worker-thread: what the go-live checklist needs to know, in one round of requests.
+
+        ``{"scene", "urls", "mics": [{"name", "muted"}], "streaming", "free_mb"}``. ``urls``
+        are the visible browser sources of the program scene, with groups and nested scenes.
+        """
+        cl = self._req_client
+
+        def ask(request: str, args: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+            try:
+                resp = cl.send(request, args or {}, raw=True)
+            except Exception as e:
+                if _is_timeout(e):
+                    raise
+                logger.debug("OBS %s skipped: %s", request, e)
+                return {}
+            return resp if isinstance(resp, dict) else {}
+
+        scene = self._current_program_scene_name_locked()
+        urls: List[str] = []
+        seen = set()
+
+        def walk(name: str, group: bool = False) -> None:
+            if not name or name in seen:
+                return
+            seen.add(name)
+            rows = ask("GetGroupSceneItemList" if group else "GetSceneItemList", {"sceneName": name}).get("sceneItems")
+            for row in rows or []:
+                source = str(row.get("sourceName") or "")
+                if not row.get("sceneItemEnabled", True):
+                    continue
+                if row.get("isGroup"):
+                    walk(source, group=True)
+                elif row.get("sourceType") == "OBS_SOURCE_TYPE_SCENE":
+                    walk(source)
+                elif str(row.get("inputKind") or "").startswith("browser_source") and source not in seen:
+                    seen.add(source)
+                    url = (ask("GetInputSettings", {"inputName": source}).get("inputSettings") or {}).get("url")
+                    if url:
+                        urls.append(str(url))
+
+        walk(scene)
+        mics = []
+        for row in ask("GetInputList").get("inputs") or []:
+            kind = str(row.get("unversionedInputKind") or row.get("inputKind") or "")
+            name = str(row.get("inputName") or "")
+            if name and kind in _MIC_KINDS:
+                muted = ask("GetInputMute", {"inputName": name}).get("inputMuted")
+                if muted is not None:
+                    mics.append({"name": name, "muted": bool(muted)})
+        return {
+            "scene": scene,
+            "urls": urls,
+            "mics": mics,
+            "streaming": bool(ask("GetStreamStatus").get("outputActive")),
+            "free_mb": ask("GetStats").get("availableDiskSpace"),
+        }
 
     def _scene_browser_urls_locked(self) -> Dict[str, Any]:
         """Worker-thread: input names and browser-source URLs on each scene."""

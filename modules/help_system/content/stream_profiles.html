@@ -1,0 +1,39 @@
+<p class="hx-lead">A stream profile turns a set of connectors, chat commands, chat events and alerts on or off together, and can set your title and category at the same time. Make one for each kind of stream, for example a calm one without raid alerts.</p>
+
+<p>Open <span class="hx-path"><span>Settings</span><span>Stream Profiles</span></span>, in the <strong>Streaming</strong> group.</p>
+
+<h2>Make a profile</h2>
+<ol>
+<li>Click <strong>New profile</strong> and give it a name.</li>
+<li>Under <strong>Turn these off</strong> and <strong>Turn these on</strong>, pick what should differ from normal. Type to search.</li>
+<li>Pick a <strong>Title preset</strong> if the profile should also set your title and category.</li>
+<li>Click <strong>Save profile</strong>, then <strong>Switch</strong> to use it. The eye button shows first what would change.</li>
+</ol>
+
+<h2>Your normal setup</h2>
+<p><strong>Default</strong> is how things are without a profile. Switching back to it returns everything the profile changed to how it was. Things a profile doesn't list are never touched, so connectors you add or change meanwhile stay as you left them.</p>
+<p>If you turn something on or off by hand that the active profile also lists, that change is undone when you switch away.</p>
+
+<h2>Switch by itself</h2>
+<p>Under <strong>Switch by itself when your Twitch category is</strong>, list one or more categories. The profile comes on when your category changes to one of them, and your normal setup comes back when you change to another one. A profile you picked by hand stays until you change it, or until your category matches another profile.</p>
+<p>When a profile comes on this way, its title preset sets the title and tags but leaves the category alone.</p>
+
+<h2>Alerts that are off</h2>
+<p>Events of an alert type that is off still show in the activity feed and count in statistics. You can also turn a type off without a profile: open it on the <strong>Alerts</strong> tab and click <strong>Rules for this type</strong>.</p>
+
+<h2>Title presets</h2>
+<p>A title preset holds a Twitch title, category and tags. Click <strong>Apply</strong> next to one to send it to Twitch, with or without a profile.</p>
+<ol>
+<li>Click <strong>New preset</strong>. <strong>Copy from Twitch</strong> starts from your current title, category and tags.</li>
+<li>Fill in what the preset should change. Anything you leave empty stays as it is on Twitch.</li>
+<li>Click <strong>Save preset</strong>. Mycelian looks up the category and tells you when Twitch doesn't have it.</li>
+</ol>
+<p>Titles can use saved variables such as <code>{global.day}</code>, so “Day {global.day}” stays right without editing. Twitch allows 140 characters for a title, and up to 10 tags of 25 letters and digits each. Presets change Twitch only; YouTube and Kick keep their own titles.</p>
+
+<h2>Other ways to use them</h2>
+<ul>
+<li>As hotkeys, in <span class="hx-path"><span>Settings</span><span>App Settings</span><span>Hotkeys</span></span></li>
+<li>On the <a href="help:phone_remote">phone remote</a></li>
+<li>In search (<kbd>Ctrl+K</kbd> or <kbd>Cmd+K</kbd>)</li>
+<li>In connectors, with the <strong>Switch the stream profile</strong> and <strong>Apply a stream preset</strong> <a href="help:connector_actions">actions</a></li>
+</ul>

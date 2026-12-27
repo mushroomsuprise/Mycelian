@@ -476,3 +476,27 @@ def test_new_action_specs_and_checks(monkeypatch):
     monkeypatch.setattr(ca, "connector_options", lambda: {"c1": "One"})
     run_spec = S.spec_for("run_connector")
     assert run_spec.fields[0].option_map({}) == {"c1": "One"}
+
+
+def test_light_and_avatar_cards(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules import smart_lights, vtube_studio_service
+
+    monkeypatch.setattr(smart_lights, "get_smart_lights",
+                        lambda: SimpleNamespace(lights=lambda: [{"id": "a", "name": "Desk", "kind": "wled"}]))
+    studio = SimpleNamespace(hotkeys=[{"id": "hk1", "name": "Wave"}], expressions=[{"file": "blush.exp3.json", "name": "blush.exp3.json"}],
+                             items=["tomato.png"])
+    monkeypatch.setattr(vtube_studio_service, "get_vtube_studio_service", lambda: studio)
+
+    def card(kind, **cfg):
+        return S.summarize(kind, cfg)
+
+    assert card("set_lights", operation="color", color="red") == "All lights · red"
+    assert card("set_lights", operation="flash", color="red", lights=["a"]) == "Desk · flash red"
+    assert card("set_lights", operation="off", lights=["a"]) == "Desk · off"
+    assert card("vtube_studio", operation="hotkey") == "Choose a hotkey"
+    assert card("vtube_studio", operation="hotkey", hotkey="hk1") == "Wave"
+    assert card("vtube_studio", operation="expression") == "Choose an expression"
+    assert card("vtube_studio", operation="expression", expression="blush.exp3.json", mode="toggle") == "blush toggle"
+    assert card("vtube_studio", operation="throw", count="5") == "Throw 5 × any item"

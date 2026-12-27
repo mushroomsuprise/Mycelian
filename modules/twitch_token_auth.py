@@ -14,6 +14,8 @@ import aiohttp
 from twitchAPI.twitch import Twitch
 from twitchAPI.type import AuthScope, AuthType, InvalidRefreshTokenException
 
+from .twitch_eventsub_patch import ensure_auth_scope
+
 logger = logging.getLogger(__name__)
 
 # Twitch user access tokens last ~4 hours. Conservative fallback when validate is unreachable.
@@ -24,6 +26,8 @@ TOKEN_PROACTIVE_REFRESH_BUFFER = timedelta(minutes=5)
 LEGACY_EXPIRY_MIGRATION_THRESHOLD = timedelta(hours=24)
 
 TWITCH_VALIDATE_URL = "https://id.twitch.tv/oauth2/validate"
+
+CHANNEL_MANAGE_CLIPS = ensure_auth_scope("CHANNEL_MANAGE_CLIPS", "channel:manage:clips")
 
 # Scopes a token may lack and still connect: only the features that need them are switched off
 # (the app asks the user to sign in again for them). Every other requested scope stays required.
@@ -37,6 +41,8 @@ OPTIONAL_SCOPES: FrozenSet[AuthScope] = frozenset({
     AuthScope.CHANNEL_READ_VIPS,
     AuthScope.MODERATION_READ,
     AuthScope.CHANNEL_MANAGE_VIPS,
+    AuthScope.USER_READ_FOLLOWS,
+    CHANNEL_MANAGE_CLIPS,
 })
 
 # Scopes Twitch reported for each validated token (latest few tokens only).

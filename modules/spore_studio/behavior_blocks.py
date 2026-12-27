@@ -54,6 +54,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from .kit_blocks import KIT_FIELDS
 from .timing import anim_chain_steps
 
 
@@ -1136,6 +1137,18 @@ WIDGET_CSS = """
 .spore-bar-track i { display: block; height: 100%; width: 0; background: var(--spore-accent, #a855f7); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
 .spore-bar-value { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .85em; }
 .spore-bar-row.is-winner .spore-bar-name { color: #facc15; }
+.spore-tug { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.spore-tug-side { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.spore-tug-side + .spore-tug-side { flex-direction: row-reverse; }
+.spore-tug-side b { font-size: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spore-tug-side span { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .85em; opacity: .85; }
+.spore-tug-side.is-winner b { color: #facc15; }
+.spore-tug-rope { grid-column: 1 / -1; position: relative; display: flex; height: 1.5em; align-items: center; }
+.spore-tug-half { display: block; height: .55em; transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+.spore-tug-half:first-child { border-radius: .3em 0 0 .3em; }
+.spore-tug-half:nth-child(2) { border-radius: 0 .3em .3em 0; }
+.spore-tug-rope u { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 2px; background: rgba(255, 255, 255, .45); }
+.spore-tug-rope em { position: absolute; top: 50%; width: 1.3em; height: 1.3em; margin: -.65em 0 0 -.65em; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); transition: left .5s cubic-bezier(.2, .8, .2, 1); }
 .spore-bar-row.is-winner .spore-bar-name::before { content: '\\1F3C6  '; }
 .spore-plinko { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; box-sizing: border-box; border-radius: 16px; background: rgba(15, 15, 25, .86); transition: opacity .35s ease, transform .35s ease; }
 .spore-plinko.is-hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
@@ -1421,7 +1434,8 @@ _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_
                            "game_panel", "emote_rain", "train_meter", "leaderboard", "credits",
                            "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race",
                            "plinko", "instant_replay", "song_queue",
-                           "live_chart", "cam_frame", "viewer_queue", "ad_countdown", "archipelago_feed", "hype_cup"})
+                           "live_chart", "cam_frame", "viewer_queue", "ad_countdown", "archipelago_feed", "hype_cup",
+                           *KIT_FIELDS})
 
 
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:

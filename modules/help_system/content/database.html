@@ -144,6 +144,24 @@
 
 <div class="hx-callout hx-note"><p>If anything fails, Mycelian stays on the database it was using. See <a href="#hx-troubleshooting">Troubleshooting</a> for each message.</p></div>
 
+<h2>Backup and restore</h2>
+<p><strong>Back up</strong> saves your data in one <code>.zip</code> file: settings, connectors, chatbot, alerts, statistics, games, overlays with their Source Settings and scenes, themes, and your pictures, sounds and videos. Turn off <strong>Include media</strong> for a smaller file. With Firebase or MongoDB, the online data is copied into the backup too.</p>
+<ul>
+  <li><strong>Backup folder:</strong> <code>Mycelian Backups</code> in your Documents folder unless you change it. Keep a copy on another drive as well.</li>
+  <li><strong>Weekly backup:</strong> off by default. It keeps the newest 5 and never runs while OBS is streaming. Backups you make yourself are never deleted.</li>
+  <li><strong>Sign-ins:</strong> left out unless you turn on <strong>Include sign-ins</strong> and choose a password. You only need them to move to another computer. Mycelian can't recover the password.</li>
+  <li><strong>Not included:</strong> the database connection on this page, logs, and files that come with Mycelian.</li>
+</ul>
+<h3>Restore a backup</h3>
+<ol>
+  <li>Click <strong>Choose file</strong> and pick the backup. Mycelian checks it and shows what is inside.</li>
+  <li>Click <strong>Restore</strong>. Your current data is backed up first, so you can go back.</li>
+  <li>Close Mycelian and open it again. The restore finishes while it starts, and a notification tells you how it went. Until then you can click <strong>Cancel it</strong>.</li>
+</ol>
+<p>Overlays and media you added after the backup stay. A backup from an older version keeps this version's built-in overlays and puts your settings back into them. A backup from a newer version needs an update first.</p>
+<p>An online database isn't changed unless you turn on <strong>Also overwrite my online database</strong>. Items that aren't in the backup stay there.</p>
+<p><strong>Only restore backups you made.</strong> A backup can hold connectors that run programs and overlays with code.</p>
+
 <h2>Database Explorer</h2>
 
 <p>The explorer shows the raw items Mycelian has stored, as a folder tree of paths, and lets you edit any item as JSON. It is meant for advanced fixes; the other tabs are the normal way to change settings.</p>
@@ -319,7 +337,6 @@
 <ul>
   <li>The database connection (type, file path, Firebase and MongoDB details, timeout, retries) is saved in <code>config.json</code>.</li>
   <li>The local database is <code>mycelian.db</code> in Mycelian's data folder, unless you chose another file. The Connection card shows its name, folder and size.</li>
-  <li>To back up a local file, close Mycelian and copy the file. With Firebase or MongoDB the data already lives online.</li>
 </ul>
 
 <div class="hx-cards">

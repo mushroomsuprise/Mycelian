@@ -957,7 +957,7 @@ def test_hotkey_conflict_lists_app_hotkeys_and_off_connectors(env, monkeypatch):
     conn = chat_connector("c1", ttype=T.HOTKEY, key_combination="ctrl+k")
     fake_module(monkeypatch, "quick_hotkeys", load=lambda: [{"action": "skip_alert", "combo": "ctrl+k"}],
                 clean=lambda rows: rows)
-    fake_module(monkeypatch, "quick_actions", BY_ID={"skip_alert": SimpleNamespace(label="Skip alert")})
+    fake_module(monkeypatch, "quick_actions", find={"skip_alert": SimpleNamespace(label="Skip alert")}.get)
 
     async def check(user, ed):
         assert ed._hotkey_conflict("ctrl+b") == "Also used by: Conn c2 (off)"
@@ -1090,5 +1090,49 @@ def test_variable_changed_trigger_round_trip(env):
         await user.should_see("Variable changed")
         ed.state.trigger["variable"] = "Global.Wins"
         assert ce.build_connector(ed.state, ed.existing).trigger.variable == "wins"
+
+    editor(env, check, "c1", [conn])
+
+
+def test_chat_speed_up_trigger_round_trip(env):
+    conn = chat_connector("c1", ttype=T.CHAT_SPEED_UP, times_faster=4.5, min_per_minute=60)
+
+    async def check(user, ed):
+        assert (ed.state.trigger["times_faster"], ed.state.trigger["min_per_minute"]) == (4.5, 60)
+        await user.should_see("times faster than normal, with at least")
+        built = ce.build_connector(ed.state, ed.existing).trigger
+        assert (built.times_faster, built.min_per_minute) == (4.5, 60)
+
+    editor(env, check, "c1", [conn])
+
+
+def test_chat_combo_trigger_round_trip(env):
+    conn = chat_connector("c1", ttype=T.CHAT_COMBO, viewers=7, seconds=20, text="KEKW")
+
+    async def check(user, ed):
+        assert (ed.state.trigger["viewers"], ed.state.trigger["seconds"], ed.state.trigger["text"]) == (7, 20, "KEKW")
+        await user.should_see("different viewers send")
+        ed.state.trigger["text"] = "  Pog "
+        built = ce.build_connector(ed.state, ed.existing).trigger
+        assert (built.viewers, built.seconds, built.text) == (7, 20, "Pog")
+
+    editor(env, check, "c1", [conn])
+
+
+def test_pick_lights_with_pills(env, monkeypatch):
+    from modules import smart_lights
+
+    lights = [{"id": "a", "name": "Desk", "kind": "wled"}, {"id": "b", "name": "Shelf", "kind": "govee"}]
+    monkeypatch.setattr(smart_lights, "get_smart_lights", lambda: SimpleNamespace(lights=lambda: lights))
+    conn = chat_connector(actions=[create_action(A.SET_LIGHTS, "l", "n", lights=["b", "gone"])])
+
+    async def check(user, ed):
+        cfg = ed.state.actions[0]["config"]
+        pills = {next(c.text for c in p.descendants() if isinstance(c, ui.label)): p for p in within(ed, cls="ce-pill")}
+        assert [k for k, p in pills.items() if "is-on" in p._classes] == ["Shelf", "Removed"]
+        fire(pills["Removed"])
+        fire(pills["Desk"])
+        assert cfg["lights"] == ["a", "b"] and "is-on" in pills["Desk"]._classes
+        assert pills["Removed"]._props["aria-pressed"] == "false"
 
     editor(env, check, "c1", [conn])

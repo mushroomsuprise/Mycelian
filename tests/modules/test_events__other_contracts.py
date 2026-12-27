@@ -55,7 +55,9 @@ def test_game_tracker_contract(capture):
     settings.send_events = True
     dispatch.dispatch([event], settings)
     check_contract("other", "game_tracker_unlock", capture.calls,
-                   extra_keys={"chatbot_event": {"source", "timestamp"}})
+                   extra_keys={"chatbot_event": {"source", "timestamp", "unlock_hardcore", "unlock_points"},
+                               "connector": {"unlock_hardcore", "unlock_points"},
+                               "socket:game_tracker_event": {"unlock_hardcore", "unlock_points"}})
 
 
 def test_emit_event_contract(capture):

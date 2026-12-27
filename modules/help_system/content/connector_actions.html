@@ -119,6 +119,7 @@
           <div class="hm-cxe-popt"><b>Giveaway</b><span>Start a giveaway, close entries or draw winners</span></div>
           <div class="hm-cxe-popt"><b>Viewer queue</b><span>Pick the next viewer, open or close the queue, or add someone</span></div>
           <div class="hm-cxe-popt"><b>Q&amp;A</b><span>Show the next question, hide it, or add a question</span></div>
+          <div class="hm-cxe-popt"><b>Stream bingo</b><span>Start or end a bingo round, or tick a square</span></div>
           <div class="hm-cxe-popt"><b>Mini-games</b><span>Start, skip ahead in, or stop a chat mini-game</span></div>
           <div class="hm-cxe-popt"><b>Song requests</b><span>Request a song, skip the playing one, or clear the queue</span></div>
         </div>
@@ -133,6 +134,13 @@
           <div class="hm-cxe-popt"><b>Press keys / click</b><span>Simulate keyboard or mouse input</span></div>
           <div class="hm-cxe-popt"><b>Change volume</b><span>Set, mute or change a device or app volume</span></div>
           <div class="hm-cxe-popt"><b>Control Spotify</b><span>Play, pause, skip, volume or queue a song</span></div>
+        </div>
+      </div>
+      <div class="hm-cxe-pgroup">
+        <div class="hm-cxe-pgrouphead"><span class="hx-mi">lightbulb</span>Lights &amp; avatar</div>
+        <div class="hm-cxe-pgrid">
+          <div class="hm-cxe-popt"><b>Set lights</b><span>Color, flash or switch your Hue, Govee and WLED lights</span></div>
+          <div class="hm-cxe-popt"><b>VTube Studio</b><span>Press a hotkey, switch an expression or throw an item at your model</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -179,6 +187,7 @@
     <button data-tab="chatbot">Chatbot features</button>
     <button data-tab="obs">OBS</button>
     <button data-tab="input">Input &amp; audio</button>
+    <button data-tab="lights">Lights &amp; avatar</button>
     <button data-tab="system">Files &amp; web</button>
     <button data-tab="game">Games</button>
     <button data-tab="logic">Logic &amp; variables</button>
@@ -208,6 +217,7 @@
     <tr><td><strong>Add stream marker</strong></td><td><strong>Description</strong> {{icon:data_object}}</td><td>Only while live. Outputs <code>{actionN.marker_time}</code>.</td></tr>
     <tr><td><strong>Change stream title</strong></td><td><strong>New title</strong> {{icon:data_object}}</td><td>Up to 140 characters. Outputs <code>{actionN.new_title}</code>.</td></tr>
     <tr><td><strong>Change category</strong></td><td><strong>Category</strong> {{icon:data_object}}</td><td>Uses the closest Twitch category match. Outputs <code>{actionN.new_game}</code>.</td></tr>
+    <tr><td><strong>Apply a stream preset</strong></td><td><strong>Preset</strong></td><td>Sets the title, category and tags of a <a href="help:stream_profiles">stream preset</a>. The preset's title can use the connector's variables. Outputs <code>{actionN.new_title}</code>, <code>{actionN.new_game}</code>, <code>{actionN.new_tags}</code> and <code>{actionN.preset}</code>.</td></tr>
     <tr><td><strong>Snooze next ad</strong></td><td>—</td><td>Pushes the next scheduled ad back 5 minutes. Outputs <code>{actionN.snooze_count}</code> (snoozes left).</td></tr>
     <tr><td><strong>Time out a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Seconds</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}}</td><td>Viewer is a name, @name or user ID (default <code>{username}</code>; Mycelian then uses the viewer's Twitch ID, so display names in other alphabets work). Seconds: 1 to 1209600 (14 days). Outputs <code>{actionN.target_user}</code> and <code>{actionN.target_user_id}</code>.</td></tr>
     <tr><td><strong>Ban a viewer</strong> / <strong>Unban a viewer</strong></td><td><strong>Viewer</strong> {{icon:data_object}}, <strong>Reason</strong> {{icon:data_object}} (ban only)</td><td>Unban also lifts a timeout. You can't ban yourself. Same outputs as above. For automatic filters, see <a href="help:chatbot_moderation">Chat moderation</a>.</td></tr>
@@ -236,6 +246,7 @@
     <tr><td><strong>Control an overlay</strong></td><td><strong>Overlay</strong>, then <strong>Do</strong>, then any settings that overlay action defines</td><td>Runs an action built into an overlay template, such as updating a counter. The lists come from your installed templates. See <a href="help:templates_intro">Template System Overview</a>.</td></tr>
     <tr><td><strong>Send overlay event</strong></td><td><strong>Event name</strong> (e.g. <code>custom_event</code>); <strong>Event data (JSON)</strong> {{icon:data_object}}</td><td>Advanced. Sends a custom event to your overlays over the local WebSocket, with <code>trigger_id</code> and <code>triggered_at</code> added. See <a href="help:template_websocket">WebSocket Events</a>.</td></tr>
     <tr><td><strong>Alert controls</strong></td><td><strong>Do</strong>: Pause alerts, Resume alerts, Pause / resume, Skip the current alert, Clear the alert queue, Mute alert sounds, Unmute alert sounds, Mute / unmute, Refresh overlays</td><td>The same controls as the tray menu. Skipping when nothing is playing does nothing. Outputs <code>{actionN.result}</code>, <code>{actionN.paused}</code> and <code>{actionN.muted}</code>.</td></tr>
+    <tr><td><strong>Play a sound</strong></td><td><strong>What to do</strong>, <strong>Sound</strong></td><td>Plays a pad of your <a href="help:soundboard">soundboard</a> through the alerts overlay, or stops all soundboard sounds.</td></tr>
     <tr><td><strong>Clear banner</strong></td><td>—</td><td>Takes down the banner on the chat overlay, including one set to keep showing.</td></tr>
     </tbody>
     </table></div>
@@ -248,6 +259,7 @@
     <tr><td><strong>Giveaway</strong></td><td><strong>Do</strong>: Start (open entries), Close entries, Draw winners, Announce the winners again, Clear the giveaway; <strong>Entry keyword (optional)</strong> {{icon:data_object}} when starting</td><td>Works like <a href="help:chatbot_giveaways">Chatbot → Giveaways</a>. An empty keyword keeps the one set there. Draw winners leaves <code>{actionN.winner}</code> and <code>{actionN.winners}</code>.</td></tr>
     <tr><td><strong>Viewer queue</strong></td><td><strong>Do</strong>: Pick the next viewer, Pick a random viewer, Open the queue, Close the queue, Open / close, Empty the queue, Clear who's playing, Add a viewer, Remove a viewer; <strong>Viewer</strong> {{icon:data_object}} and <strong>Note (optional)</strong> {{icon:data_object}} when adding</td><td>Works like <a href="help:chatbot_queue">Chatbot → Queue</a>, and says why when the queue is full or closed. Picking leaves <code>{actionN.viewer}</code> (and <code>{actionN.picked}</code> for several).</td></tr>
     <tr><td><strong>Q&amp;A</strong></td><td><strong>Do</strong>: Show the next question, Hide the question, Approve the next question, Clear waiting questions, Add a question; <strong>Asked by</strong> and <strong>Question</strong> {{icon:data_object}} when adding</td><td>Works like <a href="help:chatbot_qa">Chatbot → Q&amp;A</a>. Showing leaves <code>{actionN.question}</code> and <code>{actionN.asker}</code>.</td></tr>
+    <tr><td><strong>Stream bingo</strong></td><td><strong>Do</strong>: Tick a square, Untick a square, Start a round, End the round; <strong>Square</strong>: its number or exact text</td><td>See <a href="help:bingo">Stream bingo</a>. Nothing happens when the running board doesn't have that square.</td></tr>
     <tr><td><strong>Mini-games</strong></td><td><strong>Do</strong>: Start a game, Skip to the next part, Stop the game; <strong>Game</strong>: Trivia, Marble race, Bits race, Plinko</td><td>See <a href="help:chatbot_games">Chatbot → Mini-games</a>. Outputs <code>{actionN.game}</code>.</td></tr>
     <tr><td><strong>Song requests</strong></td><td><strong>Do</strong>: Request a song, Skip the playing song, Clear waiting songs; <strong>Requested by</strong> and <strong>Song</strong> {{icon:data_object}} when requesting</td><td>Needs Spotify Premium. Your song request rules (length, explicit songs, blocklist, cooldown) still apply. Requesting leaves <code>{actionN.title}</code>, <code>{actionN.artist}</code> and <code>{actionN.url}</code>. See <a href="help:chatbot_songs">Song requests</a>.</td></tr>
     </tbody>
@@ -294,11 +306,21 @@
     <p>Key presses go to whichever window has focus, so a game can receive them. <strong>Change volume</strong> has <strong>Undo after</strong>: 0 keeps the change; more than 0 restores the old volume after that many seconds (a second run while it's waiting adds its time to the same countdown). On macOS a microphone's level is its input volume, so Mute sets it to 0 and Unmute puts the old level back, and only the current output device can be changed; pick it as your Mac's output first. See <a href="help:troubleshooting_audio">Audio Troubleshooting</a> if nothing changes.</p>
   </div>
 
+  <div class="hx-tab-panel" data-panel="lights">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Set lights</strong></td><td><strong>Lights</strong> (none picked: all); <strong>Do</strong>: Set a color, Flash, Turn on, Turn off; <strong>Color</strong> {{icon:data_object}}; <strong>Brightness</strong>; <strong>Flashes</strong>; <strong>Go back after</strong> (seconds, 0 stays)</td><td>Add your lights first: <a href="help:smart_lights">Smart lights</a>. The color can be a name, a code or <em>random</em>. Outputs <code>{actionN.color}</code>.</td></tr>
+    <tr><td><strong>VTube Studio</strong></td><td><strong>Do</strong>: Press a hotkey, Switch an expression (On, Off or the other way, <strong>Off again after</strong>), Throw an item (<strong>Item</strong>, <strong>How many</strong> {{icon:data_object}}, <strong>From</strong>, <strong>Size</strong>, <strong>Aim</strong>)</td><td>Connect it first: <a href="help:vtube_studio">VTube Studio</a>. Outputs <code>{actionN.hotkey}</code>, <code>{actionN.on}</code> (yes or no) or <code>{actionN.thrown}</code>.</td></tr>
+    </tbody>
+    </table></div>
+  </div>
+
   <div class="hx-tab-panel" data-panel="system">
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
     <tbody>
-    <tr><td><strong>Web request</strong></td><td><strong>Method</strong>: GET, POST, PUT, PATCH, DELETE; <strong>URL</strong> {{icon:data_object}}; <strong>Headers (JSON)</strong> {{icon:data_object}}; <strong>Body</strong> {{icon:data_object}} (not for GET); <strong>Give up after</strong> (seconds, default 15)</td><td>Calls a URL, for example a webhook or a smart light. The URL must start with <code>http://</code> or <code>https://</code>; variables in it are made URL-safe, so a message with <code>&amp;</code> or <code>#</code> can't break it. A body that is JSON is sent as JSON; anything else as plain text. A reply code under 400 counts as success.</td></tr>
+    <tr><td><strong>Web request</strong></td><td><strong>Method</strong>: GET, POST, PUT, PATCH, DELETE; <strong>URL</strong> {{icon:data_object}}; <strong>Headers (JSON)</strong> {{icon:data_object}}; <strong>Body</strong> {{icon:data_object}} (not for GET); <strong>Give up after</strong> (seconds, default 15)</td><td>Calls a URL, for example a webhook or a home automation hub. The URL must start with <code>http://</code> or <code>https://</code>; variables in it are made URL-safe, so a message with <code>&amp;</code> or <code>#</code> can't break it. A body that is JSON is sent as JSON; anything else as plain text. A reply code under 400 counts as success.</td></tr>
     <tr><td><strong>Write to a file</strong></td><td><strong>File</strong> {{icon:data_object}} (e.g. <code>logs/events.txt</code>); <strong>Text</strong> {{icon:data_object}}; <strong>Add to the end instead of replacing</strong> (on by default)</td><td>A relative path is inside the Mycelian folder. Missing folders are created. No line break is added, so press <kbd>Enter</kbd> at the end of <strong>Text</strong> when adding to the end.</td></tr>
     <tr><td><strong>Run a command</strong></td><td><strong>Command</strong> {{icon:data_object}}; <strong>Run in folder</strong>; <strong>Stop after</strong> (seconds, default 30)</td><td>Runs the command in your system shell. The editor warns: <em>Runs programs on your computer. Only use commands you trust.</em> Variables are inserted as safe, quoted text, so viewers can't sneak in extra commands. An empty <strong>Run in folder</strong> or a relative one is inside the Mycelian folder. <strong>Stop after</strong> can be up to an hour.</td></tr>
     </tbody>
@@ -314,7 +336,7 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Action</th><th>Settings</th><th>Notes</th></tr></thead>
     <tbody>
-    <tr><td><strong>Look up game progress</strong></td><td><strong>Game</strong> {{icon:data_object}} (empty: the most recently played game), <strong>Platform</strong>: Any, PlayStation, Steam</td><td>Reads a tracked game's completion so later actions can use it, e.g. <code>{actionN.title}</code>, <code>{actionN.platform}</code>, <code>{actionN.progress}</code> and <code>{actionN.earned}</code>.</td></tr>
+    <tr><td><strong>Look up game progress</strong></td><td><strong>Game</strong> {{icon:data_object}} (empty: the most recently played game), <strong>Platform</strong>: Any, PlayStation, Steam, RetroAchievements</td><td>Reads a tracked game's completion so later actions can use it, e.g. <code>{actionN.title}</code>, <code>{actionN.platform}</code>, <code>{actionN.progress}</code> and <code>{actionN.earned}</code>.</td></tr>
     <tr><td><strong>Update game goal</strong></td><td><strong>Game</strong> {{icon:data_object}}, <strong>Platform</strong>, <strong>Goal</strong> {{icon:data_object}}, <strong>Change</strong>: Count up, Count down, Set the count to, Mark done, Reset to 0; amount</td><td>Changes a manual goal from the <a href="help:games_tracker">Games Tracker</a>, for example a death counter goal from a <code>!death</code> command. Leaves <code>{actionN.goal_name}</code>, <code>{actionN.goal_current}</code> and <code>{actionN.goal_target}</code>.</td></tr>
     </tbody>
     </table></div>
@@ -331,6 +353,7 @@
     <tr><td><strong>Change a counter</strong></td><td>Name, Change (Count up, Count down, Reset to 0), By {{icon:data_object}}</td><td>A counter that isn't a number yet starts at 0. <strong>By</strong> must be a number. Leaves <code>{actionN.name}</code> and <code>{actionN.value}</code> (the new value)</td></tr>
     <tr><td><strong>Delete a variable</strong></td><td>Name</td><td>Removes a saved <code>{global.name}</code>. Deleting one that doesn't exist does nothing. Leaves <code>{actionN.deleted}</code> (yes/no)</td></tr>
     <tr><td><strong>Run another connector</strong></td><td>Connector, Only when its own conditions pass, Run it even when it's off</td><td>Runs the other connector's actions straight away with this event's variables, skipping its trigger. It runs alongside this one, so this connector doesn't wait for it. It can't run itself, and up to 3 connectors can run each other in a row. The other connector gets <code>{chained_from}</code> (this connector's name)</td></tr>
+    <tr><td><strong>Switch the stream profile</strong></td><td>Profile</td><td>Switches to a <a href="help:stream_profiles">stream profile</a>, or back to Default. A connector the profile turns off can't switch back. Leaves <code>{actionN.profile}</code></td></tr>
     <tr><td><strong>Turn a connector on or off</strong></td><td>Connector, Turn it: On, Off, The other way (on ↔ off)</td><td>A connector can turn itself off, for example to run only once. Leaves <code>{actionN.enabled}</code> (yes/no)</td></tr>
     </tbody>
     </table></div>

@@ -1,0 +1,23 @@
+<p>The <strong>event simulator</strong> plays pretend raids, subs, bits, hype trains and chat, so you can see how your alerts and overlays look together before you stream. Open it with the {{icon:science}} button at the right end of the <strong>Alerts</strong> tabs, or search for <strong>Simulate stream events</strong> with <kbd>Ctrl+K</kbd> (<kbd>Cmd+K</kbd> on Mac).</p>
+
+<h2>Play a script</h2>
+<ol>
+<li>Pick a <strong>Speed</strong>. It changes the time between events. Alerts always play at their own length.</li>
+<li>Click <strong>Play</strong> next to a script.</li>
+<li><strong>Stop</strong> ends it early and removes the pretend alerts that are still waiting.</li>
+</ol>
+<p>If an event has no alert set up, or your alert rules skip it, the window tells you which one and why. Overlays still get the event.</p>
+
+<h2>Make your own</h2>
+<p>Click <strong>New script</strong>, or copy one of the examples. A script can have up to 50 events. Each has a kind, an amount, a name, a message where it fits, and the seconds until the next one. Leave the name empty for a made-up one.</p>
+
+<h2>What stays untouched</h2>
+<ul>
+<li>Statistics, the activity feed, your real chat, the chatbot and connectors don't get these events.</li>
+<li>Goals, counters and other overlays that keep a score react, but nothing they save is kept. When the script ends, overlays reload and show your real numbers again.</li>
+<li>If an overlay can't reload by itself, Mycelian tells you. Refresh that source in OBS; until you do, it can't save anything.</li>
+</ul>
+<p>A real event that comes in while a script runs still counts in your statistics, but an overlay that keeps its own score can miss it.</p>
+
+<h2>Not while you're live</h2>
+<p>The simulator doesn't start while you're live or while OBS is streaming, and it stops by itself if you go live, because viewers would see the pretend events. Overlays on a recording do show them.</p>

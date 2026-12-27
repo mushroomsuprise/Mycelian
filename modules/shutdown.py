@@ -258,15 +258,58 @@ def _stop_heart_rate() -> None:
     stop_heart_rate_service(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
 
 
+def _stop_livesplit() -> None:
+    from .livesplit_service import stop_livesplit_service
+
+    stop_livesplit_service(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
+
+
+def _stop_vtube_studio() -> None:
+    from .vtube_studio_service import stop_vtube_studio_service
+
+    stop_vtube_studio_service(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
+
+
+def _stop_smart_lights() -> None:
+    from .smart_lights import stop_smart_lights
+
+    stop_smart_lights(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
+
+
 def _stop_archipelago() -> None:
     from .archipelago_service import stop_archipelago_service
 
     stop_archipelago_service(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
 
 
-def _stop_spotify() -> None:
-    from . import spotify
+def _stop_event_simulator() -> None:
+    from .event_simulator import stop_simulator
 
+    stop_simulator()
+
+
+def _stop_stream_sessions() -> None:
+    from .stream_sessions import stop_stream_sessions
+
+    stop_stream_sessions()
+
+
+def _stop_backup() -> None:
+    from .backup import stop_backup_service
+
+    stop_backup_service()
+
+
+def _stop_system_media() -> None:
+    from .system_media import stop_system_media
+
+    stop_system_media(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
+
+
+def _stop_spotify() -> None:
+    from . import audio_ducking, spotify
+
+    audio_ducking.get_audio_ducker().close()
     spotify.stop_spotify_service(join_timeout=_SHUTDOWN_JOIN_TIMEOUT)
 
 
@@ -1016,6 +1059,7 @@ def shutdown_application(*, reason: str, force: bool = False) -> None:
         _run_step("pywebview", _close_native_window, timeout=5.0)
         _run_step("pause_alerts", _pause_alerts_and_activity_feed, timeout=2.0)
         _run_step("connection_monitor", _stop_connection_monitor, timeout=3.0)
+        _run_step("event_simulator", _stop_event_simulator, timeout=3.0)  # needs the web engine
         # Stops web engine, game hooks, alert threads (no separate web_engine step).
         _run_step("alert_processor", _stop_alert_processor, timeout=6.0)
         _run_step("connectors", _stop_connector_system, timeout=4.0)
@@ -1024,7 +1068,13 @@ def shutdown_application(*, reason: str, force: bool = False) -> None:
             [
                 ("youtube", _stop_youtube),
                 ("spotify", _stop_spotify),
+                ("system_media", _stop_system_media),
+                ("backup", _stop_backup),
+                ("stream_sessions", _stop_stream_sessions),
                 ("heart_rate", _stop_heart_rate),
+                ("livesplit", _stop_livesplit),
+                ("vtube_studio", _stop_vtube_studio),
+                ("smart_lights", _stop_smart_lights),
                 ("archipelago", _stop_archipelago),
                 ("kick", _stop_kick),
                 ("discord", _stop_discord),

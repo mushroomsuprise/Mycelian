@@ -322,7 +322,7 @@ class PhoneRemote:
     def run_action(action_id: str) -> Tuple[bool, str]:
         from . import quick_actions
 
-        if action_id not in quick_actions.BY_ID:
+        if quick_actions.find(action_id) is None:
             return False, "Unknown action"
         return quick_actions.run(action_id)
 

@@ -165,6 +165,7 @@ class OverlaySyncMixin:
         client = {
             "route": route,
             "obs": _is_obs_user_agent(user_agent) and not info.get("embed"),
+            "embed": bool(info.get("embed")),
             "html": str(info.get("html") or ""),
             "config": str(info.get("config") or ""),
         }
@@ -185,6 +186,24 @@ class OverlaySyncMixin:
         state = self._overlay_sync()
         with state.lock:
             state.clients.pop(str(sid), None)
+
+    def open_overlay_pages(self) -> Dict[str, Dict[str, Any]]:
+        """``sid -> {route, embed, reloads}`` for every overlay page open now.
+
+        ``reloads``: the page reloads itself when asked. Previews inside the app don't.
+        """
+        state = self._overlay_sync()
+        with state.lock:
+            return {
+                sid: {"route": c["route"], "embed": c["embed"], "reloads": bool(c["html"]) and not c["embed"]}
+                for sid, c in state.clients.items()
+            }
+
+    def reload_overlay_pages(self, reason: str) -> None:
+        """Reload every open overlay page once per *reason* (each page waits for a playing alert)."""
+        for sid, page in self.open_overlay_pages().items():
+            if page["reloads"]:
+                self.safe_emit("overlay_reload", {"rev": reason}, to=sid)
 
     def _reset_overlay_clients(self) -> None:
         state = self._overlay_sync()

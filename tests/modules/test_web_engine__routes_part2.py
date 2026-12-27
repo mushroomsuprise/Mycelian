@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 import types
 from pathlib import Path
 from types import SimpleNamespace
@@ -129,6 +130,21 @@ def db(engine, monkeypatch):
 def test_write_data(engine, sio, db, event, kind):
     assert call(sio, event, {"path": "a/b", "data": {"x": 1}}) is True
     assert db == [(kind, "a/b", {"x": 1}), ("broadcast", "a/b", {"x": 1})]
+
+
+@pytest.mark.parametrize("event", ["set_data", "update_data"])
+def test_saves_are_dropped_while_events_are_simulated(engine, sio, db, monkeypatch, event):
+    from modules import event_simulator
+
+    s = event_simulator.Simulator()
+    monkeypatch.setattr(event_simulator, "ignores_save", s.ignores_save)
+    monkeypatch.setattr(event_simulator, "page_gone", s.page_gone)
+    s._ignoring = True
+    assert call(sio, event, {"path": "a/b", "data": 1}) is True and db == []
+    s._ignoring = False
+    assert call(sio, event, {"path": "a/b", "data": 1}) is True and db == []  # held until it reloads
+    sio.disconnect()
+    assert s._held == set()
 
 
 @pytest.mark.parametrize("event", ["set_data", "update_data"])
@@ -943,6 +959,56 @@ def test_qa_request_state_and_controls(engine, sio, monkeypatch):
     monkeypatch.setattr(qa_queue, "get_qa_queue", _boom)
     assert call(sio, "qa_request_state") == {}
     assert call(sio, "qa_control", {"op": "next"}) == {"ok": False, "reason": "error"}
+
+
+def test_speedrun_state_for_a_new_overlay(engine, sio, monkeypatch):
+    from modules import livesplit_service
+
+    monkeypatch.setattr(livesplit_service, "get_livesplit_service", lambda: types.SimpleNamespace(state=lambda: {"phase": "Running"}))
+    call(sio, "livesplit_request_state", {})
+    flush(engine)
+    assert received(sio, "livesplit_state") == [{"phase": "Running"}]
+
+
+def test_bingo_state_for_a_new_overlay(engine, sio, monkeypatch):
+    from modules import bingo
+
+    monkeypatch.setattr(bingo, "get_bingo", lambda: SimpleNamespace(state=lambda: {"state": "open"}))
+    call(sio, "bingo_request_state", {})
+    flush(engine)
+    assert received(sio, "bingo_state") == [{"state": "open"}]
+
+
+def test_twitch_schedule_and_clips_go_to_the_overlay_that_asked(engine, sio, sio2, monkeypatch):
+    from modules import alert_images, twitch_overlay_data as tod
+
+    monkeypatch.setattr(alert_images, "viewer_pictures", lambda platform, names: {names[0]: f"https://{platform}"})
+    monkeypatch.setattr(tod, "schedule", lambda: {"ok": True, "segments": []})
+    monkeypatch.setattr(tod, "clips", lambda options: {"ok": True, "clips": [options["order"]]})
+    monkeypatch.setattr(tod, "video_url", lambda clip: f"https://v/{clip}")
+    for event, data, answer, wanted in (
+        ("stream_schedule_request", None, "stream_schedule_update", {"ok": True, "segments": [], "request_id": ""}),
+        ("clip_list_request", {"order": "new", "request_id": "r1"}, "clip_list", {"ok": True, "clips": ["new"], "request_id": "r1"}),
+        ("clip_video_request", {"clip_id": "C", "request_id": "r2"}, "clip_video", {"url": "https://v/C", "request_id": "r2"}),
+        ("viewer_pictures_request", {"platform": "Kick", "names": ["ann"]}, "viewer_pictures",
+         {"platform": "kick", "pictures": {"ann": "https://kick"}, "request_id": ""}),
+    ):
+        call(sio, event, data)
+        for thread in [t for t in threading.enumerate() if t.name == "OverlayTwitchData"]:
+            thread.join(5)
+        flush(engine)
+        assert received(sio, answer) == [wanted]
+    assert sio2.get_received() == []
+
+
+def test_now_playing_art(engine, monkeypatch):
+    from modules import system_media
+
+    monkeypatch.setattr(system_media, "get_system_media", lambda: SimpleNamespace(art=lambda key: b"jpg" if key == "k1" else b""))
+    client = engine.app.test_client()
+    found = client.get("/now-playing-art/k1")
+    assert (found.status_code, found.data, found.headers["Content-Type"]) == (200, b"jpg", "image/jpeg")
+    assert client.get("/now-playing-art/old").status_code == 404
 
 
 def test_minigame_request_state_and_controls(engine, sio, monkeypatch):

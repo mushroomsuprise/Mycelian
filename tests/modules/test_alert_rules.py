@@ -65,6 +65,7 @@ def test_filter_reasons():
     assert "6-month minimum" in ar.filter_reason(alert(alert_type="resub", resub_month=3), rules)
     assert ar.filter_reason(alert(alert_type="resub", resub_month=6), rules) == ""
     assert ar.filter_reason(alert(amt_cheered=1, is_test=True), rules) == ""
+    assert ar.filter_reason(alert(amt_cheered=1, is_test=True, is_simulation=True), rules)  # the simulator follows the rules
     assert ar.filter_reason(alert(amt_cheered=1, is_replay=True), rules) == ""
     assert ar.filter_reason(alert(alert_type="follow"), rules) == ""
 
@@ -143,3 +144,12 @@ def test_edge_synthesize_caches_and_trims(assets, monkeypatch):
     with pytest.raises(RuntimeError):
         tts_edge.synthesize("silent", "v")
     assert not any(n.endswith(".part") for n in os.listdir(assets / "_tts_cache"))
+
+
+def test_a_type_that_is_off_never_plays_but_tests_do():
+    rules = ar.AlertRules(types={"raid": ar.TypeRules(enabled=False)})
+    raid = SimpleNamespace(alert_type="raid", username="x")
+    assert "turned off" in ar.filter_reason(raid, rules)
+    assert ar.filter_reason(SimpleNamespace(alert_type="bit", username="x"), rules) == ""
+    assert ar.filter_reason(SimpleNamespace(alert_type="raid", username="x", is_test=True), rules) == ""
+    assert ar._from_dict({"types": {"raid": {"priority": 1}}}).for_type("raid").enabled  # saved before this existed

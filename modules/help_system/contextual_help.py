@@ -94,6 +94,9 @@ def navigate_to_settings_subtab(
     main_tab: Optional[str] = None,
 ) -> None:
     """Open Settings and select a sub-tab by name (e.g. \"Game Hooks\", \"Twitch\")."""
+    from ..ui_tab_registry import RENAMED_SETTINGS_TABS
+
+    subtab_label = RENAMED_SETTINGS_TABS.get(subtab_label, subtab_label)
     target_main = main_tab or "Settings"
 
     def go_sub() -> None:
@@ -275,7 +278,13 @@ def get_help_target_for_tab(main_tab: str, sub_tab: Optional[str] = None) -> Opt
             "Streamlabs": "guide_streamlabs",
             "StreamElements": "guide_streamelements",
             "Discord": "guide_discord",
+            "Stream Profiles": "stream_profiles",
+            "Now Playing": "now_playing",
             "Heart Rate": "heart_rate",
+            "VTube Studio": "vtube_studio",
+            "Smart Lights": "smart_lights",
+            "RetroAchievements": "retroachievements",
+            "LiveSplit": "livesplit",
             "Archipelago": "archipelago",
             "Kick": "integrations_kick",
             "OBS": "obs_websocket",

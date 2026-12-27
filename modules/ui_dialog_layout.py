@@ -117,9 +117,9 @@ def confirm_dialog(
         if on_cancel:
             on_cancel()
 
-    def do_confirm() -> None:
+    def do_confirm() -> Any:
         dialog.close()
-        on_confirm()
+        return on_confirm()  # NiceGUI awaits it when it is async
 
     with dialog, ui.card().classes(f"{dialog_width(size)} p-4 gap-2"):
         ui.label(title).classes("text-lg font-semibold")

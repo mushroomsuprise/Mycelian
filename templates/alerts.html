@@ -1569,6 +1569,40 @@
             location.reload(true);
         });
 
+        // Soundboard: plays beside alerts, with its own volume (alert mute and skip don't touch it)
+        var soundboardClips = [];
+        var SOUNDBOARD_MAX = 12;
+
+        function dropSoundboardClip(clip) {
+            var at = soundboardClips.indexOf(clip);
+            if (at !== -1) { soundboardClips.splice(at, 1); }
+            clip.onended = clip.onerror = null;
+            clip.pause();
+            clip.removeAttribute('src');
+            clip.load();
+        }
+
+        socket.on('soundboard_play', function (data) {
+            if (!data || typeof data.url !== 'string' || data.url.indexOf('/assets/') !== 0) { return; }
+            while (soundboardClips.length >= SOUNDBOARD_MAX) { dropSoundboardClip(soundboardClips[0]); }
+            var clip = new Audio(data.url);
+            var volume = Number(data.volume);
+            clip.volume = isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
+            clip.onended = clip.onerror = function () { dropSoundboardClip(clip); };
+            soundboardClips.push(clip);
+            var started = clip.play();
+            if (started && started.catch) {
+                started.catch(function (error) {
+                    console.warn('Soundboard sound did not play:', error);
+                    if (soundboardClips.indexOf(clip) !== -1) { dropSoundboardClip(clip); }
+                });
+            }
+        });
+
+        socket.on('soundboard_stop', function () {
+            soundboardClips.slice().forEach(dropSoundboardClip);
+        });
+
         // Connector action event listeners
         socket.on('alerts_play_alert', function (data) {
             console.log('Connector action: play alert', data);

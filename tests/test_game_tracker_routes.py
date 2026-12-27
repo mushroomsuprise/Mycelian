@@ -104,7 +104,7 @@ def test_list_games_filters_sorts_and_hides(client, tracker):
 def test_summary_and_status(client, tracker):
     body = client.get("/api/game-tracker/summary").get_json()
     assert body["summary"]["games"] == 2
-    assert set(body["status"]) == {"psn", "steam"}
+    assert set(body["status"]) == {"psn", "steam", "retro"}
 
 
 def test_game_detail_and_unknowns(client, tracker):

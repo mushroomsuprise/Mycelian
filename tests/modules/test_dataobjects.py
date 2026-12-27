@@ -503,7 +503,9 @@ class TestImmediateSetters:
 
     def test_set_psn_settings(self, sm, db):
         assert sm.set_psn_settings_data({"npsso_code": "n", "x": 1})
-        assert db.writes[-1] == ("PSNSettings", {"npsso_code": "n", "psn_username": ""})
+        path, stored = db.writes[-1]
+        assert path == "PSNSettings" and dec(stored.pop("npsso_code")) == "n" and stored == {"psn_username": ""}
+        assert sm.get_psn_settings_data().npsso_code == "n"
 
     def test_set_database_settings(self, sm, db):
         assert sm.set_database_settings({"database_type": "mongodb", "x": 1})
@@ -816,7 +818,7 @@ class TestSaveChanges:
         d = db.data
         assert dec(d["TwitchData"]["client_id"]) == "cid" and dec(d["TwitchData"]["refresh_token"]) == "rt"
         assert d["AppSettings"]["current_theme"] == "light"
-        assert d["PSNSettings"]["npsso_code"] == "n"
+        assert d["PSNSettings"]["npsso_code"] != "n" and dec(d["PSNSettings"]["npsso_code"]) == "n"
         assert dec(d["SpotifyData"]["access_token"]) == "sa" and dec(d["SpotifyData"]["client_secret"]) == "ss"
         assert dec(d["YouTubeData"]["api_key"]) == "yk" and dec(d["YouTubeData"]["oauth_client_secret"]) == "yos"
         assert d["YouTubeData"]["access_token"] == ""
@@ -1109,3 +1111,15 @@ class TestClearFields:
     def test_unknown_blob(self, sm):
         with pytest.raises(ValueError):
             sm.clear_fields("nope", {"x": ""})
+
+
+def test_a_plain_psn_code_from_an_older_version_is_encrypted_at_the_next_save(db, notes):
+    db.data["PSNSettings"] = {"npsso_code": "plain", "psn_username": "mika"}
+    m = do.StateManager()
+    m.initialize()
+    assert m.get_psn_settings_data().npsso_code == "plain" and m.save_changes()
+    assert dec(db.data["PSNSettings"]["npsso_code"]) == "plain"
+    db.writes.clear()
+    m = do.StateManager()
+    m.initialize()
+    assert m.get_psn_settings_data().npsso_code == "plain" and not m.has_changes()

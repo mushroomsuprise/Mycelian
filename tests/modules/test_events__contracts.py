@@ -197,7 +197,7 @@ YOUTUBE_SCENARIOS = {
 @pytest.mark.parametrize("scenario", sorted(YOUTUBE_SCENARIOS))
 def test_youtube_contract(youtube, capture, scenario):
     youtube._route_live_chat_message(YOUTUBE_SCENARIOS[scenario])
-    check_contract("youtube", scenario, capture.calls)
+    check_contract("youtube", scenario, capture.calls, extra_keys={"new-message": {"avatar"}})
 
 
 @pytest.mark.parametrize("scenario", ["sponsor", "milestone_12", "gift", "superchat"])

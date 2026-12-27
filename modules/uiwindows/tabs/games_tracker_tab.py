@@ -1,6 +1,6 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Games Tracker main tab page (PSN and Steam libraries, trophy/achievement progress, export image)."""
+"""Games Tracker main tab page (PSN, Steam and RetroAchievements libraries, trophy/achievement progress, export image)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from ...game_tracker import covers
 from ...game_tracker import goals as goal_kinds
 from ...game_tracker.goals import GameGoal
 from ...game_tracker.speedrun import TIMING_LABELS, speedruns_public
-from ...game_tracker.models import PSN, STEAM, GameEvent, TrackedGame, TrackerSettings, grade_counts
+from ...game_tracker.models import PLATFORM_LABELS, PLATFORMS, PSN, STEAM, GameEvent, TrackedGame, TrackerSettings, grade_counts, platform_name
 from ...game_tracker.service import get_service
 from ...notification_engine import nav_actions_settings, notify
 from ...ui_buttons import outline_button, primary_button
@@ -224,7 +224,9 @@ SORT_OPTIONS = {"recent": "Recently played", "progress": "Most complete", "least
 BACKLOG_STATUS_OPTIONS = {"all": "All goals", "active": "Goals open", "complete": "Goals complete"}
 BACKLOG_SORT_OPTIONS = {"closest": "Closest to done", "least": "Least progress", "recent": "Recently played", "name": "Name A–Z",
                         "most_goals": "Most goals", "newest": "Newest goal"}
-PLATFORM_FILTERS = (("all", "All"), (PSN, "PlayStation"), (STEAM, "Steam"))
+PLATFORM_FILTERS = (("all", "All"), *((p, PLATFORM_LABELS[p]) for p in PLATFORMS))
+_PLATFORM_SEGMENTS = [(key, label, "") for key, label in PLATFORM_FILTERS]
+_SHORT_NAMES = {PSN: "PSN"}  # where space is tight
 CARD_GOAL_ROWS = 3
 CARD_SPEEDRUN_ROWS = 2
 GOAL_TYPE_OPTIONS = {
@@ -407,7 +409,7 @@ def cover_html(game: TrackedGame, *, large: bool = False) -> str:
     # The art scales down to fit (never stretched or cropped); a blurred copy fills the rest of the tile.
     img = (f'<span class="gtr-cover-art"><img class="bg" src="{esc(src)}" alt="" onerror="this.parentNode.remove()">'
            f'<img class="fg" src="{esc(src)}" alt=""></span>') if src else ""
-    badge = f'<span class="gtr-pb">{brand_svg("psn" if game.platform == PSN else "steam")}</span>'
+    badge = f'<span class="gtr-pb">{brand_svg(game.platform)}</span>'
     return (
         f'<div class="gtr-cover{" is-lg" if large else ""}" style="background:{cover_tone(game.key)}">'
         f"{esc(initials(game.display_title))}{img}{badge}</div>"
@@ -547,7 +549,7 @@ def card_parts(game: TrackedGame, now: Optional[float] = None, goals: Sequence[G
     """(top HTML, footer HTML, footer detail, card classes) for one game card."""
     done = game.is_complete
     summary = goal_kinds.goals_summary(goals, game) if goals else None
-    chips = f'<span class="itg-os-chip">{esc(game.platform_label or ("Steam" if game.platform == STEAM else "PlayStation"))}</span>'
+    chips = f'<span class="itg-os-chip">{esc(platform_name(game.platform, game.platform_label))}</span>'
     if done:
         chips += f'<span class="itg-pill is-ok gtr-mini">{icon_html("workspace_premium")}{"Platinum" if game.platform == PSN else "Perfect"}</span>'
     if summary and summary["goals_complete"]:
@@ -576,18 +578,18 @@ def card_parts(game: TrackedGame, now: Optional[float] = None, goals: Sequence[G
             line = f"{game.earned_total} / {game.defined_total} achievements" if game.defined_total else "No achievements"
         foot = f'<div class="gtr-grades"><span class="gtr-grade">{icon_html("military_tech")}{esc(line)}</span></div>'
         hours = game.playtime_min / 60
-        detail = f"{hours:.0f} h played" if hours >= 1 else f"{game.playtime_min} min played"
+        detail = f"{hours:.0f} h played" if hours >= 1 else f"{game.playtime_min} min played" if game.platform == STEAM else ""
     cls = "itg-hook gtr-card" + (" is-success" if done else "") + (" is-hidden" if game.hidden else "")
     return {"top": top, "foot": foot, "detail": detail, "cls": cls}
 
 
 def overview_html(summary: Dict[str, Any], deltas: Dict[str, int]) -> str:
     cells = [
-        ("Games", summary.get("games", 0), f"{summary.get('psn_games', 0)} PlayStation · {summary.get('steam_games', 0)} Steam"),
+        ("Games", summary.get("games", 0), _games_split(summary)),
         ("Platinums", summary.get("platinums", 0), _delta(deltas.get("platinum"), "PlayStation")),
-        ("Perfect games", summary.get("perfect", 0), _delta(deltas.get("perfect"), "Steam 100%")),
+        ("Perfect games", summary.get("perfect", 0), _delta(deltas.get("perfect"), "100% games")),
         ("Trophies", summary.get("trophies", 0), _delta(deltas.get("trophies"), "PlayStation")),
-        ("Achievements", summary.get("achievements", 0), _delta(deltas.get("achievements"), "Steam")),
+        ("Achievements", summary.get("achievements", 0), _delta(deltas.get("achievements"), "Steam, RetroAchievements" if summary.get("retro_games") else "Steam")),
         ("Avg completion", f"{summary.get('avg_completion', 0)}%", "Across started games"),
     ]
     body = "".join(
@@ -595,6 +597,14 @@ def overview_html(summary: Dict[str, Any], deltas: Dict[str, int]) -> str:
         for k, v, s in cells
     )
     return f'<div class="itg-meta gtr-meta">{body}</div>'
+
+
+def _games_split(summary: Dict[str, Any]) -> str:
+    """"412 PlayStation · 238 Steam", naming RetroAchievements only once it has games."""
+    parts = [f"{summary.get('psn_games', 0)} PlayStation", f"{summary.get('steam_games', 0)} Steam"]
+    if summary.get("retro_games"):
+        parts.append(f"{summary['retro_games']} Retro")
+    return " · ".join(parts)
 
 
 def _delta(n: Optional[int], fallback: str) -> str:
@@ -613,8 +623,11 @@ def week_deltas(counts: Dict[str, int]) -> Dict[str, int]:
 
 def status_pills(status: Dict[str, Dict[str, Any]], summary: Dict[str, Any]) -> List[tuple]:
     pills = []
-    for platform, label, count_key in ((PSN, "PSN", "psn_games"), (STEAM, "Steam", "steam_games")):
+    for platform in PLATFORMS:
+        label, count_key = _SHORT_NAMES.get(platform, PLATFORM_LABELS[platform]), f"{platform}_games"
         s = status.get(platform) or {}
+        if platform not in (PSN, STEAM) and not s.get("baselined") and s.get("state") in ("idle", "waiting", "off", None):
+            continue  # only worth a pill for people who use it
         if not s.get("enabled", True):
             pills.append(("off", f"{label} off"))
         elif s.get("state") == "syncing":
@@ -792,7 +805,7 @@ class GamesTrackerTab:
             parent_container,
             "games_tracker",
             "Games Tracker",
-            "PlayStation and Steam libraries, trophies and achievements",
+            "PlayStation, Steam and RetroAchievements libraries, trophies and achievements",
             icon="emoji_events",
             help_topic="games_tracker",
             help_tooltip="How the Games Tracker works",
@@ -947,7 +960,7 @@ class GamesTrackerTab:
         parts, pct = [], 0
         for p, s in importing:
             done, total = s.get("done") or 0, s.get("total") or 0
-            label = "PlayStation" if p == PSN else "Steam"
+            label = PLATFORM_LABELS.get(p, p)
             parts.append(f"{label} {done:,} of {total:,} titles" if total else f"{label} starting")
             pct = max(pct, round(done * 100 / total) if total else 0)
         return (
@@ -964,11 +977,12 @@ class GamesTrackerTab:
             ui.html(icon_html("sports_esports"), sanitize=False)
             ui.label("No games yet").classes("t")
             ui.label(
-                "Connect PlayStation Network or Steam and your played games show up here. The first import runs in the background."
+                "Connect PlayStation Network, Steam or RetroAchievements and your played games show up here. The first import runs in the background."
             ).classes("s")
             with ui.row().classes("gap-2 mt-2"):
                 outline_button("Set up PSN", lambda: self._goto("PSN"))
                 outline_button("Set up Steam", lambda: self._goto("Steam"))
+                outline_button("Set up RetroAchievements", lambda: self._goto("RetroAchievements"))
 
     @staticmethod
     def _open_options() -> None:
@@ -1205,12 +1219,12 @@ class GamesTrackerTab:
     def _build_drawer_content(self, g: TrackedGame) -> None:
         psn = g.platform == PSN
         with ui.element("div").classes("gtr-dhead"):
-            ident = g.game_id if psn else f"App {g.game_id}"
+            ident = g.game_id if psn else f"App {g.game_id}" if g.platform == STEAM else f"Game {g.game_id}"
             done = (f'<span class="itg-pill is-ok gtr-mini">{icon_html("workspace_premium")}{"Platinum" if psn else "Perfect"}</span>'
                     if g.is_complete else "")
             ui.html(
                 f'{cover_html(g, large=True)}<div style="flex:1 1 auto;min-width:0"><div class="gtr-dtitle">{esc(g.display_title)}</div>'
-                f'<div class="itg-os"><span class="itg-os-chip">{esc(g.platform_label or "Steam")}</span>'
+                f'<div class="itg-os"><span class="itg-os-chip">{esc(platform_name(g.platform, g.platform_label))}</span>'
                 f'<span class="itg-os-chip" style="font-family:ui-monospace,Menlo,monospace">{esc(ident)}</span>{done}</div>'
                 f'<div class="gtr-sub" style="margin-top:6px">Last played {esc(ago(g.last_played))}</div></div>',
                 sanitize=False,
@@ -1251,7 +1265,7 @@ class GamesTrackerTab:
                     with fields():
                         field("App ID", value=g.game_id, readonly=True)
                         field("Last played", value=ago(g.last_played), readonly=True)
-                    hint("The display title is what overlays, chat and connectors show. Steam IDs come from your library and can't be edited.")
+                    hint("The display title is what overlays, chat and connectors show. The ID comes from your library and can't be edited.")
                 switch_row("Hide from tracker", "Keeps syncing, but leaves the grid and the totals", g.hidden,
                            lambda v: self._edit("hidden", v))
                 ui.html(self._kv_html(g), sanitize=False).classes("w-full")
@@ -1553,7 +1567,7 @@ class GamesTrackerTab:
         if self._drawer_game is not g:
             return
         if items is None:
-            el.props(f'hint="Couldn\'t load the list. Check {"PSN" if g.platform == PSN else "Steam"} is connected."')
+            el.props(f'hint="Couldn\'t load the list. Check {_SHORT_NAMES.get(g.platform, PLATFORM_LABELS[g.platform])} is connected."')
             return
         self._achievements = items
         el.set_options(achievement_options(items))
@@ -1665,8 +1679,10 @@ class GamesTrackerTab:
         else:
             cover = "Not downloaded yet"
         last_sync = (self._status.get(g.platform) or {}).get("last_sync") or 0
-        rows = [("Trophy list name", g.title)] if g.platform == PSN else [("Playtime", f"{g.playtime_min / 60:.1f} h")]
-        rows += [("Platform", g.platform_label or "Steam"), ("Cover art", cover), ("Last synced", ago(last_sync)),
+        rows = [("Trophy list name", g.title)] if g.platform == PSN else []
+        if g.platform == STEAM:
+            rows = [("Playtime", f"{g.playtime_min / 60:.1f} h")]
+        rows += [("Platform", platform_name(g.platform, g.platform_label)), ("Cover art", cover), ("Last synced", ago(last_sync)),
                  ("First seen", time.strftime("%b %d, %Y", time.localtime(g.first_seen)) if g.first_seen else "—")]
         return '<div class="itg-kv" style="margin-top:12px">' + "".join(
             f'<span class="k">{esc(k)}</span><span class="v">{esc(v)}</span>' for k, v in rows) + "</div>"
@@ -1886,7 +1902,7 @@ class GamesTrackerTab:
                 lambda k: self._set_export(rebuild=True, template=k, hidden_sections=[], title=""))
             if not lib:
                 games = [g for g in self._games if not g.hidden] or self._games
-                options = {g.key: f"{g.display_title} · {g.platform_label or 'Steam'}" for g in filter_games(games, sort="recent")}
+                options = {g.key: f"{g.display_title} · {platform_name(g.platform, g.platform_label)}" for g in filter_games(games, sort="recent")}
                 if o.game_key not in options and options:
                     o.game_key = next(iter(options))
                 label("Game")
@@ -1899,7 +1915,7 @@ class GamesTrackerTab:
                      on_change=lambda e: self._set_export(title=e.value or "")).props("outlined dense debounce=400").classes("w-full")
             if lib:
                 label("Platforms")
-                seg([("all", "All", ""), (PSN, "PlayStation", ""), (STEAM, "Steam", "")], o.platform,
+                seg(_PLATFORM_SEGMENTS, o.platform,
                     lambda k: self._set_export(rebuild=True, platform=k))
                 label("Period", "Tiles show what changed in this period next to the totals.")
                 ui.select(dict(ex.PERIODS), value=o.period, on_change=lambda e: self._set_export(period=e.value)).props(
@@ -1953,7 +1969,7 @@ class GamesTrackerTab:
     def _build_spreadsheet_options(self, label, seg) -> None:
         o = self._sheet_opts
         label("Platforms")
-        seg([("all", "All", ""), (PSN, "PlayStation", ""), (STEAM, "Steam", "")], o.platform, lambda k: self._set_sheet(platform=k))
+        seg(_PLATFORM_SEGMENTS, o.platform, lambda k: self._set_sheet(platform=k))
         label("Include")
         switch_row("Hidden games", "Listed with a Hidden column; never counted in the summary", o.include_hidden,
                    lambda v: self._set_sheet(include_hidden=v))

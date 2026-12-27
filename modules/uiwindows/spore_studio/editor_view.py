@@ -203,6 +203,7 @@ def on_editor_host(event: Any) -> None:
     ``ready``: the editor loaded. ``reload``: reload the iframe (the editor has already
     asked about unsaved edits). ``open-external``: open the editor in the default browser.
     ``export-to``: ask for a folder and export the template there (the editor saved first).
+    ``packs``: open the template packs window.
     Each carries the open template and scene, so they stay open.
     """
     args = getattr(event, "args", None)
@@ -229,6 +230,11 @@ def on_editor_host(event: Any) -> None:
     if action == "open-external":
         _open_externally(template=template, scene=scene)
         return
+    if action == "packs":
+        from ..packs_ui import open_packs
+
+        open_packs()
+        return
     if action == "export-to" and template:
         from ..template_bundle_ui import export_template_to
 
@@ -252,6 +258,43 @@ def open_template(name: str) -> None:
         )
 
 
+def refresh_templates() -> None:
+    """Tell an open editor that templates were added elsewhere. What is open in it stays."""
+    state = _live_state.get("current")
+    if isinstance(state, dict) and state.get("ready") and state.get("iframe") is not None:
+        ui.run_javascript(
+            "var f = document.querySelector('.spore-studio-host iframe');"
+            "if (f && f.contentWindow) { f.contentWindow.postMessage("
+            "{source: 'mycelian-host', type: 'spore-templates'}, '*'); }"
+        )
+
+
+def open_guide(guide_id: str) -> None:
+    """Start a "How do I…?" guide in the editor, once it exists.
+
+    An open editor gets a message, so nothing in it is reloaded or lost. Otherwise the
+    guide waits for the editor's next load.
+    """
+    from ...spore_studio.guide_index import GUIDE_IDS
+
+    if guide_id not in GUIDE_IDS:
+        return
+    state = _live_state.get("current")
+    if not isinstance(state, dict):
+        _live_state["pending_guide"] = guide_id
+        return
+    if state.get("ready") and state.get("iframe") is not None:
+        ui.run_javascript(
+            "var f = document.querySelector('.spore-studio-host iframe');"
+            "if (f && f.contentWindow) { f.contentWindow.postMessage("
+            f"{{source: 'mycelian-host', type: 'spore-guide', guide: '{guide_id}'}}, '*'); }}"
+        )
+        return
+    state["pending_guide"] = guide_id
+    if state.get("iframe") is not None:
+        _refresh_iframe(state)
+
+
 def create_spore_studio_tab() -> None:
     """
     Build the Spore Studio tab body.
@@ -264,6 +307,8 @@ def create_spore_studio_tab() -> None:
     state = _state()
     if _live_state.get("pending_template") and not state.get("pending_template"):
         state["pending_template"] = _live_state.pop("pending_template")
+    if _live_state.get("pending_guide"):
+        state["pending_guide"] = _live_state.pop("pending_guide")
     _live_state["current"] = state
 
     with ui.element("div").classes(
@@ -371,6 +416,9 @@ def _refresh_iframe(state: Dict[str, Any]) -> None:
     scene = str(state.pop("pending_scene", "") or "").strip()
     if scene:
         query += "&scene=" + quote(scene)
+    guide = str(state.pop("pending_guide", "") or "").strip()
+    if guide:
+        query += "&guide=" + quote(guide)
     cache_busted = f"{url}?{query}"
     iframe.props(f'src="{cache_busted}"')
     _show_iframe(state)

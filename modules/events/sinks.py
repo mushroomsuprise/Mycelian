@@ -35,6 +35,10 @@ Payload key (= sink name) and what the producer puts there:
     ``{"events": [connector event dict, ...], "fire_when_blocked": bool}``. Each dict is
     the full connector event (``event_type``, ``source``, ``timestamp`` ...).
 
+Two more sinks take no payload of their own and read the ``connector`` one: ``chat_pulse``
+(``modules/chat_pulse.py``) counts chat messages, ``stream_sessions``
+(``modules/stream_sessions.py``) follows live, offline and title events.
+
 ``event_id`` is added to every payload that reaches an overlay, the alert store, the feed
 or a connector, without overwriting a key the producer already set.
 """
@@ -390,6 +394,10 @@ async def _twitch_chatbot_lane() -> None:
 
 
 def install_default_sinks(bus: EventBus) -> None:
-    for sink_cls in DEFAULT_SINKS:
+    from ..bingo import BingoSink
+    from ..chat_pulse import ChatPulseSink
+    from ..stream_sessions import StreamSessionSink
+
+    for sink_cls in (*DEFAULT_SINKS, ChatPulseSink, StreamSessionSink, BingoSink):
         bus.register(sink_cls())
     bus.register_order_hook("twitch", _twitch_chatbot_lane)

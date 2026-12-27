@@ -325,6 +325,16 @@ class TriggerType(Enum):
     QA_QUESTION_SHOWN = "qa_question_shown"
     MINIGAME_STARTED = "minigame_started"
     MINIGAME_FINISHED = "minigame_finished"
+    BINGO_STARTED = "bingo_started"
+    BINGO_SQUARE = "bingo_square"
+    BINGO_WON = "bingo_won"
+    # LiveSplit (modules/livesplit_service.py)
+    SPEEDRUN_STARTED = "speedrun_started"
+    SPEEDRUN_SPLIT = "speedrun_split"
+    SPEEDRUN_GOLD = "speedrun_gold"
+    SPEEDRUN_FINISHED = "speedrun_finished"
+    SPEEDRUN_PB = "speedrun_pb"
+    SPEEDRUN_RESET = "speedrun_reset"
     SONG_REQUEST_ADDED = "song_request_added"
     SONG_REQUEST_SKIPPED = "song_request_skipped"
     CHATBOT_POLL_STARTED = "chatbot_poll_started"
@@ -345,6 +355,9 @@ class TriggerType(Enum):
     OBS_VIRTUALCAM_STATE = "obs_virtualcam_state"
     OBS_STUDIO_MODE = "obs_studio_mode"
     OBS_REPLAY_BUFFER_STATE = "obs_replay_buffer_state"
+    # Chat activity on any platform (modules/chat_pulse.py)
+    CHAT_SPEED_UP = "chat_speed_up"
+    CHAT_COMBO = "chat_combo"
 
     # Matches any connector-processed event type
     ANY = "any"
@@ -387,6 +400,10 @@ class ActionType(Enum):
     # Game memory (crowd control)
     GAME_HOOK = "game_hook"
 
+    # Lights and avatar
+    SET_LIGHTS = "set_lights"
+    VTUBE_STUDIO = "vtube_studio"
+
     # OBS Studio WebSocket controls
     OBS_CONTROL = "obs_control"
 
@@ -395,6 +412,9 @@ class ActionType(Enum):
     TWITCH_RAID = "twitch_raid"
     TWITCH_STREAM_MARKER = "twitch_stream_marker"
     TWITCH_SET_TITLE = "twitch_set_title"
+    PLAY_SOUND = "play_sound"
+    TWITCH_STREAM_PRESET = "twitch_stream_preset"
+    STREAM_PROFILE = "stream_profile"
     TWITCH_SET_GAME = "twitch_set_game"
     TWITCH_SNOOZE_AD = "twitch_snooze_ad"
     TWITCH_START_POLL = "twitch_start_poll"
@@ -434,6 +454,7 @@ class ActionType(Enum):
     VIEWER_QUEUE_CONTROL = "viewer_queue_control"
     QA_CONTROL = "qa_control"
     MINIGAME_CONTROL = "minigame_control"
+    BINGO_CONTROL = "bingo_control"
     SONG_REQUEST_CONTROL = "song_request_control"
 
     # More Twitch

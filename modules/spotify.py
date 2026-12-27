@@ -1017,8 +1017,11 @@ class SpotifyClient:
                                 requested_by = str(playing.get("username") or "")
                     except Exception:
                         logger.debug("song request track hook failed", exc_info=True)
-                    if not first_seen and current_track_id:
-                        # The first song seen after Mycelian starts isn't a change.
+                    from . import system_media
+
+                    if not first_seen and current_track_id and system_media.get_system_media().source != system_media.COMPUTER:
+                        # The first song seen after Mycelian starts isn't a change. With "This computer" as the
+                        # source, system_media tells connectors, so the same song isn't announced twice.
                         self._emit_song_changed(
                             track_name, artist_name,
                             playback_data["item"].get("album", {}).get("name", ""),
@@ -1071,14 +1074,19 @@ class SpotifyClient:
     def send_websocket_data(self):
         """Send current Spotify playback fields via websocket (no secrets)."""
         try:
-            from . import web_engine
+            from . import system_media, web_engine
 
+            media = system_media.get_system_media()
+            source = media.source
+            if source == system_media.COMPUTER:
+                return  # overlays show another player (Settings > Now Playing)
             if (
                 hasattr(web_engine, "web_engine_instance")
                 and web_engine.web_engine_instance
             ):
                 web_engine.web_engine_instance.safe_emit(
-                    "spotify_data_update", public_spotify_payload(self.spotify_data)
+                    "spotify_data_update",
+                    media.payload() if source == system_media.AUTO else public_spotify_payload(self.spotify_data),
                 )
         except Exception as e:
             logger.debug(f"Error sending websocket data: {str(e)}")

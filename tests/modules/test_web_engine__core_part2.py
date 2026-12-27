@@ -1304,3 +1304,15 @@ def test_streamdeck_dynamic_control_actions_name_their_control():
     third = {"action_key": "tpl_x", "default_data": {"v": 1}}
     we._finish_dynamic_control_action(third, {}, actions)
     assert third == {"action_key": "tpl_x", "default_data": {"v": 1}}
+
+
+def test_obs_link_route(client, monkeypatch):
+    import modules.spore_studio.obs_link as ol
+
+    seen = []
+    monkeypatch.setattr(ol, "handle", lambda eng, method, payload: (seen.append((method, payload)) or {"ok": True}, 200))
+    assert _json(client.get("/api/spore-studio/obs-link?name=goal&scan=0")) == {"ok": True}
+    assert _json(client.post("/api/spore-studio/obs-link", json={"name": "goal", "scene": "Live"})) == {"ok": True}
+    assert seen == [("GET", {"name": "goal", "scan": "0"}), ("POST", {"name": "goal", "scene": "Live"})]
+    res = client.get("/api/spore-studio/obs-link?name=goal", environ_base={"REMOTE_ADDR": "192.168.1.9"})
+    assert res.status_code == 403 and len(seen) == 2

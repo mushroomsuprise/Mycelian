@@ -1119,7 +1119,7 @@ def test_format_recap_and_duration():
                            duration_s=2 * 3600 + 15 * 60, title="Speedruns")
     assert text == "2 h 15 min: 12 follows, 1,500 bits, 12.50 tips, 40 people, Speedruns"
     assert ds.format_recap("{subs}", {}, duration_s=59) == "0"
-    assert ds._duration_text(59) == "0 min"
+    assert ds.duration_text(59) == "0 min"
 
 
 def test_recap_sent_once_when_all_platforms_go_offline(monkeypatch):

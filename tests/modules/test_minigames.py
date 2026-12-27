@@ -50,6 +50,47 @@ def advance(g, seconds):
     g.tick()
 
 
+def tug(game, **settings):
+    game.load()
+    s = game.settings
+    s.bar_race.mode = "tug"
+    for key, value in settings.items():
+        setattr(s.bar_race, key, value)
+    assert game.start("bar_race")[0]
+
+
+def test_tug_of_war_pulls_with_a_cooldown(game):
+    tug(game, teams=["Red", "Blue", "Green"], win_lead=0)
+    assert "!pull Red or Blue" in game.said[0] and "Green" not in game.said[0]
+    chat(game, "Ann", "!pull red")
+    chat(game, "Ann", "!pull")  # too soon
+    chat(game, "Bob", "!pull")  # no team given: the smaller one
+    game.clock.t += 3
+    chat(game, "Ann", "!PULL")
+    state = game.overlay_state()
+    assert state["title"] == "Tug of war" and state["bar"]["mode"] == "tug" and state["bar"]["command"] == "!pull"
+    assert [(b["name"], b["value"], b["members"]) for b in state["bar"]["bars"]] == [("Red", 20.0, 1), ("Blue", 10.0, 1)]
+    advance(game, 200)
+    assert game.overlay_state()["message"] == "Team Red wins the tug of war!"
+
+
+def test_tug_of_war_ends_early_on_a_big_lead(game):
+    tug(game, win_lead=30, pull_cooldown_seconds=0)
+    for _ in range(2):
+        chat(game, "Ann", "!pull blue")
+    game.tick()
+    assert game.phase == mg.RUNNING
+    chat(game, "Ann", "!pull")
+    game.tick()
+    assert game.phase == mg.RESULTS and game.winners == ["Blue"]
+
+
+def test_pull_does_nothing_in_a_normal_bits_race(game):
+    game.start("bar_race")
+    chat(game, "Ann", "!pull red")
+    assert all(b["value"] == 0 for b in game.overlay_state()["bar"]["bars"])
+
+
 def test_trivia_text_round_trip_and_problems():
     text = "Q: 2 + 2?\n- 3\n* 4\n- 5\n\nQ: no answer\n- a\n- b\n\nJust a question\n* only one"
     questions, problems = mg.parse_trivia_text(text)

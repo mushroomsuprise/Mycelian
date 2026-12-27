@@ -169,3 +169,10 @@ def test_dispatch_reaches_the_recorder(monkeypatch):
 
     gd.dispatch([_evt("started")], TrackerSettings(send_events=False))
     assert seen and seen[0].kind == "started"
+
+
+def test_retro_unlocks_and_mastery_count(mgr):
+    mgr.record_game_event(_evt("unlock", platform="retro", grade="achievement", title="Tetris"))
+    mgr.record_game_event(_evt("completed", platform="retro", title="Tetris"))
+    gt = mgr.data.game_tracker
+    assert (gt.steam_achievements, gt.perfect_games, gt.platinums, gt.completed_games) == (1, 1, 0, 1)

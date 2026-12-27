@@ -387,3 +387,30 @@ def test_dirty_reports_and_guarded_reload(monkeypatch):
     assert len(reloads) == 2 and len(asked) == 1
     ev.on_editor_dirty(NS(args=None))  # malformed: ignored
     assert ev.spore_studio_has_unsaved_changes() is False
+
+
+# ---------------------------------------------------------------- open_guide
+
+def test_open_guide_waits_for_the_editor(monkeypatch):
+    _server(monkeypatch, port=6001)
+    ev.open_guide("no_such_guide")
+    assert "pending_guide" not in ev._live_state
+    ev.open_guide("sub_goal")
+    assert ev._live_state["pending_guide"] == "sub_goal"
+    iframe = FakeEl()
+    state = {"iframe": iframe, "placeholder": FakeEl(), "pending_guide": ev._live_state.pop("pending_guide")}
+    ev._refresh_iframe(state)
+    assert "&guide=sub_goal" in iframe.prop_calls[-1] and "pending_guide" not in state
+
+
+def test_open_guide_in_a_loaded_editor_keeps_unsaved_edits(monkeypatch):
+    scripts, reloads = [], []
+    monkeypatch.setattr(ev, "ui", SimpleNamespace(run_javascript=scripts.append))
+    monkeypatch.setattr(ev, "_refresh_iframe", lambda s: reloads.append(s.get("pending_guide")))
+    state = {"iframe": FakeEl(), "ready": True}
+    ev._live_state["current"] = state
+    ev.open_guide("subathon")
+    assert reloads == [] and "guide: 'subathon'" in scripts[0] and "spore-guide" in scripts[0]
+    state["ready"] = False  # still loading: the guide goes with the next load
+    ev.open_guide("subathon")
+    assert reloads == ["subathon"] and len(scripts) == 1

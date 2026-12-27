@@ -2651,6 +2651,7 @@ def create_custom_sources_tab():
                         "Import a template from a .mycelian file",
                         lambda: _import_bundle(config_parser, config_select, config_container),
                     )
+                    _icon_button("widgets", "Template packs: get ready-made overlays, or share yours", _show_packs)
                     _icon_button(
                         "delete_outline",
                         "Delete this template",
@@ -3098,6 +3099,14 @@ def select_config(config_name: str) -> bool:
     if sel.value != config_name:
         sel.value = config_name
     return True
+
+
+def reload_template_list() -> None:
+    """Show templates and values that changed outside this tab. Does nothing until the tab is built."""
+    sel, container = _custom_sources_ctx.get("config_select"), _custom_sources_ctx.get("config_container")
+    if sel is None or getattr(sel, "is_deleted", False) or getattr(container, "is_deleted", False):
+        return
+    load_config_files(_custom_sources_ctx["config_parser"], sel, container)
 
 
 def on_config_selected(e, config_parser, config_container, config_select=None):
@@ -4168,8 +4177,14 @@ def _share_bundle(config_select) -> None:
     ui.timer(0.01, lambda: share_template(name), once=True)
 
 
+def _show_packs() -> None:
+    from .packs_ui import open_packs
+
+    open_packs()
+
+
 def _import_bundle(config_parser, config_select, config_container) -> None:
-    from .template_bundle_ui import import_template
+    from .packs_ui import import_pack
 
     def installed(name: str) -> None:
         load_config_files(config_parser, config_select, config_container)
@@ -4178,7 +4193,7 @@ def _import_bundle(config_parser, config_select, config_container) -> None:
         except Exception:
             logger.debug("Couldn't select the imported template", exc_info=True)
 
-    import_template(installed)
+    import_pack(installed)
 
 
 def duplicate_config(config_parser, config_select, config_container):

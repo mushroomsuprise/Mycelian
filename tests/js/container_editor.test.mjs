@@ -1023,6 +1023,8 @@ test("save posts the model with the previous route and clears dirty state", asyn
     const s = setup();
     await containersMode(s);
     s.C.commit(() => { s.C.state.model.route = "renamed"; });
+    const told = [];
+    s.doc.addEventListener("spore-studio:scene-renamed", (ev) => told.push(ev.detail.from + ">" + ev.detail.to));
     s.$("mc-btn-save").click();
     await settle();
     const post = s.fetch.calls.find((c) => c.url.endsWith("/containers/save"));
@@ -1031,6 +1033,7 @@ test("save posts the model with the previous route and clears dirty state", asyn
     assert.equal(body.container.route, "renamed");
     assert.equal(s.C.state.dirty, false);
     assert.equal(s.C.state.savedRoute, "renamed");
+    assert.deepEqual(told, ["main>renamed"]);
     assert.equal(s.notes.at(-1).title, "Saved scene “/renamed”");
 });
 

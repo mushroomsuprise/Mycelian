@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Games Tracker background service.
 
-Each platform has its own daemon worker thread (``game-tracker-psn``, ``game-tracker-steam``)
-and queue. The first import and every library sweep run only there. Everything else
+Each platform has its own daemon worker thread (``game-tracker-psn``, ``-steam``, ``-retro``)
+and queue; what differs between them is in ``platforms``. The first import and every library sweep run only there. Everything else
 (the PSN presence loop, the Steam poller, the settings tab, the HTTP API) just queues work
 with :func:`observe_psn_title`, :func:`observe_steam_game` or :func:`sync_now` and returns
 at once. Cover art downloads have their own thread (``covers``).
@@ -18,12 +18,13 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from . import covers, psn_sync, steam_sync
+from . import covers, psn_sync
 from . import goals as goal_kinds
 from .dispatch import dispatch
 from .goals import GameGoal, evaluate, game_payload
+from .platforms import CHECKED_EARNED, PlatformAdapter, SteamClientHolder as _SteamClientHolder, build_adapters  # noqa: F401
 from .speedrun import LSS_EXTENSIONS, TIMINGS, SpeedrunLink, SpeedrunWatcher, refresh_link, speedruns_public
-from .models import PLATFORMS, PSN, STEAM, GameEvent, TrackedGame, TrackerSettings
+from .models import PLATFORMS, PSN, RETRO, STEAM, GameEvent, TrackedGame, TrackerSettings
 from .store import GameTrackerStore, get_store
 
 from ..hub_safe_lock import HubSafeLock
@@ -34,7 +35,6 @@ _view_writer = None
 START_DELAY_SEC = 8.0  # let the app and the platform clients settle first
 RETRY_SEC = 120.0  # after a sync that couldn't reach the platform
 SUMMARY_TTL_SEC = 5.0
-CHECKED_EARNED = "checked_earned"  # TrackedGame.extra: earned total when its trophy goals were last read
 
 
 class GameTrackerService:
@@ -44,11 +44,11 @@ class GameTrackerService:
         *,
         psn_client_fn: Optional[Callable[[], Any]] = None,
         steam_client_fn: Optional[Callable[[], Any]] = None,
+        retro_client_fn: Optional[Callable[[], Any]] = None,
         start_delay: float = START_DELAY_SEC,
     ):
         self._store = store
-        self._psn_client_fn = psn_client_fn or _default_psn_client
-        self._steam_client_fn = steam_client_fn or _SteamClientHolder().get
+        self._platforms: Dict[str, PlatformAdapter] = build_adapters(psn_client_fn, steam_client_fn, retro_client_fn)
         self._start_delay = start_delay
         self._stop = threading.Event()
         self._queues: Dict[str, "queue.Queue[Tuple[str, Any]]"] = {p: queue.Queue() for p in PLATFORMS}
@@ -132,9 +132,12 @@ class GameTrackerService:
         if self._stop.wait(self._start_delay):
             return
         next_sync = 0.0
+        adapter = self._platforms[platform]
         while not self._stop.is_set():
+            poll_wait = adapter.poll_wait() if self.settings.platform_enabled(platform) else None
+            wait = min(30.0, next_sync - time.time(), 30.0 if poll_wait is None else poll_wait)
             try:
-                kind, payload = q.get(timeout=max(0.2, min(30.0, next_sync - time.time())))
+                kind, payload = q.get(timeout=max(0.2, wait))
             except queue.Empty:
                 kind, payload = "tick", None
             if self._stop.is_set() or kind == "stop":
@@ -151,6 +154,9 @@ class GameTrackerService:
                     # "sync" is Sync now / the API / a reset: read everything, not just what changed.
                     ok = self._sync(platform, settings, full=kind == "sync")
                     next_sync = time.time() + (settings.sync_minutes * 60 if ok else RETRY_SEC)
+                else:
+                    for found in adapter.poll(self.store):
+                        self._observe(platform, found, settings)
             except Exception as e:
                 logger.warning("Games Tracker: %s worker error: %s", platform, e, exc_info=True)
                 self._set_status(platform, state="error", message=str(e)[:200])
@@ -161,16 +167,13 @@ class GameTrackerService:
         version = self.store.version
         self._set_status(platform, state="syncing", done=0, total=0, first_import=first, message="")
         progress = lambda done, total: self._set_status(platform, done=done, total=total)  # noqa: E731
-        if platform == PSN:
-            client = self._psn_client_fn()
-            events = psn_sync.sync_library(client, self.store, settings, progress=progress, full=full) if client else None
-        else:
-            client = self._steam_client_fn()
-            events = (
-                steam_sync.sync_library(client, self.store, settings, stop_event=self._stop, progress=progress)
-                if client
-                else None
-            )
+        adapter = self._platforms[platform]
+        client = adapter.client()
+        events = (
+            adapter.sync(client, self.store, settings, stop_event=self._stop, progress=progress, full=full)
+            if client
+            else None
+        )
         if events is None:
             self._set_status(platform, state="waiting", message="Not connected" if client is None else "Couldn't reach the service")
             return False
@@ -186,16 +189,7 @@ class GameTrackerService:
         if self.store.baseline(platform) is None:
             return
         version = self.store.version
-        if platform == PSN:
-            client = self._psn_client_fn()
-            events = psn_sync.observe_title(client, self.store, settings, payload)
-            keys = {f"{PSN}:{payload.get('np_communication_id')}"}
-        else:
-            appid, name, achievements = payload
-            client = self._steam_client_fn()
-            account = client.resolve_steam_id() if client else ""
-            events = steam_sync.observe_game(self.store, settings, account or "", appid, name, achievements)
-            keys = {f"{STEAM}:{appid}"}
+        client, events, keys = self._platforms[platform].observe(self.store, settings, payload)
         if self.store.version == version and not events:
             return  # the same counts as last time: nothing to tell anyone
         goal_events, goal_keys = self._evaluate_goals(platform, emit=True, client=client)
@@ -208,12 +202,11 @@ class GameTrackerService:
         the cover addresses are in the store."""
         for platform in PLATFORMS:
             games = self.store.list_games(platform)
-            covers.request_covers(psn_sync.cover_items(games) if platform == PSN else steam_sync.cover_items(games))
+            covers.request_covers(self._platforms[platform].cover_items(games))
 
     def _after_change(self, platform: str, keys: Iterable[str] = ()) -> None:
         games = self.store.list_games(platform)
-        items = psn_sync.cover_items(games) if platform == PSN else steam_sync.cover_items(games)
-        covers.request_covers(items)
+        covers.request_covers(self._platforms[platform].cover_items(games))
         self._notify(keys)
 
     def _notify(self, keys: Iterable[str] = ()) -> None:
@@ -253,8 +246,7 @@ class GameTrackerService:
                 game = games.get(goals[0].game_id)
                 if game is None:
                     continue
-                if platform == PSN:
-                    changed.extend(self._refresh_psn_unlocks(client, game, goals))
+                changed.extend(self._platforms[platform].refresh_goal_unlocks(client, self.store, game, goals))
                 moved, evs = evaluate(game, goals, emit=emit)
                 if moved:
                     keys.add(key)
@@ -267,22 +259,7 @@ class GameTrackerService:
             return [], set()
 
     def _refresh_psn_unlocks(self, client: Any, game: TrackedGame, goals: List[GameGoal]) -> List[GameGoal]:
-        """PSN only keeps trophy counts: read the earned list when a game with open trophy goals earns something."""
-        pending = [g for g in goals if g.kind == goal_kinds.UNLOCK and g.unlock_id and not g.unlocked]
-        # The earned total last read is kept on the game, so a restart doesn't read every list again.
-        if not pending or client is None or game.extra.get(CHECKED_EARNED) == game.earned_total:
-            return []
-        trophies = psn_sync.trophy_list(client, game.game_id, game.platform_label, earned_only=True,
-                                        defined=game.defined, store=self.store)
-        if trophies is None:
-            return []
-        game.extra[CHECKED_EARNED] = game.earned_total
-        self.store.upsert_games([game])
-        earned = {str(t["id"]) for t in trophies}
-        found = [g for g in pending if g.unlock_id in earned]
-        for g in found:
-            g.unlocked = True
-        return found
+        return self._platforms[PSN].refresh_goal_unlocks(client, self.store, game, goals)
 
     def goals_for(self, platform: str, game_id: str) -> List[GameGoal]:
         return self.store.list_goals(platform, game_id)
@@ -495,19 +472,7 @@ class GameTrackerService:
         game = self.store.get_game(platform, game_id)
         if game is None:
             return None
-        if platform == PSN:
-            return psn_sync.trophy_list(self._psn_client_fn(), game.game_id, game.platform_label,
-                                        defined=game.defined, store=self.store)
-        client = self._steam_client_fn()
-        if client is None:
-            return None
-        try:
-            # The stored unlocks are what the picker needs: no player request.
-            earned = game.unlocked_ids if game.baselined else None
-            return client.achievement_list(int(game.game_id), earned=earned)
-        except Exception as e:
-            logger.debug("Games Tracker: Steam achievement list for %s failed: %s", game_id, e)
-            return None
+        return self._platforms[platform].achievements(self.store, game)
 
     # ----- status and summary -----
 
@@ -560,37 +525,27 @@ class GameTrackerService:
         return clean
 
     def update_game(self, platform: str, game_id: str, **changes: Any) -> Tuple[Optional[TrackedGame], str]:
-        if platform == PSN:
-            game, error = psn_sync.apply_edit(self.store, game_id, **changes)
-        else:
-            game = self.store.get_game(STEAM, game_id)
-            error = "" if game else "That game isn't in the tracker."
-            if game is not None:
-                if changes.get("title") is not None:
-                    game.title_override = str(changes["title"]).strip()
-                if changes.get("hidden") is not None:
-                    game.hidden = bool(changes["hidden"])
-                self.store.upsert_games([game])
+        game, error = self._platforms[platform].update_game(self.store, game_id, **changes)
         self._summary = None
         if game is not None and not error:
             self._notify([game.key])
         return game, error
 
     def remove_game(self, platform: str, game_id: str) -> bool:
-        removed = psn_sync.remove_game(self.store, game_id) if platform == PSN else self.store.delete_game(STEAM, game_id)
+        removed = self._platforms[platform].remove_game(self.store, game_id)
         self._summary = None
         return removed
 
     def resolve_npwr(self, np_title_id: str) -> Optional[str]:
         """Blocking PSN lookup: call from a background thread (the tab uses ``run.io_bound``)."""
-        return psn_sync.resolve_npwr(self._psn_client_fn(), np_title_id)
+        return psn_sync.resolve_npwr(self._platforms[PSN].client(), np_title_id)
 
     def group_progress(self, game_id: str) -> Optional[List[Dict[str, Any]]]:
         """Blocking PSN lookup of a game's trophy groups: call from a background thread."""
         game = self.store.get_game(PSN, game_id)
         if game is None:
             return None
-        return psn_sync.group_progress(self._psn_client_fn(), game.game_id, game.platform_label,
+        return psn_sync.group_progress(self._platforms[PSN].client(), game.game_id, game.platform_label,
                                        defined=game.defined, store=self.store)
 
     def reset_baseline(self, platform: Optional[str] = None) -> None:
@@ -639,6 +594,8 @@ def summarize(games: List[TrackedGame], goals_by_key: Optional[Dict[str, List[Ga
     visible = [g for g in games if not g.hidden]
     psn = [g for g in visible if g.platform == PSN]
     steam = [g for g in visible if g.platform == STEAM]
+    retro = [g for g in visible if g.platform == RETRO]
+    with_achievements = steam + retro
     grades = {"bronze": 0, "silver": 0, "gold": 0, "platinum": 0}
     for g in psn:
         for k in grades:
@@ -649,12 +606,17 @@ def summarize(games: List[TrackedGame], goals_by_key: Optional[Dict[str, List[Ga
         "games": len(visible),
         "psn_games": len(psn),
         "steam_games": len(steam),
+        "retro_games": len(retro),
         "platinums": sum(1 for g in psn if g.has_platinum),
-        "perfect": sum(1 for g in steam if g.is_complete),
+        "perfect": sum(1 for g in with_achievements if g.is_complete),
+        "steam_perfect": sum(1 for g in steam if g.is_complete),
+        "steam_achievements": sum(g.earned_total for g in steam),
+        "retro_perfect": sum(1 for g in retro if g.is_complete),
+        "retro_achievements": sum(g.earned_total for g in retro),
         "completed": sum(1 for g in visible if g.is_complete),
         "trophies": sum(grades.values()),
         "trophies_by_grade": grades,
-        "achievements": sum(g.earned_total for g in steam),
+        "achievements": sum(g.earned_total for g in with_achievements),
         "avg_completion": round(sum(g.progress for g in started) / len(started)) if started else 0,
         "current": current.public() if current else None,
         **_goal_totals(visible, goals_by_key or {}),
@@ -704,23 +666,23 @@ def find_game(
     *,
     include_hidden: bool = False,
 ) -> Optional[TrackedGame]:
-    """A tracked game by name, ``psn:<NPWR ID>`` / ``steam:<app ID>``, or (blank) the most recently played.
+    """A tracked game by name, ``psn:<NPWR ID>`` / ``steam:<app ID>`` / ``retro:<game ID>``, or (blank) the most recently played.
 
     Names match forgivingly, best first: the same words, the same letters ignoring spaces
     ("eldenring"), the start of a title, a word run inside it, then close spellings. Ties go to the
-    most recently played. ``platform`` ("psn" / "steam") narrows the search.
+    most recently played. ``platform`` ("psn" / "steam" / "retro") narrows the search.
     """
     from difflib import SequenceMatcher
 
     if games is None:
         games = get_service().store.list_games()
     platform = str(platform or "").strip().lower()
-    if platform in (PSN, STEAM):
+    if platform in PLATFORMS:
         games = [g for g in games if g.platform == platform]
     query = str(query or "").strip()
     if ":" in query:
         prefix, _, game_id = query.partition(":")
-        if prefix.strip().lower() in (PSN, STEAM):
+        if prefix.strip().lower() in PLATFORMS:
             wanted = (prefix.strip().lower(), game_id.strip().lower())
             return next((g for g in games if (g.platform, str(g.game_id).lower()) == wanted), None)
     pool = sorted((g for g in games if include_hidden or not g.hidden), key=lambda g: g.last_played or 0, reverse=True)
@@ -747,50 +709,6 @@ def find_game(
             if ratio > best_ratio:
                 best, best_ratio = g, ratio
     return best
-
-
-def _default_psn_client():
-    try:
-        from ..psn_service import get_psn_client
-
-        return get_psn_client()
-    except Exception:
-        return None
-
-
-class _SteamClientHolder:
-    """The Steam client for library syncs: the live poller's client when it uses the saved key and
-    profile (one HTTP session, one schema / percentage cache), else a client of our own, rebuilt
-    when the saved key or profile changes."""
-
-    def __init__(self):
-        self._client = None
-        self._for: Tuple[str, str] = ("", "")
-
-    def get(self):
-        try:
-            from ..dataobjects import state_manager
-            from ..steamapi import SteamClient
-
-            s = state_manager.get_steam_settings_data()
-            key, profile = (s.api_key or "").strip(), (s.steam_profile or "").strip()
-        except Exception:
-            return None
-        if not key or not profile:
-            self._client = None
-            return None
-        try:
-            from ..steam_service import get_steam_client
-
-            live = get_steam_client()
-        except Exception:
-            live = None
-        if live is not None and live.api_key == key and live.profile == profile:
-            return live
-        if self._client is None or self._for != (key, profile):
-            self._client = SteamClient(key, profile)
-            self._for = (key, profile)
-        return self._client
 
 
 _service: Optional[GameTrackerService] = None

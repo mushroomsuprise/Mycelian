@@ -35,7 +35,13 @@ TAB_MODULES = {
     "database_tab": ("DatabaseTab", "Database"),
     "discord_tab": ("DiscordTab", "Discord"),
     "game_hooks_tab": ("GameHooksTab", "Game Hooks"),
+    "stream_profiles_tab": ("StreamProfilesTab", "Stream Profiles"),
     "heart_rate_tab": ("HeartRateTab", "Heart Rate"),
+    "livesplit_tab": ("LiveSplitTab", "LiveSplit"),
+    "retro_tab": ("RetroTab", "RetroAchievements"),
+    "smart_lights_tab": ("SmartLightsTab", "Smart Lights"),
+    "vtube_studio_tab": ("VTubeStudioTab", "VTube Studio"),
+    "now_playing_tab": ("NowPlayingTab", "Now Playing"),
     "archipelago_tab": ("ArchipelagoTab", "Archipelago"),
     "kick_tab": ("KickTab", "Kick"),
     "games_tracker_settings_tab": ("GamesTrackerSettingsTab", "Games Tracker"),
@@ -345,7 +351,7 @@ def test_background_preload_builds_and_pauses(shell):
         # Twitch is the active tab: not paused
         assert ("exit", "Twitch") not in shell.log
         assert s.load_next_unloaded_settings_tab() is True
-        assert ("build", "OBS") in shell.log and ("exit", "OBS") in shell.log
+        assert ("build", "YouTube") in shell.log and ("exit", "YouTube") in shell.log
 
     run_ui(build_shell(shell), check)
 
@@ -806,3 +812,71 @@ def test_add_to_obs_taken_name_is_adjusted_not_submitted(obs, shell):
         await user.should_see('A source named "Mic" already exists in OBS, so the name was changed to "Mic 2".')
 
     run_ui(_open_dialog(shell, obs), check)
+
+
+def pick(user, s, group):
+    with user:
+        s._settings_group_tabs.value = group
+
+
+def test_groups_show_their_own_pages(shell):
+    from modules.ui_tab_registry import SETTINGS_GROUPS
+
+    async def check(user):
+        s = shell.ui
+        groups = {g.label: g for g in SETTINGS_GROUPS}
+
+        def shown():
+            return [name for name, el in s._settings_tab_elements.items() if el.visible]
+
+        assert shown() == [t.label for t in groups["Streaming"].tabs]
+        with user:
+            s._settings_tabs.value = "OBS"
+        pick(user, s, "Games")
+        assert s._settings_tabs.value == "PSN" and shown() == [t.label for t in groups["Games"].tabs]
+        assert s._settings_group_tabs.value == "Games"
+        pick(user, s, "Streaming")
+        assert s._settings_tabs.value == "OBS"  # the page last open there
+        pick(user, s, "Streaming")
+        assert s._settings_tabs.value == "OBS"
+        # Links and Jump to only name the page; its group follows.
+        with user:
+            s._settings_tabs.value = "Theme"
+        assert s._settings_group_tabs.value == "Mycelian" and "Theme" in shown()
+
+    run_ui(build_shell(shell), check)
+
+
+def test_group_goes_back_with_an_unsaved_page(shell, monkeypatch):
+    async def check(user):
+        s = shell.ui
+        monkeypatch.setattr(s, "_show_unsaved_changes_dialog", lambda *a: None)
+        s._tabs_by_name["Twitch"].dirty = True
+        pick(user, s, "Games")
+        assert s._settings_tabs.value == "Twitch"
+        assert s._settings_group_tabs.value == "Streaming"
+
+    run_ui(build_shell(shell), check)
+
+
+def test_a_renamed_page_is_still_remembered(shell):
+    shell.settings.last_settings_tab = "Stream Presets"
+
+    async def check(user):
+        assert shell.ui._settings_tabs.value == "Stream Profiles"
+
+    run_ui(build_shell(shell), check)
+
+
+def test_every_real_page_has_what_settings_calls():
+    """The other tests use stand-in pages, so a real page without one of these would go unnoticed."""
+    import importlib
+    import re
+
+    source = Path(st.__file__).read_text(encoding="utf-8")
+    pages = re.findall(r"from \.tabs\.(\w+_tab) import (\w+Tab)\b", source)
+    assert {"StreamProfilesTab", "TwitchTab", "StatisticsTab"} <= {name for _m, name in pages} and len(pages) > 15
+    for module, name in pages:
+        page = getattr(importlib.import_module(f"modules.uiwindows.tabs.{module}"), name)
+        needed = ["build", "on_enter", "on_exit"] + ([] if name == "AboutTab" else ["save", "discard"])
+        assert [m for m in needed if not callable(getattr(page, m, None))] == [], name

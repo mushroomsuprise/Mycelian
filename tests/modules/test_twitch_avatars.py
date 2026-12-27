@@ -272,3 +272,4 @@ def test_fetch_avatar_waits_for_the_lookup_and_cached_avatar_tells_unknown_from_
     assert ta.fetch_avatar("Ann") == "https://cdn.example/ann" == ta.cached_avatar("ANN")
     assert ta.fetch_avatar("bob") == "" and ta.cached_avatar("bob") == ""
     assert ta.cached_avatar("not a login!") == ""
+    assert ta.fetch_avatars(["Ann", "bob", "not a login!"]) == {"Ann": "https://cdn.example/ann", "bob": "", "not a login!": ""}

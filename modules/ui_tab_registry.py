@@ -42,27 +42,56 @@ MAIN_TABS: Tuple[TabSpec, ...] = (
     TabSpec("Settings", "settings"),
 )
 
-SETTINGS_TABS: Tuple[TabSpec, ...] = (
-    TabSpec("Twitch", service="twitch"),
-    TabSpec("OBS", service="obs"),
-    TabSpec("PSN", service="psn"),
-    TabSpec("Steam", service="steam"),
-    TabSpec("Spotify", service="spotify"),
-    TabSpec("YouTube", service="youtube"),
-    TabSpec("Kick", service="kick"),
-    TabSpec("Streamlabs", service="streamlabs"),
-    TabSpec("StreamElements", service="streamelements"),
-    TabSpec("Discord", service="discord"),
-    TabSpec("Heart Rate", "favorite"),
-    TabSpec("Archipelago", "public"),
-    TabSpec("Game Hooks", "memory"),
-    TabSpec("Games Tracker", "emoji_events"),
-    TabSpec("Database", "storage"),
-    TabSpec("Statistics", "analytics"),
-    TabSpec("Theme", "palette"),
-    TabSpec("App Settings", "tune"),
-    TabSpec("About", "info"),
+
+@dataclass(frozen=True)
+class TabGroup:
+    label: str
+    icon: str
+    tabs: Tuple[TabSpec, ...]
+
+
+# Settings has a main tab per group; each group's pages are its sub-tabs.
+SETTINGS_GROUPS: Tuple[TabGroup, ...] = (
+    TabGroup("Streaming", "podcasts", (
+        TabSpec("Twitch", service="twitch"),
+        TabSpec("YouTube", service="youtube"),
+        TabSpec("Kick", service="kick"),
+        TabSpec("OBS", service="obs"),
+        TabSpec("Stream Profiles", "switch_account"),
+    )),
+    TabGroup("Community", "groups", (
+        TabSpec("Discord", service="discord"),
+        TabSpec("Streamlabs", service="streamlabs"),
+        TabSpec("StreamElements", service="streamelements"),
+    )),
+    TabGroup("Games", "sports_esports", (
+        TabSpec("PSN", service="psn"),
+        TabSpec("Steam", service="steam"),
+        TabSpec("RetroAchievements", service="retro"),
+        TabSpec("Games Tracker", "emoji_events"),
+        TabSpec("LiveSplit", "timer"),
+        TabSpec("Game Hooks", "memory"),
+        TabSpec("Archipelago", "public"),
+    )),
+    TabGroup("Media & Devices", "devices", (
+        TabSpec("Spotify", service="spotify"),
+        TabSpec("Now Playing", "music_note"),
+        TabSpec("Heart Rate", "favorite"),
+        TabSpec("VTube Studio", "face"),
+        TabSpec("Smart Lights", "lightbulb"),
+    )),
+    TabGroup("Mycelian", "tune", (
+        TabSpec("App Settings", "tune"),
+        TabSpec("Theme", "palette"),
+        TabSpec("Statistics", "analytics"),
+        TabSpec("Database", "storage"),
+        TabSpec("About", "info"),
+    )),
 )
+SETTINGS_TABS: Tuple[TabSpec, ...] = tuple(tab for group in SETTINGS_GROUPS for tab in group.tabs)
+
+# Old name -> new name, for tabs remembered or linked to before a rename.
+RENAMED_SETTINGS_TABS = {"Stream Presets": "Stream Profiles"}
 
 CHATBOT_TABS: Tuple[TabSpec, ...] = (
     TabSpec("Commands", "terminal"),
@@ -88,3 +117,8 @@ def labels(specs: Iterable[TabSpec]) -> List[str]:
 MAIN_TAB_LABELS: List[str] = labels(MAIN_TABS)
 SETTINGS_TAB_LABELS: List[str] = labels(SETTINGS_TABS)
 CHATBOT_TAB_LABELS: List[str] = labels(CHATBOT_TABS)
+
+
+def settings_group_of(tab_label: str) -> str:
+    """The group a Settings page is in ("" for an unknown page)."""
+    return next((g.label for g in SETTINGS_GROUPS if any(t.label == tab_label for t in g.tabs)), "")

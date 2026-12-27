@@ -11,6 +11,8 @@ Balances size optimization with proper NiceGUI and web engine support.
 PyInstaller only builds for the OS it runs on, so the first form builds on GitHub's
 machines and brings the results back (packaging/all_platforms.py). Either way the
 installers land in Installers/ (kept out of git) and the updater's files in packaged/.
+The first form also fills in a release draft on GitHub from RELEASE_NOTES.md and the
+installers (packaging/draft_release.py). Publishing it stays manual.
 """
 
 import argparse
@@ -854,6 +856,11 @@ def get_hidden_imports(current_os):
                 "pycaw.pycaw",
                 "pycaw.constants",
                 "pycaw.utils",
+                # Now playing from other players; imported when the user turns it on. The hook that
+                # winrt-runtime ships adds the namespaces' data files.
+                "winrt.runtime",
+                "winrt.windows.media.control",
+                "winrt.windows.storage.streams",
                 "comtypes",
                 "comtypes.automation",
                 "comtypes.client",
@@ -872,6 +879,9 @@ def get_hidden_imports(current_os):
             [
                 "pulsectl",
                 "pulsectl_asyncio",
+                # Now playing from other players (MPRIS); imported when the user turns it on.
+                "jeepney",
+                "jeepney.io.blocking",
             ]
         )
 
@@ -1211,6 +1221,7 @@ def create_spec_file():
         'LSBackgroundOnly': False,
         'LSUIElement': False,
         'NSHighResolutionCapable': True,
+        'NSAppleEventsUsageDescription': 'Mycelian reads the current song from Music or Spotify to show it on your overlays.',
     }}"""
 
     # Prepare binaries list for platform-specific requirements
@@ -2614,18 +2625,26 @@ def build_installers(project_root: Path) -> list:
     raise RuntimeError(f"No installer is configured for {CURRENT_OS}")
 
 
-def _load_all_platforms_module():
-    """Load packaging/all_platforms.py (same loader rules as payload.py)."""
+def _load_packaging_module(name: str):
+    """Load packaging/<name>.py (same loader rules as payload.py)."""
     import importlib.util
 
-    path = get_project_root() / "packaging" / "all_platforms.py"
-    spec = importlib.util.spec_from_file_location("mycelian_all_platforms", path)
+    path = get_project_root() / "packaging" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"mycelian_{name}", path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load the all-platform builder: {path}")
+        raise ImportError(f"Cannot load the build module: {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses look their module up by name
     spec.loader.exec_module(module)
     return module
+
+
+def _load_all_platforms_module():
+    return _load_packaging_module("all_platforms")
+
+
+def _load_draft_release_module():
+    return _load_packaging_module("draft_release")
 
 
 ALL_PLATFORMS = ("windows", "macos", "linux")
@@ -2664,6 +2683,16 @@ def _parse_args(argv=None):
         "--yes",
         action="store_true",
         help="Don't ask before sending uncommitted changes to a public GitHub repository",
+    )
+    parser.add_argument(
+        "--no-draft",
+        action="store_true",
+        help="Don't fill in a release draft on GitHub after the build",
+    )
+    parser.add_argument(
+        "--draft-only",
+        action="store_true",
+        help="Build nothing: fill in the release draft from RELEASE_NOTES.md and Installers/",
     )
     parser.add_argument("--ci-job", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
@@ -2811,6 +2840,38 @@ def _confirm_upload(repo: dict, files: list, stamped, assume_yes: bool, ask=inpu
         return False
 
 
+def draft_release(project_root: Path, github, version: str) -> None:
+    """Fill in the GitHub release draft. It is never published from here."""
+    drafts = _load_draft_release_module()
+    output_dir = installer_output_dir(project_root)
+    url = drafts.make_draft(
+        project_root, github, version, drafts.find_installers(output_dir, version), output_dir,
+        github.repository()["default_branch"], progress.update,
+    )
+    progress.update(f"Draft (only you can see it): {url}")
+    progress.update("Before you publish it: commit and push this version with packaged/. The tag is made")
+    progress.update("from GitHub's newest commit, and in-app updates download from that tag.")
+
+
+def _draft_wanted(args, github) -> bool:
+    if args.no_draft:
+        return False
+    if _load_draft_release_module().is_published(github, VERSION):
+        progress.update(f"v{VERSION} is already published, so this build makes no release draft.")
+        progress.update("For a new release, raise VERSION in build.py first.")
+        return False
+    return True
+
+
+def draft_only(project_root: Path) -> None:
+    remote = _load_all_platforms_module()
+    progress.total_steps = 1
+    progress.next_step(f"Filling in the release draft of v{VERSION}")
+    repo_name = remote.github_repo(project_root)
+    draft_release(project_root, remote.GitHub(repo_name, remote.find_token(project_root, repo_name)), VERSION)
+    progress.success()
+
+
 def build_all_platforms(args, project_root: Path) -> None:
     """Build on GitHub for every OS, then put the results where a local build puts them."""
     remote = _load_all_platforms_module()
@@ -2828,6 +2889,7 @@ def build_all_platforms(args, project_root: Path) -> None:
             raise remote.RemoteBuildError(
                 f"The last GitHub build was {state.version}, but build.py says {VERSION}. Start a new build."
             )
+        with_draft = _draft_wanted(args, github)
         progress.success(f"Resuming the build of {state.version}")
     else:
         info = github.repository()
@@ -2838,6 +2900,7 @@ def build_all_platforms(args, project_root: Path) -> None:
         if not _confirm_upload(repo, files, remote.STAMPED, args.yes):
             progress.update("Build cancelled. Nothing was uploaded.")
             sys.exit(1)
+        with_draft = _draft_wanted(args, github)
         platforms = list(args.platforms or ALL_PLATFORMS)
         if "windows" in platforms and not (project_root / remote.INNO_SCRIPT).is_file():
             progress.update(
@@ -2887,6 +2950,17 @@ def build_all_platforms(args, project_root: Path) -> None:
     remote.clean_up(project_root, github, state, progress.update)
     shutil.rmtree(project_root / remote.WORK_DIR, ignore_errors=True)
     progress.success()
+
+    if with_draft:
+        progress.total_steps += 1
+        progress.next_step("Filling in the release draft")
+        try:
+            draft_release(project_root, github, VERSION)
+        except Exception as e:  # the build itself is done and safe
+            progress.error(f"The build is fine, but the release draft isn't ready: {e}")
+            progress.update("Your release notes are unchanged. Try again with: build.py --draft-only")
+            sys.exit(1)
+        progress.success()
     progress.summary()
 
 
@@ -2908,9 +2982,11 @@ def main():
         progress.update("Please run this script from the project root directory")
         sys.exit(1)
 
-    if args.ci_job or not args.local:
+    if args.ci_job or args.draft_only or not args.local:
         try:
-            if args.ci_job:
+            if args.draft_only:
+                draft_only(project_root)
+            elif args.ci_job:
                 build_ci_job(project_root)
             else:
                 build_all_platforms(args, project_root)
@@ -2918,8 +2994,8 @@ def main():
             progress.error("Build interrupted by user")
             sys.exit(1)
         except Exception as e:
-            progress.error(f"Build failed: {e}")
-            if type(e).__name__ != "RemoteBuildError":
+            progress.error(f"{'Release draft' if args.draft_only else 'Build'} failed: {e}")
+            if type(e).__name__ not in ("RemoteBuildError", "NotOnGitHub", "DraftError"):
                 import traceback
 
                 traceback.print_exc()

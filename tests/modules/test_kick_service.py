@@ -364,3 +364,18 @@ def test_two_threads_refresh_the_token_once(svc):
     for t in threads:
         t.join(5)
     assert out == ["new"] * 3 and calls == ["once"]
+
+
+@pytest.mark.parametrize("stream,expected", [
+    ({"is_live": True, "created_at": "2026-12-27 18:00:00"}, [("kick", 1798394400.0)]), ({"is_live": True}, [("kick", 0.0)]),
+    ({"is_live": False}, []), (None, [])])
+def test_a_stream_that_already_runs_is_found_when_connecting(svc, monkeypatch, stream, expected):
+    from types import SimpleNamespace
+
+    from modules import stream_sessions
+
+    seen = []
+    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(platform_live=lambda *a: seen.append(a)))
+    svc.settings.channel_slug = "mika"
+    svc.http.routes.append(("GET", "/api/v2/channels/mika", Resp(200, {"id": 9, "chatroom": {"id": 1}, "livestream": stream})))
+    assert svc.resolve_channel() and seen == expected and svc.live is bool(expected)

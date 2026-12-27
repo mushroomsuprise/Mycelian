@@ -132,14 +132,20 @@ def cached_avatar(name: str) -> Optional[str]:
 
 def fetch_avatar(name: str, timeout: float = 20.0) -> str:
     """The picture URL, waiting for the lookup (never call this on the server thread)."""
-    request_avatars([name])
-    login, until = login_for(name), time.time() + timeout
+    return fetch_avatars([name], timeout)[name]
+
+
+def fetch_avatars(names: Iterable[str], timeout: float = 20.0) -> Dict[str, str]:
+    """{name: picture URL or ""}, waiting for the lookup (never call this on the server thread)."""
+    names = list(names)
+    request_avatars(names)
+    logins, until = {login_for(name) for name in names}, time.time() + timeout
     while time.time() < until:
         with _lock:
-            if login not in _pending:
+            if not logins & _pending:
                 break
         time.sleep(0.1)
-    return cached_avatar(name) or ""
+    return {name: cached_avatar(name) or "" for name in names}
 
 
 def request_avatars(names: Iterable[str], on_update: Optional[Callable[[], None]] = None) -> bool:

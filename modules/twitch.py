@@ -98,6 +98,7 @@ from .twitch_token_auth import (
     legacy_expiry_needs_migration,
     refresh_user_token,
     token_scopes,
+    CHANNEL_MANAGE_CLIPS,
     twitch_has_user_auth,
     validate_access_token,
 )
@@ -1962,6 +1963,8 @@ class Twitch_API:
             AuthScope.CHANNEL_READ_VIPS,  # VIP added / removed trigger
             AuthScope.MODERATION_READ,  # moderator added / removed trigger
             AuthScope.CHANNEL_MANAGE_VIPS,  # optional: add / remove VIP connector action
+            AuthScope.USER_READ_FOLLOWS,  # optional: raid finder
+            CHANNEL_MANAGE_CLIPS,  # optional: play own clips as video
         ]
         self.client_id = ""
         self.client_secret = ""
@@ -2629,6 +2632,9 @@ class Twitch_API:
             f"Chat message from {data.event.chatter_user_name}: {data.event.message.text}"
         )
         user_id = data.event.chatter_user_id
+        bus_event = current_event()
+        if bus_event is not None:
+            bus_event.user_id, bus_event.message = str(user_id or ""), str(message or "")
         twmsg_id = data.event.message_id
         raw_color = getattr(data.event, "color", None)
         if isinstance(raw_color, str):
@@ -3427,8 +3433,14 @@ class Twitch_API:
             if twitch_data and twitch_data.current_category == category:
                 return
 
+            before = twitch_data.current_category if twitch_data else ""
             dataobjects.state_manager.update_twitch_field("current_category", category)
             dataobjects.state_manager.save_changes()
+            if before:
+                # Changed while Mycelian wasn't connected; an empty one was just never read before.
+                from .stream_profiles import category_changed
+
+                category_changed(category)
             logger.info(
                 "Seeded current category from Twitch: %s", category or "(none)"
             )

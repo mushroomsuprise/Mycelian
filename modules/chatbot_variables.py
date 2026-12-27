@@ -91,6 +91,9 @@ GAMES_VARIABLES = [
     _v("games.steam.games", "Steam games played", "238", "Games"),
     _v("games.steam.perfect", "Perfect Steam games", "11", "Games"),
     _v("games.steam.achievements", "Steam achievements", "2904", "Games"),
+    _v("games.retro.games", "RetroAchievements games", "64", "Games"),
+    _v("games.retro.perfect", "Mastered RetroAchievements games", "7", "Games"),
+    _v("games.retro.achievements", "RetroAchievements earned", "1180", "Games"),
     _v("games.current.title", "Last played game", "Elden Ring", "Games"),
     _v("games.current.platform", "Last played game: platform", "PS5", "Games"),
     _v("games.current.progress", "Last played game: completion (%)", "78", "Games"),
@@ -271,9 +274,9 @@ def _e(value, label, group, hint, filters=None, warning=None):
             "warning": warning, "filters": filters or []}
 
 
-_GAME_PLATFORMS = {"any": "Any platform", "psn": "PlayStation", "steam": "Steam"}
+_GAME_PLATFORMS = {"any": "Any platform", "psn": "PlayStation", "steam": "Steam", "retro": "RetroAchievements"}
 _GAME_GRADES = {"any": "Any", "bronze": "Bronze", "silver": "Silver", "gold": "Gold",
-                "platinum": "Platinum", "achievement": "Steam achievement"}
+                "platinum": "Platinum", "achievement": "Achievement (Steam, Retro)"}
 _GAME_PLATFORM_FILTER = _f("game_platform", "Platform", "select", options=dict(_GAME_PLATFORMS), default="any")
 _GAMES_NOTE = "Games Tracker: only changes after each account's first import count."
 _GOAL_KINDS = {"any": "Any goal", "manual": "Manual goals", "auto": "Automatic goals", "complete": "Platinum / 100%",
@@ -482,6 +485,8 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("unlock_grade", "Grade (bronze … platinum, or achievement)", "gold", "Event"),
         _v("unlock_description", "Description", "Acquire all legendary armaments", "Event"),
         _v("unlock_rarity", "Players who have it (%)", "12.4", "Event"),
+        _v("unlock_points", "Points (RetroAchievements)", "10", "Event"),
+        _v("unlock_hardcore", "Hardcore mode (true/false, RetroAchievements)", "true", "Event"),
         _G_PROGRESS, _G_EARNED, _G_TOTAL,
     ),
     "game_completed": _ev(_G_TITLE, _G_PLATFORM, _G_LABEL, _G_PROGRESS, _G_EARNED, _G_TOTAL),
@@ -661,12 +666,22 @@ def sample_data(kind: str, event_type: Any = None, item: Any = None) -> Dict[str
     return dict(base)
 
 
+# platform -> (name, system, game id, game, unlock, its description)
+_SAMPLE_GAMES = {
+    "psn": ("PlayStation", "PS5", "NPWR22810_00", "Elden Ring", "Legendary Armaments", "Acquire all legendary armaments"),
+    "steam": ("Steam", "Steam", "1086940", "Baldur's Gate 3", "Descent from Avernus", "Reach the Upper City"),
+    "retro": ("RetroAchievements", "SNES", "319", "Chrono Trigger", "The Dream's End", "Finish the story"),
+}
+
+
 def _game_sample(value: str, item: Any) -> Dict[str, Any]:
     """Games Tracker payload (GameEvent.fields_for_events shape) that passes the item's filters."""
     platform = str(_attr(item, "game_platform", "any") or "any")
     grade = str(_attr(item, "game_unlock_grade", "any") or "any")
-    steam = platform == "steam" or (platform == "any" and grade == "achievement")
-    if steam:
+    if platform not in _SAMPLE_GAMES:
+        platform = "steam" if grade == "achievement" else "psn"
+    name, system, game_id, title, unlock, unlock_text = _SAMPLE_GAMES[platform]
+    if platform != "psn":
         grade = "achievement"
     elif grade in ("any", "achievement"):
         grade = "gold"
@@ -679,21 +694,21 @@ def _game_sample(value: str, item: Any) -> Dict[str, Any]:
         "timestamp": time.time(),
         "source": "game_tracker",
         "kind": value[len("game_"):],
-        "platform": "steam" if steam else "psn",
-        "platform_name": "Steam" if steam else "PlayStation",
-        "platform_label": "Steam" if steam else "PS5",
-        "game_id": "1086940" if steam else "NPWR22810_00",
-        "game_title": "Baldur's Gate 3" if steam else "Elden Ring",
+        "platform": platform,
+        "platform_name": name,
+        "platform_label": system,
+        "game_id": game_id,
+        "game_title": title,
         "progress": 100 if value == "game_completed" else milestone if value == "game_milestone" else 78,
         "earned": 33,
         "total": 42,
         "unlock_name": "", "unlock_grade": "", "unlock_description": "", "unlock_rarity": "", "unlock_icon": "",
-        "milestone": "",
+        "unlock_points": "", "unlock_hardcore": "", "milestone": "",
     }
     if value == "game_unlock":
-        data.update({"unlock_name": "Descent from Avernus" if steam else "Legendary Armaments",
-                     "unlock_grade": grade, "unlock_description": "Reach the Upper City" if steam
-                     else "Acquire all legendary armaments", "unlock_rarity": 12.4})
+        data.update({"unlock_name": unlock, "unlock_grade": grade, "unlock_description": unlock_text, "unlock_rarity": 12.4})
+        if platform == "retro":
+            data.update({"unlock_points": 10, "unlock_hardcore": True})
     if value == "game_milestone":
         data["milestone"] = milestone
     return data
@@ -702,13 +717,13 @@ def _game_sample(value: str, item: Any) -> Dict[str, Any]:
 def _goal_sample(value: str, item: Any) -> Dict[str, Any]:
     """A goal event payload that passes the item's filters."""
     platform = str(_attr(item, "game_platform", "any") or "any")
-    steam = platform == "steam"
+    achievements = platform in ("steam", "retro")
     kind = str(_attr(item, "game_goal_kind", "any") or "any")
     kind = "count" if kind == "auto" else "manual" if kind == "any" else kind
-    title = str(_attr(item, "game_goal_game", "") or "").strip() or ("Baldur's Gate 3" if steam else "Elden Ring")
+    title = str(_attr(item, "game_goal_game", "") or "").strip() or _SAMPLE_GAMES.get(platform, _SAMPLE_GAMES["psn"])[3]
     goal = str(_attr(item, "game_goal_name", "") or "").strip() or {
-        "manual": "Get all endings", "complete": "Platinum" if not steam else "All achievements",
-        "count": "10 Gold trophies" if not steam else "25 achievements", "percent": "Reach 75%",
+        "manual": "Get all endings", "complete": "Platinum" if not achievements else "All achievements",
+        "count": "10 Gold trophies" if not achievements else "25 achievements", "percent": "Reach 75%",
         "unlock": "Legendary Armaments"}.get(kind, "Get all endings")
     done = value == "game_goal_completed"
     current, target = {"manual": (3, 5), "complete": (78, 100), "count": (7, 10), "percent": (60, 75), "unlock": (0, 1)}.get(kind, (3, 5))

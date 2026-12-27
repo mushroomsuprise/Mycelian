@@ -3489,6 +3489,10 @@ def handle_feed_action(action: str, data: Optional[Dict[str, Any]] = None) -> An
             _open_settings_section("aps-activity-feed")
         elif action == "storage":
             _open_settings_section("aps-storage")
+        elif action == "raid-finder":
+            from .raid_finder_ui import open_raid_finder
+
+            open_raid_finder()
         elif action == "help":
             _open_help()
         elif action == "connect-twitch":

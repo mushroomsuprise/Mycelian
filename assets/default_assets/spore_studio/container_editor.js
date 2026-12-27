@@ -94,10 +94,23 @@
         selectBox: paletteSelectBox,
         openSection: paletteOpenSection,
         /* Switch modes ("templates" | "containers"), asking about unsaved scene edits first.
-           Resolves true once switched, false when the user keeps editing the scene. */
-        setMode: function (mode) { return setMode(mode); },
+           Resolves true once switched and (for scenes) a scene is loaded, false when the user keeps
+           editing the scene. ``route``: the scene to open. */
+        setMode: function (mode, route) {
+            if (route && mode === "containers" && state.mode !== mode) { state.wantRoute = String(route); }
+            return setMode(mode);
+        },
         /* The open scene's route ("" when none), e.g. for a reload that comes back to it. */
         currentRoute: function () { return state.model ? String(state.savedRoute || state.model.route || "") : ""; },
+        /* For the guides (guide_engine.js): the scenes there are, open one, add a template's box, save. */
+        routes: function () { return state.list.map(function (item) { return String(item.route); }); },
+        openScene: function (route) {
+            return (state.dirty ? confirmDiscardContainer() : Promise.resolve(true)).then(function (ok) {
+                return ok ? loadContainer(route).then(function () { return true; }) : false;
+            });
+        },
+        addTemplate: function (name) { return addTemplateBox(name); },
+        save: function () { return saveCurrent(); },
         /* The library's kind word for a template (Alert / Overlay / Template / Legacy / Built-in), for ⌘K rows. */
         kindWord: function (name) { return kindWord(name); },
         /* "Discard unsaved scene changes?" (resolves true to discard), for Reload from disk. */
@@ -3218,6 +3231,13 @@
         });
     }
 
+    /* A scene got a new web address: whoever follows it (guide_engine.js) has to know. */
+    function tellRenamed(from, to) {
+        if (!from || from === to) { return; }
+        state.list.forEach(function (item) { if (item.route === from) { item.route = to; } });
+        try { document.dispatchEvent(new CustomEvent("spore-studio:scene-renamed", { detail: { from: String(from), to: to } })); } catch (err) { /* no listener then */ }
+    }
+
     function saveCurrent() {
         if (!state.model) { return Promise.resolve(); }
         var route = state.model.route || state.savedRoute || "";
@@ -3231,6 +3251,7 @@
                 previous_route: state.savedRoute
             })
         }).then(function (body) {
+            tellRenamed(state.savedRoute, String(body.container.route));
             state.savedRoute = body.container.route;
             state.savedSnap = JSON.stringify(body.container);
             if (JSON.stringify(state.model) === sent) {
@@ -3615,14 +3636,16 @@
             return confirmDiscardContainer().then(function (ok) {
                 if (!ok) { return false; }
                 discardContainerEdits();
-                applyMode(mode);
-                if (after) { after(); }
-                return true;
+                return switched(applyMode(mode), after);
             });
         }
-        applyMode(mode);
+        return switched(applyMode(mode), after);
+    }
+
+    /* ``after`` right away; true once the lists and the scene are there. */
+    function switched(loading, after) {
         if (after) { after(); }
-        return Promise.resolve(true);
+        return Promise.resolve(loading).then(function () { return true; });
     }
 
     function applyMode(mode) {
@@ -3637,7 +3660,7 @@
         if (mode === "containers") {
             // The template Live preview (editor.js, outside #ss-root) doesn't belong here.
             document.dispatchEvent(new Event("spore-studio:close-preview"));
-            refreshLists().then(function () {
+            return refreshLists().then(function () {
                 // ?scene= (Reload from disk / Open editor in browser while in Scenes) asks for one scene.
                 var want = state.wantRoute;
                 state.wantRoute = "";

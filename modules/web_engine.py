@@ -51,7 +51,7 @@ from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
-from . import alertutils, database_manager, fast_json, statistics_manager
+from . import alertutils, database_manager, event_simulator, fast_json, statistics_manager
 from .dataobjects import state_manager  # To access live PSN data
 from .hub_safe_lock import HubSafeLock
 from .path_utils import (
@@ -234,6 +234,35 @@ def _ensure_server_deps() -> None:
         SocketIO = flask_SocketIO
 
 
+def _overlay_app_class() -> Any:
+    """Flask with Jinja's sandbox.
+
+    Overlay pages are Jinja templates and people share them, so a page may only read the values it
+    is given: the sandbox stops template code from reaching Python itself.
+    """
+    from flask.templating import Environment
+    from jinja2.sandbox import SandboxedEnvironment
+
+    class OverlayEnvironment(SandboxedEnvironment, Environment):
+        pass
+
+    class OverlayApp(Flask):
+        jinja_environment = OverlayEnvironment
+
+        def create_jinja_environment(self) -> Any:
+            env = super().create_jinja_environment()
+            # Flask's own objects have methods that read and run files (config.from_pyfile).
+            for name in ("config", "request", "session", "g", "get_flashed_messages"):
+                env.globals.pop(name, None)
+            return env
+
+        def update_template_context(self, context: Dict[str, Any]) -> None:
+            # Instead of Flask's request, session and g: just the values from the page's address.
+            context.setdefault("request", {"args": request.args.to_dict()} if request else {"args": {}})
+
+    return OverlayApp
+
+
 class _LazyTwitch:
     """Load twitchAPI EventSub stack on first overlay proxy call."""
 
@@ -401,6 +430,16 @@ _ASSET_MEDIA_MIMETYPES = {
 def _mimetype_for_asset_filename(filename: str) -> Optional[str]:
     ext = os.path.splitext(filename)[1].lower()
     return _ASSET_MEDIA_MIMETYPES.get(ext)
+
+
+def _send_asset(folder: str, filename: str) -> Any:
+    mimetype = _mimetype_for_asset_filename(filename)
+    if not filename.lower().endswith(".svg"):
+        return send_from_directory(folder, filename, mimetype=mimetype) if mimetype else send_from_directory(folder, filename)
+    # A picture never needs scripts, but opened as a page (Embed block) it could run them.
+    reply = make_response(send_from_directory(folder, filename, mimetype="image/svg+xml"))
+    reply.headers["Content-Security-Policy"] = "script-src 'none'; object-src 'none'; sandbox"
+    return reply
 
 
 _LOCALHOST_REMOTE_ADDRS = frozenset(
@@ -1620,7 +1659,7 @@ class WebEngine(OverlaySyncMixin):
 
         # Initialize Flask app and SocketIO with template reloading enabled
         # static_folder=None: Flask's built-in /static route would shadow serve_static_file_standard
-        self.app = Flask(
+        self.app = _overlay_app_class()(
             __name__, template_folder=self.template_dir, static_folder=None
         )
         # orjson for JSON responses (same sorted keys and conversions, faster) (WE-51)
@@ -1971,12 +2010,7 @@ class WebEngine(OverlaySyncMixin):
                 if full_path:
                     directory_path = os.path.dirname(full_path)
                     filename_only = os.path.basename(full_path)
-                    mimetype = _mimetype_for_asset_filename(filename_only)
-                    if mimetype:
-                        return send_from_directory(
-                            directory_path, filename_only, mimetype=mimetype
-                        )
-                    return send_from_directory(directory_path, filename_only)
+                    return _send_asset(directory_path, filename_only)
                 else:
                     logger.warning("Static file not found or outside assets: %s", filename)
                     return f"File not found: {filename}", 404
@@ -1995,12 +2029,7 @@ class WebEngine(OverlaySyncMixin):
                 if full_path:
                     directory_path = os.path.dirname(full_path)
                     filename_only = os.path.basename(full_path)
-                    mimetype = _mimetype_for_asset_filename(filename_only)
-                    if mimetype:
-                        return send_from_directory(
-                            directory_path, filename_only, mimetype=mimetype
-                        )
-                    return send_from_directory(directory_path, filename_only)
+                    return _send_asset(directory_path, filename_only)
                 else:
                     logger.warning("Static file not found or outside assets: %s", filename)
                     return f"File not found: {filename}", 404
@@ -2212,6 +2241,18 @@ class WebEngine(OverlaySyncMixin):
                 return make_response(b"", 404)
 
         self._register_game_tracker_routes()
+
+        @self.app.route("/now-playing-art/<key>")
+        def serve_now_playing_art(key: str):
+            """The picture of the song another player on this computer plays (modules/system_media.py)."""
+            from .system_media import get_system_media
+
+            data = get_system_media().art(key)
+            resp = make_response(data, 200 if data else 404)
+            if data:
+                resp.headers["Content-Type"] = "image/jpeg"
+                resp.headers["Cache-Control"] = "public, max-age=86400"
+            return resp
 
         @self.app.route("/api/template-queue-metadata")
         def serve_template_queue_metadata():
@@ -2712,6 +2753,18 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.error("Spore Studio ui-prefs endpoint error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
+
+        @self.app.route("/api/spore-studio/obs-link", methods=["GET", "POST"])
+        def spore_studio_obs_link():
+            """Last step of a guide: is this overlay in OBS (GET), put it in a scene (POST)."""
+            if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
+                return ({"error": "forbidden"}, 403, {"Content-Type": "application/json"})
+            from .spore_studio import obs_link as _ol
+
+            payload = (request.get_json(silent=True) if request.method == "POST"
+                       else request.args.to_dict())
+            body, code = self._run_off_hub(_ol.handle, self, request.method, payload)
+            return (body, code, {"Content-Type": "application/json"})
 
         @self.app.route("/api/spore-studio/style-rules")
         def serve_spore_studio_style_rules():
@@ -4117,6 +4170,7 @@ class WebEngine(OverlaySyncMixin):
             """
             try:
                 from .game_tracker.goals import MANUAL, goal_public
+                from .game_tracker.models import platform_name
                 from .game_tracker.service import get_service
 
                 svc = get_service()
@@ -4131,7 +4185,7 @@ class WebEngine(OverlaySyncMixin):
                     games.append({
                         "key": key,
                         "title": game.display_title,
-                        "platform_label": game.platform_label or ("Steam" if platform == "steam" else "PlayStation"),
+                        "platform_label": platform_name(platform, game.platform_label),
                         "goals": [{k: r[k] for k in ("id", "name", "current", "target", "progress", "completed")} for r in rows],
                     })
                 games.sort(key=lambda g: g["title"].lower())
@@ -6784,7 +6838,7 @@ class WebEngine(OverlaySyncMixin):
 
     def _register_game_tracker_routes(self):
         """Games Tracker: library, edits, sync, cached covers and the export image."""
-        platforms = ("psn", "steam")
+        from .game_tracker.models import PLATFORMS as platforms
 
         def _service():
             from .game_tracker.service import get_service
@@ -6799,7 +6853,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 platform = (request.args.get("platform") or "").strip().lower()
                 if platform and platform not in platforms:
-                    return _bad("platform must be psn or steam")
+                    return _bad("platform must be psn, steam or retro")
                 q = (request.args.get("q") or "").strip().lower()
                 sort = (request.args.get("sort") or "recent").strip().lower()
                 include_hidden = (request.args.get("include_hidden") or "").strip().lower() in ("1", "true", "yes")
@@ -6859,7 +6913,7 @@ class WebEngine(OverlaySyncMixin):
         def game_tracker_game(platform: str, game_id: str):
             platform = (platform or "").lower()
             if platform not in platforms:
-                return _bad("platform must be psn or steam")
+                return _bad("platform must be psn, steam or retro")
             method = request.method
             payload = request.get_json(silent=True) if method == "PATCH" else None
             try:
@@ -6930,7 +6984,7 @@ class WebEngine(OverlaySyncMixin):
             payload = request.get_json(silent=True) or {}
             platform = str(payload.get("platform") or "").strip().lower() if isinstance(payload, dict) else ""
             if platform and platform not in platforms:
-                return _bad("platform must be psn or steam")
+                return _bad("platform must be psn, steam or retro")
             _service().sync_now(platform or None)
             return {"ok": True, "platform": platform or "all"}, 202
 
@@ -8335,6 +8389,7 @@ class WebEngine(OverlaySyncMixin):
                 pass
             self._unregister_overlay_hello(request.sid)
             self._forget_overlay_client(request.sid)
+            event_simulator.page_gone(request.sid)
 
         @self.socketio.on("overlay_hello")
         def handle_overlay_hello(data=None):
@@ -8517,6 +8572,9 @@ class WebEngine(OverlaySyncMixin):
 
                 path = data["path"]
                 data_to_set = data["data"]
+                if event_simulator.ignores_save(request.sid):
+                    logger.debug("Not saved during a simulation: %s", path)
+                    return True
 
                 database_manager.set_data(path, data_to_set)
                 self._broadcast_source_control_runtime_path_update(path, data_to_set)
@@ -8549,6 +8607,9 @@ class WebEngine(OverlaySyncMixin):
 
                 path = data["path"]
                 data_to_update = data["data"]
+                if event_simulator.ignores_save(request.sid):
+                    logger.debug("Not saved during a simulation: %s", path)
+                    return True
 
                 database_manager.update_data(path, data_to_update)
                 self._broadcast_source_control_runtime_path_update(path, data_to_update)
@@ -9310,26 +9371,16 @@ class WebEngine(OverlaySyncMixin):
             """
             logger.debug("Received get_spotify_data request from %s", request.sid)
             try:
-                from . import spotify
-                from .dataobjects import state_manager
+                from .system_media import get_system_media
 
-                # Get current Spotify data from state manager
-                spotify_data = state_manager.get_spotify_data()
-
-                if spotify_data:
-                    spotify_data_dict = spotify.public_spotify_payload(spotify_data)
-                    self.socketio.emit(
-                        "spotify_data_update", spotify_data_dict, to=request.sid
-                    )
-                    logger.debug(
-                        "Sent spotify_data_update to %s: %s", request.sid, spotify_data.track_name
-                    )
-                else:
-                    default_data_dict = spotify.public_spotify_payload(None)
-                    self.socketio.emit(
-                        "spotify_data_update", default_data_dict, to=request.sid
-                    )
-                    logger.debug("Sent default spotify_data_update to %s", request.sid)
+                # Spotify, or another player on this computer (Settings > Now Playing).
+                spotify_data_dict = get_system_media().payload()
+                self.socketio.emit(
+                    "spotify_data_update", spotify_data_dict, to=request.sid
+                )
+                logger.debug(
+                    "Sent spotify_data_update to %s: %s", request.sid, spotify_data_dict.get("track_name")
+                )
                 return True
             except Exception as e:
                 logger.error(
@@ -9880,6 +9931,79 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.debug("minigame_request_state failed: %s", e)
                 return {}
+
+        @self.socketio.on("bingo_request_state")
+        def handle_bingo_request_state(data=None):
+            """Send the bingo board (bingo_state) to an overlay that just loaded."""
+            client_sid = request.sid
+            try:
+                from .bingo import get_bingo
+
+                state = get_bingo().state()
+                self.safe_emit("bingo_state", state, to=client_sid)
+                return state
+            except Exception as e:
+                logger.debug("bingo_request_state failed: %s", e)
+                return {}
+
+        @self.socketio.on("livesplit_request_state")
+        def handle_livesplit_request_state(data=None):
+            """Send the speedrun (livesplit_state) to an overlay that just loaded."""
+            client_sid = request.sid
+            try:
+                from .livesplit_service import get_livesplit_service
+
+                state = get_livesplit_service().state()
+                self.safe_emit("livesplit_state", state, to=client_sid)
+                return state
+            except Exception as e:
+                logger.debug("livesplit_request_state failed: %s", e)
+                return {}
+
+        def _answer_twitch_data(event, data, look_up):
+            """Look something up on Twitch in the background and send it to the overlay that asked."""
+            client_sid = request.sid
+            request_id = str((data or {}).get("request_id") or "")[:100] if isinstance(data, dict) else ""
+
+            def work():
+                try:
+                    self.safe_emit(event, {**look_up(), "request_id": request_id}, to=client_sid)
+                except Exception as e:
+                    logger.debug("%s could not be sent: %s", event, e)
+
+            threading.Thread(target=work, name="OverlayTwitchData", daemon=True).start()
+
+        @self.socketio.on("stream_schedule_request")
+        def handle_stream_schedule_request(data=None):
+            """The Twitch schedule for a Stream schedule block (stream_schedule_update)."""
+            from . import twitch_overlay_data
+
+            _answer_twitch_data("stream_schedule_update", data, twitch_overlay_data.schedule)
+
+        @self.socketio.on("clip_list_request")
+        def handle_clip_list_request(data=None):
+            """The clips a Clip player block asks for (clip_list)."""
+            from . import twitch_overlay_data
+
+            _answer_twitch_data("clip_list", data, lambda: twitch_overlay_data.clips(data))
+
+        @self.socketio.on("viewer_pictures_request")
+        def handle_viewer_pictures_request(data=None):
+            """Profile pictures for the chatters a Chat avatars block shows (viewer_pictures)."""
+            from . import alert_images
+
+            data = data if isinstance(data, dict) else {}
+            platform = str(data.get("platform") or "").lower()
+            _answer_twitch_data("viewer_pictures", data, lambda: {
+                "platform": platform, "pictures": alert_images.viewer_pictures(platform, data.get("names"))})
+
+        @self.socketio.on("clip_video_request")
+        def handle_clip_video_request(data=None):
+            """A video link for one of the streamer's own clips (clip_video), "" when there is none."""
+            from . import twitch_overlay_data
+
+            wanted = data.get("clip_id") if isinstance(data, dict) else ""
+            _answer_twitch_data("clip_video", data, lambda: {"url": twitch_overlay_data.video_url(wanted)})
 
         @self.socketio.on("minigame_control")
         def handle_minigame_control(data=None):
@@ -10487,13 +10611,16 @@ class WebEngine(OverlaySyncMixin):
                 increment = data.get("increment", False)
 
                 # Get the statistics manager and submit the stat
-                stats_manager = statistics_manager.get_statistics_manager()
-                success = stats_manager.submit_template_stat(
-                    template_name=template_name,
-                    stat_name=stat_name,
-                    stat_value=stat_value,
-                    increment=increment,
-                )
+                if event_simulator.ignores_save(client_sid):
+                    success = True
+                else:
+                    stats_manager = statistics_manager.get_statistics_manager()
+                    success = stats_manager.submit_template_stat(
+                        template_name=template_name,
+                        stat_name=stat_name,
+                        stat_value=stat_value,
+                        increment=increment,
+                    )
 
                 if success:
                     response = {
@@ -12265,6 +12392,8 @@ class WebEngine(OverlaySyncMixin):
                     envelope = {"template": template, "event": event, "data": payload}
                     self.socketio.emit("template_output", envelope)
                     self.socketio.emit(event, payload, skip_sid=request.sid)
+                    if event_simulator.ignores_save(request.sid):
+                        return  # other overlays may react, connectors don't
                     try:
                         from .connector_integration import emit_template_output
 

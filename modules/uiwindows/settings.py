@@ -45,7 +45,7 @@ from ..startup_profiler import StartupTimer, log_startup_summary
 from ..ui_form_controls import form_input, form_number, form_select
 from ..ui_settings_layout import settings_header, settings_section, settings_surface
 from .service_brand_icons import SERVICE_BRAND_SVG
-from ..ui_tab_registry import SETTINGS_TAB_LABELS, SETTINGS_TABS
+from ..ui_tab_registry import RENAMED_SETTINGS_TABS, SETTINGS_GROUPS, SETTINGS_TAB_LABELS, SETTINGS_TABS, settings_group_of
 
 # from ..psnapi import PSNClient # No longer needed here for status display
 
@@ -223,6 +223,9 @@ class SettingsUI:
         self._settings_switch_guard = False
         self._accepted_settings_tab = "Twitch"
         self._settings_jump = None
+        self._settings_tab_elements = {}
+        self._settings_group_tabs = None
+        self._last_tab_in_group = {}
         self._jump_sync = False
 
     # Removed the old initialize method - initialization is now done inline in build_ui()
@@ -1024,13 +1027,19 @@ class SettingsUI:
             from .tabs.discord_tab import DiscordTab
             from .tabs.game_hooks_tab import GameHooksTab
             from .tabs.heart_rate_tab import HeartRateTab
+            from .tabs.livesplit_tab import LiveSplitTab
+            from .tabs.retro_tab import RetroTab
+            from .tabs.smart_lights_tab import SmartLightsTab
+            from .tabs.vtube_studio_tab import VTubeStudioTab
             from .tabs.kick_tab import KickTab
             from .tabs.games_tracker_settings_tab import GamesTrackerSettingsTab
+            from .tabs.now_playing_tab import NowPlayingTab
             from .tabs.obs_tab import ObsTab
             from .tabs.psn_tab import PSNTab
             from .tabs.steam_tab import SteamTab
             from .tabs.spotify_tab import SpotifyTab
             from .tabs.statistics_tab import StatisticsTab
+            from .tabs.stream_profiles_tab import StreamProfilesTab
             from .tabs.theme_tab import ThemeTab
             from .tabs.twitch_tab import TwitchTab
             from .tabs.youtube_tab import YouTubeTab
@@ -1060,8 +1069,20 @@ class SettingsUI:
                 discord_tab = DiscordTab()
             with StartupTimer("settings_tab_objects_obs"):
                 obs_tab = ObsTab()
+            with StartupTimer("settings_tab_objects_stream_profiles"):
+                stream_profiles_tab = StreamProfilesTab()
+            with StartupTimer("settings_tab_objects_now_playing"):
+                now_playing_tab = NowPlayingTab()
             with StartupTimer("settings_tab_objects_heart_rate"):
                 heart_rate_tab = HeartRateTab()
+            with StartupTimer("settings_tab_objects_livesplit"):
+                livesplit_tab = LiveSplitTab()
+            with StartupTimer("settings_tab_objects_retro"):
+                retro_tab = RetroTab()
+            with StartupTimer("settings_tab_objects_vtube_studio"):
+                vtube_studio_tab = VTubeStudioTab()
+            with StartupTimer("settings_tab_objects_smart_lights"):
+                smart_lights_tab = SmartLightsTab()
             with StartupTimer("settings_tab_objects_archipelago"):
                 archipelago_tab = ArchipelagoTab()
             with StartupTimer("settings_tab_objects_kick"):
@@ -1088,7 +1109,13 @@ class SettingsUI:
                 "StreamElements": streamelements_tab,
                 "Discord": discord_tab,
                 "OBS": obs_tab,
+                "Stream Profiles": stream_profiles_tab,
+                "Now Playing": now_playing_tab,
                 "Heart Rate": heart_rate_tab,
+                "VTube Studio": vtube_studio_tab,
+                "Smart Lights": smart_lights_tab,
+                "RetroAchievements": retro_tab,
+                "LiveSplit": livesplit_tab,
                 "Archipelago": archipelago_tab,
                 "Game Hooks": game_hooks_tab,
                 "Games Tracker": games_tracker_tab,
@@ -1098,6 +1125,7 @@ class SettingsUI:
             saved_settings = (
                 getattr(self.app_settings, "last_settings_tab", "") or "Twitch"
             )
+            saved_settings = RENAMED_SETTINGS_TABS.get(saved_settings, saved_settings)
             if saved_settings in self._tabs_by_name or saved_settings == "About":
                 self._active_tab_name = saved_settings
                 self._accepted_settings_tab = saved_settings
@@ -1111,24 +1139,33 @@ class SettingsUI:
             with ui.element("div").classes(
                 "tab-surface w-full flex-1 min-h-0 flex flex-col p-4"
             ):
+                settings_tab_names = list(SETTINGS_TAB_LABELS)
+                # Groups frame the page tabs, the same connected tabs one level up.
                 with ui.element("div").classes(
+                    "mycelian-sub-tab-shell has-tab-tools w-full flex-1 min-h-0 flex flex-col"
+                ):
+                    self._build_settings_groups()
+                    jump_row = ui.element("div").classes("mycelian-tab-tools")
+                    group_frame = ui.element("div").classes("mycelian-tab-frame")
+
+                with group_frame, ui.element("div").classes(
                     "mycelian-sub-tab-shell w-full flex-1 min-h-0 flex flex-col"
                 ):
-                    settings_tab_names = list(SETTINGS_TAB_LABELS)
                     with ui.tabs().classes("w-full settings-tabs mycelian-sub-tabs") as tabs:
-                        for spec in SETTINGS_TABS:
-                            ui.tab(spec.label, icon=spec.tab_icon())
+                        self._settings_tab_elements = {
+                            spec.label: ui.tab(spec.label, icon=spec.tab_icon()) for spec in SETTINGS_TABS
+                        }
+                    self._show_settings_group(self._active_tab_name)
+                    self._settings_group_tabs.on_value_change(lambda e: self._open_settings_group(tabs, str(e.value or "")))
 
-                    with ui.row().classes(
-                        "w-full items-center gap-2 px-1 pb-1"
-                    ).style("order: -1"):
+                    with jump_row:
                         self._settings_jump = ui.select(
                             options=settings_tab_names,
                             value=self._active_tab_name,
                             label="Jump to",
                             with_input=True,
                             on_change=lambda e: self._on_settings_jump(tabs, e.value),
-                        ).props("dense outlined options-dense").classes("w-56")
+                        ).props("dense outlined options-dense").classes("w-full")
 
                     # Panels for each tab
                     with StartupTimer("settings_tab_panels"):
@@ -1408,6 +1445,8 @@ class SettingsUI:
                     )
 
                 tabs.on_value_change(on_tab_change)
+                # After the guard above, which may have gone back to an unsaved page.
+                tabs.on_value_change(lambda _e: self._show_settings_group(_tab_label(tabs.value)))
                 tab_panels_container.on_value_change(on_tab_change)
                 self._settings_subtab_poll = layout_schedule(
                     2.0, check_subtab_changes, active=True
@@ -1547,6 +1586,32 @@ class SettingsUI:
             remember_ui_pref("last_settings_tab", name)
         except Exception as exc:
             logger.debug("Could not remember settings tab: %s", exc)
+
+    def _build_settings_groups(self) -> None:
+        """The main tabs of Settings. Each shows its own pages in the tab row inside its frame."""
+        self._last_tab_in_group = {}
+        with ui.tabs().classes("w-full settings-tabs mycelian-sub-tabs").props(
+            'inline-label aria-label="Settings groups"'
+        ) as self._settings_group_tabs:
+            for group in SETTINGS_GROUPS:
+                ui.tab(group.label, icon=group.icon)
+
+    def _open_settings_group(self, tabs_component, label: str) -> None:
+        """Go to the page last open in the group *label*, or its first one."""
+        group = next((g for g in SETTINGS_GROUPS if g.label == label), None)
+        if group is None or settings_group_of(self._active_tab_name) == label:
+            return
+        tabs_component.value = self._last_tab_in_group.get(label) or group.tabs[0].label
+
+    def _show_settings_group(self, tab_name: str) -> None:
+        """Select the group *tab_name* is in and show only that group's page tabs."""
+        current = settings_group_of(tab_name)
+        if not current:
+            return
+        self._last_tab_in_group[current] = tab_name
+        for label, element in self._settings_tab_elements.items():
+            element.set_visibility(settings_group_of(label) == current)
+        self._settings_group_tabs.value = current
 
     def _sync_settings_jump(self, name: str) -> None:
         jump = self._settings_jump

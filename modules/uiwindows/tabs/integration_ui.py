@@ -17,9 +17,9 @@ import time
 import webbrowser
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from nicegui import ui
+from nicegui import context, ui
 from ...ui_kit import esc as _shared_esc
-from ...ui_tooltip import clickable
+from ...ui_tooltip import clickable, icon_label
 
 from ...ui_buttons import outline_button, primary_button
 from ..service_brand_icons import OBS_HALO_ATTRS, SERVICE_BRAND_SVG
@@ -31,6 +31,7 @@ BRAND_COLORS = {
     "obs": "#8A8A96",
     "psn": "#0070CC",
     "steam": "#66C0F4",
+    "retro": "#4C8DF0",
     "spotify": "#1DB954",
     "youtube": "#FF0000",
     "streamlabs": "#80F5D2",
@@ -167,7 +168,8 @@ body:not(.body--dark) .itg :is(p, span, div, label):not([class]) { color: inheri
 .itg .q-field--outlined .q-field__native, .itg .q-field--outlined .q-field__marginal { min-height: 34px; height: 34px; font-size: .82rem; }
 .itg .q-field--outlined.q-textarea .q-field__control { height: auto; min-height: 76px; padding-top: 6px; padding-bottom: 6px; }
 .itg .q-field--outlined.q-textarea .q-field__native { height: auto; min-height: 60px; padding-top: 2px; line-height: 1.5; }
-.itg .q-field--outlined .q-chip { margin: 2px; }
+.itg .q-field--outlined .q-chip { margin: 2px; background: var(--color-primary-light) !important; color: var(--color-text-primary) !important; }
+.itg .itg-icon.is-ok { color: var(--color-success); }
 .itg-hint { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: .72rem; line-height: 1.4; color: var(--color-text-muted); }
 .itg-usage-head { display: flex; justify-content: flex-end; margin-top: 6px; }
 .itg-usage-range .q-btn { font-size: .7rem; min-height: 24px; padding: 0 8px; }
@@ -239,6 +241,63 @@ body:not(.body--dark) .itg :is(p, span, div, label):not([class]) { color: inheri
 .itg-split { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .itg-split { grid-template-columns: 1fr; } }
 .itg-actions-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.itg-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 8px; }
+.itg-btns:last-child { margin-bottom: 0; }
+.itg-form { margin-top: 8px; }
+.itg-form .q-btn, .itg-li .q-btn { min-height: 28px; font-size: .78rem; }
+.itg-sec > .itg-actions-end .q-btn { min-height: 30px; font-size: .78rem; }
+
+/* A page shown as a window (page_dialog) */
+.itg.is-window .itg-shell { display: flex; flex-direction: column; max-height: calc(100vh - 72px); }
+.itg.is-window .itg-head { flex: 0 0 auto; }
+.itg.is-window .itg-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+
+/* Go Live: checklist rows and sound pads */
+.itg-li-text { flex: 1 1 auto; min-width: 0; padding: 5px 0; }
+.itg-li-text .itg-row-sub { overflow-wrap: anywhere; }
+.itg-check-icon { display: flex; }
+.itg-check-icon .itg-icon { font-size: 19px; color: var(--color-success); }
+.itg-check.is-warn .itg-check-icon .itg-icon { color: var(--color-warning); }
+.itg-check.is-problem .itg-check-icon .itg-icon { color: var(--color-error); }
+.sbd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.itg.is-window .itg-fold .nicegui-expansion-content { padding: 0; }
+.itg.is-window .sbd-grid { max-height: 48vh; overflow-y: auto; }
+.sbd-empty { grid-column: 1 / -1; border: 1px solid var(--color-border-subtle); border-radius: 9px; }
+.sbd-pad { border-radius: 10px; overflow: hidden; min-width: 0; border: 1px solid color-mix(in srgb, var(--pad) 55%, var(--color-border-subtle));
+  background: color-mix(in srgb, var(--pad) 20%, var(--color-bg-base)); }
+.sbd-pad:hover { background: color-mix(in srgb, var(--pad) 32%, var(--color-bg-base)); }
+.sbd-play.q-btn { width: 100%; min-height: 58px; border-radius: 0; font-size: .82rem; font-weight: 650; line-height: 1.25;
+  color: var(--color-text-primary) !important; overflow-wrap: anywhere; }
+.sbd-tools { display: flex; justify-content: center; background: var(--color-bg-surface); border-top: 1px solid var(--color-border-subtle); }
+.sbd-slider { width: 180px; margin-right: 8px; }
+.bng-board { display: grid; gap: 6px; }
+.bng-cell.q-btn { min-height: 54px; padding: 4px 6px; border-radius: 9px; font-size: .74rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere;
+  color: var(--color-text-primary) !important; background: var(--color-bg-base) !important; border: 1px solid var(--color-border-subtle); }
+.bng-cell.q-btn:hover { background: color-mix(in srgb, var(--color-primary) 10%, var(--color-bg-base)) !important; }
+.bng-cell.is-done.q-btn { background: color-mix(in srgb, var(--color-success) 24%, var(--color-bg-base)) !important; border-color: var(--color-success); }
+.bng-cell .q-btn__content { flex-direction: column; flex-wrap: nowrap; }
+.bng-cell small { display: block; font-size: .64rem; font-weight: 700; color: var(--color-text-muted); }
+
+/* Template packs: cards with a picture */
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.pk-card { display: flex; flex-direction: column; min-width: 0; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--color-bg-base);
+  border: 1px solid var(--color-border-subtle); }
+.pk-card:hover { border-color: var(--color-primary); }
+.pk-card:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.pk-pic { position: relative; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-bg-base)); }
+.pk-pic .itg-icon { font-size: 34px; color: var(--color-primary); }
+.pk-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pk-pic.is-large { border-radius: 10px; border: 1px solid var(--color-border-subtle); }
+.pk-text { padding: 9px 11px 11px; min-width: 0; }
+.pk-name { font-size: .88rem; font-weight: 650; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.pk-by { font-size: .72rem; color: var(--color-text-muted); }
+.pk-about { margin-top: 4px; font-size: .75rem; line-height: 1.4; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.pk-card .pk-about { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pk-code { display: inline-flex; margin-top: 6px; }
+.pk-detail { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 820px) { .pk-detail { grid-template-columns: minmax(0, 1fr); } }
+.pk-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; max-height: 190px; overflow-y: auto; }
 
 /* Choice cards (one of several, e.g. database type) */
 .itg-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -453,7 +512,9 @@ class IntegrationPage:
             self.root = ui.element("div").classes("itg").style(f"--brand:{BRAND_COLORS.get(key, 'var(--color-primary)')}")
             with self.root:
                 with ui.element("div").classes("itg-shell"):
-                    with ui.element("div").classes("itg-head"):
+                    # Pages can add their own buttons at the end: ``with page.head:``.
+                    self.head = ui.element("div").classes("itg-head")
+                    with self.head:
                         mark = (
                             f'<span class="itg-tile">{icon_html(icon)}</span>'
                             if icon
@@ -543,6 +604,11 @@ def section(icon: str, title: str, right: str = "") -> Any:
             head += f'<span class="itg-sec-right">{right}</span>'
         ui.html(head, sanitize=False).classes("itg-sec-head")
     return sec
+
+
+def button_row() -> Any:
+    """Buttons of a section, in a row with room above and below."""
+    return ui.element("div").classes("itg-btns")
 
 
 class AccountCard:
@@ -639,10 +705,11 @@ class AccountCard:
 
 
 class CredentialsFold:
-    """Collapsible credentials area with a Saved / Needed to connect tag."""
+    """Collapsible credentials area with a Saved / Needed to connect tag. Other ``icon``: any folded part of a page."""
 
-    def __init__(self, title: str, *, opened: bool = False) -> None:
+    def __init__(self, title: str, *, opened: bool = False, icon: str = "vpn_key") -> None:
         self.title = title
+        self.icon = icon
         self._tag_state: Optional[bool] = None
         self.expansion = ui.expansion(value=opened).classes("itg-fold").props("dense")
         with self.expansion.add_slot("header"):
@@ -657,10 +724,55 @@ class CredentialsFold:
             tag = f'<span class="itg-fold-tag">{icon_html("check_circle")}Saved</span>'
         elif saved is False:
             tag = f'<span class="itg-fold-tag is-missing">{icon_html("error_outline")}{esc(missing_text)}</span>'
-        self._head.set_content(f'{icon_html("vpn_key")}<span class="itg-fold-title">{esc(self.title)}</span>{tag}')
+        self._head.set_content(f'{icon_html(self.icon)}<span class="itg-fold-title">{esc(self.title)}</span>{tag}')
 
     def open(self) -> None:
         self.expansion.value = True
+
+
+def page_dialog(title: str, subtitle: str, *, icon: str, width: int, help_topic: str = "", help_tooltip: str = "",
+                beside: bool = False) -> Tuple[Any, IntegrationPage]:
+    """A window that looks like one of these pages. Returns (dialog, page); call ``dialog.open()`` when it is filled.
+
+    ``beside``: docked at the right without blocking the app behind it.
+    """
+    with context.client.layout:
+        dialog = ui.dialog()
+        if beside:
+            dialog.props("seamless position=right")
+        with dialog:
+            # Inline, because this box is outside ``.itg`` and has to beat Quasar's and the app's dialog styles.
+            holder = ui.element("div").classes("itg-window").style(
+                f"width: {width}px; max-width: calc(100vw - 48px); border: none !important; border-radius: 12px !important; "
+                "background: transparent !important; box-shadow: 0 12px 40px rgba(0, 0, 0, .45) !important"
+                + ("; margin-right: 16px" if beside else "")
+            )
+    page = IntegrationPage(holder, "", title, subtitle, icon=icon, help_topic=help_topic, help_tooltip=help_tooltip)
+    page.root.classes("is-window")
+    with page.head:
+        ui.button(icon="close", on_click=dialog.close).props("flat round dense size=sm").props(icon_label("Close")).classes("itg-ibtn")
+    dialog.on("hide", dialog.delete)
+    return dialog, page
+
+
+def row_text_html(title: str, sub: str) -> str:
+    return f'<div class="itg-row-title">{esc(title)}</div><div class="itg-row-sub">{esc(sub)}</div>'
+
+
+def form_panel(title: str) -> Any:
+    """A boxed form that opens inside a page (used instead of a dialog)."""
+    box = ui.element("div").classes("itg-detail itg-form")
+    with box:
+        ui.html(esc(title), sanitize=False).classes("itg-sec-head")
+    return box
+
+
+def reveal(element: Any) -> None:
+    """Scroll just far enough to show ``element``, once the browser has drawn it."""
+    element.client.run_javascript(
+        f"setTimeout(() => document.getElementById('{element.html_id}')?.scrollIntoView("
+        "{block: 'nearest', behavior: 'smooth'}), 80)"
+    )
 
 
 def fields(one: bool = False) -> Any:

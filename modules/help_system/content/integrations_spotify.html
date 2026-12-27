@@ -45,12 +45,14 @@
 
 <h2>Options on the Spotify tab</h2>
 
-<p>The buttons are on the account card on the left; <strong>Market country</strong> is under <strong>Options</strong> on the right. <strong>Discard</strong> and <strong>Save</strong> are in the tab's header.</p>
+<p>The buttons are on the account card on the left; <strong>Market country</strong> and the alert volume settings are under <strong>Options</strong> on the right. <strong>Discard</strong> and <strong>Save</strong> are in the tab's header.</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Control</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><strong>Market country</strong></td><td>Region for Spotify API requests. <strong>Auto (from account)</strong>, <strong>United States</strong>, <strong>United Kingdom</strong> or <strong>Canada</strong>.</td></tr>
+<tr><td><strong>Lower music during alerts</strong></td><td>Turns Spotify down while an alert plays and back up when no more alerts are waiting. Off by default. Needs Spotify Premium and a device whose volume Spotify can change (most phones can't). If you change the volume yourself during an alert, Mycelian leaves it alone. Muted alerts don't lower the music.</td></tr>
+<tr><td><strong>Music volume during alerts</strong></td><td>How loud the music stays, as a percent of its volume at that moment. At 30%, music playing at 60 drops to 18.</td></tr>
 <tr><td>{{icon:refresh}} (<em>Check status now</em>)</td><td>Re-reads the connection status and the now playing strip.</td></tr>
 <tr><td><strong>Test</strong></td><td>Saves the Client ID and Client Secret, checks the saved token, and reconnects without a new browser sign-in when possible.</td></tr>
 <tr><td><strong>Connect</strong> / <strong>Reconnect</strong></td><td>Saves the Client ID and Client Secret and starts the browser sign-in. It reads <strong>Reconnect</strong> once Spotify is connected.</td></tr>

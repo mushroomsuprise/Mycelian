@@ -1,0 +1,31 @@
+<p>Stream bingo puts one board on your stream that everyone plays together. Viewers get their own few squares of it in chat, you play the game, and the first viewer whose squares have all happened wins. Open it with the {{icon:grid_on}} button at the right end of the <strong>Chatbot</strong> tabs, or search for <strong>Open stream bingo</strong> with <kbd>Ctrl+K</kbd> (<kbd>Cmd+K</kbd> on Mac).</p>
+
+<h2>Your first round</h2>
+<ol>
+<li>Open <strong>Squares</strong> and make the list yours. It starts with examples. Good squares are things that happen on many of your streams, but not on all of them.</li>
+<li>Click <strong>Create overlay</strong> and add it to OBS. To put the board in an overlay you already have, add the <strong>Stream bingo</strong> <a href="help:spore_studio_widgets">block</a> in Spore Studio.</li>
+<li>Click <strong>Start round</strong>. Mycelian picks random squares from your list and tells chat how to join.</li>
+<li>Click a square when it happens. Click it again if you ticked it by mistake.</li>
+</ol>
+
+<h2>How viewers play</h2>
+<p>A viewer types <code>!bingo</code> on Twitch, YouTube or Kick, and gets the numbers of their squares as an answer. Typing it again shows which ones they still need. Viewers who join late only get squares that haven't happened yet.</p>
+<p>The answers come from the chatbot, so it has to be able to write in that chat.</p>
+
+<h2>Squares that tick themselves</h2>
+<p>Edit a square and choose an event under <strong>Ticked when</strong>: a follow, sub, gifted subs, bits, a tip, a raid, a hype train, a trophy, or words in chat. For some you can set the smallest amount that counts.</p>
+<p>One event ticks one square. With “Raid” and “Raid with 50 viewers” both on the board, a raid of 80 ticks the bigger one, and the other waits for the next raid.</p>
+
+<h2>Round settings</h2>
+<table>
+<tr><th>Setting</th><th>What it does</th></tr>
+<tr><td>Board</td><td>3 by 3, 4 by 4 or 5 by 5. You need at least that many squares in your list.</td></tr>
+<tr><td>Squares per viewer</td><td>How many squares a viewer has to fill. Fewer makes a shorter round.</td></tr>
+<tr><td>Winners</td><td>The round ends when this many viewers have won. Viewers who finish on the same square share a place.</td></tr>
+<tr><td>Chat command</td><td>What viewers type instead of <code>!bingo</code>.</td></tr>
+<tr><td>Answer in chat</td><td>Turn off to run the board without telling chat anything.</td></tr>
+</table>
+<p>Changes count from the next round. A round stays on when you close Mycelian, and ends when someone wins or you click <strong>End round</strong>.</p>
+
+<h2>Connectors</h2>
+<p>The <strong>Stream bingo</strong> <a href="help:connector_actions">action</a> starts or ends a round and ticks a square, for example from a Stream Deck key. <a href="help:connector_triggers">Triggers</a> run when a round starts, a square is ticked, or someone wins.</p>

@@ -3808,6 +3808,51 @@
         if (action === 'damage' || action === 'repair') { cup.act(action, { amount: data.percent, style: data.style || 'coin', user: data.username || 'TestViewer' }); }
     }
 
+    /* ----- Blocks with a script of their own (kit/<type>.js) -----
+       The page only holds an empty element with data-spore-kit and its settings. kit.js loads the
+       block's script on first use and mounts it, so new blocks need nothing added here. */
+
+    var SPORE_KIT_SCRIPT = '/assets/default_assets/spore_studio/kit/kit.js';
+
+    function sporeKitLib(done) {
+        if (window.SporeKit) { done(window.SporeKit); return; }
+        var waiting = window.__sporeKitWaiting = window.__sporeKitWaiting || [];
+        waiting.push(done);
+        if (waiting.length > 1 || !document.createElement) { return; }
+        var tag = document.createElement('script');
+        tag.src = SPORE_KIT_SCRIPT;
+        tag.onload = function () {
+            var list = (window.__sporeKitWaiting || []).slice();
+            window.__sporeKitWaiting = [];
+            list.forEach(function (fn) { if (window.SporeKit) { fn(window.SporeKit); } });
+        };
+        (document.head || document.body).appendChild(tag);
+    }
+
+    /* Calls done(block) once the block is mounted. */
+    function sporeKitBlock(el, done) {
+        if (!el || !el.getAttribute || !el.getAttribute('data-spore-kit')) { return; }
+        sporeKitLib(function (kit) {
+            var preview = sporeHypeCupPreview();
+            var path = 'spore_kit/' + String(window.__sporeTemplateName || 'overlay').replace(/[^\w-]+/g, '_') + '__' + el.id;
+            kit.mount(el, {
+                el: el,
+                preview: preview,
+                socket: typeof socket !== 'undefined' && socket && socket.on ? socket : null,
+                helix: sporeHelix,
+                drives: function (target) { return sporeFeedDrives(el.id, target); },
+                emit: function (event, data) { if (!preview) { sporeEmitOutput(event, el.id, data); } },
+                load: function (cb) { if (preview) { cb(null); } else { sporeDbGet(path, cb); } },
+                save: function (doc) { if (!preview) { sporeDbSet(path, doc); } }
+            }, done);
+        });
+    }
+
+    /* A rule's action for one of these blocks. */
+    function sporeKitAction(feed, el, item, raw, opt, action) {
+        sporeKitBlock(el, function (block) { if (block.action) { block.action(action.target, item, raw, opt || {}); } });
+    }
+
     function sporePaintQr(el) {
         var host = el.querySelector('.spore-qr-host');
         if (!host) { return; }
@@ -3823,9 +3868,11 @@
             var svg = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
             var fg = sporeAttr(el, 'data-spore-qr-fg', '#000000');
             var bg = sporeAttr(el, 'data-spore-qr-bg', '#ffffff');
-            svg = svg.replace('fill="white"', 'fill="' + bg.replace(/"/g, '') + '"')
-                .replace('fill="black"', 'fill="' + fg.replace(/"/g, '') + '"');
             host.innerHTML = svg;
+            /* Set on the finished picture: a color never becomes part of the HTML. */
+            Array.prototype.forEach.call(host.querySelectorAll('[fill="white"], [fill="black"]'), function (part) {
+                part.setAttribute('fill', part.getAttribute('fill') === 'white' ? bg : fg);
+            });
             var node = host.querySelector('svg');
             if (node) { node.style.width = '100%'; node.style.height = '100%'; }
         } catch (err) {
@@ -3833,10 +3880,21 @@
         }
     }
 
+    /* Only pages: "data:" and "javascript:" addresses would run as part of this overlay. */
+    function sporeEmbedUrl(el) {
+        var url = sporeAttr(el, 'data-spore-embed-url', '').trim();
+        if (!url) { return ''; }
+        try {
+            return /^https?:$/.test(new URL(url, window.location.href).protocol) ? url : '';
+        } catch (err) {
+            return '';
+        }
+    }
+
     function sporePaintEmbed(el) {
         var frame = el.querySelector('.spore-embed-frame');
         if (!frame) { return; }
-        var url = sporeAttr(el, 'data-spore-embed-url', '');
+        var url = sporeEmbedUrl(el);
         var scale = parseFloat(sporeAttr(el, 'data-spore-embed-scale', '1')) || 1;
         if (scale <= 0) { scale = 1; }
         frame.style.transformOrigin = 'top left';
@@ -3848,7 +3906,7 @@
         if (refresh > 0 && !el.getAttribute('data-spore-embed-timer')) {
             el.setAttribute('data-spore-embed-timer', '1');
             setInterval(function () {
-                var next = sporeAttr(el, 'data-spore-embed-url', '');
+                var next = sporeEmbedUrl(el);
                 if (!next) { return; }
                 var bust = next + (next.indexOf('?') >= 0 ? '&' : '?') + '_spore=' + Date.now();
                 frame.setAttribute('src', bust);
@@ -5346,12 +5404,10 @@
         var st = sporeSubathonState(el);
         var node = el.querySelector('.spore-subathon-time');
         if (!node) { return; }
-        if (st.ended) {
-            node.textContent = sporeAttr(el, 'data-spore-subathon-ended', 'Subathon over!');
-        } else {
-            node.textContent = sporeSubathonFormat(sporeAttr(el, 'data-spore-subathon-format', '{h}:{mm}:{ss}'),
-                sporeSubathonLeftMs(st));
-        }
+        var text = st.ended ? sporeAttr(el, 'data-spore-subathon-ended', 'Subathon over!')
+            : sporeSubathonFormat(sporeAttr(el, 'data-spore-subathon-format', '{h}:{mm}:{ss}'), sporeSubathonLeftMs(st));
+        /* Four times a second: a paused clock must not look like something that changes. */
+        if (node.textContent !== text) { node.textContent = text; }
         el.classList.toggle('is-running', st.running);
         el.classList.toggle('is-ended', st.ended);
     }
@@ -6048,10 +6104,51 @@
         if (d.phase === 'racing') { sporeMarbleLoop(el); } else { sporeMarbleDraw(el); }
     }
 
+    /* Where the knot sits, from -1 (first team wins) to 1 (second team wins). The square root makes small
+       leads visible: a big lead to win at would hardly move it otherwise. */
+    function sporeTugShift(a, b, lead) {
+        var gap = (Number(b) || 0) - (Number(a) || 0);
+        var span = Number(lead) > 0 ? Number(lead) : Math.max(1, (Number(a) || 0) + (Number(b) || 0));
+        return (gap < 0 ? -1 : 1) * Math.sqrt(Math.min(1, Math.abs(gap) / span));
+    }
+
+    /* Tug of war keeps its elements between updates, so the rope slides instead of jumping. */
+    function sporeTugPaint(el, d, b, bars) {
+        var over = d.phase === 'results';
+        sporeMgSet(el, '.spore-mg-sub', over ? 'Finished' : 'Type ' + (b.command || '!pull') + ' to pull');
+        var box = el.querySelector('.spore-bars');
+        if (!box) { return; }
+        var tug = box.querySelector('.spore-tug');
+        if (!tug) {
+            while (box.firstChild) { box.removeChild(box.firstChild); }
+            tug = document.createElement('div');
+            tug.className = 'spore-tug';
+            tug.innerHTML = '<div class="spore-tug-side"><b></b><span></span></div><div class="spore-tug-side"><b></b><span></span></div>' +
+                '<div class="spore-tug-rope"><i class="spore-tug-half"></i><i class="spore-tug-half"></i><u></u><em></em></div>';
+            box.appendChild(tug);
+        }
+        var sides = tug.querySelectorAll('.spore-tug-side');
+        var halves = tug.querySelectorAll('.spore-tug-half');
+        var fmt = sporeAttr(el, 'data-spore-bar-format', '{value}');
+        var at = 50 + sporeTugShift(bars[0].value, bars[1].value, b.win_lead) * 44;
+        bars.forEach(function (bar, i) {
+            sides[i].className = 'spore-tug-side' + (over && (d.winners || []).indexOf(bar.name) >= 0 ? ' is-winner' : '');
+            sides[i].children[0].textContent = bar.name;
+            sides[i].children[1].textContent = sporeFormatTokens(fmt, { value: Math.round(Number(bar.value) || 0), members: bar.members || 0 });
+            halves[i].style.background = bar.color || '';
+        });
+        halves[0].style.width = at + '%';
+        halves[1].style.width = (100 - at) + '%';
+        tug.querySelector('em').style.left = at + '%';
+        tug.classList.toggle('is-over', over);
+        sporeMgSet(el, '.spore-mg-foot', over ? (d.message || '') : '');
+    }
+
     function sporeBarRacePaint(el, d) {
         if (!sporeMgCommon(el, d, 'bar_race')) { return; }
         var b = d.bar || {};
         var bars = (b.bars || []).slice();
+        if (b.mode === 'tug' && bars.length === 2) { sporeTugPaint(el, d, b, bars); return; }
         if (b.mode === 'viewers') { bars.sort(function (x, y) { return y.value - x.value; }); }
         sporeMgSet(el, '.spore-mg-sub', d.phase === 'results' ? 'Finished' : (b.mode === 'teams' ? 'Pick a team with !team' : 'Cheer to climb'));
         var box = el.querySelector('.spore-bars');
@@ -6559,6 +6656,7 @@
         sporeBindGamePanels(Array.prototype.slice.call(gamePanels), gamePanelFeeds);
         sporeBindArchipelago(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="archipelago_feed"]')));
         sporeBindHypeCups(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="hype_cup"]')));
+        Array.prototype.slice.call(document.querySelectorAll('[data-spore-kit]')).forEach(function (el) { sporeKitBlock(el); });
         var qrs = document.querySelectorAll('[data-spore-type="qr"]');
         for (var q = 0; q < qrs.length; q++) { sporePaintQr(qrs[q]); }
         var polls = document.querySelectorAll('[data-spore-type="poll"]');
@@ -7105,6 +7203,7 @@
         var actions = feed.actions || [];
         function runOne(action) {
             var handler = sporeFeedTargets[action && action.target];
+            if (!handler && action && action.target && el.getAttribute && el.getAttribute('data-spore-kit')) { handler = sporeKitAction; }
             if (!handler) { return; }
             if (replay && SPORE_FEED_COUNTING[action.target]) { return; }
             if (action.when && !SFC.runBool(action.when, ctx)) { return; }

@@ -14,11 +14,11 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from .models import EVENT_KINDS, GRADES, PLATFORM_LABELS, PSN, STEAM, GameEvent, TrackedGame
+from .models import EVENT_KINDS, GRADES, PLATFORM_LABELS, PLATFORMS, PSN, STEAM, GameEvent, TrackedGame
 from .store import EVENT_LOG_MAX, GameTrackerStore
 
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-PLATFORM_CHOICES = ("all", PSN, STEAM)
+PLATFORM_CHOICES = ("all", *PLATFORMS)
 SHEETS = ("Games", "Summary", "Unlock history")
 _KIND_LABELS = {"unlock": "Unlock", "completed": "Completed", "started": "Started", "milestone": "Milestone"}
 _DATE_FORMAT = "yyyy-mm-dd hh:mm"
@@ -75,7 +75,7 @@ def game_row(g: TrackedGame, include_hidden: bool) -> List[Any]:
     row = [
         g.display_title,
         PLATFORM_LABELS.get(g.platform, g.platform),
-        g.platform_label or ("Steam" if not psn else ""),
+        g.platform_label or ("" if psn else PLATFORM_LABELS.get(g.platform, "")),
         (g.progress or 0) / 100,
         g.earned_total,
         g.defined_total,
@@ -84,7 +84,7 @@ def game_row(g: TrackedGame, include_hidden: bool) -> List[Any]:
         grades.get("silver") if psn else None,
         grades.get("bronze") if psn else None,
         "Yes" if g.is_complete else "No",
-        None if psn else round((g.playtime_min or 0) / 60, 1),
+        round((g.playtime_min or 0) / 60, 1) if g.platform == STEAM else None,
         _when(g.last_played),
         _when(g.first_seen),
         "Yes" if g.hidden else "No",
@@ -116,17 +116,19 @@ def summary_rows(games: List[TrackedGame], options: SpreadsheetOptions, events: 
 
     s = summarize([g for g in games if not g.hidden])
     by_grade = s["trophies_by_grade"]
-    platform = {"all": "PlayStation and Steam", PSN: "PlayStation", STEAM: "Steam"}[options.platform]
+    listed = {g.platform for g in games}
+    platform = ", ".join(PLATFORM_LABELS[p] for p in PLATFORMS if p == options.platform or (options.platform == "all" and p in listed))
     rows: List[List[Any]] = [
         ["Exported", datetime.now()],
         ["Platforms", platform],
         ["Games", s["games"]],
     ]
-    if options.platform != STEAM:
+    if options.platform in ("all", PSN):
         rows += [["PlayStation games", s["psn_games"]], ["Platinums", s["platinums"]], ["Trophies", s["trophies"]]]
         rows += [[f"  {g.capitalize()}", by_grade[g]] for g in ("platinum", "gold", "silver", "bronze")]
     if options.platform != PSN:
-        rows += [["Steam games", s["steam_games"]], ["Perfect games", s["perfect"]], ["Achievements", s["achievements"]]]
+        rows += [[f"{PLATFORM_LABELS[p]} games", s[f"{p}_games"]] for p in PLATFORMS if p != PSN and options.platform in ("all", p)]
+        rows += [["Perfect games", s["perfect"]], ["Achievements", s["achievements"]]]
     rows += [["Completed games", s["completed"]], ["Average completion (started games)", s["avg_completion"] / 100]]
     if options.include_hidden:
         rows.append(["Hidden games (listed, not counted here)", sum(1 for g in games if g.hidden)])
@@ -227,7 +229,7 @@ def export_filename(options: SpreadsheetOptions, when: Optional[datetime] = None
 
 
 def save_spreadsheet(store: GameTrackerStore, options: SpreadsheetOptions) -> Optional[str]:
-    """Write data/exports/games_<library|psn|steam>_<date>.xlsx; None when there are no games."""
+    """Write data/exports/games_<library|psn|steam|retro>_<date>.xlsx; None when there are no games."""
     from ..path_utils import get_data_path
 
     data = workbook_bytes(store, options)

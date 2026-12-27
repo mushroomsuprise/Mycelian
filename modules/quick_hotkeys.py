@@ -27,15 +27,16 @@ _registered: List[Dict[str, str]] = []
 def clean(rows: object) -> List[Dict[str, str]]:
     """Valid rows only: a known action and a combination the listener understands."""
     from .hotkey_listener import normalize_hotkey_combo
-    from .quick_actions import BY_ID
+    from .quick_actions import options
 
+    known = options()
     out: List[Dict[str, str]] = []
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
         action = str(row.get("action") or "")
         combo = normalize_hotkey_combo(str(row.get("combo") or ""))
-        if action in BY_ID and combo:
+        if action in known and combo:
             out.append({"action": action, "combo": combo})
     return out[:MAX_ROWS]
 

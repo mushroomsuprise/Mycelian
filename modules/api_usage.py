@@ -79,9 +79,10 @@ NO_LIMIT_NOTES: Dict[str, str] = {
     "Spotify": "Spotify doesn't publish a number; it limits requests over a rolling 30 seconds.",
     "Streamlabs": "Streamlabs doesn't publish a rate limit for its API.",
     "StreamElements": "StreamElements doesn't publish a rate limit for its API.",
+    "RetroAchievements": "RetroAchievements doesn't publish a rate limit for its API.",
 }
 
-PLATFORMS = ("PSN", "Steam", "Twitch", "YouTube", "Spotify", "Streamlabs", "StreamElements")
+PLATFORMS = ("PSN", "Steam", "Twitch", "YouTube", "Spotify", "Streamlabs", "StreamElements", "RetroAchievements")
 
 # YouTube Data API quota cost per call, by path (https://developers.google.com/youtube/v3/determine_quota_cost).
 # Anything not listed costs 1 unit.
@@ -506,7 +507,7 @@ def reset() -> None:
 
 # ----- HTTP hooks for services whose clients don't count themselves -----
 
-# (host suffix, path prefix) -> platform. Checked in order; PSN and Steam count in their own clients.
+# (host suffix, path prefix) -> platform. Checked in order; PSN, Steam and RetroAchievements count in their own clients.
 _HOST_RULES: Tuple[Tuple[str, str, str], ...] = (
     ("api.twitch.tv", "/helix", "Twitch"),
     ("www.googleapis.com", "/youtube/", "YouTube"),

@@ -1509,6 +1509,19 @@
             ["Bars & spacing", ["bar_height", "bar_radius", "row_gap", "padding", "animate_bars"]],
             ["Border & shadow", ["border_radius", "border_width", "border_color", "panel_shadow"]]] }
     };
+    /* Blocks with a file of their own (kit/<type>.js) bring their settings, size and groups along. */
+    var KIT_TYPES = (window.SporeKit && window.SporeKit.types()) || [];
+    KIT_TYPES.forEach(function (type) {
+        var spec = window.SporeKit.get(type), ed = spec.editor;
+        DEFAULT_PROPS[type] = Object.assign({}, ed.style, window.SporeKit.defaults(type));
+        DEFAULT_SIZE[type] = ed.size;
+        ELEMENT_PROP_SCHEMA[type] = spec.fields.concat(TEXT_STYLE_SCHEMA.filter(function (e) {
+            return ["text_align", "vertical_align", "line_height_px"].indexOf(e.key) < 0;
+        }));
+        var own = ed.design.some(function (g) { return g[1].indexOf("background_color") >= 0; });
+        PROP_GROUPS[type] = { content: ed.content, settings: ed.settings,
+            groups: ed.design.concat([["Text", PG_TEXT.concat(["letter_spacing"])]], own ? [] : [["Background", ["background_color"]]]) };
+    });
 
     /* Copy each listed entry with its `group` (copies: the text lists are shared between blocks). */
     function applyPropGroups() {
@@ -1598,6 +1611,12 @@
         live_chart: "Live chart",
         archipelago_feed: "Archipelago console",
         hype_cup: "Hype Cup",
+        emote_combo: "Emote combo",
+        stream_schedule: "Stream schedule",
+        clip_player: "Clip player",
+        bingo_card: "Stream bingo",
+        splits: "Splits",
+        chat_avatars: "Chat avatars",
         viewer_queue: "Viewer queue",
         ad_countdown: "Ad countdown",
         cam_frame: "Cam frame",
@@ -1627,12 +1646,12 @@
     /* The Add panel, by what a block is for. Every addable type appears exactly once; the
        words and thumbnails for each card live in block_catalog.js. */
     var BLOCK_PALETTE = [
-        { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer"] },
+        { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer", "stream_schedule"] },
         { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown", "hype_cup"] },
         { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
-        { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "game_panel"] },
-        { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race"] },
-        { group: "Chat & community", types: ["list", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
+        { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "clip_player", "game_panel", "splits"] },
+        { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race", "bingo_card"] },
+        { group: "Chat & community", types: ["list", "emote_combo", "chat_avatars", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
         { group: "Layout", types: ["container", "shape", "divider", "gradient", "cam_frame"] }
     ];
     var stagePreviewIntervals = [];
@@ -2009,7 +2028,7 @@
     var UI_PREF_KEYS = ["spore-studio-inspector-width", "mycelian-spore-blocks-collapsed",
         "mycelian-spore-canvas-zoom", "mycelian-spore-canvas-outlines", "mycelian-spore-canvas-snap", LAST_TEMPLATE_KEY,
         "mycelian-container-placeholders", "mycelian-spore-shell-panel", "mycelian-spore-shell-collapsed",
-        "mycelian-spore-cmdk-recent"];
+        "mycelian-spore-cmdk-recent", "mycelian-spore-guide", "mycelian-spore-guides-done"];
     var uiPrefMemory = {};
     var uiPrefPending = null;
     var uiPrefTimer = null;
@@ -4589,6 +4608,11 @@
         game_panel: { bar_color: true, goal_bar_color: true },
         list: { row_background: true },
         archipelago_feed: { ap_row_background: true, ap_row_alt_background: true },
+        stream_schedule: { sch_row_bg: true },
+        clip_player: { cpl_text_bg: true },
+        bingo_card: { bng_square: true },
+        splits: { spl_current: true },
+        chat_avatars: { avt_bubble_bg: true },
         divider: { color: true }
     };
     var SOLID_ONLY_TYPES = { qr: true };
@@ -7552,6 +7576,11 @@
         }
         if (el.type === "hype_cup") {
             paintHypeCupPreview(node, el);
+            return;
+        }
+        if (KIT_TYPES.indexOf(el.type) >= 0) {
+            window.SporeKit.preview(node, el.type, props, el.size);
+            node.title = window.SporeKit.get(el.type).editor.note;
             return;
         }
         if (el.type === "cam_frame") {
@@ -16274,7 +16303,8 @@
                     el.type === "instant_replay" || el.type === "song_queue" ||
                     el.type === "trivia" || el.type === "marble_race" || el.type === "bar_race" || el.type === "plinko" ||
                     el.type === "live_chart" || el.type === "cam_frame" || el.type === "viewer_queue" || el.type === "ad_countdown" ||
-                    el.type === "archipelago_feed" || el.type === "hype_cup" || el.type === "poll" || el.type === "prediction") {
+                    el.type === "archipelago_feed" || el.type === "hype_cup" || el.type === "poll" || el.type === "prediction" ||
+                    KIT_TYPES.indexOf(el.type) >= 0) {
                 paintWidgetPreview(node, el);
                 applyWidgetVerticalAlign(node, el);
             }
@@ -19464,11 +19494,11 @@
     }
 
     /* Widgets their own starting rule drives (a poll, a leaderboard…): hiding them except for 5 s
-       after a follow or sub makes no sense, so those two starter recipes aren't offered. */
+       after a follow, sub, cheer or raid makes no sense, so those starter recipes aren't offered. */
     var RULE_DRIVEN_WIDGETS = ["poll", "prediction", "now_playing", "emote_rain", "train_meter", "leaderboard",
         "subathon_timer", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue",
-        "viewer_queue", "ad_countdown", "live_chart", "list", "archipelago_feed", "hype_cup"];
-    var RULE_SHOW_RECIPES = ["show_follow", "show_sub"];
+        "viewer_queue", "ad_countdown", "live_chart", "list", "archipelago_feed", "hype_cup"].concat(KIT_TYPES);
+    var RULE_SHOW_RECIPES = ["show_follow", "show_sub", "show_cheer", "show_raid"];
 
     /* A line under a recipe's name: what it does and when ("Add to the counter · on follow alerts"). */
     function ruleRecipeDescription(el, recipe) {
@@ -20159,7 +20189,7 @@
                     type === "shoutout_card" || type === "qa_card" || type === "trivia" || type === "marble_race" ||
                     type === "bar_race" || type === "plinko" || type === "instant_replay" || type === "song_queue" ||
                     type === "cam_frame" || type === "viewer_queue" || type === "ad_countdown" || type === "archipelago_feed" ||
-                    type === "hype_cup") {
+                    type === "hype_cup" || type === "emote_combo" || type === "bingo_card" || type === "splits") {
                 el.data_feed = [newFeedFor(el, {})];
             } else if (type === "live_chart") {
                 var chartFeed = newFeedFor(el, {});
@@ -21452,6 +21482,13 @@
         return act && (act.event === "next_alert" || act.event === "instant_alert");
     }
 
+    /* Tells the guides (guide_engine.js) a test event is on its way to the preview, then that it got there ("sent") or didn't ("failed"). */
+    function announceTest(phase, event, alertType) {
+        try {
+            document.dispatchEvent(new CustomEvent("spore-studio:test-" + phase, { detail: { event: event, alert_type: alertType || "" } }));
+        } catch (err) { /* nobody is listening */ }
+    }
+
     function _emitPreviewMock(act) {
         var body = {
             token: state.previewToken,
@@ -21464,15 +21501,18 @@
         if (act.data && typeof act.data === "object") {
             body.data = act.data;
         }
+        announceTest("sending", act.event, act.alert_type);
         fetchJson("/api/spore-studio/preview/emit", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body)
         })
             .then(function (res) {
+                announceTest(res.ok ? "sent" : "failed", act.event, act.alert_type);
                 if (!res.ok) { notifyMockEmitFailed(res); }
             })
             .catch(function (err) {
+                announceTest("failed", act.event, act.alert_type);
                 notifyMockEmitFailed(null, err);
             });
     }
@@ -21524,6 +21564,8 @@
                 : "Send sample “" + name + "” data to the preview") +
                 " (event: " + act.event + (act.alert_type ? ", " + act.alert_type : "") + ")";
             bindTip(btn, tip);
+            btn.setAttribute("data-mock-event", act.event);
+            if (act.alert_type) { btn.setAttribute("data-mock-alert", act.alert_type); }
             btn.addEventListener("click", function () {
                 _emitPreviewMock(act);
             });
@@ -21613,7 +21655,9 @@
                     sbtn.textContent = spec.name || k;
                     bindTip(sbtn, "Press the “" + (spec.name || k) + "” key in the preview, with its sample data (event: " +
                         spec.event + ")");
+                    sbtn.setAttribute("data-mock-event", spec.event);
                     sbtn.addEventListener("click", function () {
+                        announceTest("sending", spec.event);
                         fetchJson("/api/spore-studio/preview/emit", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
@@ -21624,9 +21668,11 @@
                             }),
                         })
                             .then(function (res) {
+                                announceTest(res.ok ? "sent" : "failed", spec.event);
                                 if (!res.ok) { notifyMockEmitFailed(res); }
                             })
                             .catch(function (err) {
+                                announceTest("failed", spec.event);
                                 notifyMockEmitFailed(null, err);
                             });
                     });
@@ -24805,6 +24851,12 @@
             focusCanvas();
             nudgeFromKey(data.key, !!data.shiftKey);
         });
+        // Mycelian installed templates (template packs): show them in the lists.
+        window.addEventListener("message", function (ev) {
+            var data = ev.data || {};
+            if (data.source !== "mycelian-host" || data.type !== "spore-templates" || ev.source !== window.parent) { return; }
+            refreshTemplateList().catch(function () { /* it reported that itself */ });
+        });
         // Tell the app the user is working in the editor, so it knows those arrows are meant for it.
         if (window.parent && window.parent !== window) {
             document.addEventListener("pointerdown", function () {
@@ -25278,8 +25330,103 @@
         };
     }
 
+    /* ------------------------------------------------------------------
+     * For the guides (guide_engine.js): what the rule window and the preview are doing, and
+     * the edits behind "Do this step for me". Each edit is one undo step.
+     * ------------------------------------------------------------------ */
+
+    /* The open rule window: { elId, step, isNew, feed } (a copy), or null. */
+    function ruleWindowInfo() {
+        var d = feedDialog;
+        return d ? { elId: d.elId, step: d.step, isNew: !!d.isNew, feed: normalizeFeed(feedClone(d.work)) } : null;
+    }
+
+    /* Change a block through fn(el), then redraw. False when it can't be edited. */
+    function editElementFor(id, fn) {
+        var el = state.model && !isLegacyModel() ? elementByIdFromModel(id) : null;
+        if (!el || isLegacyElement(el) || isReadOnlyLegacyElement(el)) { return false; }
+        /* An open rule window works on a copy: saving it later would undo this change. */
+        if (feedDialog) { closeFeedDialog(); }
+        el.props = el.props || {};
+        fn(el);
+        state.selectedId = el.id;
+        pushHistory();
+        renderAll();
+        modelTouch();
+        return true;
+    }
+
+    /* Change the template itself (Stream Deck keys, source controls, rule switches) through fn(model). */
+    function editModelFor(fn) {
+        if (!state.model || isLegacyModel()) { return false; }
+        ensureStreamdeckModel();
+        ensureDynamicControls(state.model);
+        fn(state.model);
+        pushHistory();
+        renderAll();
+        renderStreamdeckPanel();
+        renderSourceControlsPanel();
+        renderPreviewMockToolbar();
+        modelTouch();
+        return true;
+    }
+
+    /*
+     * Add a rule the way "Start from a recipe" and Save rule would: rules of the block that
+     * would do the same thing twice are switched off. recipeId "" starts from an empty rule;
+     * adjust(feed) changes it first. Returns the rule's id, or null.
+     */
+    function addRuleFor(id, recipeId, adjust) {
+        var el = state.model && !isLegacyModel() ? elementByIdFromModel(id) : null;
+        if (!el) { return null; }
+        var recipe = recipeId ? ruleRecipesFor(el).filter(function (r) { return r.id === recipeId; })[0] : null;
+        if (recipeId && !recipe) { return null; }
+        if (feedDialog) { closeFeedDialog(); }
+        var feed = newFeedFor(el, {});
+        if (recipe) { applyFeedRecipe(feed, recipe, true); } else { feed.label = ""; }
+        if (adjust) { adjust(feed); normalizeFeed(feed); }
+        if (recipe) {
+            ruleRecipeTwins(el, { feed: feedClone(feed) }).forEach(function (t) { t.enabled = false; });
+        }
+        if (!feed.label) { feed.label = ruleAutoLabel(el.type, feed); }
+        el.data_feed = Array.isArray(el.data_feed) ? el.data_feed : [];
+        el.data_feed.push(feed);
+        state.selectedId = el.id;
+        feedCommitModel(el);
+        return feed.id;
+    }
+
+    /* Rules that listen to the alert this overlay never gets: [{ elId, id }]. */
+    function rulesMissingAlerts() {
+        var out = [];
+        ((state.model && state.model.elements) || []).forEach(function (el) {
+            ruleFeedsOf(el).forEach(function (f) { if (f && f.enabled !== false && ruleMissesAlerts(f)) { out.push({ elId: el.id, id: f.id }); } });
+        });
+        return out;
+    }
+
+    /* Opens the preview if needed. Resolves true once its page can show a test, false if it was closed or never came up. */
+    function readyPreview() {
+        var since = 0;
+        if (!previewDialogOpen()) { since = Date.now(); openPreviewDialog(); }
+        return feedWaitForPreview(since, 12000);
+    }
+
+    /* Send one test event to the open preview, waiting for its page to connect. Resolves true when it got there. */
+    function sendTestFor(act) {
+        announceTest("sending", act.event, act.alert_type);
+        return feedEmitToPreview({ event: act.event, alert_type: act.alert_type, data: act.data }, 25).then(function (r) {
+            announceTest(r.ok ? "sent" : "failed", act.event, act.alert_type);
+            if (!r.ok) { notifyMockEmitFailed(r.res || null, r.err); }
+            return !!r.ok;
+        });
+    }
+
     /* What studio_shell.js (and later Studio files) may read or call. */
     window.SporeStudioEditor = {
+        /* Opens the app's template packs window; false in a browser tab, which has no app around it. */
+        inApp: function () { return EMBEDDED_IN_APP; },
+        openPacks: function () { return postToHost("packs"); },
         model: function () { return state.model; },
         selectedElement: function () { return selectedElement(); },
         dirty: function () { return !!state.dirty; },
@@ -25341,6 +25488,19 @@
         newRule: function () { return !!startNewRule(selectedElement()); },
         ruleRecipes: function () { var el = selectedElement(); return el && !isLegacyModel() && !isLegacyElement(el) && !isReadOnlyLegacyElement(el) ? ruleRecipesFor(el).map(function (r) { return { id: r.id, label: r.label, description: r.description, icon: r.icon }; }) : []; },
         startRuleRecipe: function (id) { var el = selectedElement(); var r = el ? ruleRecipesFor(el).filter(function (x) { return x.id === id; })[0] : null; return !!(r && startRuleFromRecipe(el, r)); },
+        ruleWindow: ruleWindowInfo,
+        editElement: editElementFor,
+        editModel: editModelFor,
+        addRule: addRuleFor,
+        rulesMissingAlerts: rulesMissingAlerts,
+        moveRulesToThisAlert: migrateAlertRules,
+        alertEvent: templateAlertEvent,
+        previewOpen: previewDialogOpen,
+        openPreview: openPreviewDialog,
+        readyPreview: readyPreview,
+        sendTest: sendTestFor,
+        streamdeckEventFor: streamdeckDefaultEvent,
+        streamdeckKeyTaken: streamdeckKeyIdTaken,
         notify: function (opts) { notify(opts); }
     };
 

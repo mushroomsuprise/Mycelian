@@ -35,7 +35,7 @@ from typing import Optional
 from nicegui import background_tasks, context, ui
 from ..ui_tooltip import clickable, icon_label
 from ..notification_engine import nav_actions_main_tab, nav_actions_settings, nav_alerts, notify, notify_progress
-from ..ui_buttons import destructive_button, outline_button, primary_button
+from ..ui_buttons import destructive_button, outline_button, primary_button, tab_tool
 from ..ui_form_controls import form_input, form_number, form_select
 from ..ui_timer import app_schedule, layout_schedule, run_on_ui_loop
 
@@ -1570,6 +1570,12 @@ def _build_alert_shell(alert_type: str, select, save_handler) -> None:
     _render_alert_list(alert_type)
 
 
+def _show_simulator() -> None:
+    from .event_simulator_ui import open_simulator
+
+    open_simulator()
+
+
 def create_alert_settings_tab():
     """Create the alert settings tab content"""
 
@@ -1578,7 +1584,8 @@ def create_alert_settings_tab():
     inject_page_stylesheet("mycelian-alerts-tabs", ALERTS_TAB_CSS)
 
     with ui.element("div").classes("tab-surface w-full flex-1 min-h-0 flex flex-col p-4"):
-        with ui.element("div").classes("mycelian-sub-tab-shell w-full flex-1 min-h-0 flex flex-col"):
+        with ui.element("div").classes("mycelian-sub-tab-shell has-tab-buttons w-full flex-1 min-h-0 flex flex-col"):
+            tab_tool("science", "Event simulator: play pretend raids, subs and more on your alerts", _show_simulator)
             # Create tabs for different alert types
             with ui.tabs().classes("w-full settings-tabs mycelian-sub-tabs").props("inline-label") as alert_tabs:
                 tab_refs = {}

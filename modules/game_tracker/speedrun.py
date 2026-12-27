@@ -134,6 +134,49 @@ def parse_lss(data: bytes) -> LssStats:
     return stats
 
 
+@dataclass
+class Segment:
+    """One split: when the personal best reached it, and its best segment (both timings, milliseconds)."""
+
+    name: str = ""
+    pb_real_ms: Optional[int] = None
+    pb_game_ms: Optional[int] = None
+    best_real_ms: Optional[int] = None
+    best_game_ms: Optional[int] = None
+
+
+_SUBSPLIT = re.compile(r"^(?:-|\{[^{}]*\}\s*)")
+
+
+def split_name(raw: Any) -> str:
+    """A split's name without LiveSplit's subsplit marks ("-Boss", "{World 1} Castle")."""
+    text = str(raw or "").strip()
+    return _SUBSPLIT.sub("", text).strip() or text
+
+
+def parse_segments(data: bytes) -> List[Segment]:
+    """Every split of a .lss file, in order. Raises :class:`LssError` like :func:`parse_lss`."""
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as e:
+        raise LssError(f"Not readable as a split file ({e})") from None
+    if root.tag != "Run":
+        raise LssError("Not a LiveSplit split file")
+    out = []
+    for el in root.findall("Segments/Segment"):
+        seg = Segment(name=split_name(_text(el, "Name")))
+        for split in el.findall("SplitTimes/SplitTime"):
+            if split.get("name") == "Personal Best":
+                seg.pb_real_ms = parse_timespan(_text(split, "RealTime"))
+                seg.pb_game_ms = parse_timespan(_text(split, "GameTime"))
+                break
+        best = el.find("BestSegmentTime")
+        seg.best_real_ms = parse_timespan(_text(best, "RealTime"))
+        seg.best_game_ms = parse_timespan(_text(best, "GameTime"))
+        out.append(seg)
+    return out
+
+
 # ----- reading without getting in LiveSplit's way -----
 
 

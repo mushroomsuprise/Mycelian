@@ -24,7 +24,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from ..statistics_export import BOLD, DISPLAY, REGULAR, Canvas, Palette, _compact
 from . import covers
-from .models import PSN, STEAM, GameEvent, TrackedGame, grade_counts
+from .models import PLATFORM_LABELS, PLATFORMS, PSN, STEAM, GameEvent, TrackedGame, grade_counts, platform_name
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +37,14 @@ TILES = (("games", "Games"), ("plat", "Platinums"), ("perfect", "Perfect games")
 PERIODS = (("all", "All time"), ("year", "This year"), ("30d", "Last 30 days"), ("7d", "Last 7 days"))
 PICKS = (("recent", "Recently played"), ("progress", "Most complete"), ("done", "Completed only"), ("picked", "Hand-picked"))
 COUNTS = (4, 6, 8, 12)
-PLATFORM_CHOICES = ("all", PSN, STEAM)
+PLATFORM_CHOICES = ("all", *PLATFORMS)
+_ACHIEVEMENT_PLATFORMS = tuple(p for p in PLATFORMS if p != PSN)
 
 GRID_LABELS = {"recent": "Recently played", "progress": "Most complete", "done": "Completed", "picked": "Favourites"}
-_TILE_PLATFORM = {"games": "all", "plat": PSN, "perfect": STEAM, "trophies": PSN, "ach": STEAM, "avg": "all"}
+_TILE_PLATFORMS = {"games": PLATFORMS, "plat": (PSN,), "perfect": _ACHIEVEMENT_PLATFORMS, "trophies": (PSN,),
+                   "ach": _ACHIEVEMENT_PLATFORMS, "avg": PLATFORMS}
 GRADE_RGB = {"platinum": (143, 180, 224), "gold": (224, 177, 63), "silver": (169, 180, 191), "bronze": (194, 124, 70)}
-BRAND_RGB = {PSN: (0, 112, 204), STEAM: (27, 40, 56)}
+BRAND_RGB = {PSN: (0, 112, 204), STEAM: (27, 40, 56), "retro": (16, 101, 223)}
 WHITE = (255, 255, 255)
 _SLUG_RE = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -61,7 +63,7 @@ def _str_list(value: Any) -> List[str]:
 @dataclass
 class ExportOptions:
     template: str = "library"
-    game_key: str = ""  # "psn:NPWR..._00" or "steam:<appid>"
+    game_key: str = ""  # "psn:NPWR..._00" or "steam:<appid>" or "retro:<game ID>"
     layout: str = "wide"
     title: str = ""
     platform: str = "all"
@@ -302,7 +304,7 @@ _mark_cache: Dict[Tuple[str, int], Optional[Image.Image]] = {}
 
 
 def brand_mark(platform: str, size: int) -> Optional[Image.Image]:
-    """The real PlayStation / Steam logo (from the app's brand SVGs) as an RGBA image ``size`` px square."""
+    """The platform's real logo (from the app's brand SVGs) as an RGBA image ``size`` px square."""
     key = (platform, int(size))
     if key in _mark_cache:
         return _mark_cache[key]
@@ -310,7 +312,7 @@ def brand_mark(platform: str, size: int) -> Optional[Image.Image]:
     try:
         from ..uiwindows.service_brand_icons import SERVICE_BRAND_SVG
 
-        svg = SERVICE_BRAND_SVG.get("psn" if platform == PSN else "steam", "")
+        svg = SERVICE_BRAND_SVG.get(platform, "")
         d = re.search(r'\sd="([^"]+)"', svg)
         fill = re.search(r'fill="#([0-9A-Fa-f]{6})"', svg)
         box = re.search(r'viewBox="[\d.\s-]+?\s([\d.]+)\s([\d.]+)"', svg)
@@ -408,15 +410,16 @@ def _tile_specs(store, games: List[TrackedGame], o: ExportOptions) -> List[Tuple
     since = _since(o.period)
     deltas: Dict[str, str] = {}
     if since is not None:
-        psn_counts = store.event_counts(since, platform=PSN) if o.platform in ("all", PSN) else {}
-        steam_counts = store.event_counts(since, platform=STEAM) if o.platform in ("all", STEAM) else {}
-        started = psn_counts.get("started", 0) + steam_counts.get("started", 0)
+        counts = {p: store.event_counts(since, platform=p) if o.platform in ("all", p) else {} for p in PLATFORMS}
+        psn_counts = counts[PSN]
+        started = sum(c.get("started", 0) for c in counts.values())
+        completed, unlocked = (sum(counts[p].get(k, 0) for p in _ACHIEVEMENT_PLATFORMS) for k in ("completed", "unlock"))
         deltas = {
             "games": f"+{started}",
             "plat": f"+{psn_counts.get('grade:platinum', 0)}",
-            "perfect": f"+{steam_counts.get('completed', 0)}",
+            "perfect": f"+{completed}",
             "trophies": f"+{_compact(psn_counts.get('unlock', 0))}",
-            "ach": f"+{_compact(steam_counts.get('unlock', 0))}",
+            "ach": f"+{_compact(unlocked)}",
         }
     values = {
         "games": _compact(s["games"]),
@@ -431,8 +434,7 @@ def _tile_specs(store, games: List[TrackedGame], o: ExportOptions) -> List[Tuple
     for key, label in TILES:
         if key in hidden:
             continue
-        plat = _TILE_PLATFORM[key]
-        if o.platform != "all" and plat not in ("all", o.platform):
+        if o.platform != "all" and o.platform not in _TILE_PLATFORMS[key]:
             continue
         out.append((label, values[key], deltas.get(key, "")))
     if o.layout == "square":
@@ -540,7 +542,7 @@ def _cabinet_card(cv: Canvas, box, games: List[TrackedGame], platform: str) -> N
     _section_title(cv, (x0 + 22, y0 + 20), "Trophy cabinet")
     s = summarize(games)
     y = y0 + 68
-    if platform != STEAM:
+    if platform in ("all", PSN):
         grades = s["trophies_by_grade"]
         cw = (x1 - x0 - 44) / 4
         for i, grade in enumerate(("platinum", "gold", "silver", "bronze")):
@@ -554,7 +556,7 @@ def _cabinet_card(cv: Canvas, box, games: List[TrackedGame], platform: str) -> N
         if sum(grades.values()) and y + 12 < y1 - 16:
             y += 30
     if platform != PSN and y + 30 < y1:
-        _badge(cv, (x0 + 22, y, x0 + 50, y + 28), STEAM)
+        _badge(cv, (x0 + 22, y, x0 + 50, y + 28), STEAM if platform == "all" else platform)
         perfect = s["perfect"]
         text = f"{_compact(s['achievements'])} achievements · {perfect} perfect game{'' if perfect == 1 else 's'}"
         cv.text((x0 + 62, y + 2), text, REGULAR(20), p.text2, max_w=int(x1 - x0 - 84))
@@ -598,7 +600,7 @@ def _footer(cv: Canvas, box, left: str) -> None:
 
 
 def _platform_text(o: ExportOptions) -> str:
-    return {"all": "PlayStation + Steam", PSN: "PlayStation", STEAM: "Steam"}[o.platform]
+    return "All platforms" if o.platform == "all" else PLATFORM_LABELS[o.platform]
 
 
 def _render_library(cv: Canvas, store, games_all: List[TrackedGame], o: ExportOptions, channel: str) -> None:
@@ -661,13 +663,9 @@ def _render_library(cv: Canvas, store, games_all: List[TrackedGame], o: ExportOp
             _side_stack(cv, (m, y, W - m, bottom), games, events, show_cab, show_unl, o.platform, gap, vertical=False)
 
     if "footer" not in hidden:
-        psn_n = sum(1 for g in games if g.platform == PSN)
-        steam_n = sum(1 for g in games if g.platform == STEAM)
-        parts = []
-        if o.platform in ("all", PSN):
-            parts.append(f"{psn_n:,} PlayStation")
-        if o.platform in ("all", STEAM):
-            parts.append(f"{steam_n:,} Steam")
+        per_platform = {p: sum(1 for g in games if g.platform == p) for p in PLATFORMS}
+        parts = [f"{n:,} {PLATFORM_LABELS[p]}" for p, n in per_platform.items()
+                 if o.platform == p or (o.platform == "all" and (n or p in (PSN, STEAM)))]
         _footer(cv, (m, H - 60, W - m, H - 30), " · ".join(parts) + " games")
 
 
@@ -736,7 +734,7 @@ def _render_game(cv: Canvas, store, game: TrackedGame, o: ExportOptions) -> None
         _badge(cv, (cover_box[2] - s - 18, cover_box[3] - s - 18, cover_box[2] - 18, cover_box[3] - 18), game.platform)
 
     psn = game.platform == PSN
-    kicker = ("PLAYSTATION · " + (game.platform_label or "PS")) if psn else "STEAM"
+    kicker = ("PLAYSTATION · " + (game.platform_label or "PS")) if psn else "STEAM" if game.platform == STEAM else platform_name(game.platform, game.platform_label).upper()
     if game.is_complete:
         kicker += " · PLATINUM" if psn and game.has_platinum else " · PERFECT" if not psn else " · COMPLETE"
     cv.tracked((ix0, iy), kicker, BOLD(20), p.primary, 3)
@@ -762,7 +760,7 @@ def _render_game(cv: Canvas, store, game: TrackedGame, o: ExportOptions) -> None
             earned, defined = grade_counts(game.earned), grade_counts(game.defined)
             boxes = [(g.capitalize(), f"{earned[g]}", f" / {defined[g]}", GRADE_RGB[g]) for g in ("platinum", "gold", "silver", "bronze")]
         else:
-            events = store.recent_events(50, platform=STEAM, game_id=game.game_id, kinds=("unlock",))
+            events = store.recent_events(50, platform=game.platform, game_id=game.game_id, kinds=("unlock",))
             rates = [e.unlock_rarity for e in events if e.unlock_rarity is not None]
             hours = game.playtime_min / 60
             boxes = [
@@ -828,7 +826,7 @@ def _find_game(store, key: str, games: List[TrackedGame]) -> Optional[TrackedGam
         visible = [g for g in games if not g.hidden]
         return max(visible, key=lambda g: g.last_played, default=None)
     platform, _, game_id = key.partition(":")
-    if platform not in (PSN, STEAM) or not game_id:
+    if platform not in PLATFORMS or not game_id:
         return None
     return store.get_game(platform, game_id)
 

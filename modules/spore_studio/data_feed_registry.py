@@ -547,6 +547,31 @@ BLOCK_TARGETS: Dict[str, List[Dict[str, Any]]] = {
         _target("cup_repair", "Repair the cup", "Gives back durability: cracks close and hit points come back.", accepts="trigger",
                 options=[_opt("percent", "Repair (% of the cup)", "number", default=100, min_=1, max_=100)]),
     ],
+    "emote_combo": [
+        _target("combo_show", "Show the combo", "Counts the combo and shows it once enough viewers joined in. Use with Chat combo."),
+        _target("combo_clear", "Clear the combos", "Takes every combo off screen.", accepts="trigger"),
+    ],
+    "stream_schedule": [
+        _target("schedule_refresh", "Read the schedule again", "Asks Twitch for your schedule now. The block does this by itself every "
+                "ten minutes.", accepts="trigger"),
+    ],
+    "clip_player": [
+        _target("clips_play", "Play the clips", "Starts from the first clip.", accepts="trigger"),
+        _target("clips_next", "Next clip", "Skips to the next clip.", accepts="trigger"),
+        _target("clips_stop", "Stop the clips", "Stops and hides the block.", accepts="trigger"),
+        _target("clips_play_one", "Play one clip", "Plays the clip whose link is this rule's text, then goes back to the usual clips.",
+                amount="text", describe="Play the clip {text}"),
+    ],
+    "splits": [_target("splits_show", "Show the run", "Paints the splits and the timer from a LiveSplit update.")],
+    "bingo_card": [_target("bingo_show", "Show the bingo board", "Paints the board from a bingo update.")],
+    "chat_avatars": [
+        _target("avatars_jump", "Everyone jumps", "Every avatar jumps once.", accepts="trigger"),
+        _target("avatars_dance", "Everyone dances", "Every avatar dances for a while.", accepts="trigger",
+                options=[_opt("seconds", "Seconds", "number", default=6, min_=1, max_=120)]),
+        _target("avatars_raid", "A crowd runs in", "A crowd runs across the screen, like for a raid.", accepts="trigger",
+                options=[_opt("count", "How many", "number", default=20, min_=1, max_=100)]),
+        _target("avatars_clear", "Send everyone away", "Removes every avatar. Viewers come back when they chat.", accepts="trigger"),
+    ],
     "live_chart": [
         _target("chart_add", "Add a point", "Plots this rule's number at the current time.", amount="number", describe="Plot {amount}"),
         _target("chart_clear", "Clear the chart", "Removes every point.", accepts="trigger"),
@@ -659,6 +684,12 @@ DEFAULT_TARGET: Dict[str, str] = {
     "live_chart": "chart_add",
     "archipelago_feed": "ap_add",
     "hype_cup": "cup_drop",
+    "emote_combo": "combo_show",
+    "stream_schedule": "schedule_refresh",
+    "clip_player": "clips_play",
+    "bingo_card": "bingo_show",
+    "splits": "splits_show",
+    "chat_avatars": "avatars_jump",
     "viewer_queue": "viewer_queue_show",
     "ad_countdown": "ad_countdown_show",
     "cam_frame": "frame_pulse",
@@ -685,6 +716,9 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
     "live_chart": ["heart_rate_update"],
     "archipelago_feed": ["archipelago_message"],
     "hype_cup": ["instant_alert"],
+    "emote_combo": ["chat_combo"],
+    "bingo_card": ["bingo_update"],
+    "splits": ["livesplit_update"],
     "viewer_queue": ["viewer_queue_update"],
     "ad_countdown": ["ad_schedule_update"],
     "now_playing": ["spotify_data_update"],
@@ -692,9 +726,9 @@ DEFAULT_SOURCE_EVENTS: Dict[str, List[str]] = {
 }
 
 BLOCK_TYPES = (
-    "ad_countdown", "archipelago_feed", "audio", "bar_race", "cam_frame", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
-    "emote_rain", "game_panel", "gradient", "hype_cup", "image", "instant_replay", "leaderboard", "list", "live_chart", "marble_race", "marquee", "now_playing",
-    "plinko", "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "stat_card", "subathon_timer",
+    "ad_countdown", "archipelago_feed", "audio", "bar_race", "bingo_card", "cam_frame", "chat_avatars", "clip_player", "clock", "confetti", "container", "counter", "credits", "data_display", "divider", "embed",
+    "emote_combo", "emote_rain", "game_panel", "gradient", "hype_cup", "image", "instant_replay", "leaderboard", "list", "live_chart", "marble_race", "marquee", "now_playing",
+    "plinko", "poll", "prediction", "progress_bar", "qa_card", "qr", "shape", "shoutout_card", "song_queue", "splits", "stat_card", "stream_schedule", "subathon_timer",
     "text", "timer", "train_meter", "trivia", "video", "viewer_queue", "wheel",
 )
 
@@ -816,6 +850,12 @@ BLOCK_OUTPUTS: Dict[str, List[Dict[str, Any]]] = {
         _out("damaged", "cup_damaged", "damaged", "The cup took damage or was repaired (what is left of its durability).",
              [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("hp", "Hit points left", "number"), _p("max", "Hit points in all", "number"),
               _p("percent", "Durability left (%)", "number"), _p("repaired", "A repair", "boolean")]),
+    ],
+    "clip_player": [
+        _out("started", "clip_started", "clip started", "A clip started playing.",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("title", "Clip title"), _p("creator", "Clipped by"), _p("url", "Clip link")]),
+        _out("finished", "clips_finished", "finished", "The last clip ended (each round, when the clips start over).",
+             [_TEMPLATE_FIELD, _ELEMENT_FIELD, _p("count", "Clips in this round", "number")]),
     ],
     "subathon_timer": [
         _out("time_added", "subathon_time_added", "time added", "Time was added (seconds added and time left).",
@@ -1137,6 +1177,9 @@ STARTING_RULE_LABELS: Dict[str, str] = {
     "live_chart": "Plot my heart rate",
     "archipelago_feed": "Show room messages",
     "hype_cup": "Alerts drop marbles",
+    "emote_combo": "Show chat combos",
+    "bingo_card": "Show the bingo board",
+    "splits": "Show the run",
     "stat_card": "Show the statistic",
     "data_display": "Latest alert's name",
     "game_panel": "Show the game",
@@ -2414,16 +2457,16 @@ SOURCE_CATEGORIES: List[Dict[str, Any]] = [
      "events": ["hype_train_active", "twitch_goal_begin", "twitch_goal_progress", "twitch_goal_end", "twitch_goal_sync",
                 "poll_state", "poll_ended", "prediction_state", "prediction_ended", "ad_schedule_update"]},
     {"id": "chat", "label": "Chat", "color": "#22c55e",
-     "events": ["new-message", "chat_add_message", "message_moderation", "chat_display_banner"]},
+     "events": ["new-message", "chat_combo", "chat_add_message", "message_moderation", "chat_display_banner"]},
     {"id": "music", "label": "Spotify & songs", "color": "#1db954", "events": ["spotify_data_update", "song_requests_update"]},
     {"id": "heart", "label": "Heart rate", "color": "#f43f5e", "events": ["heart_rate_update"]},
     {"id": "archipelago", "label": "Archipelago", "color": "#c084fc", "events": ["archipelago_message"]},
     {"id": "community", "label": "Chatbot games & Q&A", "color": "#eab308",
-     "events": ["minigame_update", "qa_update", "viewer_queue_update", "giveaway_start", "giveaway_entry",
+     "events": ["minigame_update", "bingo_update", "qa_update", "viewer_queue_update", "giveaway_start", "giveaway_entry",
                 "giveaway_stop", "giveaway_clear", "giveaway_sync", "giveaway_winner"]},
     {"id": "games", "label": "Games tracker & Steam", "color": "#f97316",
      "events": ["game_tracker_event", "game_tracker_game", "game_tracker_games", "game_tracker_update",
-                "steam_data_update", "steam_achievement_unlocked"]},
+                "steam_data_update", "steam_achievement_unlocked", "livesplit_update", "livesplit_event"]},
     {"id": "stream", "label": "Stream & alerts system", "color": "#94a3b8",
      "events": ["instant_replay", "alerts_paused", "alerts_resumed", "pause_status_update", "refresh-alerts"]},
 ]
@@ -2433,8 +2476,12 @@ HIDDEN_SOURCE_EVENTS = frozenset({"twitch-api-response", "dock_notify"})
 
 def _recipe(rid: str, label: str, events: List[str], *, alert_types: Optional[List[str]] = None,
             number: str = "", text: str = "", target: str = "", amount: str = "result", fixed: float = 1,
-            unit: str = "", rules: Optional[List[Dict[str, Any]]] = None, description: str = "") -> Dict[str, Any]:
+            unit: str = "", rules: Optional[List[Dict[str, Any]]] = None, description: str = "",
+            options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """A ready-made rule. ``description``: the line under its name in the editor."""
+    action: Dict[str, Any] = {"target": target, "amount": amount, "fixed": fixed, "unit": unit}
+    if options:
+        action["options"] = dict(options)
     return {
         "id": rid,
         "label": label,
@@ -2444,7 +2491,7 @@ def _recipe(rid: str, label: str, events: List[str], *, alert_types: Optional[Li
             "source": {"kind": "event", "events": list(events)},
             "filters": {"alert_types": list(alert_types or []), "rules": list(rules or [])},
             "value": {"number": number, "text": text},
-            "actions": [{"target": target, "amount": amount, "fixed": fixed, "unit": unit}],
+            "actions": [action],
         },
     }
 
@@ -2507,12 +2554,14 @@ FEED_RECIPES: Dict[str, List[Dict[str, Any]]] = {
         _recipe("recent_chat", "Recent chat", ["new-message"], text="{username}: {message|truncate:60}", target="list_add",
                 description="Adds a row for each chat message."),
     ],
-    "text": [
-        _recipe("last_follower", "Latest follower", _ALERTS, alert_types=["follow"], text="{username}", target="set_text",
-                description="Shows the name of your latest follower."),
-        _recipe("last_cheer", "Latest cheer", _ALERTS, alert_types=["bit"], number=_BITS,
-                text="{username} cheered {value|number}", target="set_text",
-                description="Shows who cheered last and how many bits."),
+    "text": _latest_recipes("set_text") + [
+        _recipe("giveaway_name", "Giveaway winner's name", ["giveaway_winner"], text="{winners}", target="set_text",
+                description="Shows who won when a giveaway winner is drawn."),
+    ],
+    "wheel": [
+        _recipe("giveaway_spin", "Spin for the giveaway winner", ["giveaway_winner"], target="wheel_spin",
+                options={"segments_field": "pool_entries", "land_field": "winners"},
+                description="Fills the wheel with everyone who entered and lands on the winner."),
     ],
     "data_display": _latest_recipes("set_text"),
     "train_meter": [
@@ -2568,7 +2617,7 @@ _KNOWN_EXTRA_EVENTS = frozenset({"streamdeck_template_action", "template_output"
 
 
 # Block types whose name doesn't read well from the id ("bar_race" is the Bits race).
-_BLOCK_WORDS = {"bar_race": "bits race", "qa_card": "Q&A", "qr": "QR code", "song_queue": "song requests",
+_BLOCK_WORDS = {"bar_race": "bits race", "bingo_card": "stream bingo", "qa_card": "Q&A", "qr": "QR code", "song_queue": "song requests",
                 "stat_card": "stat card", "subathon_timer": "subathon timer"}
 
 

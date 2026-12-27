@@ -41,6 +41,9 @@
           <div class="hm-cxe-popt"><b>Giveaway winner picked</b><span>Giveaway winners are drawn.</span></div>
           <div class="hm-cxe-popt"><b>Viewer joined the queue</b><span>Someone joins the viewer queue (!join).</span></div>
           <div class="hm-cxe-popt"><b>Mini-game finished</b><span>A mini-game ends and the winner is known.</span></div>
+          <div class="hm-cxe-popt"><b>Bingo won</b><span>A viewer has every one of their bingo squares ticked.</span></div>
+          <div class="hm-cxe-popt"><b>Chat speeds up</b><span>Chat suddenly gets much faster than normal.</span></div>
+          <div class="hm-cxe-popt"><b>Chat combo</b><span>Several viewers send the same thing within a few seconds.</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -85,6 +88,8 @@
         <div class="hm-cxe-pgrid">
           <div class="hm-cxe-popt"><b>Trophy or achievement unlocked</b><span>You earn a PlayStation trophy or a Steam achievement (Games Tracker).</span></div>
           <div class="hm-cxe-popt"><b>Goal completed</b><span>A game goal is done.</span></div>
+          <div class="hm-cxe-popt"><b>Gold split</b><span>A split in LiveSplit is your fastest ever.</span></div>
+          <div class="hm-cxe-popt"><b>New personal best</b><span>You finish a run in LiveSplit faster than ever before.</span></div>
         </div>
       </div>
       <div class="hm-cxe-pgroup">
@@ -93,7 +98,7 @@
       </div>
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead">{{brand:spotify}}Spotify</div>
-        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Song changed</b><span>Spotify starts playing a different song.</span></div></div>
+        <div class="hm-cxe-pgrid"><div class="hm-cxe-popt"><b>Song changed</b><span>A different song starts playing.</span></div></div>
       </div>
       <div class="hm-cxe-pgroup">
         <div class="hm-cxe-pgrouphead"><span class="hx-mi">notifications_active</span>Alerts</div>
@@ -320,7 +325,7 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Trigger</th><th>Settings</th><th>Extra variables</th></tr></thead>
     <tbody>
-    <tr><td><strong>Trophy or achievement unlocked</strong></td><td>Platform, Grade (Bronze, Silver, Gold, Platinum, Steam achievement)</td><td><code>{unlock_name}</code> <code>{unlock_grade}</code> <code>{unlock_description}</code> <code>{unlock_rarity}</code> <code>{unlock_icon}</code></td></tr>
+    <tr><td><strong>Trophy or achievement unlocked</strong></td><td>Platform, Grade (Bronze, Silver, Gold, Platinum, Achievement)</td><td><code>{unlock_name}</code> <code>{unlock_grade}</code> <code>{unlock_description}</code> <code>{unlock_rarity}</code> <code>{unlock_icon}</code>, and for RetroAchievements <code>{unlock_points}</code> <code>{unlock_hardcore}</code></td></tr>
     <tr><td><strong>Game completed</strong></td><td>Platform</td><td>—</td></tr>
     <tr><td><strong>New game started</strong></td><td>Platform</td><td>—</td></tr>
     <tr><td><strong>Completion milestone</strong></td><td>Platform, Milestone (%; empty: any)</td><td><code>{milestone}</code></td></tr>
@@ -328,7 +333,21 @@
     <tr><td><strong>Goal completed</strong></td><td>Platform, Game, Goal</td><td>Same as Goal progress</td></tr>
     </tbody>
     </table></div>
-    <p>Every Games trigger also has the game's details: <code>{game_title}</code>, <code>{platform}</code> (<code>psn</code> or <code>steam</code>), <code>{platform_name}</code>, <code>{platform_label}</code> (PS5, PS4, Steam…), <code>{progress}</code> (completion %), <code>{earned}</code>, <code>{total}</code> and <code>{game_id}</code>. Conditions can check the same things, plus the trophy's grade and rarity. They need the <a href="help:games_tracker">Games Tracker</a> set up; only changes after the first sync fire, so your whole library doesn't fire at once.</p>
+    <p>Every Games trigger also has the game's details: <code>{game_title}</code>, <code>{platform}</code> (<code>psn</code>, <code>steam</code> or <code>retro</code>), <code>{platform_name}</code>, <code>{platform_label}</code> (PS5, PS4, Steam…), <code>{progress}</code> (completion %), <code>{earned}</code>, <code>{total}</code> and <code>{game_id}</code>. Conditions can check the same things, plus the trophy's grade and rarity. They need the <a href="help:games_tracker">Games Tracker</a> set up; only changes after the first sync fire, so your whole library doesn't fire at once.</p>
+    <h3>Speedruns (LiveSplit)</h3>
+    <p>These need <a href="help:livesplit">LiveSplit</a> connected. Each also has <code>{game}</code>, <code>{category}</code> and <code>{attempts}</code>, and conditions can check everything listed.</p>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Trigger</th><th>Runs when</th><th>Extra variables</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Speedrun started</strong></td><td>The timer starts</td><td><code>{split_count}</code> <code>{best_time}</code></td></tr>
+    <tr><td><strong>Speedrun split</strong></td><td>You reach a split</td><td><code>{split_name}</code> <code>{split_number}</code> <code>{split_count}</code> <code>{time}</code> <code>{time_seconds}</code> <code>{delta}</code> <code>{delta_seconds}</code> <code>{ahead}</code> <code>{segment_time}</code> <code>{gold}</code></td></tr>
+    <tr><td><strong>Gold split</strong></td><td>A split is your fastest ever; needs LiveSplit on this computer</td><td>Same as Speedrun split</td></tr>
+    <tr><td><strong>Speedrun finished</strong></td><td>You finish the run</td><td><code>{time}</code> <code>{time_seconds}</code> <code>{delta}</code> <code>{delta_seconds}</code> <code>{best_time}</code> <code>{personal_best}</code></td></tr>
+    <tr><td><strong>New personal best</strong></td><td>You finish faster than ever before</td><td><code>{time}</code> <code>{time_seconds}</code> <code>{delta}</code> <code>{delta_seconds}</code> <code>{best_time}</code> (the old one)</td></tr>
+    <tr><td><strong>Speedrun reset</strong></td><td>The timer is reset, also after a finished run</td><td><code>{split_name}</code> <code>{split_number}</code> <code>{split_count}</code> <code>{finished}</code></td></tr>
+    </tbody>
+    </table></div>
+    <p>A gold split fires both <em>Speedrun split</em> and <em>Gold split</em>, and a record fires both <em>Speedrun finished</em> and <em>New personal best</em>.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="heart">
@@ -372,13 +391,23 @@
     <tr><td><strong>Question asked</strong></td><td>Username, Question, Waiting for a mod, Place in the queue</td><td><code>{username}</code> <code>{user_id}</code> <code>{question}</code> <code>{needs_approval}</code> <code>{position}</code></td></tr>
     <tr><td><strong>Question shown</strong></td><td>Asked by, Question</td><td><code>{username}</code> <code>{question}</code></td></tr>
     <tr><td><strong>Mini-game started</strong></td><td>Game (trivia, marble_race, plinko, bar_race), Game name</td><td><code>{game}</code> <code>{game_name}</code></td></tr>
+    <tr><td><strong>Bingo started</strong></td><td>Title, Squares on the board</td><td><code>{title}</code> <code>{squares}</code></td></tr>
+    <tr><td><strong>Bingo square ticked</strong></td><td>Square, Square number, Squares ticked, Squares left</td><td><code>{square}</code> <code>{number}</code> <code>{done}</code> <code>{left}</code></td></tr>
+    <tr><td><strong>Bingo won</strong></td><td>Winner, Place, Title</td><td><code>{winner}</code> <code>{username}</code> <code>{place}</code> <code>{title}</code></td></tr>
     <tr><td><strong>Mini-game finished</strong></td><td>Game, Game name, Winner (first one), All winners, Result message</td><td><code>{game}</code> <code>{game_name}</code> <code>{winner}</code> <code>{winners}</code> <code>{result}</code></td></tr>
     <tr><td><strong>Song requested</strong></td><td>Requested by, Song, Artist, Place in the queue</td><td><code>{username}</code> <code>{title}</code> <code>{artist}</code> <code>{position}</code> <code>{url}</code></td></tr>
     <tr><td><strong>Song request skipped</strong></td><td>Requested by, Song, Artist</td><td><code>{username}</code> <code>{title}</code> <code>{artist}</code></td></tr>
     <tr><td><strong>Chat poll started</strong></td><td>Poll overlay, Choices, Length (seconds, 0 = until ended)</td><td><code>{template}</code> <code>{options}</code> <code>{duration_seconds}</code></td></tr>
     <tr><td><strong>Chat poll ended</strong></td><td>Poll overlay, Winning choice, Winner's votes, Total votes, Choices</td><td><code>{template}</code> <code>{winner}</code> <code>{winner_votes}</code> <code>{total_votes}</code> <code>{options}</code></td></tr>
+    <tr><td><strong>Chat speeds up</strong></td><td>Messages per minute now, Normal messages per minute, Times faster than normal, What chat is saying most, Platform</td><td><code>{messages_per_minute}</code> <code>{normal_per_minute}</code> <code>{times_faster}</code> <code>{top_message}</code> <code>{platform}</code></td></tr>
+    <tr><td><strong>Chat combo</strong></td><td>The word, phrase or emote, Viewers who sent it in the last minute, Viewer who completed it, Platform</td><td><code>{text}</code> <code>{viewers}</code> <code>{username}</code> <code>{platform}</code></td></tr>
     </tbody>
     </table></div>
+    <h3>Chat speeds up</h3>
+    <p>Set how many <strong>times faster than normal</strong> chat must be (3 by default) and the fewest <strong>messages per minute</strong> (20 by default). Mycelian compares the last 15 seconds with the 5 minutes before, counting Twitch, YouTube and Kick chat together. It needs a little over a minute after Mycelian starts before it can tell what normal is. It fires once when chat passes your limits, and can fire again after chat slows down.</p>
+    <h3>Chat combo</h3>
+    <p>Set how many <strong>different viewers</strong> must send the same thing (5 by default) and within how many <strong>seconds</strong> (15 by default, up to 60). Leave the word empty for anything, or type one word, phrase or emote to watch only for that. Emotes count anywhere in a message; words count when the whole message is the same. One viewer repeating a message counts once, and commands never count.</p>
+    <p>Both leave out your bot's own messages and anything your <a href="help:chatbot_moderation">chat filters</a> catch. Add a <strong>Cooldown</strong> so one big moment runs your actions once. <a href="help:connector_examples">Connector examples</a> has an automatic highlight you can copy. <strong>Any event</strong> never runs for these two.</p>
     <p>These follow Mycelian's own chatbot features: <a href="help:chatbot_giveaways">Giveaways</a>, the <a href="help:chatbot_queue">viewer queue</a>, <a href="help:chatbot_qa">Q&amp;A</a>, <a href="help:chatbot_games">mini-games</a>, <a href="help:chatbot_songs">song requests</a> and <a href="help:chatbot_polls">polls</a>. They fire however the feature was used: chat commands, the app, an OBS dock, Stream Deck or a connector action.</p>
   </div>
 
@@ -393,7 +422,7 @@
     </tbody>
     </table></div>
     <ul>
-      <li><strong>Song changed</strong> doesn't fire for the first song Mycelian sees after it starts. <code>{requested_by}</code> is filled when the song came from a song request.</li>
+      <li><strong>Song changed</strong> doesn't fire for the first song Mycelian sees after it starts. It also runs for songs from other players when <a href="help:now_playing">Now Playing</a> uses this computer; <code>{track_id}</code> is empty then. <code>{requested_by}</code> is filled when the song came from a song request.</li>
       <li><strong>Alert started</strong> and <strong>finished</strong> also fire for replays and test alerts; add <em>Is a test alert is false</em> to skip tests.</li>
       <li><strong>Variable changed</strong> has a <strong>Variable</strong> setting (pick one, type a name, or leave it on <em>Any variable</em>). It runs when <strong>Set a variable</strong>, <strong>Change a counter</strong> or <strong>Delete a variable</strong> changes a value. A connector never runs from its own change, and a chain of connectors changing variables stops after 3.</li>
       <li><strong>Any event</strong> doesn't run for alerts started or finished, or for variable changes.</li>

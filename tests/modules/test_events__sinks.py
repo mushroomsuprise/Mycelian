@@ -23,7 +23,7 @@ def bus():
 
 def test_default_sinks_are_installed_in_stage_order(bus):
     assert [s.name for s in bus.sinks()] == [
-        "gate", "overlay_chat", "socket", "alert", "stats", "chat_command", "chatbot_events", "chatbot_run", "connector",
+        "gate", "overlay_chat", "socket", "alert", "stats", "chat_pulse", "stream_sessions", "bingo", "chat_command", "chatbot_events", "chatbot_run", "connector",
     ]
 
 
@@ -218,7 +218,7 @@ def test_get_bus_is_a_singleton_with_default_sinks(monkeypatch):
 
     monkeypatch.setattr(bus_mod, "_bus", None)
     first = bus_mod.get_bus()
-    assert first is bus_mod.get_bus() and len(first.sinks()) == len(sinks.DEFAULT_SINKS)
+    assert first is bus_mod.get_bus() and len(first.sinks()) == len(sinks.DEFAULT_SINKS) + 3  # + chat_pulse, stream_sessions, bingo
 
 
 def test_discord_replies_also_go_to_the_source_channel():

@@ -3700,8 +3700,8 @@ class StatisticsManager:
     def record_game_event(self, event: Any) -> None:
         """Count one Games Tracker change (a ``modules.game_tracker.models.GameEvent``).
 
-        Unlocks count by trophy grade (Steam achievements on their own), completions as a
-        platinum (PSN) or perfect game (Steam), plus new games and progress milestones. Each
+        Unlocks count by trophy grade (achievements on their own), completions as a
+        platinum (PSN) or perfect game (Steam, RetroAchievements), plus new games and progress milestones. Each
         one is also a timestamped ``game_*`` event for the date-range views.
         """
         kind = str(getattr(event, "kind", "") or "")
@@ -3715,7 +3715,7 @@ class StatisticsManager:
             else:
                 gt.steam_achievements += 1
         elif kind == "completed":
-            if platform == "steam":
+            if platform != "psn":
                 gt.perfect_games += 1
             else:
                 gt.platinums += 1

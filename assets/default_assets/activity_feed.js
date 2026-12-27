@@ -267,6 +267,7 @@
       html = '<div class="afx-shell"><div class="afx-head"><span class="afx-tile">' + mi('dynamic_feed') + '</span>' +
         '<div><div class="afx-title">Activity Feed</div><div class="afx-sub">Everything that happened on stream · mirrored in the OBS dock</div></div>' +
         '<span class="afx-pill" data-r="pill"></span><span class="afx-spacer"></span>' + play +
+        '<button type="button" class="afx-ibtn" data-a="raid-finder" title="Raid finder: live channels you follow">' + mi('groups_2') + '</button>' +
         '<button type="button" class="afx-ibtn" data-a="settings" title="Feed look &amp; storage (App Settings)">' + mi('tune') + '</button>' +
         '<button type="button" class="afx-ibtn" data-a="help" title="Help">' + mi('help_outline') + '</button></div>' +
         '<div class="afx-bar">' + tabs + '<button type="button" class="afx-sync" data-a="copy-dock" data-r="sync"></button><span class="afx-spacer"></span>' + tools + '</div>';
@@ -419,7 +420,7 @@
     }
     else if (a === 'person') { this.openDialog(t.getAttribute('data-user') || ''); }
     else if (a === 'dialog-close') { this.closeDialog(); }
-    else if (a === 'settings' || a === 'help' || a === 'storage' || a === 'copy-dock' || a === 'connect-twitch') { this.send(a, {}); }
+    else if (a === 'settings' || a === 'raid-finder' || a === 'help' || a === 'storage' || a === 'copy-dock' || a === 'connect-twitch') { this.send(a, {}); }
   };
 
   Feed.prototype.onChange = function (e) {

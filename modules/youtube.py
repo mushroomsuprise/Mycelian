@@ -1824,6 +1824,14 @@ class YouTubeClient:
                     self.update_field("live_chat_status", "Live")
                     logger.info("YouTube live chat discovered: %s", chat_id)
                     announced, lost_while_live = lost_while_live, False
+                    # "Live" may be left from before a restart: then there is no online event to
+                    # tell that the stream still runs.
+                    try:
+                        from .stream_sessions import get_stream_sessions
+
+                        get_stream_sessions().platform_live("youtube")
+                    except Exception:
+                        logger.debug("Stream tracking hook failed", exc_info=True)
                     if prev_status != "Live" and not announced:
                         try:
                             from . import discord_service
@@ -2207,6 +2215,7 @@ class YouTubeClient:
             "type": "chat",
             "message_type": "text",
             "platform": "youtube",
+            "avatar": str((item.get("authorDetails") or {}).get("profileImageUrl") or ""),
         }
 
     def _emit_membership_sub_alert(

@@ -172,3 +172,19 @@ def test_connector_toggle_without_the_tab_uses_the_manager(monkeypatch):
     monkeypatch.setattr(notification_engine, "notify", lambda msg="", **kw: notes.append(msg))
     cp._toggle_connector("o", True)
     assert calls == [("o", True)] and notes == ["“Quiet” turned on"]
+
+
+def test_guides_answer_a_typed_question(monkeypatch):
+    from modules.uiwindows.spore_studio import editor_view
+
+    guides = cp._guide_items()
+    for typed, title in (("How can I make a sub goal?", "How do I make a sub goal?"), ("death counter", "How do I make a death counter?"),
+                         ("why doesn't my overlay react?", "Why doesn't my overlay react?")):
+        assert cp.search(guides, typed)[0].title == title
+    # Words every question has don't list the guides by themselves.
+    assert cp.search(guides, "stream") == [] and cp.search(guides, "how do i") == [] and cp.search(guides, "") == []
+    went = []
+    monkeypatch.setattr(cp, "_nav", lambda: SimpleNamespace(navigate_to_main_tab=went.append))
+    monkeypatch.setattr(editor_view, "open_guide", went.append)
+    cp.search(guides, "death counter")[0].run()
+    assert went == ["Spore Studio", "death_counter"]

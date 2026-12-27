@@ -41,6 +41,7 @@ from .fonts_registry import (
     resolve_font_filename,
 )
 from .hype_cup_fields import HYPE_CUP_FIELDS, field_label, group_start
+from .kit_blocks import KIT_FIELDS, KIT_LABELS, KIT_PROPS
 from .overlay_recovery_inject import inject_overlay_recovery
 from .spore_data_codegen import (
     DESIGN_CANVAS_MIN_PX,
@@ -118,6 +119,18 @@ def _slugify_id(value: str) -> str:
     """Reduce a string to characters legal in HTML ids (and JS variable names)."""
     value = re.sub(r"[^A-Za-z0-9_-]+", "_", str(value or ""))
     return value.strip("_") or "el"
+
+
+_JINJA_OPEN_RE = re.compile(r"\{(?=[{%#])")
+
+
+def _attr_text(value: Any) -> str:
+    """A fixed value for a double-quoted HTML attribute.
+
+    The page is a Jinja template that the app renders, so ``{{`` or ``{%`` in a value (a hand-made
+    model can hold anything) would run as template code. Browsers read ``&#123;`` as ``{``.
+    """
+    return _JINJA_OPEN_RE.sub("&#123;", html.escape(str(value), quote=True))
 
 
 def _html_jinja_default(var_name: str, default: Any) -> str:
@@ -435,7 +448,7 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "motion",
         "burst_emotes",
     }
-) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY) | frozenset(f[0] for f in HYPE_CUP_FIELDS)
+) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY) | frozenset(f[0] for f in HYPE_CUP_FIELDS) | KIT_PROPS
 
 
 def _font_family_bound(element: Any) -> bool:
@@ -515,7 +528,7 @@ def _emit_result_font_face(
         return
     fam = font_css_family_name(filename)
     seen_static[filename] = fam
-    esc_name = html.escape(filename, quote=True)
+    esc_name = _attr_text(filename)
     lines.append(
         f'@font-face {{ font-family: "{fam}"; '
         f'src: url("/assets/default_assets/fonts/{esc_name}"); }}'
@@ -571,7 +584,7 @@ def _compile_spore_font_css(
             continue
         fam = font_css_family_name(filename)
         seen_static[filename] = fam
-        esc_name = html.escape(filename, quote=True)
+        esc_name = _attr_text(filename)
         lines.append(
             f'@font-face {{ font-family: "{fam}"; '
             f'src: url("/assets/default_assets/fonts/{esc_name}"); }}'
@@ -631,6 +644,16 @@ _EXPOSED_VAR_PROPS: Dict[str, str] = {
 }
 _DECO_KEYS = ("text_underline", "text_strikethrough")
 _JINJA_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _element_var(element: Dict[str, Any], key: str, default: str) -> str:
+    """The template variable that holds an element's text or file.
+
+    It is written into the page as code, so anything but a plain name is ignored: a downloaded
+    template could put an expression there.
+    """
+    name = element.get(key)
+    return name if isinstance(name, str) and _JINJA_IDENT_RE.fullmatch(name) else default
 
 
 def _exposed_style_keys(element: Optional[Dict[str, Any]]) -> List[str]:
@@ -1087,7 +1110,7 @@ def _bound_value(element: Dict[str, Any], key: str, default: Any) -> str:
         return _widget_jinja(_slugify_id(element.get("id")), key, default)
     if isinstance(default, bool):
         return "true" if default else "false"
-    return html.escape(str(default), quote=True)
+    return _attr_text(str(default))
 
 
 def _bound_flag(element: Dict[str, Any], key: str, default: bool) -> str:
@@ -1128,9 +1151,9 @@ def _fmt_audio_data_attrs(vol: Any, fade_in_ms: Any, fade_out_ms: Any) -> str:
     fin_s = str(fin_i)
     fout_s = str(fout_i)
     return (
-        f'data-spore-audio-volume="{html.escape(vol_s, quote=True)}" '
-        f'data-spore-audio-fade-in="{html.escape(fin_s, quote=True)}" '
-        f'data-spore-audio-fade-out="{html.escape(fout_s, quote=True)}"'
+        f'data-spore-audio-volume="{_attr_text(vol_s)}" '
+        f'data-spore-audio-fade-in="{_attr_text(fin_s)}" '
+        f'data-spore-audio-fade-out="{_attr_text(fout_s)}"'
     )
 
 
@@ -1199,12 +1222,12 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
             f' data-spore-anim-chain-gap-ms="{gap_ms}"'
         )
     return (
-        f'data-spore-anim-in="{html.escape(anim_in, quote=True)}" '
-        f'data-spore-anim-out="{html.escape(anim_out, quote=True)}" '
+        f'data-spore-anim-in="{_attr_text(anim_in)}" '
+        f'data-spore-anim-out="{_attr_text(anim_out)}" '
         f'data-spore-anim-in-ms="{in_ms}" '
         f'data-spore-anim-out-ms="{out_ms}" '
         f'data-spore-anim-delay-ms="{delay_ms}" '
-        f'data-spore-anim-easing="{html.escape(easing, quote=True)}"'
+        f'data-spore-anim-easing="{_attr_text(easing)}"'
         + chain_attrs
     )
 
@@ -1326,7 +1349,7 @@ def _text_element_display(
     props: Dict[str, Any],
 ) -> Tuple[str, str]:
     """Resolve Jinja variable and default inner text for text-like elements."""
-    text_var = element.get("text_var") or eid + "Text"
+    text_var = _element_var(element, "text_var", eid + "Text")
     text_default = str(props.get("text", ""))
     jinja_var = text_var
     if text_mode == "counter":
@@ -1423,8 +1446,8 @@ def _render_widget_element(
     """HTML for list, wheel, now playing, QR, embed, and stat card. None if not a widget."""
     props = element.get("props") or {}
     open_tag = (
-        f'<div id="{html.escape(eid)}" class="{classes} spore-widget spore-{html.escape(etype)}" '
-        f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+        f'<div id="{_attr_text(eid)}" class="{classes} spore-widget spore-{_attr_text(etype)}" '
+        f'style="{_attr_text(style)}"{hidden_attr} '
         f"{anim_attrs} "
     )
 
@@ -1435,10 +1458,10 @@ def _render_widget_element(
         return (
             open_tag
             + 'data-spore-type="list" '
-            + f'data-spore-list-max="{_widget_jinja(eid, "max_items", int(props.get("max_items") or 8))}" '
+            + f'data-spore-list-max="{_widget_jinja(eid, "max_items", int(_num_or(props.get("max_items"), 8) or 8))}" '
             + f'data-spore-list-newest="{_widget_jinja(eid, "newest", str(props.get("newest") or "top"))}" '
             + f'data-spore-list-template="{_widget_jinja(eid, "row_template", str(props.get("row_template") or "{username}"))}" '
-            + f'data-spore-list-gap="{_widget_jinja(eid, "row_gap", int(props.get("row_gap") or 4))}" '
+            + f'data-spore-list-gap="{_widget_jinja(eid, "row_gap", int(_num_or(props.get("row_gap"), 4) or 4))}" '
             + f'data-spore-list-text="{_widget_jinja(eid, "text_field", str(props.get("text_field") or "username"))}" '
             + f'data-spore-list-value="{_widget_jinja(eid, "value_field", str(props.get("value_field") or "value"))}" '
             + f'data-spore-list-add="{_widget_jinja(eid, "add_animation", str(props.get("add_animation") or "fade"))}" '
@@ -1714,7 +1737,7 @@ def _render_widget_element(
                 {"label": "One", "color": "#a855f7"},
                 {"label": "Two", "color": "#22c55e"},
             ]
-        seg_attr = html.escape(json.dumps(segments), quote=True)
+        seg_attr = _attr_text(json.dumps(segments))
         try:
             spin_ms = int(float(props.get("spin_ms", 4000)))
         except (TypeError, ValueError):
@@ -1730,7 +1753,7 @@ def _render_widget_element(
                 + "{% else %}{{ " + rf_var + " }}{% endif %}"
             )
         else:
-            result_font = html.escape(_result_font_css_family(element, props), quote=True)
+            result_font = _attr_text(_result_font_css_family(element, props))
         return (
             open_tag
             + 'data-spore-type="wheel" '
@@ -1791,6 +1814,10 @@ def _render_widget_element(
     if etype == "hype_cup":
         # hype_cup.js fills the block (cup, marbles, names) when the overlay loads.
         return open_tag + 'data-spore-type="hype_cup" ' + _field_attrs(eid, props, HYPE_CUP_FIELDS) + "></div>"
+
+    if etype in KIT_FIELDS:
+        # kit/<type>.js fills the block when the overlay loads.
+        return open_tag + f'data-spore-type="{etype}" data-spore-kit="{etype}" ' + _field_attrs(eid, props, KIT_FIELDS[etype]) + "></div>"
 
     if etype == "game_panel":
         keys = props.get("game_keys") or ""
@@ -2007,22 +2034,22 @@ def _render_element(
     hidden_attr = ' data-spore-hidden="true"' if _element_start_hidden(element) else ""
     anim_attrs = _fmt_anim_data_attrs(element)
     text_mode = _effective_text_mode(element)
-    mode_attr = f' data-spore-text-mode="{html.escape(text_mode, quote=True)}"'
+    mode_attr = f' data-spore-text-mode="{_attr_text(text_mode)}"'
     scrolling = _wants_scroll(element)
 
     if etype in ("text", "counter", "data_display") and not scrolling:
         text_markup = _text_element_markup(element, eid, text_mode, props)
         return (
-            f'<div id="{html.escape(eid)}" class="{classes}" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes}" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
-            f'data-spore-type="{html.escape(etype, quote=True)}"{mode_attr}>'
+            f'data-spore-type="{_attr_text(etype)}"{mode_attr}>'
             f"{text_markup}"
             f"</div>"
         )
 
     if etype == "image":
-        src_var = element.get("src_var") or eid + "Src"
+        src_var = _element_var(element, "src_var", eid + "Src")
         src_mode = str(element.get("src_mode") or "static").strip().lower()
         counter_attrs = ""
         jinja_src_var = src_var
@@ -2037,13 +2064,13 @@ def _render_element(
             jinja_src_var = counter_image_default_src_id(eid)
             counter_attrs = (
                 f' data-spore-src-mode="counter" '
-                f'data-spore-counter-id="{html.escape(cid, quote=True)}"'
+                f'data-spore-counter-id="{_attr_text(cid)}"'
             )
         else:
             src_default = props.get("src", "")
         return (
-            f'<img id="{html.escape(eid)}" class="{classes}" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<img id="{_attr_text(eid)}" class="{classes}" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="image"{counter_attrs} '
             f'src="{{{{ {jinja_src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}" '
@@ -2051,7 +2078,7 @@ def _render_element(
         )
 
     if etype == "video":
-        src_var = element.get("src_var") or eid + "Src"
+        src_var = _element_var(element, "src_var", eid + "Src")
         src_default = props.get("src", "")
         visual_kind = str(props.get("visual_kind") or "video").strip().lower()
         if visual_kind != "image":
@@ -2062,7 +2089,7 @@ def _render_element(
         muted = _bound_attr_flag(element, "muted", bool(props.get("muted", True)), "muted")
 
         audio_src_default = props.get("audio_src") or ""
-        audio_src_var = element.get("audio_src_var") or eid + "AudioSrc"
+        audio_src_var = _element_var(element, "audio_src_var", eid + "AudioSrc")
         audio_attrs = _bound_audio_data_attrs(
             element, "audio_volume", "audio_fade_in_ms", "audio_fade_out_ms"
         )
@@ -2087,16 +2114,16 @@ def _render_element(
             kind_attr = "{% if " + kind_expr + ' == "image" %}image{% else %}video{% endif %}'
         else:
             inner = img_inner if visual_kind == "image" else video_inner
-            kind_attr = html.escape(visual_kind, quote=True)
+            kind_attr = _attr_text(visual_kind)
         nested_audio = (
-            f'<audio id="{html.escape(eid)}_sporeAudio" '
+            f'<audio id="{_attr_text(eid)}_sporeAudio" '
             f'class="spore-element-nested-audio" preload="auto" {audio_attrs}>'
             f'<source src="{{{{ {audio_src_var}|default({json.dumps(audio_src_default, ensure_ascii=False)}) }}}}">'
             f"</audio>"
         )
         return (
-            f'<div id="{html.escape(eid)}" class="{classes}" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes}" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="video" '
             f'data-spore-visual-kind="{kind_attr}">'
@@ -2105,11 +2132,11 @@ def _render_element(
         )
 
     if etype == "audio":
-        src_var = element.get("src_var") or eid + "Src"
+        src_var = _element_var(element, "src_var", eid + "Src")
         src_default = props.get("src", "")
         audio_attrs = _bound_audio_data_attrs(element, "volume", "fade_in_ms", "fade_out_ms")
         return (
-            f'<audio id="{html.escape(eid)}" class="{classes}"{hidden_attr} '
+            f'<audio id="{_attr_text(eid)}" class="{classes}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="audio" preload="auto" {audio_attrs}>'
             f'<source src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}">'
@@ -2145,7 +2172,7 @@ def _render_element(
         bc_default = str(props.get("border_color") or "#000000")
         max_counter_attr = ""
         if max_kind == "counter" and max_counter_id:
-            max_counter_attr = f' data-spore-max-counter-id="{html.escape(max_counter_id, quote=True)}"'
+            max_counter_attr = f' data-spore-max-counter-id="{_attr_text(max_counter_id)}"'
         track_border = (
             "border:"
             + str(bw)
@@ -2171,7 +2198,7 @@ def _render_element(
         max_kind_attr = (
             _widget_jinja(eid, "max_kind", max_kind)
             if _field_bound(element, "max_kind")
-            else html.escape(max_kind, quote=True)
+            else _attr_text(max_kind)
         )
         near_goal_attrs = ""
         for ng_key, ng_attr, ng_default in (
@@ -2196,11 +2223,11 @@ def _render_element(
             + ") }}"
         )
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-progress-bar" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-progress-bar" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="progress_bar" '
-            f'data-spore-counter-id="{html.escape(cid, quote=True)}" '
+            f'data-spore-counter-id="{_attr_text(cid)}" '
             f'data-spore-max-kind="{max_kind_attr}"'
             f"{max_counter_attr}{near_goal_attrs}>"
             f'<div class="spore-progress-track" style="background:{track_bg};'
@@ -2226,7 +2253,7 @@ def _render_element(
             shape_extra = "border-radius:50%;"
         elif br_s is not None:
             shape_extra = f"border-radius:{br_s}px;"
-        kind_attr = html.escape(shape_kind, quote=True)
+        kind_attr = _attr_text(shape_kind)
         radius_bound = br_s is not None and "border_radius" in _exposed_style_keys(element)
         if _field_bound(element, "shape_kind"):
             # Kind and radius follow Source Settings (an ellipse ignores the radius).
@@ -2234,7 +2261,7 @@ def _render_element(
             if radius_bound:
                 rect_radius = "{{ " + _style_jinja_value(f"{eid}_border_radius", br_s) + " }}px"
             else:
-                rect_radius = f"{br_s}px" if br_s is not None else ""
+                rect_radius = f"{_attr_text(br_s)}px" if br_s is not None else ""
             shape_extra = (
                 "{% if " + kind_expr + ' == "ellipse" %}border-radius:50%;'
                 + ("{% else %}border-radius:" + rect_radius + ";" if rect_radius else "")
@@ -2244,11 +2271,12 @@ def _render_element(
         elif radius_bound and shape_kind != "ellipse":
             # The #eid rule from _exposed_style_css carries the radius; inline would beat it.
             shape_extra = ""
-        style_attr = html.escape(style, quote=True)
+        style_attr = _attr_text(style)
         if shape_extra:
-            style_attr += ";" + (shape_extra if "{%" in shape_extra else html.escape(shape_extra, quote=True))
+            # With the kind in Source Settings it is template code of ours, escaped above.
+            style_attr += ";" + (shape_extra if _field_bound(element, "shape_kind") else _attr_text(shape_extra))
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-shape" '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-shape" '
             f'style="{style_attr}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="shape" '
@@ -2264,22 +2292,21 @@ def _render_element(
         except (TypeError, ValueError):
             thick = 2
         col = str(props.get("color") or "#64748b")
-        line_style = html.escape(
+        line_style = _attr_text(
             f"background:{col};"
             + (
                 f"height:{thick}px;width:100%;"
                 if orient == "horizontal"
                 else f"width:{thick}px;height:100%;"
-            ),
-            quote=True,
+            )
         )
-        orient_attr = html.escape(orient, quote=True)
+        orient_attr = _attr_text(orient)
         if any(_field_bound(element, k) for k in ("color", "thickness", "orientation")):
             # The line reads its colour, thickness and orientation from Source Settings.
             col_css = (
                 "{{ " + _style_jinja_value(f"{eid}_color", col) + " }}"
                 if _field_bound(element, "color") and props.get("color") not in (None, "")
-                else html.escape(col, quote=True)
+                else _attr_text(col)
             )
             thick_css = (
                 "{{ " + _style_jinja_value(f"{eid}_thickness", thick) + " }}"
@@ -2304,8 +2331,8 @@ def _render_element(
                     else f"width:{thick_css}px;height:100%;"
                 )
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-divider" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-divider" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="divider" '
             f'data-spore-orientation="{orient_attr}">'
@@ -2316,10 +2343,10 @@ def _render_element(
     if etype == "gradient":
         grad = _gradient_css(props)
         grad_extra = f"background:{grad};"
-        style_grad_attr = html.escape(style + ";" + grad_extra, quote=True)
+        style_grad_attr = _attr_text(style + ";" + grad_extra)
         if _field_bound(element, "gradient_kind") or _field_bound(element, "angle"):
             # Kind and angle follow Source Settings; the colour stops stay as designed.
-            stops = html.escape(_gradient_stops_css(props), quote=True)
+            stops = _attr_text(_gradient_stops_css(props))
             kind = str(props.get("gradient_kind") or "linear").strip().lower()
             kind = "radial" if kind == "radial" else "linear"
             try:
@@ -2337,12 +2364,12 @@ def _render_element(
                 else f'"{kind}"'
             )
             style_grad_attr = (
-                html.escape(style, quote=True) + ";background:"
+                _attr_text(style) + ";background:"
                 + "{% if " + kind_expr + ' == "radial" %}radial-gradient(circle, ' + stops + ")"
                 + "{% else %}linear-gradient(" + angle_css + "deg, " + stops + "){% endif %};"
             )
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-gradient" '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-gradient" '
             f'style="{style_grad_attr}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="gradient"></div>'
@@ -2372,10 +2399,10 @@ def _render_element(
             f"</div>"
         )
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-marquee" '
-            f'style="{html.escape(style, quote=True)};--spore-marquee-duration:{speed_css}s"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-marquee" '
+            f'style="{_attr_text(style)};--spore-marquee-duration:{speed_css}s"{hidden_attr} '
             f"{anim_attrs} "
-            f'data-spore-type="{html.escape(spore_type, quote=True)}"{mode_attr} '
+            f'data-spore-type="{_attr_text(spore_type)}"{mode_attr} '
             f'data-spore-marquee-speed="{speed_css}" '
             f'data-spore-marquee-direction="{direction_attr}" '
             f'data-spore-marquee-gap="{gap_css}">'
@@ -2393,12 +2420,12 @@ def _render_element(
             off = 0
         fmt_var = counter_format_config_id(eid)
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-clock" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-clock" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="clock" '
             f'data-spore-clock-format="{{{{ {fmt_var}|default({json.dumps(fmt_default, ensure_ascii=False)}) }}}}" '
-            f'data-spore-clock-tz="{html.escape(tz, quote=True)}" '
+            f'data-spore-clock-tz="{_attr_text(tz)}" '
             f'data-spore-clock-offset="{off}">'
             f"00:00:00</div>"
         )
@@ -2417,8 +2444,8 @@ def _render_element(
         fmt_j = html.escape(_html_jinja_default(ids["format"], fmt_default), quote=False)
         scene_j = html.escape(_html_jinja_default(ids["end_scene"], str(props.get("end_scene") or "").strip()), quote=False)
         return (
-            f'<div id="{html.escape(eid)}" class="{classes} spore-timer" '
-            f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+            f'<div id="{_attr_text(eid)}" class="{classes} spore-timer" '
+            f'style="{_attr_text(style)}"{hidden_attr} '
             f"{anim_attrs} "
             f'data-spore-type="timer" '
             f'data-spore-timer-mode="{mode_j}" '
@@ -2444,8 +2471,8 @@ def _render_element(
         return widget_html
 
     return (
-        f'<div id="{html.escape(eid)}" class="{classes}" '
-        f'style="{html.escape(style, quote=True)}"{hidden_attr} '
+        f'<div id="{_attr_text(eid)}" class="{classes}" '
+        f'style="{_attr_text(style)}"{hidden_attr} '
         f"{anim_attrs} "
         f'data-spore-type="container">{children_inner_markup}</div>'
     )
@@ -2945,7 +2972,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                         }
                     )
                 elif text_mode == "static" and _expose_field(element, "text"):
-                    text_var = element.get("text_var") or eid + "Text"
+                    text_var = _element_var(element, "text_var", eid + "Text")
                     elements_out.append(
                         {
                             "type": "text",
@@ -3034,7 +3061,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             }
                         )
                 elif _expose_field(element, "src"):
-                    src_var = element.get("src_var") or eid + "Src"
+                    src_var = _element_var(element, "src_var", eid + "Src")
                     elements_out.append(
                         {
                             "type": "text",
@@ -3130,7 +3157,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             ),
                         }
                     )
-                audio_src_var_v = element.get("audio_src_var") or eid + "AudioSrc"
+                audio_src_var_v = _element_var(element, "audio_src_var", eid + "AudioSrc")
                 if _expose_field(element, "audio_src"):
                     elements_out.append(
                         {
@@ -3541,6 +3568,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
 _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     "archipelago_feed": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in _AP_FIELDS],
     "hype_cup": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in HYPE_CUP_FIELDS],
+    **{etype: [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in fields] for etype, fields in KIT_FIELDS.items()},
     "list": [
         ("max_items", "number"),
         ("newest", "select", ["top", "bottom"]),
@@ -3880,6 +3908,9 @@ def _append_widget_config_fields(
                 section = ""
             field["label"] = field_label(key)
             field["description"] = f"{field_label(key)} ({label_base})."
+        elif etype in KIT_FIELDS and key in KIT_LABELS:
+            field["label"] = f"{label_base}: {KIT_LABELS[key]}"
+            field["description"] = f"{KIT_LABELS[key]} ({label_base})."
         if kind == "select" and extra and list(extra[0]) == list(_CSS_EASINGS):
             field["label"] = f"{label_base}: how the spin slows down" if etype == "wheel" else f"{label_base}: how it moves"
             field["description"] = _easing_description(f"'{label_base}'" + (" spins" if etype == "wheel" else ""))
@@ -4029,7 +4060,7 @@ def compile_model(
         # other boilerplate. Advanced JS is in the model (or read from existing_html below).
         base_html = _load_boilerplate(alert_system)
 
-    template_name = model.get("template_name") or "untitled"
+    template_name = re.sub(r"[{}<>\r\n]", "", str(model.get("template_name") or "untitled"))
     base_html = base_html.replace("__TEMPLATE_NAME__", template_name)
 
     _normalize_model_font_families(model)
@@ -4114,11 +4145,11 @@ def _element_field_path(element: Dict[str, Any], field_id: str) -> Optional[Tupl
     """Where a Source Settings field of ``element`` lives in the element model."""
     eid = _slugify_id(element.get("id"))
     etype = str(element.get("type") or "container").lower()
-    if field_id == (element.get("text_var") or eid + "Text"):
+    if field_id == (_element_var(element, "text_var", eid + "Text")):
         return ("props", "text")
-    if field_id == (element.get("src_var") or eid + "Src"):
+    if field_id == (_element_var(element, "src_var", eid + "Src")):
         return ("props", "src")
-    if field_id == (element.get("audio_src_var") or eid + "AudioSrc"):
+    if field_id == (_element_var(element, "audio_src_var", eid + "AudioSrc")):
         return ("props", "audio_src")
     if not field_id.startswith(eid + "_"):
         return None

@@ -23,18 +23,6 @@ from ..ui_dialog_layout import dialog_width
 
 logger = logging.getLogger(__name__)
 
-# Alerts tab id -> runtime alert types its rules apply to (Subscriptions covers resubs).
-TAB_RUNTIME_TYPES = {
-    "bits": ["bit"],
-    "subs": ["sub", "resub"],
-    "streaks": ["streak"],
-    "giftsubs": ["giftsub"],
-    "donations": ["donation"],
-    "raids": ["raid"],
-    "follows": ["follow"],
-    "points": ["point"],
-    "hypetrain": ["hype_train_level"],
-}
 _AMOUNT_LABELS = {
     "bits": "Minimum bits", "donations": "Minimum donation", "raids": "Minimum raiders",
     "giftsubs": "Minimum gifted subs", "streaks": "Minimum streak", "hypetrain": "Minimum level",
@@ -58,7 +46,7 @@ def _split(text: Any) -> List[str]:
 
 def open_type_rules_dialog(tab_type: str, tab_label: str) -> None:
     """Rules for one alert type (applied to every alert of that type)."""
-    runtime_types = TAB_RUNTIME_TYPES.get(tab_type, [tab_type])
+    runtime_types = alert_rules.TAB_RUNTIME_TYPES.get(tab_type, [tab_type])
     rules = alert_rules.get_rules()
     current = rules.for_type(runtime_types[0])
     if tab_type == "subs":
@@ -68,6 +56,8 @@ def open_type_rules_dialog(tab_type: str, tab_label: str) -> None:
         ui.label(f"Rules for {tab_label}").classes("text-lg font-semibold")
         ui.label("These apply to every alert of this type. Test alerts and replays always play.").classes(
             "secondary-text text-sm")
+        enabled = ui.switch(f"Play {tab_label} alerts", value=current.enabled).props("dense").tooltip(
+            "When off, these events only show in the activity feed. A stream profile can switch this too.")
         with ui.row().classes("w-full items-center no-wrap gap-3"):
             priority = ui.number("Priority", value=current.priority, min=-10, max=10, step=1, format="%d").props(
                 "outlined dense").classes("w-32")
@@ -97,6 +87,7 @@ def open_type_rules_dialog(tab_type: str, tab_label: str) -> None:
                 base = updated.for_type(runtime)
                 updated.types[runtime] = replace(
                     base,
+                    enabled=bool(enabled.value),
                     priority=int(priority.value or 0),
                     interrupt=bool(interrupt.value),
                     min_amount=float(amount.value or 0) if amount is not None else base.min_amount,

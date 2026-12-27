@@ -241,7 +241,7 @@
 
     function inOverlayLayer(t) {
         return !!(t && t.closest && t.closest(".ss-menu, .ss-create-overlay, .ss-sheet-overlay, .ss-js-dialog, " +
-            ".mcp-pop, .ss-tour-card, .ss-tour-blocker, .ss-preview-dialog, .ss-tip-bubble"));
+            ".mcp-pop, .ss-guide, .ss-tour-card, .ss-tour-blocker, .ss-preview-dialog, .ss-tip-bubble"));
     }
 
     function onDocMouseDown(ev) {
@@ -834,15 +834,19 @@
             for (var k in extra || {}) { item[k] = extra[k]; }
             return item;
         }
+        var guides = window.SporeGuideRunner;
+        var howTo = guides ? { label: "How do I…?", icon: "question", title: "Build an overlay step by step, with help",
+            onSelect: function () { focusQuietly(park("ss-btn-more")); guides.ask(); } } : null;
         if (mode() === "containers") {
             return [
                 viaButton("mc-btn-create", "New scene", "plus"),
                 viaButton("mc-btn-duplicate", "Duplicate scene", "copy"),
                 "-",
+                howTo,
                 viaButton("ss-btn-tour", "Take the tour", "compass"),
                 "-",
                 viaButton("mc-btn-delete", "Delete scene", "trash", { danger: true })
-            ];
+            ].filter(Boolean);
         }
         var m = model();
         var E = editor();
@@ -858,10 +862,11 @@
             { label: "Template settings", icon: "gear", disabled: nothingOpen(), title: nothingOpen() ? "Open a template first" : "",
                 onSelect: function () { focusQuietly(park("ss-btn-more")); openSettings("general"); } },
             "-",
+            howTo,
             viaButton("ss-btn-tour", "Take the tour", "compass"),
             "-",
             viaButton("ss-btn-delete", "Delete template", "trash", { danger: true })
-        ];
+        ].filter(Boolean);
     }
 
     function wireTopbar() {

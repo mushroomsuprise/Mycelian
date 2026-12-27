@@ -127,7 +127,7 @@ def request_quit(reason: str, *, quit_fn: Optional[Callable[[str], None]] = None
         return
     if tray_controller.is_minimized():
         tray_controller.restore_from_tray(reason="unsaved_quit")
-    if not _in_main_page(lambda: _show_quit_prompt(areas, reason, do_quit)):
+    if not in_main_page(lambda: _show_quit_prompt(areas, reason, do_quit)):
         do_quit(reason)  # no page to ask on, so nothing visible can be lost
 
 
@@ -159,7 +159,7 @@ def _show_quit_prompt(areas: List[str], reason: str, do_quit: Callable[[str], No
     )
 
 
-def _in_main_page(fn: Callable[[], None]) -> bool:
+def in_main_page(fn: Callable[[], None]) -> bool:
     """Run ``fn`` inside the app window's page on the UI loop. False when there is none."""
     try:
         from nicegui import Client

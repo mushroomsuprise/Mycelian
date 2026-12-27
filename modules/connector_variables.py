@@ -85,8 +85,8 @@ ALWAYS_VARIABLES: List[Dict[str, Any]] = [
     _v("games.games", "Games tracked", "650", "Games Tracker"),
     _v("games.trophies", "PlayStation trophies earned", "4812", "Games Tracker"),
     _v("games.platinums", "Platinum trophies", "23", "Games Tracker"),
-    _v("games.achievements", "Steam achievements earned", "2904", "Games Tracker"),
-    _v("games.perfect", "Perfect Steam games", "11", "Games Tracker"),
+    _v("games.achievements", "Achievements earned (Steam, RetroAchievements)", "2904", "Games Tracker"),
+    _v("games.perfect", "Perfect games (Steam, RetroAchievements)", "11", "Games Tracker"),
     _v("games.avg_completion", "Average completion (percent)", "46", "Games Tracker"),
     _v("games.backlog", "Backlog: games with goals", "6", "Games Tracker"),
     _v("games.backlog_active", "Backlog: games with goals still open", "4", "Games Tracker"),
@@ -114,8 +114,8 @@ _SUPER = [
 ]
 _GAME = [
     _v("game_title", "Game", "Elden Ring"),
-    _v("platform_name", "Platform (PlayStation or Steam)", "PlayStation"),
-    _v("platform", "Platform key (psn or steam)", "psn"),
+    _v("platform_name", "Platform (PlayStation, Steam or RetroAchievements)", "PlayStation"),
+    _v("platform", "Platform key (psn, steam or retro)", "psn"),
     _v("platform_label", "System (PS5, PS4, Steam...)", "PS5"),
     _v("progress", "Completion (percent)", "78"),
     _v("earned", "Trophies / achievements earned", "33"),
@@ -128,6 +128,8 @@ _GAME_UNLOCK = [
     _v("unlock_description", "Description", "Acquire all legendary armaments"),
     _v("unlock_rarity", "Players who have it (percent)", "12.4"),
     _v("unlock_icon", "Icon URL", "https://image.api.playstation.com/trophy.png"),
+    _v("unlock_points", "Points (RetroAchievements)", "10"),
+    _v("unlock_hardcore", "Earned in hardcore mode (true/false, RetroAchievements)", "true"),
 ]
 _GAME_GOAL = [
     _v("goal_name", "Goal", "Get all endings"),
@@ -512,7 +514,7 @@ _SUPER_FIELDS = [
 ]
 _GAME_FIELDS = [
     _f("game_title", "Game", "text"),
-    _f("platform", "Platform (psn or steam)", "text"),
+    _f("platform", "Platform (psn, steam or retro)", "text"),
     _f("platform_label", "System (PS5, PS4, Steam...)", "text"),
     _f("progress", "Completion (percent)", "number"),
     _f("earned", "Trophies / achievements earned", "number"),
@@ -803,6 +805,8 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
         _f("unlock_name", "Trophy / achievement", "text"),
         _f("unlock_grade", "Grade", "text"),
         _f("unlock_rarity", "Players who have it (percent)", "number"),
+        _f("unlock_points", "Points (RetroAchievements)", "number"),
+        _f("unlock_hardcore", "Hardcore mode (RetroAchievements)", "bool"),
     ] + _GAME_FIELDS,
     "game_completed": list(_GAME_FIELDS),
     "game_started": list(_GAME_FIELDS),
@@ -814,7 +818,46 @@ CONDITION_FIELDS: Dict[str, List[Dict[str, str]]] = {
 
 # Newer single-event triggers: (key, label, example, condition type or None).
 # One table gives their variables, condition fields and test samples.
+_RUN_FIELDS: List[Tuple[str, str, Any, Optional[str]]] = [
+    ("game", "Game", "Hollow Knight", "text"),
+    ("category", "Category", "Any%", "text"),
+    ("attempts", "Attempts", "128", "number"),
+]
+_RUN_SPLIT_FIELDS: List[Tuple[str, str, Any, Optional[str]]] = [
+    ("split_name", "Split", "Mantis Lords", "text"),
+    ("split_number", "Split number", "4", "number"),
+    ("split_count", "Splits in the run", "12", "number"),
+    ("time", "Time on the clock", "12:34.56", "text"),
+    ("time_seconds", "Time in seconds", "754.56", "number"),
+    ("delta", "Ahead or behind (-1.23 is ahead)", "-1.23", "text"),
+    ("delta_seconds", "Ahead or behind in seconds", "-1.23", "number"),
+    ("ahead", "Ahead of the personal best (true/false)", "true", "bool"),
+    ("segment_time", "Time of this split alone", "2:58.10", "text"),
+    ("gold", "Best time ever for this split (true/false)", "false", "bool"),
+]
+_RUN_END_FIELDS: List[Tuple[str, str, Any, Optional[str]]] = [
+    ("time", "Final time", "35:12.40", "text"),
+    ("time_seconds", "Final time in seconds", "2112.4", "number"),
+    ("delta", "Ahead or behind (-1.23 is ahead)", "-8.60", "text"),
+    ("delta_seconds", "Ahead or behind in seconds", "-8.6", "number"),
+    ("best_time", "Personal best before this run", "35:21.00", "text"),
+]
+
 _EXTRA_FIELDS: Dict[str, List[Tuple[str, str, Any, Optional[str]]]] = {
+    "speedrun_started": _RUN_FIELDS + [
+        ("split_count", "Splits in the run", "12", "number"),
+        ("best_time", "Personal best", "35:21.00", "text"),
+    ],
+    "speedrun_split": _RUN_SPLIT_FIELDS + _RUN_FIELDS,
+    "speedrun_gold": [r if r[0] != "gold" else ("gold", r[1], "true", "bool") for r in _RUN_SPLIT_FIELDS] + _RUN_FIELDS,
+    "speedrun_finished": _RUN_END_FIELDS + [("personal_best", "New personal best (true/false)", "true", "bool")] + _RUN_FIELDS,
+    "speedrun_pb": _RUN_END_FIELDS + _RUN_FIELDS,
+    "speedrun_reset": [
+        ("split_name", "Split you were on", "Mantis Lords", "text"),
+        ("split_number", "Split number", "4", "number"),
+        ("split_count", "Splits in the run", "12", "number"),
+        ("finished", "The run was finished (true/false)", "false", "bool"),
+    ] + _RUN_FIELDS,
     "template_output": [
         ("template", "Template", "Giveaway Wheel", "text"),
         ("output", "Result name", "wheel_result", "text"),
@@ -868,6 +911,22 @@ _EXTRA_FIELDS: Dict[str, List[Tuple[str, str, Any, Optional[str]]]] = {
         ("winner", "Winner (first one)", "MossyMika", "text"),
         ("winners", "All winners", "MossyMika", "text"),
         ("result", "Result message", "MossyMika wins the marble race!", "text"),
+    ],
+    "bingo_started": [
+        ("title", "Title", "Stream bingo", "text"),
+        ("squares", "Squares on the board", "16", "number"),
+    ],
+    "bingo_square": [
+        ("square", "Square", "Dies to fall damage", "text"),
+        ("number", "Square number", "7", "number"),
+        ("done", "Squares ticked", "5", "number"),
+        ("left", "Squares left", "11", "number"),
+    ],
+    "bingo_won": [
+        ("winner", "Winner", "MossyMika", "text"),
+        ("username", "Username", "MossyMika", "text"),
+        ("place", "Place", "1", "number"),
+        ("title", "Title", "Stream bingo", "text"),
     ],
     "song_request_added": [
         ("username", "Requested by", "MossyMika", "text"),
@@ -971,6 +1030,19 @@ _EXTRA_FIELDS: Dict[str, List[Tuple[str, str, Any, Optional[str]]]] = {
     "obs_replay_buffer_state": [
         ("output_active", "Is on (true/false)", "true", "bool"),
         ("state", "State (started / stopped)", "started", "text"),
+    ],
+    "chat_speed_up": [
+        ("messages_per_minute", "Messages per minute now", "96", "number"),
+        ("normal_per_minute", "Normal messages per minute", "16", "number"),
+        ("times_faster", "Times faster than normal", "6", "number"),
+        ("top_message", "What chat is saying most", "POGGERS", "text"),
+        ("platform", "Platform (twitch, youtube, kick)", "twitch", "text"),
+    ],
+    "chat_combo": [
+        ("text", "The word, phrase or emote", "KEKW", "text"),
+        ("viewers", "Viewers who sent it in the last minute", "8", "number"),
+        ("username", "Viewer who completed it", "MossyMika", "text"),
+        ("platform", "Platform (twitch, youtube, kick)", "twitch", "text"),
     ],
 }
 for _type, _rows in _EXTRA_FIELDS.items():
@@ -1155,7 +1227,7 @@ TRIGGERS: List[Dict[str, Any]] = [
         "game_unlock",
         "Trophy or achievement unlocked",
         "Games",
-        "You earn a PlayStation trophy or a Steam achievement (Games Tracker).",
+        "You earn a PlayStation trophy, or a Steam or RetroAchievements achievement (Games Tracker).",
     ),
     _t("kick_chat_message", "Chat message", "Kick", "Someone chats in your Kick channel."),
     _t("kick_follow", "New follower", "Kick", "Someone follows you on Kick (Kick doesn't always send these)."),
@@ -1174,9 +1246,9 @@ TRIGGERS: List[Dict[str, Any]] = [
         "game_completed",
         "Game completed",
         "Games",
-        "You earn a platinum, or every achievement in a Steam game.",
+        "You earn a platinum, or every achievement in a Steam or RetroAchievements game.",
     ),
-    _t("game_started", "New game started", "Games", "A game shows up in your PlayStation or Steam library."),
+    _t("game_started", "New game started", "Games", "A game shows up in your PlayStation, Steam or RetroAchievements library."),
     _t(
         "game_milestone",
         "Completion milestone",
@@ -1195,6 +1267,13 @@ TRIGGERS: List[Dict[str, Any]] = [
         "Games",
         "A game goal is done. {all_goals_done} is true when it was the game's last open goal.",
     ),
+    _t("speedrun_started", "Speedrun started", "Games", "The timer starts in LiveSplit (turn it on in Settings → LiveSplit)."),
+    _t("speedrun_split", "Speedrun split", "Games", "You reach a split in LiveSplit. {delta} says how far ahead or behind you are."),
+    _t("speedrun_gold", "Gold split", "Games", "A split is your fastest ever. Needs LiveSplit on this computer, with your splits saved."),
+    _t("speedrun_finished", "Speedrun finished", "Games", "You finish a run in LiveSplit. {personal_best} says if it is a new record."),
+    _t("speedrun_pb", "New personal best", "Games", "You finish a run in LiveSplit faster than ever before."),
+    _t("speedrun_reset", "Speedrun reset", "Games",
+       "The timer is reset in LiveSplit. Also after a finished run; use the condition “The run was finished” to tell them apart."),
     _t("template_output", "Template result", "Spore Studio",
        "A Spore Studio template reports a result: a wheel stops, a timer finishes, a goal is reached, a subathon "
        "ends and more. Pick the template and result, or leave them on Any."),
@@ -1208,10 +1287,17 @@ TRIGGERS: List[Dict[str, Any]] = [
     _t("qa_question_shown", "Question shown", "Chatbot", "A Q&A question goes up on screen."),
     _t("minigame_started", "Mini-game started", "Chatbot", "Trivia, a marble race, Plinko or a bits race starts."),
     _t("minigame_finished", "Mini-game finished", "Chatbot", "A mini-game ends and the winner is known."),
+    _t("bingo_started", "Bingo started", "Chatbot", "A round of stream bingo starts."),
+    _t("bingo_square", "Bingo square ticked", "Chatbot", "Something on the stream bingo board happened: its square is ticked."),
+    _t("bingo_won", "Bingo won", "Chatbot", "A viewer has every one of their bingo squares ticked."),
     _t("song_request_added", "Song requested", "Chatbot", "A song request is added to the Spotify queue."),
     _t("song_request_skipped", "Song request skipped", "Chatbot", "A requested song is skipped."),
     _t("chatbot_poll_started", "Chat poll started", "Chatbot", "A poll from Mycelian's poll overlay starts."),
     _t("chatbot_poll_ended", "Chat poll ended", "Chatbot", "A poll from Mycelian's poll overlay ends; the winner is known."),
+    _t("chat_speed_up", "Chat speeds up", "Chatbot",
+       "Chat on Twitch, YouTube or Kick suddenly gets much faster than normal. Great for automatic clips."),
+    _t("chat_combo", "Chat combo", "Chatbot",
+       "Several different viewers send the same word, phrase or emote within a few seconds."),
     _t("twitch_watch_streak", "Watch streak shared", "Twitch", "A viewer shares their watch streak in chat."),
     _t("twitch_goal_progress", "Creator goal progress", "Twitch", "A Twitch creator goal starts or moves (followers, subs…)."),
     _t("twitch_goal_end", "Creator goal ended", "Twitch",
@@ -1250,13 +1336,17 @@ TRIGGERS: List[Dict[str, Any]] = [
 # Twitch / YouTube / OBS triggers also get their service's logo from the prefix.
 EXTRA_TRIGGER_ICONS: Dict[str, str] = {
     "template_output": "auto_awesome",
+    "speedrun_started": "timer", "speedrun_split": "flag", "speedrun_gold": "military_tech",
+    "speedrun_finished": "sports_score", "speedrun_pb": "emoji_events", "speedrun_reset": "restart_alt",
     "giveaway_started": "redeem", "giveaway_entry": "how_to_reg", "giveaway_closed": "block",
     "giveaway_winner": "emoji_events",
     "viewer_queue_joined": "group_add", "viewer_queue_picked": "how_to_reg",
     "qa_question_asked": "help", "qa_question_shown": "live_help",
     "minigame_started": "casino", "minigame_finished": "emoji_events",
+    "bingo_started": "grid_on", "bingo_square": "check_box", "bingo_won": "emoji_events",
     "song_request_added": "queue_music", "song_request_skipped": "skip_next",
     "chatbot_poll_started": "poll", "chatbot_poll_ended": "how_to_vote",
+    "chat_speed_up": "speed", "chat_combo": "auto_awesome_motion",
     "twitch_watch_streak": "local_fire_department", "twitch_goal_progress": "trending_up",
     "twitch_goal_end": "flag_circle", "twitch_sub_ended": "star_border",
     "twitch_ad_warning": "timer", "twitch_ad_break_end": "play_circle",
@@ -1599,6 +1689,8 @@ _SAMPLES: Dict[str, Dict[str, Any]] = {
         "unlock_description": "Acquire all legendary armaments",
         "unlock_rarity": 12.4,
         "unlock_icon": "",
+        "unlock_points": "",
+        "unlock_hardcore": "",
         "milestone": "",
     },
     "game_completed": {
@@ -1783,6 +1875,18 @@ def sample_event(trigger_type: Any, trigger: Any = None) -> Dict[str, Any]:
             data.update({"previous_bpm": max(0, threshold - 6), "bpm": threshold + 6})
         data["max"] = max(int(data.get("max") or 0), int(data["bpm"]))
         data["min"] = min(int(data.get("min") or data["bpm"]), int(data["bpm"]))
+    elif value == "chat_speed_up":
+        # Cross the connector's own limits so a test run fires.
+        times = max(float(data["times_faster"]), float(_trigger_value(trigger, "times_faster", 3) or 3))
+        rate = max(int(data["messages_per_minute"]), int(_trigger_value(trigger, "min_per_minute", 20) or 20))
+        data.update({"times_faster": times, "messages_per_minute": rate, "normal_per_minute": round(rate / times, 1),
+                     "previous_per_minute": 0, "previous_times_faster": 0})
+    elif value == "chat_combo":
+        viewers = max(2, int(_trigger_value(trigger, "viewers", 5) or 5))
+        data.update({"viewers": viewers, "recent_ages": [0.5] * (viewers - 1), "own_age": None})
+        wanted = str(_trigger_value(trigger, "text", "") or "").strip()
+        if wanted:
+            data["text"] = wanted
     elif value == "discord_message":
         channel = str(_trigger_value(trigger, "channel", "") or "").strip().lstrip("#")
         if channel:
@@ -1805,15 +1909,17 @@ def sample_event(trigger_type: Any, trigger: Any = None) -> Dict[str, Any]:
     elif value.startswith("game_"):
         # Match the trigger's own filters so a test run fires.
         platform = str(_trigger_value(trigger, "platform", "") or "").lower()
-        if platform in ("psn", "steam") and platform != data.get("platform"):
-            steam = platform == "steam"
-            data.update({"platform": platform, "platform_name": "Steam" if steam else "PlayStation",
-                         "platform_label": "Steam" if steam else "PS5"})
-            if steam and data.get("unlock_grade") not in (None, ""):
+        name, system = {"psn": ("PlayStation", "PS5"), "steam": ("Steam", "Steam"),
+                        "retro": ("RetroAchievements", "SNES")}.get(platform, ("", ""))
+        if name and platform != data.get("platform"):
+            data.update({"platform": platform, "platform_name": name, "platform_label": system})
+            if platform != "psn" and data.get("unlock_grade") not in (None, ""):
                 data["unlock_grade"] = "achievement"
         grade = str(_trigger_value(trigger, "grade", "") or "").lower()
         if value == "game_unlock" and grade not in ("", "any"):
             data["unlock_grade"] = grade
+        if value == "game_unlock" and data.get("platform") == "retro":
+            data.update({"unlock_points": 10, "unlock_hardcore": True})
         if value in ("game_goal_progress", "game_goal_completed"):
             game = str(_trigger_value(trigger, "game", "") or "").strip()
             goal = str(_trigger_value(trigger, "goal", "") or "").strip()

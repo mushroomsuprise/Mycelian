@@ -32,6 +32,7 @@ EXPECTED_FILLS = {
     "kick": "#53FC18",
     "streamlabs": "#80F5D2",
     "streamelements": "#2700FF",
+    "retro": "#4C8DF0",
 }
 
 

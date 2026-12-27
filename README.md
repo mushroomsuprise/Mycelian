@@ -157,16 +157,26 @@ PyInstaller only builds for the OS it runs on, so the first form uses GitHub's b
 it copies the project to a temporary `mycelian-build/...` branch, waits for
 `.github/workflows/build-platforms.yml` to build all three, then downloads, checks and unpacks the
 results. After that it deletes the branch and the build with its files and logs from GitHub. A failed
-build stays on GitHub for `--resume` until you start the next one. Nothing is committed or released
-for you. It needs push access to the
+build stays on GitHub for `--resume` until you start the next one. It needs push access to the
 repository with a login git has saved (or `gh auth login`, or `GH_TOKEN`) that has the `repo` and
 `workflow` scopes.
+
+**Release draft:** the first form ends by filling in a release draft called `v<VERSION>` on GitHub: the
+text comes from `RELEASE_NOTES.md`, the files are the installers. Then `RELEASE_NOTES.md` is emptied for
+the next version (a copy stays in `Installers/`). Building the same version again replaces the
+installers and adds only new notes. Nothing is committed or published for you:
+
+1. Commit and push the version with `packaged/`. In-app updates download from the release's tag, and
+   GitHub makes the tag from the newest commit when you publish.
+2. Check the draft on the repository's Releases page and publish it.
 
 | Option | What it does |
 | --- | --- |
 | `--platforms windows,linux` | Build only these on GitHub; the others keep their last build |
 | `--resume` | Collect the last GitHub build after a lost connection, Ctrl+C or a re-run failed job |
 | `--yes` | Don't ask before sending changes that aren't on GitHub yet |
+| `--no-draft` | Don't touch the release draft, for a trial build |
+| `--draft-only` | Build nothing; fill in the draft from `RELEASE_NOTES.md` and this version's files in `Installers/` |
 | `--local --skip-installer` | Build for this OS without the installer |
 
 The Windows installer needs `Mycelian.iss` in the project folder; without it, Windows gets the app

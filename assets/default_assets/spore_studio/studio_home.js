@@ -423,6 +423,19 @@
         head.appendChild(back);
         wrap.appendChild(head);
 
+        /* "How do I…?": guides that build an overlay with you (guide_engine.js). */
+        if (window.SporeGuideRunner) {
+            var askSec = el("section", "ss-hm__section");
+            askSec.setAttribute("aria-labelledby", "ss-hm-ask-title");
+            var askTitle = el("h2", "ss-hm__h2", "How do I…?");
+            askTitle.id = "ss-hm-ask-title";
+            askSec.appendChild(askTitle);
+            var askHost = el("div", "ss-hm-ask");
+            askSec.appendChild(askHost);
+            wrap.appendChild(askSec);
+            window.SporeGuideRunner.renderHome(askHost);
+        }
+
         var newSec = el("section", "ss-hm__section");
         newSec.setAttribute("aria-labelledby", "ss-hm-new-title");
         var h2 = el("h2", "ss-hm__h2", "Start something new");
@@ -439,6 +452,17 @@
         scenes.setAttribute("data-hm", "scenes");
         scenes.addEventListener("click", goScenes);
         newSec.appendChild(scenes);
+        /* The window with packs belongs to the app: a browser tab has no way to show it. */
+        if (editor() && editor().inApp && editor().inApp()) {
+            var packs = button("ss-hm-scenes",
+                '<span class="ss-hm-scenes__icon">' + icon("layers") + "</span>" +
+                '<span class="ss-hm-scenes__text"><b>Template packs: ready-made overlays</b>' +
+                "<small>Install themes, layouts and scenes other people made, or share yours.</small></span>" +
+                '<span class="ss-hm-scenes__chev">' + icon("chevron") + "</span>");
+            packs.setAttribute("data-hm", "packs");
+            packs.addEventListener("click", function () { editor().openPacks(); });
+            newSec.appendChild(packs);
+        }
         wrap.appendChild(newSec);
 
         var listSec = el("section", "ss-hm__section");

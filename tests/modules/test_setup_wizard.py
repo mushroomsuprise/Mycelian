@@ -83,18 +83,11 @@ def test_wizard_steps_progress_chip_and_finish(env):
 
 
 def test_test_alert_step_uses_the_follow_alert(env, monkeypatch):
-    from modules import connector_actions
+    from modules import alert_processor, alertutils
 
     played = []
-
-    class FakeAction:
-        def __init__(self, alert_type, alert_data):
-            played.append((alert_type, alert_data))
-
-        async def execute(self, trigger, event):
-            return True
-
-    monkeypatch.setattr(connector_actions, "TriggerAlertAction", FakeAction)
+    monkeypatch.setattr(alertutils, "fetch_follow_alert", lambda: alertutils.AlertObj(alert_type="follow"))
+    monkeypatch.setattr(alert_processor, "enqueue_alert", played.append)
 
     def build():
         ui.label("host")
@@ -103,7 +96,7 @@ def test_test_alert_step_uses_the_follow_alert(env, monkeypatch):
         with user.client:
             sw.send_test_alert()
         assert await until(lambda: sw._state["test_sent"])
-        assert played == [("follow", {"username": "Mycelian test"})]
+        assert [(a.alert_type, a.username, a.is_test) for a in played] == [("follow", "Mycelian test", True)]
 
     run_ui(build, check)
 

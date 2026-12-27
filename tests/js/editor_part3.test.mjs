@@ -637,7 +637,7 @@ test("Rules panel: no selection, legacy element, empty card with recipes, cards 
     assert.equal(bhost(s).querySelector(".ss-rules__heading").textContent, "Rules");
     assert.equal(bhost(s).querySelector(".ss-rules__count"), null, "the empty card says it once");
     assert.deepEqual(bhost(s).querySelectorAll(".ss-rule-preset").map((b) => b.dataset.recipe),
-        ["last_follower", "last_cheer", "show_follow", "show_sub", "shake_cheer", "name_text"]);
+        ["last_follower", "last_sub", "last_cheer", "last_raid", "giveaway_name", "show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer", "name_text"]);
     assert.ok(buttonByText(bhost(s), "New rule"));
     assert.equal(bhost(s).querySelector(".ss-rules__presets-btn"), null, "recipes are the empty state's buttons");
     t.data_feed = [feedRule("r1", ["next_alert"], "set_text", { label: "Name" }), feedRule("r2", ["poll_state"], "show", { enabled: false })];

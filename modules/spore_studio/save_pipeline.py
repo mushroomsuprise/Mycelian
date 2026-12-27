@@ -152,7 +152,7 @@ class SporeStudioError(Exception):
     """Raised for user-facing save / create failures."""
 
 
-def _validate_name(name: str) -> str:
+def check_name(name: Any) -> str:
     """
     Normalize and validate a template name.
 
@@ -173,6 +173,12 @@ def _validate_name(name: str) -> str:
         raise SporeStudioError("Template name cannot start with '_'.")
     if cleaned.lower() in _RESERVED_TEMPLATE_NAMES:
         raise SporeStudioError(f"'{cleaned}' is reserved.")
+    return cleaned
+
+
+def _validate_name(name: str) -> str:
+    """:func:`check_name`, and not the web address of a scene."""
+    cleaned = check_name(name)
     from .containers import container_route_exists
 
     if container_route_exists(cleaned):
@@ -215,7 +221,8 @@ def _rewrite_copied_strings(obj: Any, copy_from: str, new_name: str) -> Any:
     """
     old_asset = f"/assets/{copy_from}/"
     new_asset = f"/assets/{new_name}/"
-    counters_re = re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(f"{copy_from}/counters") + r"(?=/|$)")
+    # Names can have spaces, so "bar" must not match in "sub bar/counters": only at the start or after "/".
+    counters_re = re.compile(r"(?<![^/])" + re.escape(f"{copy_from}/counters") + r"(?=/|$)")
     new_counters = f"{new_name}/counters"
 
     def walk(value: Any) -> Any:

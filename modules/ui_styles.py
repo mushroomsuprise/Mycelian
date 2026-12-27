@@ -667,6 +667,7 @@ body:not(.body--dark) .text-grey {
 
 /* Full frame; top segment under active tab is masked via ::before + JS-set CSS vars */
 .mycelian-main-tab-shell > .main-content,
+.mycelian-sub-tab-shell > .mycelian-tab-frame,
 .mycelian-sub-tab-shell > .q-tab-panels {
     flex: 1 1 0%;
     min-height: 0;
@@ -685,6 +686,7 @@ body:not(.body--dark) .text-grey {
 
 /* Erase only the top-border segment beneath the active tab (seamless join) */
 .mycelian-main-tab-shell > .main-content::before,
+.mycelian-sub-tab-shell > .mycelian-tab-frame::before,
 .mycelian-sub-tab-shell > .q-tab-panels::before {
     content: '';
     position: absolute;
@@ -699,6 +701,93 @@ body:not(.body--dark) .text-grey {
 
 .mycelian-sub-tab-shell > .q-tab-panels > .q-tab-panel {
     min-height: 0;
+}
+
+/* A tab whose content is another row of tabs (Settings groups) */
+.mycelian-sub-tab-shell > .mycelian-tab-frame {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 10px 10px;
+}
+
+/* A control on the same line as a tab row, at its left */
+.mycelian-sub-tab-shell.has-tab-tools {
+    position: relative;
+}
+
+.mycelian-tab-tools {
+    position: absolute;
+    top: -8px;
+    left: 0;
+    width: 200px;
+    z-index: 7;
+}
+
+/* Small buttons at the right end of a tab row */
+.mycelian-tab-tools.is-right {
+    left: auto;
+    right: 0;
+    top: 0;
+    width: auto;
+    display: flex;
+    gap: 4px;
+}
+
+.mycelian-sub-tab-shell.has-tab-buttons {
+    position: relative;
+}
+
+.mycelian-sub-tab-shell.has-tab-buttons > .settings-tabs.mycelian-sub-tabs.q-tabs {
+    width: auto !important;
+    margin: 0 47px;
+}
+
+/* When the tabs scroll, the arrows get their own space: left of the tabs, and between them and the button.
+   Margins, because Quasar counts padding as room for tabs and would then not offer the arrows.
+   Both add up to the same width, so the row can't flip between scrolling and not. */
+.mycelian-sub-tab-shell.has-tab-buttons > .settings-tabs.mycelian-sub-tabs.q-tabs--scrollable {
+    margin: 0 66px 0 28px;
+}
+
+.mycelian-sub-tab-shell.has-tab-buttons > .mycelian-sub-tabs > .q-tabs__arrow {
+    width: 24px;
+    min-width: 24px;
+}
+
+.mycelian-sub-tab-shell.has-tab-buttons > .mycelian-sub-tabs > .q-tabs__arrow--left {
+    left: -26px;
+}
+
+.mycelian-sub-tab-shell.has-tab-buttons > .mycelian-sub-tabs > .q-tabs__arrow--right {
+    right: -26px;
+}
+
+/* Room for it on both sides keeps the tabs centered; narrower windows only keep it clear. */
+.mycelian-sub-tab-shell.has-tab-tools > .settings-tabs.mycelian-sub-tabs.q-tabs {
+    padding: 0 212px;
+}
+
+@media (max-width: 1200px) {
+    .mycelian-sub-tab-shell.has-tab-tools > .settings-tabs.mycelian-sub-tabs.q-tabs {
+        padding: 0 0 0 212px;
+    }
+}
+
+@media (max-width: 980px) {
+    .mycelian-tab-tools {
+        position: static;
+        order: -1;
+        padding-bottom: 4px;
+    }
+
+    .mycelian-tab-tools.is-right {
+        position: absolute;
+        padding-bottom: 0;
+    }
+
+    .mycelian-sub-tab-shell.has-tab-tools > .settings-tabs.mycelian-sub-tabs.q-tabs {
+        padding: 0;
+    }
 }
 
 /* Tab panels */
@@ -966,6 +1055,7 @@ body:not(.body--dark) .content-section {
 
 /* Connected tab frames keep accent border in light mode */
 body:not(.body--dark) .mycelian-main-tab-shell > .main-content,
+body:not(.body--dark) .mycelian-sub-tab-shell > .mycelian-tab-frame,
 body:not(.body--dark) .mycelian-sub-tab-shell > .q-tab-panels {
     border-color: var(--color-border-accent) !important;
 }
@@ -2322,6 +2412,7 @@ SUB_TAB_SEAM_SCRIPT = """
 
     function contentFrame(shell) {
         return shell.querySelector(':scope > .main-content')
+            || shell.querySelector(':scope > .mycelian-tab-frame')
             || shell.querySelector(':scope > .q-tab-panels');
     }
 

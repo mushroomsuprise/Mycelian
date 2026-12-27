@@ -734,6 +734,19 @@ def test_template_output_relay(engine, sio, sio2, outputs):
     assert received(sio2, "template_output")[0]["data"] == {}
 
 
+def test_template_outputs_skip_connectors_while_events_are_simulated(engine, sio, sio2, outputs, monkeypatch):
+    from modules import connector_integration
+
+    told = []
+    monkeypatch.setattr(connector_integration, "emit_template_output", lambda *a: told.append(a))
+    monkeypatch.setattr(web_engine.event_simulator, "ignores_save", lambda sid: True)
+    sio.emit("roulette_result", {"value": "A"})
+    assert [e[0] for e in events(sio2)] == ["template_output", "roulette_result"] and told == []
+    monkeypatch.setattr(web_engine.event_simulator, "ignores_save", lambda sid: False)
+    sio.emit("roulette_result", {"value": "A"})
+    assert len(told) == 1
+
+
 def test_template_output_relay_filters(engine, sio, sio2, outputs, monkeypatch):
     sio.emit("unknown_result", {"a": 1})
     sio.emit("roulette_result", {"big": "x" * 70000})

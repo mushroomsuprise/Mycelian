@@ -1,0 +1,45 @@
+New Features:
+-You can open OBS before Mycelian now! Browser sources that came up blank load by themselves a few seconds after Mycelian starts. Needs OBS WebSocket, or the new OBS helper if you don't use it (Settings > OBS > Install OBS helper)
+-Browser sources update by themselves when you save a template, change its files or update Mycelian. They reload once, and template file changes wait for a playing alert to finish
+-Archipelago can now follow a room without joining it (Follow without joining, off by default). It reads the room's page on archipelago.gg, so items, hints and goals show 1 to 3 minutes late
+-Updates download much less: most are now a few MB instead of about 30. The first update to this version is still a big one
+-Updates that only change overlays or help pages install without restarting Mycelian
+-New Update on close button: downloads the update now and installs it when you close Mycelian
+-New connector triggers: Chat speeds up (chat gets much faster than normal, great for automatic clips) and Chat combo (several viewers send the same word or emote). Both count Twitch, YouTube and Kick
+-Spotify can get quieter while alerts play, then go back to normal (Settings > Spotify > Lower music during alerts, off by default). Needs Spotify Premium
+-New Go Live checklist (rocket button, top right): checks your services, title, overlays, microphone and recording space before you stream, with buttons that fix problems
+-New title presets: change your Twitch title, category and tags in one click from Settings > Stream Profiles, search, a hotkey, the phone remote or a connector
+-New stream profiles: turn connectors, commands, chat events and alert types on or off together, by hand, from a connector, or by itself when your Twitch category changes
+-You can turn off a whole alert type (Alerts > Rules for this type). Its events still show in the activity feed
+-New stream report: opens when your stream ends with your numbers compared to the last stream, top viewers, new regulars, clips and markers. Past streams are in Settings > Statistics > Streams
+-New raid finder (button on the Activity Feed): live channels you follow, best matches first, with a Raid button. Sign in to Twitch again once to use it; everything else keeps working without
+-New event simulator (button on the Alerts tab): plays scripts of pretend raids, subs, bits, hype trains and chat on your alerts and overlays, at the speed you pick. Nothing is counted, and it won't run while you're live
+-Settings is now sorted into groups (Streaming, Community, Games, Media & Devices, Mycelian), so there are fewer tabs in one row
+-New soundboard: play your own sounds through the alerts overlay from its own window (top right), a hotkey, the phone remote or a connector (new Play a sound action)
+-New Spore Studio blocks: Emote combo, Chat avatars (everyone who chats walks across your stream with their profile picture, or as a mushroom, with !jump and !dance), Clip player (your Twitch clips on your break scene), Stream schedule and Stream bingo
+-New "How do I...?" guides in Spore Studio: type what you want ("how can I make a sub goal?") and it builds the overlay with you in the editor, from empty canvas to OBS. Each step waits until it is done, "Do this step for me" does it for you, and you can stop and continue later
+-New stream bingo (button on the Chatbot tab): one board on stream that chat plays together with !bingo on Twitch, YouTube and Kick. Squares tick by hand, from a connector, or by themselves on raids, subs, tips and more
+-New Tug of war mode for the Bits race: two teams pull with !pull, bits, subs and redeems
+-Your song overlays now work with any player, not just Spotify (Settings > Media & Devices > Now Playing). Windows and Linux: nearly every player and browser. macOS: the Music and Spotify apps
+-New VTube Studio connection: press hotkeys, switch expressions and throw items at your model from any connector (Settings > Media & Devices > VTube Studio)
+-New smart lights: color or flash your Philips Hue, Govee and WLED lights from any connector, then they go back to how they were. Works over your own network (Settings > Media & Devices > Smart Lights)
+-New LiveSplit connection: a Splits block with your live timer, ahead or behind and gold splits, plus connector triggers for starts, splits, golds, finishes, records and resets (Settings > Games > LiveSplit)
+-The Games Tracker now follows RetroAchievements too, next to PlayStation and Steam: unlocks, goals, covers and alerts (Settings > Games > RetroAchievements)
+-New backup and restore in Settings > Database: everything in one file, optional weekly backups, and a password-protected option to take your sign-ins to another computer
+-New template packs (in Spore Studio and Source Settings): browse the gallery and install overlays in one click. It starts with a speedrun layout, a full subathon scene with a wheel that adds time, and three themes (Neon Arcade, Mushroom Forest, Print Shop) that match your starting, break and ending screens with your chat and alerts. One click brings your old look back
+-Share your own overlays in the template gallery. Every pack is checked before it is listed
+-Template files can hold several templates, scenes and chat and alert colors now. Import shows what is in a file, and what code it contains, before anything is installed
+
+Bugfixes:
+-Security: a specially made .mycelian template file could run code on your computer when you imported it. That is no longer possible. Update before you import templates from others
+-Fixed Send test alert in the setup wizard doing nothing
+-Fixed StreamElements tips showing twice
+-Fixed browser sources staying blank when OBS opened before your internet was up, and missing updates after Mycelian restarted
+-Fixed Twitch staying disconnected for up to 45 minutes after a long internet or Twitch outage
+-Online services now start reconnecting within seconds of your internet coming back or your computer waking up, and one stuck service no longer holds up the others
+-A Spotify, PSN, Streamlabs or chatbot outage no longer looks like a sign-in problem
+-Discord stays disconnected after you click Disconnect, until you connect again or restart Mycelian
+-Turning on automatic update checks now works right away instead of after a restart, and a check that fails is tried again a few minutes later
+-Clicking Not now on an update stops the reminders until you restart Mycelian, also if you opened the update yourself
+-A dropped connection or busy GitHub no longer cancels an update; the download picks up again
+-Your PSN sign-in code is now stored encrypted, like your other sign-ins

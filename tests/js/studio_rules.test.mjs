@@ -170,7 +170,7 @@ test("presets build normal rules from registry events and actions", () => {
     const evs = new Set(REG.events.map((e) => e.event));
     const acts = new Set(REG.actions.map((a) => a.action));
     const text = R.presets({ alertEvent: "next_alert", elementType: "text", hasStreamdeck: true });
-    assert.deepEqual(plain(text.map((p) => p.id)), ["show_follow", "show_sub", "shake_cheer", "name_text", "streamdeck_toggle"]);
+    assert.deepEqual(plain(text.map((p) => p.id)), ["show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer", "name_text", "streamdeck_toggle"]);
     for (const p of text) {
         assert.ok(p.label && p.description && p.icon);
         const b = plain(p.build());
@@ -183,7 +183,7 @@ test("presets build normal rules from registry events and actions", () => {
     const audio = R.presets({ alertEvent: "instant_alert", elementType: "audio" });
     assert.deepEqual(plain(audio.map((p) => p.id)), ["play_follow", "play_cheer", "play_raid"]);
     assert.deepEqual(plain(audio[1].build()), { event: "instant_alert", filter: { alert_type: "bit" }, action: "play_audio", args: {}, chain: [] });
-    assert.equal(R.presets({ elementType: "image" }).length, 3);
+    assert.equal(R.presets({ elementType: "image" }).length, 5);
     // L10: a Stream Deck key bursts confetti, plays sound or video, and shows/hides anything else.
     const keyIds = (type) => plain(R.presets({ elementType: type, hasStreamdeck: true }).filter((p) => p.build().trigger === "streamdeck")
         .map((p) => [p.id, p.build().action]));
@@ -192,22 +192,22 @@ test("presets build normal rules from registry events and actions", () => {
     assert.deepEqual(keyIds("video"), [["streamdeck_play", "play_audio"]]);
     assert.deepEqual(keyIds("image"), [["streamdeck_toggle", "toggle"]]);
     assert.equal(text.find((p) => p.id === "name_text").label, "Name of whoever triggered any alert");
-    assert.equal(R.presets().length, 3);
+    assert.equal(R.presets().length, 5);
 });
 
 /* ------------------------------------------------------------------ recipes */
 
 test("recipes: the starter rules as ready-made rules (Source, Filter, Value, Action)", () => {
     const ids = (extra) => plain(R.recipes(extra).map((r) => r.id));
-    assert.deepEqual(ids({ elementType: "text" }), ["show_follow", "show_sub", "shake_cheer", "name_text"]);
+    assert.deepEqual(ids({ elementType: "text" }), ["show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer", "name_text"]);
     const text = plain(R.recipes({ elementType: "text" }));
     assert.deepEqual(text[1].feed, {
         label: "Show on sub", source: { kind: "event", events: ["instant_alert", "next_alert"] },
         filters: { alert_types: ["sub"], rules: [] }, value: { number: "", text: "" },
         actions: [{ target: "show_for", options: { seconds: 5 } }],
     }, "alert recipes listen to both alert events");
-    assert.deepEqual(text[2].feed.actions, [{ target: "flash_class", options: { class_name: "sporeShake", duration_ms: 420 } }]);
-    assert.deepEqual([text[3].feed.value.text, text[3].feed.filters.alert_types, text[3].feed.actions[0].target], ["{username}", [], "set_text"]);
+    assert.deepEqual(text[4].feed.actions, [{ target: "flash_class", options: { class_name: "sporeShake", duration_ms: 420 } }]);
+    assert.deepEqual([text[5].feed.value.text, text[5].feed.filters.alert_types, text[5].feed.actions[0].target], ["{username}", [], "set_text"]);
     assert.ok(text.every((r) => r.label && r.description && r.icon), "chips have a name, a line and an icon");
     const counter = plain(R.recipes({ elementType: "counter", counterId: "subs" }));
     assert.deepEqual(counter[0].feed.actions, [{ target: "counter_increment", options: {}, amount: "fixed", fixed: 1 }]);
@@ -236,7 +236,7 @@ test("editor recipes: the catalog's recipes first, then starter rules that don't
     const c = await s.add("counter");
     const list = s.E.ruleRecipesFor(c);
     // Count follows / Count subs come from the catalog; the starter rules doing the same are left out.
-    assert.deepEqual(plain(list.map((r) => r.id)), ["count_follows", "count_subs", "count_bits", "show_follow", "show_sub", "shake_cheer"]);
+    assert.deepEqual(plain(list.map((r) => r.id)), ["count_follows", "count_subs", "count_bits", "show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer"]);
     assert.ok(list[0].description, "every recipe has a line under its name");
     assert.equal(list[0].icon, "hash");
     assert.ok(list.every((r) => r.description && r.icon));

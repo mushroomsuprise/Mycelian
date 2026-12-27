@@ -1,0 +1,26 @@
+<p>Mycelian can follow your <strong>RetroAchievements</strong> profile. Games and unlocks from your emulators then show up in the <a href="help:games_tracker">Games Tracker</a>, next to PlayStation and Steam, and reach your overlays, chat and connectors. Set it up in <span class="hx-path"><span>Settings</span><span>Games</span><span>RetroAchievements</span></span>.</p>
+
+<h2>Connect</h2>
+<ol>
+<li>Sign in to RetroAchievements in your emulator (RetroArch, PCSX2, DuckStation, Dolphin and others), so unlocks reach your profile.</li>
+<li>On retroachievements.org, open <strong>Settings</strong> → <strong>Keys</strong> and copy your <strong>Web API Key</strong>. <strong>Get my key</strong> opens that page.</li>
+<li>Enter your username and the key, turn on <strong>Follow my RetroAchievements</strong> and click <strong>Save</strong>. The card shows your name and points once it works.</li>
+</ol>
+<p>The key is stored encrypted. It can only read your public profile, but treat it like a password anyway.</p>
+
+<h2>What happens then</h2>
+<ul>
+<li><strong>The first import is silent.</strong> Mycelian reads every game you have played without counting anything. A big collection takes a few minutes, because requests are spaced out: RetroAchievements is run by volunteers.</li>
+<li><strong>New unlocks</strong> show up within about half a minute while you play. They fire the <em>Trophy or achievement unlocked</em> <a href="help:connector_triggers">trigger</a> and chat event, with the achievement's name, icon, points and whether it was hardcore.</li>
+<li><strong>Finished games</strong>: a game counts as complete when you have every achievement.</li>
+</ul>
+
+<h2>Hardcore or softcore</h2>
+<p>Both count by default. Turn on <strong>Count hardcore unlocks only</strong> to leave softcore unlocks out. Changing this gives other totals, so it starts a new silent import.</p>
+
+<h2>When it doesn't connect</h2>
+<ul>
+<li><strong>Refused the web API key</strong>: copy the key again. Resetting it on the website makes the old one stop working.</li>
+<li><strong>Doesn't know that player</strong>: check your username.</li>
+<li><strong>Asked for a break</strong>: too many requests. Mycelian waits and goes on by itself.</li>
+</ul>

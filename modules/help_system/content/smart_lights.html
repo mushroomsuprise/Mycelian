@@ -1,0 +1,39 @@
+<p>Let your room react to your stream. Mycelian can color, flash and switch <strong>Philips Hue</strong>, <strong>Govee</strong> and <strong>WLED</strong> lights, and puts them back the way they were afterwards. Add them in <span class="hx-path"><span>Settings</span><span>Media &amp; Devices</span><span>Smart Lights</span></span>.</p>
+
+<p>Mycelian talks to your lights over your own network, without a cloud account. This computer and the lights have to be on the same network; a guest Wi-Fi often keeps them apart.</p>
+
+<h2>Add your lights</h2>
+
+<h3>Philips Hue</h3>
+<ol>
+<li>Click <strong>Find it for me</strong>, or type the address of your bridge. Finding it asks Philips' website which bridge is on your internet connection; nothing else leaves your network.</li>
+<li>Click <strong>Connect</strong>, then press the round button on the bridge within half a minute.</li>
+</ol>
+<p>All lights on the bridge are added. Remove the ones you don't want. Added a new lamp later? Connect the bridge again. A Hue bridge is needed; lamps connected by Bluetooth only can't be reached.</p>
+
+<h3>Govee</h3>
+<ol>
+<li>In the Govee Home app, open the light's settings and turn on <strong>LAN Control</strong>. Not every model has it.</li>
+<li>Click <strong>Find my Govee lights</strong>.</li>
+</ol>
+<p>Nothing found? Check that LAN Control is on, and that your firewall lets Mycelian receive answers on UDP port 4002.</p>
+
+<h3>WLED</h3>
+<p>Type the address you open WLED with in your browser and click <strong>Add light</strong>.</p>
+
+<h2>Use them in a connector</h2>
+<p>Add the action <strong>Set lights</strong>:</p>
+<ul>
+<li><strong>Lights</strong>: pick one or more. None picked means all of them.</li>
+<li><strong>Do</strong>: set a color, flash, turn on or turn off.</li>
+<li><strong>Color</strong>: a name (<em>red</em>, <em>hot pink</em>), a code (<code>#8b5cf6</code>) or <em>random</em>. With <code>{message}</code> on a channel points reward, viewers pick the color themselves. Text that isn't a color changes nothing.</li>
+<li><strong>Go back after</strong>: seconds until the lights go back to how they were. 0 leaves them. A flash always goes back.</li>
+</ul>
+<p>If a new effect starts while one is running, the new one takes over, and the lights still go back to how they were before the first. Closing Mycelian puts them back too.</p>
+
+<h2>Good to know</h2>
+<ul>
+<li>Flashes are limited to one a second. Faster flashing can be dangerous for viewers with photosensitive epilepsy.</li>
+<li>A Govee light goes back to its color and brightness, but a running Govee scene can't be started again. The same is true for moving Hue effects.</li>
+<li>Lamps that only do white keep their color and change brightness.</li>
+</ul>

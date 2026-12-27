@@ -241,7 +241,7 @@ def test_event_sentence():
 
 
 def test_constants_are_consistent():
-    assert [s[0] for s in tabmod.SECTIONS] == ["overview", "leaders", "lifetime", "lookup", "export"]
+    assert [s[0] for s in tabmod.SECTIONS] == ["overview", "streams", "leaders", "lifetime", "lookup", "export"]
     from modules.statistics_insights import EVENT_TYPES
 
     for title, icon, types, agg, unit in tabmod.LEADERBOARDS:
@@ -546,7 +546,7 @@ def test_nav_buttons_switch_sections(ctx):
         click_text(user, "Overview")
         await user.should_see("Spotlight")
         nav = [c for c in tab.nav.default_slot.children]
-        assert ["is-active" in c.classes for c in nav] == [True, False, False, False, False]
+        assert ["is-active" in c.classes for c in nav] == [True, False, False, False, False, False]
 
     run_tab(tab, check)
 

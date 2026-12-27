@@ -581,7 +581,7 @@ def all_env(project, tmp_path, monkeypatch):
     github.started = 1
     github.repository = lambda: {"default_branch": "main", "private": False}
     monkeypatch.setattr(remote, "GitHub", lambda repo, token: github)
-    monkeypatch.setattr(sys, "argv", ["build.py", "--yes"])
+    monkeypatch.setattr(sys, "argv", ["build.py", "--yes", "--no-draft"])
     return types.SimpleNamespace(root=project, order=order, github=github)
 
 
@@ -638,7 +638,7 @@ def test_failed_platform_changes_nothing_and_can_be_resumed(all_env, monkeypatch
 
     all_env.github.rounds = good  # "Re-run failed jobs" worked
     all_env.order.clear()
-    monkeypatch.setattr(sys, "argv", ["build.py", "--resume"])
+    monkeypatch.setattr(sys, "argv", ["build.py", "--resume", "--no-draft"])
     bld.main()
     assert (all_env.root / "packaged/windows/Mycelian.exe").read_bytes() == b"exe"
     assert all_env.order == ["cleared"]  # no second test run, no second upload
@@ -730,3 +730,23 @@ def test_workflow_matches_the_code():
     assert "contents: read" in text and "write" not in text
     # Third-party steps are pinned to a commit, so a moved tag can't change the build.
     assert all(re.search(r"@[0-9a-f]{40} # v", line) for line in text.splitlines() if "uses:" in line)
+
+
+def test_build_ends_with_a_release_draft_and_a_failed_draft_keeps_the_build(all_env, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["build.py", "--yes"])
+    monkeypatch.setattr(bld, "_draft_wanted", lambda args, github: True)
+    seen = []
+    monkeypatch.setattr(bld, "draft_release", lambda root, github, version: seen.append(
+        (version, sorted(p.name for p in (root / "Installers").glob("setup-*")))))
+    bld.main()
+    assert seen == [("1", ["setup-linux", "setup-macos", "setup-windows"])]
+
+    def fail(*args):
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr(bld, "draft_release", fail)
+    all_env.github.deleted.clear()
+    with pytest.raises(SystemExit):
+        bld.main()
+    assert "The build is fine, but the release draft isn't ready: no network" in capsys.readouterr().out
+    assert (all_env.root / "packaged" / "manifest.json").is_file() and all_env.github.deleted == [7]

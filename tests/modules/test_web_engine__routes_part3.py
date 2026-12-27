@@ -417,6 +417,13 @@ def test_submit_template_stat(engine, sio, monkeypatch):
     assert received(sio, "template_stat_response") == [{"success": False, "error": "boom"}]
 
 
+def test_template_stats_are_not_counted_while_events_are_simulated(engine, sio, monkeypatch):
+    monkeypatch.setattr(web_engine.event_simulator, "ignores_save", lambda sid: True)
+    monkeypatch.setattr(web_engine.statistics_manager, "get_statistics_manager", _boom)
+    sio.emit("submit_template_stat", {"template_name": "t", "stat_name": "wins", "stat_value": 2})
+    assert received(sio, "template_stat_response")[0]["success"] is True
+
+
 def test_template_log(engine, sio, monkeypatch):
     seen = []
     monkeypatch.setattr(web_engine, "process_template_log", lambda data, key, limiter: seen.append((data, key, limiter)))

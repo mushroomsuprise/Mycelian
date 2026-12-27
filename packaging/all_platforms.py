@@ -17,7 +17,8 @@ PyInstaller (like every other Python packager) only builds for the OS it runs on
    its logs and archives, are deleted from GitHub. A failed build stays there for
    ``--resume`` until the next build starts.
 
-Nothing is published: committing the result and making the release stay manual.
+Nothing is published: committing the result and publishing the release stay manual
+(draft_release.py only fills in a draft).
 
 This directory must not contain ``__init__.py`` (see payload.py).
 """
@@ -63,6 +64,7 @@ REQUEST_TRIES = 8
 # Not needed to build, and most of the project's size.
 NOT_SENT = (
     "build", "builds", "logs", "Output", INSTALLER_DIR, "packaged", "runtime", "streamdeck-plugin", "tests",
+    "RELEASE_NOTES.md", "TODO.md",
 )
 # Files build.py itself changes on every release, so they need no confirmation.
 STAMPED = frozenset({
@@ -331,24 +333,32 @@ class GitHub:
             return response
         raise RemoteBuildError(f"GitHub can't be reached ({problem})")
 
-    def _change(self, method: str, path: str) -> int:
+    def send(self, method: str, path: str, *, base: str = API, tries: int = REQUEST_TRIES, headers=None,
+             timeout=(15, 120), **body):
+        """GitHub's answer, whatever it is. With ``tries=1`` the caller repeats: None when there was none."""
         import requests
 
         problem = ""
-        for attempt in range(REQUEST_TRIES):
+        for attempt in range(tries):
             if attempt:
                 self._sleep(min(60, 2 ** attempt))
             try:
                 response = self._session.request(
-                    method, f"{API}/repos/{self.repo}{path}", headers=self._headers, timeout=(15, 120)
+                    method, f"{base}/repos/{self.repo}{path}", headers={**self._headers, **(headers or {})},
+                    timeout=timeout, **body
                 )
             except requests.RequestException as e:
                 problem = type(e).__name__
                 continue
-            if response.status_code != 429 and response.status_code < 500:
-                return response.status_code
+            if tries == 1 or (response.status_code != 429 and response.status_code < 500):
+                return response
             problem = f"HTTP {response.status_code}"
+        if tries == 1:
+            return None
         raise RemoteBuildError(f"GitHub can't be reached ({problem})")
+
+    def _change(self, method: str, path: str) -> int:
+        return self.send(method, path).status_code
 
     def delete_run(self, run_id: int) -> None:
         """Delete a build this module started, with its logs and files. Refuses any other run."""

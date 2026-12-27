@@ -441,8 +441,77 @@ def _minigame_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
                             "drops_total": len(drops), "leaderboard": board})
     bars = [{"name": "Red", "color": colors[0], "value": random.randint(200, 900), "members": 4},
             {"name": "Blue", "color": colors[2], "value": random.randint(200, 900), "members": 5}]
+    if (_MINIGAME_MOCK_TURN[0] - 1) // len(kinds) % 2:
+        return dict(base, phase="running", title="Tug of war", ends_at=now + 90, remaining=90,
+                    bar={"mode": "tug", "bars": bars, "max": max(b["value"] for b in bars),
+                         "command": "!pull", "win_lead": 1000})
     return dict(base, phase="running", title="Bits race", ends_at=now + 90, remaining=90,
                 bar={"mode": "teams", "bars": bars, "max": max(b["value"] for b in bars)})
+
+
+_COMBO_MOCK = {"count": 0, "pick": 0}
+
+
+def _chat_combo_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    """Each press is one more viewer joining in; after ten of them the next combo starts."""
+    if _COMBO_MOCK["count"] >= 10:
+        _COMBO_MOCK.update(count=0, pick=_COMBO_MOCK["pick"] + 1)
+    _COMBO_MOCK["count"] += 1
+    picks = [*_MOCK_EMOTES[:3], ("GG", "")]
+    name, emote_id = picks[_COMBO_MOCK["pick"] % len(picks)]
+    others = _COMBO_MOCK["count"] + 1
+    return {"text": name, "emote": bool(emote_id), "picture": emote_id, "viewers": others + 1,
+            "recent_ages": [round(0.3 * (i + 1), 1) for i in range(others)], "own_age": None,
+            "username": random.choice(list((pools or {}).get("usernames") or ["MossyMika"])), "platform": "twitch"}
+
+
+_BINGO_MOCK_TURN = [0]
+
+
+def _bingo_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    """Each press ticks one more square; the last one has a winner."""
+    texts = ["Dies to fall damage", "Someone gifts a sub", "One more game", "Cat on camera", "Forgets to unmute",
+             "Raid!", "Chat says F", "Rage laugh", "Drinks water"]
+    order = [4, 0, 8, 2, 6]
+    turn = _BINGO_MOCK_TURN[0] % len(order) + 1
+    _BINGO_MOCK_TURN[0] += 1
+    done = set(order[:turn])
+    winner = random.choice(list((pools or {}).get("usernames") or ["MossyMika"])) if turn == len(order) else ""
+    return {"state": "over" if winner else "open", "title": "Stream bingo", "size": 3, "command": "!bingo", "players": 14,
+            "done": len(done), "last_square": texts[order[turn - 1]], "winner": winner,
+            "winners": [{"name": winner, "place": 1}] if winner else [],
+            "squares": [{"n": i + 1, "text": t, "done": i in done} for i, t in enumerate(texts)]}
+
+
+_RUN_MOCK_TURN = [0]
+_RUN_MOCK_SPLITS = (("Forgotten Crossroads", 182000, -1400), ("Greenpath", 401000, -3200), ("Fungal Wastes", 655000, 2100),
+                    ("Mantis Lords", 868000, -900), ("City of Tears", 1175000, -6400), ("The Hollow Knight", 2121000, -8600))
+
+
+def _run_payload() -> Dict[str, Any]:
+    """Each press is one split further; after the last one the run starts over."""
+    turn = _RUN_MOCK_TURN[0] % (len(_RUN_MOCK_SPLITS) + 1)
+    _RUN_MOCK_TURN[0] += 1
+    ended = turn == len(_RUN_MOCK_SPLITS)
+    splits, before = [], 0
+    for i, (name, pb, delta) in enumerate(_RUN_MOCK_SPLITS):
+        splits.append({"name": name, "pb_ms": pb, "best_ms": pb - before - 1500, "time_ms": pb + delta if i < turn else None,
+                       "delta_ms": delta if i < turn else None, "gold": i == 1 and i < turn})
+        before = pb
+    done = splits[turn - 1] if turn else None
+    delta = "" if done is None else f"{'-' if done['delta_ms'] < 0 else '+'}{abs(done['delta_ms']) / 1000:.2f}"
+    return {"connected": True, "phase": "Ended" if ended else "Running", "running": not ended, "index": turn,
+            "time_ms": done["time_ms"] if done else 0, "game": "Hollow Knight", "category": "Any%", "attempts": 128, "timing": "real",
+            "splits": splits, "current_split": "" if ended else splits[turn]["name"], "delta": delta, "best_time": "35:21.00",
+            "progress": round(turn * 100 / len(splits))}
+
+
+def _run_event_payload() -> Dict[str, Any]:
+    kind = random.choice(["split", "gold"])
+    return {"kind": kind, "username": "", "game": "Hollow Knight", "category": "Any%", "attempts": 128, "split_name": "Mantis Lords",
+            "split_number": 4, "split_count": 6, "time": "14:27.10", "time_seconds": 867.1, "delta": "-0.90", "delta_seconds": -0.9,
+            "ahead": True, "segment_time": "3:30.00", "gold": kind == "gold", "personal_best": False, "best_time": "35:21.00",
+            "finished": False}
 
 
 def _qa_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
@@ -712,6 +781,10 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
              "involves_self": False, "segments": []},
         ]),
     ),
+    "chat_combo": ("chat_combo", lambda pools: _chat_combo_payload(pools)),
+    "bingo_update": ("bingo_update", lambda pools: _bingo_payload(pools)),
+    "livesplit_update": ("livesplit_update", lambda pools: _run_payload()),
+    "livesplit_event": ("livesplit_event", lambda pools: _run_event_payload()),
     "instant_replay": (
         "instant_replay",
         lambda pools: {"url": "", "id": "preview", "file_name": "Replay 2026-03-14 19-30-00.mp4", "preview": True},
@@ -950,6 +1023,10 @@ def derive_preview_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
         )
     actions.extend(_rule_source_mocks(model, {a["event"] for a in actions}))
     actions.extend(_hype_cup_mocks(model))
+    # Avatars come from chat messages, which no rule of the template names.
+    if any(isinstance(e, dict) and e.get("type") == "chat_avatars" for e in model.get("elements") or []) \
+            and not any(a["event"] == "new-message" for a in actions):
+        actions.append({"event": "new-message", "label": _registry_event_label("new-message")})
     return actions
 
 

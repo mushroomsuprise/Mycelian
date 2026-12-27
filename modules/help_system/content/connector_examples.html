@@ -22,6 +22,7 @@
     <button data-tab="discord">Discord !clip</button>
     <button data-tab="trophy">Platinum banner</button>
     <button data-tab="heart">Heart rate scene</button>
+    <button data-tab="highlight">Auto highlight</button>
     <button data-tab="random">Random reward</button>
     <button data-tab="shared">Shared actions</button>
   </div>
@@ -479,6 +480,34 @@
       </div>
     </div>
     <p><strong>What happens:</strong> when your heart rate climbs past 140, OBS shows your big camera and chat hears about it. It fires once per crossing and waits until you drop back below before firing again. Make a second connector with <em>drops below</em> to hide the camera. Needs Pulsoid or HypeRate; see <a href="help:heart_rate">Heart rate</a>.</p>
+  </div>
+
+  <!-- Auto highlight -->
+  <div class="hx-tab-panel" data-panel="highlight">
+    <div class="hx-split">
+      <div>
+        <figure class="hx-figure hx-static">
+          <div class="hm">
+            <div class="hm-cx2-card">
+              <div class="hm-cx2-head"><span class="hm-cx2-tile"><span class="hx-mi">bolt</span></span><span class="hm-cx2-title"><span class="hm-cx2-name">Auto highlight</span><span class="hm-cx2-desc">Save it when chat goes wild</span></span><span class="hm-switch is-on"><i></i></span></div>
+              <div class="hm-cx2-flow"><div class="hm-cx2-row"><span class="hm-cx2-key">When</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-trigger"><span class="hx-mi">speed</span>Chat speeds up</span></span></div><div class="hm-cx2-row"><span class="hm-cx2-key">Then</span><span class="hm-cx2-chips"><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Create a clip</span><span class="hm-cx2-chip is-action"><span class="hx-mi">play_arrow</span>Add stream marker</span></span></div></div>
+              <div class="hm-cx2-foot"><span class="hx-mi">schedule</span>Never run<span class="hm-grow"></span><span class="hx-mi">play_arrow</span><span class="hx-mi">edit</span><span class="hx-mi">more_horiz</span></div>
+            </div>
+          </div>
+          <figcaption><span>The finished card.</span></figcaption>
+        </figure>
+      </div>
+      <div>
+        <div class="hx-table-wrap"><table>
+        <tbody>
+        <tr><th>Trigger</th><td>Chat speeds up: <code>3</code> times faster than normal, at least <code>20</code> messages per minute. Cooldown <code>120</code> sec</td></tr>
+        <tr><th>Action 1</th><td>Create a clip</td></tr>
+        <tr><th>Action 2</th><td>Add stream marker: <code>Chat went wild: {top_message}</code></td></tr>
+        </tbody>
+        </table></div>
+      </div>
+    </div>
+    <p><strong>What happens:</strong> something big happens, chat explodes, and Mycelian clips the last 30 seconds and marks the spot in your VOD. The cooldown keeps one moment from making several clips. If it runs too often, raise the times or the messages per minute; if it never runs, lower them. To play the moment on stream too, add <em>OBS action</em> → <em>Instant replay</em>. Clips and markers need you to be live.</p>
   </div>
 
   <!-- Random reward -->

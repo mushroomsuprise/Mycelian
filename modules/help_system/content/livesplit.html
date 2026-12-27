@@ -1,0 +1,27 @@
+<p>Mycelian can follow your speedrun live from <strong>LiveSplit</strong>: the timer, every split, how far ahead or behind you are, and gold splits. Set it up in <span class="hx-path"><span>Settings</span><span>Games</span><span>LiveSplit</span></span>.</p>
+
+<h2>Connect</h2>
+<ol>
+<li>In LiveSplit, right-click the timer and choose <strong>Control</strong> → <strong>Start TCP Server</strong>. LiveSplit needs this every time, unless you let the server start with it under LiveSplit's <strong>Settings</strong> → <strong>Startup Behavior</strong>.</li>
+<li>In Mycelian, turn on <strong>Follow my runs</strong> and click <strong>Save</strong>. The card shows your game and category once it's connected.</li>
+</ol>
+<p>The port is 16834 in both programs. If you changed it in LiveSplit, type the same number in Mycelian. Mycelian only asks LiveSplit questions: it never starts, splits or resets your timer, and only reads your split file.</p>
+
+<h3>LiveSplit on another computer</h3>
+<p>Type that computer's IP address under <strong>Computer</strong> and allow LiveSplit in its firewall. The timer, splits and ahead or behind work. Gold splits and the time to beat for each split don't, because Mycelian reads those from your saved splits on this computer.</p>
+
+<h3>macOS and Linux</h3>
+<p>LiveSplit is a Windows program. It runs on Linux with Wine, or you can connect to a Windows PC. The web version, LiveSplit One, has no server to connect to.</p>
+
+<h2>Show it on stream</h2>
+<p>Click <strong>Create a splits overlay</strong> and add it to OBS, or add the <strong>Splits</strong> <a href="help:spore_studio_widgets">block</a> to an overlay you already have. It hides by itself while LiveSplit isn't connected.</p>
+
+<h2>Connectors</h2>
+<p>Six <a href="help:connector_triggers">triggers</a> in the <em>Games</em> group: <em>Speedrun started</em>, <em>Speedrun split</em>, <em>Gold split</em>, <em>Speedrun finished</em>, <em>New personal best</em> and <em>Speedrun reset</em>. For example, flash your lights on a gold split, or save a clip on a new record. Starting Mycelian in the middle of a run doesn't fire anything for splits you already did.</p>
+<p>A split is gold when it beats the best segment in your split file. Save your splits in LiveSplit after a run, so the next run is compared with the new ones.</p>
+
+<h2>When it doesn't connect</h2>
+<ul>
+<li><strong>Start the TCP server in LiveSplit</strong>: LiveSplit is closed, or its server isn't on. Mycelian keeps trying.</li>
+<li><strong>LiveSplit doesn't answer</strong>: update LiveSplit; older versions don't know these questions.</li>
+</ul>

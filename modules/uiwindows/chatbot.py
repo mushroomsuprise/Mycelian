@@ -31,6 +31,7 @@ from typing import Any, Dict, Optional
 
 from nicegui import ui
 from ..notification_engine import notify
+from ..ui_buttons import tab_tool
 from ..ui_tab_registry import CHATBOT_TAB_LABELS, CHATBOT_TABS
 from ..ui_timer import layout_schedule
 
@@ -142,6 +143,12 @@ greetings_button = None
 
 
 
+def _show_bingo() -> None:
+    from .bingo_ui import toggle_bingo
+
+    toggle_bingo()
+
+
 def create_chatbot_tab():
     """Create the Chatbot tab UI"""
     global commands_container, events_container, quotes_container, greetings_container
@@ -159,8 +166,9 @@ def create_chatbot_tab():
         "tab-surface w-full h-full flex flex-col relative p-4"
     ):
         with ui.element("div").classes(
-            "mycelian-sub-tab-shell w-full flex-1 min-h-0 flex flex-col"
+            "mycelian-sub-tab-shell has-tab-buttons w-full flex-1 min-h-0 flex flex-col"
         ):
+            tab_tool("grid_on", "Stream bingo: one board that chat plays together with !bingo", _show_bingo)
             with ui.tabs().classes("w-full settings-tabs mycelian-sub-tabs").props("inline-label") as chatbot_tabs:
                 sub = {spec.label: ui.tab(spec.label, icon=spec.tab_icon()) for spec in CHATBOT_TABS}
             commands_tab, events_tab = sub["Commands"], sub["Events"]

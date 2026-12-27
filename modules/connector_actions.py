@@ -380,6 +380,12 @@ class TriggerAlertAction(BaseAction):
     alert_id: str = ""
     alert_data: Dict[str, Any] = None
 
+    # Not saved settings (no annotation): the go-live checklist and event simulator set them on
+    # their own copy.
+    is_test = False
+    is_simulation = False
+    queued_alert = None
+
     def __post_init__(self):
         self.action_type = ActionType.TRIGGER_ALERT
         if self.alert_data is None:
@@ -500,7 +506,8 @@ class TriggerAlertAction(BaseAction):
             alert.alert_type = alert_type
             alert.username = username
             alert.message = message
-            alert.is_test = False
+            alert.is_test = self.is_test
+            alert.is_simulation = self.is_simulation
             alert.timestamp = now
             alert.alert_id = self.alert_id or alertutils.new_alert_id(
                 f"connector_{trigger_data.get('trigger_id')}_"
@@ -543,6 +550,7 @@ class TriggerAlertAction(BaseAction):
                 if data.get("reward_id"):
                     alert.twitch_reward_id = str(data.get("reward_id"))
 
+            self.queued_alert = alert
             alert_processor.enqueue_alert(alert)
             logger.info(f"Alert triggered: {alert.alert_type} ({alert.alert_id})")
             return True
@@ -2312,6 +2320,71 @@ class TwitchSetGameAction(_TwitchLookupAction):
 
 
 @dataclass
+class PlaySoundAction(BaseAction):
+    """Play a soundboard pad, or stop every soundboard sound (modules/soundboard.py)."""
+
+    operation: str = "play"  # play | stop
+    pad: str = ""  # id, or name
+
+    def __post_init__(self):
+        self.action_type = ActionType.PLAY_SOUND
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import soundboard
+
+        ok, message = soundboard.stop_all() if self.operation == "stop" else soundboard.play(self.pad)
+        if not ok:
+            report_action_problem("the sound didn't play", "Check the pad in the Soundboard window.", message)
+        return ok
+
+
+@dataclass
+class TwitchStreamPresetAction(BaseAction):
+    """Apply a saved title, category and tags (modules/stream_presets.py)."""
+
+    preset: str = ""  # id, or name
+
+    def __post_init__(self):
+        self.action_type = ActionType.TWITCH_STREAM_PRESET
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import chatbot_lookups as cl, stream_presets
+
+        preset = stream_presets.store().find(self.preset)
+        if preset is None:
+            report_action_problem("that stream preset no longer exists", "Open the action and choose another preset.")
+            return False
+        try:
+            out = await stream_presets.apply(preset, _render_text(preset["title"], trigger_data, event_data))
+        except cl.LookupFailure as exc:
+            reason, hint = _LOOKUP_REASONS.get(exc.reason, ("Twitch refused it", _TWITCH_SIGN_IN_HINT))
+            report_action_problem(f"The stream preset failed: {reason}", hint, exc.message)
+            return False
+        _store_outputs(trigger_data, out)
+        return True
+
+
+@dataclass
+class StreamProfileAction(BaseAction):
+    """Switch to a stream profile, or back to Default (modules/stream_profiles.py)."""
+
+    profile: str = ""  # id or name; "default" for the normal setup
+
+    def __post_init__(self):
+        self.action_type = ActionType.STREAM_PROFILE
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import stream_profiles
+
+        ok, message = await asyncio.to_thread(stream_profiles.switch, self.profile)
+        if not ok:
+            report_action_problem(message, "Check the profile in Settings > Stream Profiles.")
+            return False
+        _store_outputs(trigger_data, {"profile": stream_profiles.options().get(stream_profiles.active_id(), "")})
+        return True
+
+
+@dataclass
 class TwitchSnoozeAdAction(_TwitchLookupAction):
     """Push the next scheduled ad back by 5 minutes."""
 
@@ -2463,12 +2536,12 @@ class TwitchCancelPredictionAction(BaseAction):
 #  Games Tracker
 # ---------------------------------------------------------------------------
 
-_GAMES_HINT = "Check the Games Tracker tab: the game must be in your PlayStation or Steam library there."
+_GAMES_HINT = "Check the Games Tracker tab: the game must be in your PlayStation, Steam or RetroAchievements library there."
 
 
 def find_tracked_game(query: str, platform: str = "", games: Optional[List[Any]] = None) -> Optional[Any]:
-    """A Games Tracker game by name (case-insensitive), ``psn:<NPWR ID>`` / ``steam:<app ID>``,
-    or, with no name, the most recently played one. ``platform`` ("psn" / "steam") narrows the search."""
+    """A Games Tracker game by name (case-insensitive), ``psn:<NPWR ID>`` / ``steam:<app ID>`` /
+    ``retro:<game ID>``, or, with no name, the most recently played one. ``platform`` ("psn" / "steam" / "retro") narrows the search."""
     from .game_tracker.service import find_game
 
     # Named games may be hidden ones (a connector can ask for anything); a blank name means the last visible game.
@@ -2479,11 +2552,12 @@ def _game_outputs(game: Any, goals: Sequence[Any] = ()) -> Dict[str, Any]:
     import datetime as _dt
 
     from .chatbot_lookups import game_goal_variables
+    from .game_tracker.models import PLATFORM_LABELS
 
     last = float(getattr(game, "last_played", 0) or 0)
     out = {
         "title": game.display_title,
-        "platform": "PlayStation" if game.platform == "psn" else "Steam",
+        "platform": PLATFORM_LABELS.get(game.platform, game.platform),
         "progress": int(game.progress or 0),
         "earned": int(game.earned_total),
         "total": int(game.defined_total),
@@ -2507,7 +2581,7 @@ class GameLookupAction(BaseAction):
     """Look up a Games Tracker game's progress and share it with later actions as {actionN.field}."""
 
     game: str = ""  # name, psn:<NPWR ID>, steam:<app ID>; empty = most recently played
-    platform: str = ""  # "", "psn" or "steam"
+    platform: str = ""  # "", "psn", "steam" or "retro"
 
     def __post_init__(self):
         self.action_type = ActionType.GAME_LOOKUP
@@ -2536,7 +2610,7 @@ class GameGoalUpdateAction(BaseAction):
     """Change a manual Games Tracker goal (count up / down / set / done / reset) and share the result as {actionN.field}."""
 
     game: str = ""  # name, psn:<NPWR ID>, steam:<app ID>; empty = most recently played
-    platform: str = ""  # "", "psn" or "steam"
+    platform: str = ""  # "", "psn", "steam" or "retro"
     goal: str = ""  # goal name or ID; empty = the game's first open manual goal
     operation: str = "add"
     amount: str = "1"  # may hold placeholders
@@ -2630,6 +2704,9 @@ class TwitchCreateClipAction(BaseAction):
         if not clip_id:
             report_action_problem("the clip failed: Twitch sent no clip", "Try again in a few seconds.")
             return False
+        from .stream_sessions import get_stream_sessions
+
+        get_stream_sessions().note_clip(clip_id)
         _store_outputs(trigger_data, {"clip_id": clip_id, "clip_url": f"https://clips.twitch.tv/{clip_id}",
                                       "edit_url": str(rows[0].get("edit_url") or "")})
         return True
@@ -3602,6 +3679,133 @@ class MinigameControlAction(BaseAction):
         return False
 
 
+def _whole_number(text: Any, default: int) -> int:
+    try:
+        return int(float(str(text).replace(",", "")))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+@dataclass
+class SetLightsAction(BaseAction):
+    """Color, flash or switch smart lights, then put them back (modules/smart_lights.py)."""
+
+    lights: List[str] = field(default_factory=list)  # ids; empty = every light
+    operation: str = "color"  # color | flash | on | off
+    color: str = "#8b5cf6"  # hex, a name or "random"
+    brightness: int = 100
+    flashes: int = 3
+    seconds: float = 10  # 0 = stays
+
+    def __post_init__(self):
+        self.action_type = ActionType.SET_LIGHTS
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import smart_lights
+
+        color = None
+        if self.operation in ("color", "flash"):
+            wanted = _render_text(self.color, trigger_data, event_data)
+            color = smart_lights.parse_color(wanted)
+            if color is None:
+                report_action_problem(f"“{wanted[:40]}” isn't a color", "Use a name such as red, a code such as #8b5cf6, or random.")
+                return False
+        effect = smart_lights.Effect(self.operation, color, max(1, min(100, int(self.brightness))), int(self.flashes), float(self.seconds or 0))
+        if not await asyncio.to_thread(smart_lights.get_smart_lights().run, effect, self.lights):
+            report_action_problem("there is no light to set", "Add your lights in Settings > Smart Lights, then pick them in this action.")
+            return False
+        _store_outputs(trigger_data, {"color": "" if color is None else "#%02x%02x%02x" % color})
+        return True
+
+
+@dataclass
+class VTubeStudioAction(BaseAction):
+    """Press a hotkey, switch an expression or throw items in VTube Studio (modules/vtube_studio_service.py)."""
+
+    operation: str = "hotkey"  # hotkey | expression | throw
+    hotkey: str = ""  # id, or name
+    expression: str = ""  # file, or name
+    mode: str = "on"  # on | off | toggle
+    seconds: float = 0  # expression: off again after this (0 = stays)
+    item: str = "*"  # file name; "*" = any item
+    count: str = "1"
+    size: float = 25  # percent
+    side: str = "random"  # random | left | right
+    height: float = 25  # percent of half the screen, from the model's middle
+
+    def __post_init__(self):
+        self.action_type = ActionType.VTUBE_STUDIO
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .vtube_studio_service import VTubeStudioError, get_vtube_studio_service
+
+        service = get_vtube_studio_service()
+        try:
+            if self.operation == "expression":
+                on = await asyncio.to_thread(service.set_expression, self.expression, self.mode, float(self.seconds or 0))
+                _store_outputs(trigger_data, {"on": "yes" if on else "no"})
+            elif self.operation == "throw":
+                count = _whole_number(_render_text(self.count, trigger_data, event_data), 1)
+                if count < 1:
+                    mark_action_skipped()
+                    return False
+                thrown = await asyncio.to_thread(service.throw_item, self.item or "*", count=count, size=float(self.size) / 100,
+                                                 side=self.side, height=float(self.height) / 100)
+                _store_outputs(trigger_data, {"thrown": thrown})
+            else:
+                name = await asyncio.to_thread(service.trigger_hotkey, self.hotkey)
+                _store_outputs(trigger_data, {"hotkey": name})
+        except VTubeStudioError as e:
+            report_action_problem(str(e), "Check the connection in Settings > VTube Studio, and that the right model is loaded.")
+            return False
+        return True
+
+
+BINGO_OPS = ("start", "tick", "untick", "end")
+
+
+@dataclass
+class BingoControlAction(BaseAction):
+    """Start a round of stream bingo, tick or untick a square, or end the round."""
+
+    operation: str = "tick"
+    square: str = ""  # its number or its text
+
+    def __post_init__(self):
+        self.action_type = ActionType.BINGO_CONTROL
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from .bingo import get_bingo
+
+        game = get_bingo()
+        if self.operation == "start":
+            ok, message = await asyncio.to_thread(game.start)
+            if not ok:
+                report_action_problem("the bingo round didn't start", message)
+            return ok
+        if self.operation == "end":
+            if not await asyncio.to_thread(game.end):
+                mark_action_skipped()
+                return False
+            return True
+        if self.operation in ("tick", "untick"):
+            if not game.is_open and self.operation == "tick":
+                mark_action_skipped()
+                return False
+            square = game.find_square(_render_text(self.square, trigger_data, event_data))
+            if square is None:
+                # A round only uses some of the squares, so a missing one is normal.
+                mark_action_skipped()
+                return False
+            _store_outputs(trigger_data, {"square": square["text"], "number": square["n"]})
+            if not await asyncio.to_thread(game.tick, square["n"], self.operation == "tick"):
+                mark_action_skipped()
+                return False
+            return True
+        report_action_problem(f"“{self.operation}” isn't a bingo action", "Pick start, tick, untick or end.")
+        return False
+
+
 SONG_REQUEST_OPS = ("add", "skip", "clear_queue")
 
 
@@ -3834,6 +4038,9 @@ def create_action(
         ActionType.TWITCH_RAID: TwitchRaidAction,
         ActionType.TWITCH_STREAM_MARKER: TwitchStreamMarkerAction,
         ActionType.TWITCH_SET_TITLE: TwitchSetTitleAction,
+        ActionType.TWITCH_STREAM_PRESET: TwitchStreamPresetAction,
+        ActionType.STREAM_PROFILE: StreamProfileAction,
+        ActionType.PLAY_SOUND: PlaySoundAction,
         ActionType.TWITCH_SET_GAME: TwitchSetGameAction,
         ActionType.TWITCH_SNOOZE_AD: TwitchSnoozeAdAction,
         ActionType.TWITCH_START_POLL: TwitchStartPollAction,
@@ -3865,6 +4072,9 @@ def create_action(
         ActionType.VIEWER_QUEUE_CONTROL: ViewerQueueControlAction,
         ActionType.QA_CONTROL: QaControlAction,
         ActionType.MINIGAME_CONTROL: MinigameControlAction,
+        ActionType.BINGO_CONTROL: BingoControlAction,
+        ActionType.SET_LIGHTS: SetLightsAction,
+        ActionType.VTUBE_STUDIO: VTubeStudioAction,
         ActionType.SONG_REQUEST_CONTROL: SongRequestControlAction,
         ActionType.TWITCH_RUN_AD: TwitchRunAdAction,
         ActionType.TWITCH_CHAT_MODE: TwitchChatModeAction,

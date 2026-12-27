@@ -53,6 +53,9 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "twitch_set_title": (("new_title", "new title"),),
     "twitch_set_game": (("new_game", "new category"),),
     "twitch_snooze_ad": (("snooze_count", "snoozes left"),),
+    "stream_profile": (("profile", "profile name"),),
+    "twitch_stream_preset": (("new_title", "new title"), ("new_game", "new category"), ("new_tags", "new tags"),
+                             ("preset", "preset name")),
     "spotify_control": (("title", "queued song"), ("artist", "its artist"), ("url", "its Spotify link")),
     "twitch_timeout_user": (("target_user", "viewer"), ("target_user_id", "viewer ID")),
     "twitch_ban_user": (("target_user", "viewer"), ("target_user_id", "viewer ID")),
@@ -81,6 +84,9 @@ ACTION_OUTPUTS: Dict[str, tuple] = {
     "viewer_queue_control": (("viewer", "viewer"), ("picked", "everyone picked"), ("position", "place in line")),
     "qa_control": (("question", "question"), ("asker", "asked by")),
     "minigame_control": (("game", "game started"),),
+    "bingo_control": (("square", "square"), ("number", "square number")),
+    "set_lights": (("color", "color"),),
+    "vtube_studio": (("hotkey", "hotkey pressed"), ("on", "expression on (yes/no)"), ("thrown", "items thrown")),
     "song_request_control": (("title", "song"), ("artist", "artist"), ("url", "Spotify link"), ("removed", "songs cleared")),
     "twitch_run_ad": (("length", "ad length (seconds)"), ("retry_after", "seconds until the next ad")),
     "twitch_chat_mode": (("mode", "chat mode"), ("state", "on or off")),
@@ -112,9 +118,9 @@ _GOAL_TRIGGERS = ("game_goal_progress", "game_goal_completed")
 _OBS_OUTPUT_TRIGGERS = ("obs_stream_state", "obs_record_state")
 _GOAL_KINDS = {"": "Any goal", "manual": "Manual goals", "auto": "Automatic goals", "complete": "Platinum / 100%",
                "count": "Trophies / achievements count", "percent": "Completion %", "unlock": "Specific trophy / achievement"}
-_GAME_PLATFORMS = {"": "Any platform", "psn": "PlayStation", "steam": "Steam"}
+_GAME_PLATFORMS = {"": "Any platform", "psn": "PlayStation", "steam": "Steam", "retro": "RetroAchievements"}
 _GAME_GRADES = {"": "Any grade", "bronze": "Bronze", "silver": "Silver", "gold": "Gold", "platinum": "Platinum",
-                "achievement": "Steam achievement"}
+                "achievement": "Achievement"}
 _DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _TIME_UNITS = {"sec": 1, "min": 60, "hr": 3600}
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
@@ -299,6 +305,13 @@ def state_from_connector(connector: Optional[Connector], connector_id: Optional[
         trigger_cfg["output"] = str(getattr(trig, "output", "") or "")
     elif tt == "variable_changed":
         trigger_cfg["variable"] = str(getattr(trig, "variable", "") or "")
+    elif tt == "chat_speed_up":
+        trigger_cfg["times_faster"] = float(getattr(trig, "times_faster", 3.0) or 3.0)
+        trigger_cfg["min_per_minute"] = int(getattr(trig, "min_per_minute", 20) or 20)
+    elif tt == "chat_combo":
+        trigger_cfg["viewers"] = int(getattr(trig, "viewers", 5) or 5)
+        trigger_cfg["seconds"] = int(getattr(trig, "seconds", 15) or 15)
+        trigger_cfg["text"] = str(getattr(trig, "text", "") or "")
     elif tt == "heart_rate":
         trigger_cfg["threshold"] = int(getattr(trig, "threshold", 120) or 120)
         trigger_cfg["direction"] = str(getattr(trig, "direction", "above") or "above")
@@ -492,6 +505,13 @@ def build_connector(state: EditorState, existing: Optional[Connector] = None) ->
         trigger_kwargs["output"] = str(tcfg.get("output") or "").strip()
     elif tt == TriggerType.VARIABLE_CHANGED:
         trigger_kwargs["variable"] = str(tcfg.get("variable") or "").strip().lower().removeprefix("global.")
+    elif tt == TriggerType.CHAT_SPEED_UP:
+        trigger_kwargs["times_faster"] = _as_float(tcfg.get("times_faster"), 3.0)
+        trigger_kwargs["min_per_minute"] = int(_as_float(tcfg.get("min_per_minute"), 20))
+    elif tt == TriggerType.CHAT_COMBO:
+        trigger_kwargs["viewers"] = int(_as_float(tcfg.get("viewers"), 5))
+        trigger_kwargs["seconds"] = int(_as_float(tcfg.get("seconds"), 15))
+        trigger_kwargs["text"] = str(tcfg.get("text") or "").strip()
     elif tt == TriggerType.HEART_RATE:
         trigger_kwargs["threshold"] = max(1, int(_as_float(tcfg.get("threshold"), 120)))
         trigger_kwargs["direction"] = "below" if tcfg.get("direction") == "below" else "above"
@@ -1050,7 +1070,7 @@ class ConnectorEditor:
                 from .. import quick_actions, quick_hotkeys
 
                 for row in quick_hotkeys.clean(quick_hotkeys.load()):
-                    action = quick_actions.BY_ID.get(row["action"])
+                    action = quick_actions.find(row["action"])
                     self._app_hotkeys[row["combo"]] = action.label if action else row["action"]
             except Exception as exc:
                 logger.debug("App hotkeys unavailable: %s", exc)
@@ -1287,6 +1307,44 @@ class ConnectorEditor:
         _html(f'<div class="ce-note">{_ic("info")}<span>Runs when <b>Set a variable</b> or <b>Change a counter</b> changes '
               'the value. A connector never runs from its own change, and a chain of connectors changing variables '
               'stops after 3.</span></div>', "")
+
+    def _trigger_number(self, tcfg: dict, key: str, default: float, *, low: float, high: float,
+                        step: float = 1) -> None:
+        ui.number(value=tcfg.get(key) or default, min=low, max=high, step=step, format="%g",
+                  on_change=lambda e: self._set_trigger(key, _as_float(e.value, default))).props(
+            "outlined dense").style("width: 90px")
+
+    def _trigger_settings_chat_speed_up(self, tcfg: dict) -> None:
+        tcfg.setdefault("times_faster", 3.0)
+        tcfg.setdefault("min_per_minute", 20)
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.label("When chat is").classes("ce-f-label")
+            self._trigger_number(tcfg, "times_faster", 3.0, low=1.5, high=50, step=0.5)
+            ui.label("times faster than normal, with at least").classes("ce-f-label")
+            self._trigger_number(tcfg, "min_per_minute", 20, low=12, high=5000)
+            ui.label("messages per minute").classes("ce-unit")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Compares the last 15 seconds with the 5 minutes before, on Twitch, '
+              'YouTube and Kick together. Needs a little over a minute of chat after Mycelian starts. It can fire again '
+              'after chat slows down; add a <b>Cooldown</b> of a minute or more so one big moment makes one clip.'
+              '</span></div>', "")
+
+    def _trigger_settings_chat_combo(self, tcfg: dict) -> None:
+        tcfg.setdefault("viewers", 5)
+        tcfg.setdefault("seconds", 15)
+        tcfg.setdefault("text", "")
+        with ui.element("div").classes("ce-trig-settings"):
+            ui.label("When").classes("ce-f-label")
+            self._trigger_number(tcfg, "viewers", 5, low=2, high=1000)
+            ui.label("different viewers send").classes("ce-f-label")
+            ui.input(placeholder="the same thing", value=tcfg.get("text") or "",
+                     on_change=lambda e: self._set_trigger("text", str(e.value or "").strip())).props(
+                "outlined dense clearable").style("width: 180px")
+            ui.label("within").classes("ce-f-label")
+            self._trigger_number(tcfg, "seconds", 15, low=1, high=60)
+            ui.label("seconds").classes("ce-unit")
+        _html(f'<div class="ce-note">{_ic("info")}<span>Counts emotes anywhere in a message, and short messages that are the '
+              'same (capital letters don\'t matter). Commands don\'t count. Fill in a word or emote to watch only for that. '
+              'A <b>Cooldown</b> keeps one long combo from running this again.</span></div>', "")
 
     def _trigger_settings_heart_rate(self, tcfg: dict) -> None:
         tcfg.setdefault("threshold", 120)
@@ -1923,7 +1981,11 @@ class ConnectorEditor:
             elif f.kind == "toggle":
                 ui.switch(f.label, value=bool(cfg.get(f.key)), on_change=lambda e: changed(bool(e.value))).props("dense")
             elif f.kind == "targets":
-                self._targets_field(cfg, f, changed)
+                self._pills_field(cfg, f, changed, {"twitch": "Twitch", "youtube": "YouTube", "kick": "Kick"}, "Send to {}", glyphs=True)
+            elif f.kind == "pills":
+                options = f.option_map(cfg)
+                options.update({x: "Removed" for x in cfg.get(f.key) or [] if x not in options})
+                self._pills_field(cfg, f, changed, options, "Use {}")
             elif f.kind == "macro":
                 self._macro_field(cfg, f, changed)
             if f.help:
@@ -1972,14 +2034,19 @@ class ConnectorEditor:
         refresh()
         self._live.append(refresh)
 
-    def _targets_field(self, cfg: dict, f: Field, changed: Callable[[Any], None]) -> None:
+    def _pills_field(self, cfg: dict, f: Field, changed: Callable[[Any], None], options: Dict[str, str], tip: str,
+                     glyphs: bool = False) -> None:
+        """Any number of options, as pills to click."""
         targets = list(cfg.get(f.key) or [])
         with ui.element("div").classes("ce-pills"):
-            for key, label in (("twitch", "Twitch"), ("youtube", "YouTube"), ("kick", "Kick")):
+            if not options:
+                ui.label("(nothing available)").classes("ce-f-help")
+            for key, label in options.items():
                 pill = ui.element("div").classes("ce-pill" + (" is-on" if key in targets else ""))
                 pill.props(f"aria-pressed={'true' if key in targets else 'false'}")
                 with pill:
-                    _html(_glyph(key))
+                    if glyphs:
+                        _html(_glyph(key))
                     ui.label(label)
 
                 def flip(_e, k=key, p=pill) -> None:
@@ -1990,9 +2057,9 @@ class ConnectorEditor:
                         targets.append(k)
                         p.classes(add="is-on")
                     p.props(f"aria-pressed={'true' if k in targets else 'false'}")
-                    changed([t for t in ("twitch", "youtube", "kick") if t in targets])
+                    changed([t for t in options if t in targets])
 
-                clickable(pill, f"Send to {label}").on("click", flip)
+                clickable(pill, tip.format(label)).on("click", flip)
 
     def _macro_field(self, cfg: dict, f: Field, changed: Callable[[Any], None]) -> None:
         try:

@@ -31,15 +31,16 @@ const LABELS = {
     embed: "Embed", list: "List", now_playing: "Now playing", game_panel: "Game panel", qr: "QR code",
     stat_card: "Stat card", poll: "Poll", prediction: "Prediction", text: "Text", timer: "Timer", video: "Video",
     wheel: "Wheel", archipelago_feed: "Archipelago console", hype_cup: "Hype Cup",
+    emote_combo: "Emote combo", stream_schedule: "Stream schedule", clip_player: "Clip player", bingo_card: "Stream bingo", chat_avatars: "Chat avatars", splits: "Splits",
 };
 
 const PALETTE = [
-    { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer"] },
+    { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer", "stream_schedule"] },
     { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown", "hype_cup"] },
     { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
-    { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "game_panel"] },
-    { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race"] },
-    { group: "Chat & community", types: ["list", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
+    { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "clip_player", "game_panel", "splits"] },
+    { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race", "bingo_card"] },
+    { group: "Chat & community", types: ["list", "emote_combo", "chat_avatars", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
     { group: "Layout", types: ["container", "shape", "divider", "gradient", "cam_frame"] },
 ];
 
@@ -190,7 +191,7 @@ test("score(): case, extra spaces, dashes and underscores don't matter", () => {
 });
 
 test("score(): one letter only finds names and tiny synonyms, not every description", () => {
-    assert.deepEqual(types("a").sort(), ["ad_countdown", "archipelago_feed", "audio"]);
+    assert.deepEqual(types("a").sort(), ["ad_countdown", "archipelago_feed", "audio", "chat_avatars"]);
     assert.ok(!types("e").includes("text"), "'e' is inside 'Text' but doesn't start it");
 });
 
@@ -226,7 +227,7 @@ test("search(): equal scores keep the panel order", () => {
     const scores = hits.map((e) => C.score(e, "games"));
     assert.deepEqual(scores, scores.slice().sort((a, b) => b - a), "best first");
     const top = plain(hits.filter((e) => C.score(e, "games") === scores[0]).map((e) => e.type));
-    assert.deepEqual(top, ["game_panel", "trivia", "marble_race", "plinko", "bar_race"], "ties in panel order");
+    assert.deepEqual(top, ["game_panel", "trivia", "marble_race", "plinko", "bar_race", "bingo_card"], "ties in panel order");
     // The same entries in reverse order give the ties in reverse.
     const rev = C.search(ENTRIES.slice().reverse(), "games").filter((e) => C.score(e, "games") === scores[0]).map((e) => e.type);
     assert.deepEqual(plain(rev), top.slice().reverse());

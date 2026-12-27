@@ -145,13 +145,11 @@ def _go_add_overlay() -> None:
 
 
 def send_test_alert() -> None:
-    """Queue the configured Follow alert, like a real follow from "Mycelian test"."""
-    from .connector_actions import TriggerAlertAction
-
-    action = TriggerAlertAction(alert_type="follow", alert_data={"username": "Mycelian test"})
+    """Queue the configured Follow alert as a test from "Mycelian test"."""
+    from . import golive_checks
 
     async def go() -> None:
-        ok = await action.execute({}, {"username": "Mycelian test", "message": ""})
+        ok = await golive_checks.send_test_alert()
         _state["test_sent"] = bool(ok) or _state["test_sent"]
         _refresh_dialog()
 

@@ -2,7 +2,7 @@
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Spore Studio</span><span>Add</span></span></span>
-  <span>{{icon:widgets}} 43 blocks in 7 groups</span>
+  <span>{{icon:widgets}} 48 blocks in 7 groups</span>
 </div>
 
 <h2>The Add panel</h2>
@@ -32,12 +32,12 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Group</th><th>Blocks</th></tr></thead>
 <tbody>
-<tr><td><a href="#hx-text-numbers">Text &amp; numbers</a></td><td>Text, Counter, Data display, Stat card, Marquee, Clock, Timer, Subathon timer</td></tr>
+<tr><td><a href="#hx-text-numbers">Text &amp; numbers</a></td><td>Text, Counter, Data display, Stat card, Marquee, Clock, Timer, Subathon timer, Stream schedule</td></tr>
 <tr><td><a href="#hx-alerts-effects">Alerts &amp; effects</a></td><td>Confetti, Emote rain, Shoutout card, Instant replay, Ad countdown, Hype Cup</td></tr>
 <tr><td><a href="#hx-goals-meters">Goals &amp; meters</a></td><td>Progress bar, Train meter, Leaderboard, Live chart</td></tr>
-<tr><td><a href="#hx-media">Media</a></td><td>Image, Video, Audio, Embed, QR code, Now playing, Game panel</td></tr>
-<tr><td><a href="#hx-chat-games">Chat games</a></td><td>Poll, Prediction, Wheel, Trivia, Marble race, Plinko, Bits race</td></tr>
-<tr><td><a href="#hx-chat-community">Chat &amp; community</a></td><td>List, Viewer queue, Q&amp;A card, Song requests, Credits roll, Archipelago console</td></tr>
+<tr><td><a href="#hx-media">Media</a></td><td>Image, Video, Audio, Embed, QR code, Now playing, Clip player, Game panel, Splits</td></tr>
+<tr><td><a href="#hx-chat-games">Chat games</a></td><td>Poll, Prediction, Wheel, Trivia, Marble race, Plinko, Bits race, Stream bingo</td></tr>
+<tr><td><a href="#hx-chat-community">Chat &amp; community</a></td><td>List, Viewer queue, Q&amp;A card, Song requests, Credits roll, Emote combo, Chat avatars, Archipelago console</td></tr>
 <tr><td><a href="#hx-layout">Layout</a></td><td>Container, Shape, Divider, Gradient, Cam frame</td></tr>
 </tbody>
 </table></div>
@@ -139,6 +139,10 @@
 <tr><td>Archipelago console</td><td>Add a line, Clear the console</td></tr>
 <tr><td>Hype Cup</td><td>Drop the alert's marbles, Empty the cup, Shake the cup, Drop small marbles, Break the cup</td></tr>
 <tr><td>Cam frame</td><td>Pulse the frame, Start glowing, Stop glowing, Beat with a heart rate, Change the frame color</td></tr>
+<tr><td>Emote combo</td><td>Show the combo, Clear the combos</td></tr>
+<tr><td>Chat avatars</td><td>Everyone jumps, Everyone dances, A crowd runs in, Send everyone away</td></tr>
+<tr><td>Clip player</td><td>Play the clips, Next clip, Stop the clips, Play one clip</td></tr>
+<tr><td>Stream schedule</td><td>Read the schedule again</td></tr>
 <tr><td>Other widgets</td><td>The one that paints them (<em>Show the poll</em>, <em>Show the trivia game</em>…) and the extras listed under each block below</td></tr>
 <tr><td>Clock, Container, Shape, Divider, Gradient</td><td>Only the actions every block has</td></tr>
 </tbody>
@@ -164,6 +168,7 @@
 <tr><td>Shoutout card</td><td>shown (<code>shoutout_shown</code>)</td><td>A shoutout shows</td></tr>
 <tr><td>Subathon timer</td><td>time added (<code>subathon_time_added</code>), ended (<code>subathon_ended</code>)</td><td>Time is added; time runs out</td></tr>
 <tr><td>Credits roll</td><td>finished (<code>credits_finished</code>)</td><td>The roll ends (not when it loops)</td></tr>
+<tr><td>Clip player</td><td>clip started (<code>clip_started</code>), finished (<code>clips_finished</code>)</td><td>A clip starts; the last clip ended</td></tr>
 <tr><td>Train meter</td><td>started (<code>train_started</code>), level up (<code>train_level_up</code>), ended (<code>train_ended</code>)</td><td>A train starts, levels up or ends</td></tr>
 </tbody>
 </table></div>
@@ -232,6 +237,14 @@
   <li><strong>Reacts with</strong>: one rule per way to earn time, each with <em>Add time</em> and a unit (seconds, minutes, hours). A new block starts with <em>Subs add time</em>: a minute for every sub, resub or gifted sub. Recipes: <em>Gift subs add time</em>, <em>Bits add time</em>, <em>Any sub adds a minute (gifts count each)</em>, <em>New subs add time</em>, <em>Tips add time</em>. Rules can also <em>Start the timer</em> and <em>Pause the timer</em>.</li>
 </ul>
 <p>The time is kept in Mycelian, so it survives OBS reloads and app restarts (a running timer keeps running while Mycelian is closed). A new block gets a Subathon control in Source Controls with Start, Stop and reset, also on the Stream Deck. Custom code: <code>sporeSubathonAdd</code>, <code>sporeSubathon</code>.</p>
+
+<h3>Stream schedule</h3>
+<p>Your next streams from your Twitch schedule, in your computer's time zone. 640 × 380.</p>
+<ul>
+  <li><strong>Content</strong>: <strong>Title</strong>, <strong>When nothing is planned</strong>, <strong>On vacation</strong>. Streams: <strong>Streams shown</strong>, <strong>Show stream titles</strong>, <strong>Show categories</strong>, <strong>Show how long until the next one</strong>, <strong>Show cancelled streams</strong>. Date and time: <strong>Day</strong>, <strong>Time</strong>, <strong>Show the time zone</strong>. Style: <strong>Layout</strong>.</li>
+  <li><strong>Reacts with</strong>: it reads the schedule by itself. Action <em>Read the schedule again</em> shows a change right away.</li>
+</ul>
+<p>Set your schedule on Twitch: Creator Dashboard → Settings → Channel → Schedule.</p>
 
 <h2>Alerts &amp; effects</h2>
 
@@ -394,17 +407,32 @@
 </ul>
 
 <h3>Now playing</h3>
-<p>The Spotify song: art, title, artist and progress. 360 × 84. See <a href="help:integrations_spotify">Spotify</a>.</p>
+<p>The song that is playing: art, title, artist and progress. 360 × 84. It comes from <a href="help:integrations_spotify">Spotify</a>, or from another player on this computer: see <a href="help:now_playing">Now playing from any player</a>.</p>
 <ul>
   <li><strong>Style</strong>: Layout (art beside or above the text; show art, title, artist, progress), text and colours.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the song playing</em>, which paints it from Spotify updates.</li>
 </ul>
 
+<h3>Clip player</h3>
+<p>Plays Twitch clips one after another, for example on your break scene. 960 × 540.</p>
+<ul>
+  <li><strong>Content</strong>: <strong>Channel</strong> (empty is yours), <strong>Title line</strong> and <strong>Second line</strong> (<code>{title}</code>, <code>{creator}</code>, <code>{category}</code>, <code>{views}</code>). Which clips: <strong>Play</strong> (most viewed, newest or random), <strong>Clips from</strong>, <strong>Number of clips</strong>. Playback: <strong>Start by itself</strong>, <strong>Start over after the last clip</strong>, <strong>Stop while the scene is off screen</strong>, <strong>Stop a clip after (seconds)</strong>, <strong>Volume</strong>, <strong>Muted</strong>.</li>
+  <li><strong>Reacts with</strong>: it starts by itself. To start it from a rule, turn <strong>Start by itself</strong> off and use <em>Play the clips</em>. <em>Play one clip</em> plays the clip whose link is the rule's text.</li>
+</ul>
+<p>Your own clips play as plain video, which needs a permission Mycelian asks for when you sign in to Twitch again. Without it, and for other channels, clips play in Twitch's own player: that one shows Twitch's buttons and uses its own volume.</p>
+
 <h3>Game panel</h3>
-<p>A card about the game you're playing: cover art, PlayStation trophies or Steam achievements, goals and speedrun times. It can rotate between games. 440 × 190. The data comes from the <a href="help:games_tracker">Games Tracker</a>.</p>
+<p>A card about the game you're playing: cover art, PlayStation trophies or achievements, goals and speedrun times. It can rotate between games. 440 × 190. The data comes from the <a href="help:games_tracker">Games Tracker</a>.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Show</strong> (Chosen games, Backlog, Last played) and <strong>Games</strong> (pick one, or several to rotate). Goals &amp; rotation: <strong>Goals shown</strong>, <strong>Rotate every (s)</strong>, <strong>Rotate animation</strong>. Style: what to show, <strong>Auto size</strong>, colours, card.</li>
   <li><strong>Reacts with</strong>: it loads its games by itself. The action <em>Show the game</em> updates it from a Games Tracker game or a list of games.</li>
+</ul>
+
+<h3>Splits</h3>
+<p>Your speedrun live from <a href="help:livesplit">LiveSplit</a>: every split with how far ahead or behind you are, gold splits and the running clock. 420 × 520.</p>
+<ul>
+  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Second line</strong> (<code>{game}</code>, <code>{category}</code>, <code>{attempts}</code>) and <strong>Line under the timer</strong> (also <code>{best_time}</code>, <code>{sum_of_best}</code>, <code>{last_split}</code>). Options: <strong>Splits shown</strong> (a longer list moves along with your run; 0 leaves only the timer), <strong>Keep the last split in view</strong>, <strong>Show ahead and behind</strong>, <strong>Timer shows</strong>, <strong>Hide without LiveSplit</strong>. Style: timer size and the ahead, behind and gold colors.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the run</em> (Speedrun). To react to one moment, such as a gold split, use the event <em>Speedrun moment</em> on any block.</li>
 </ul>
 
 <h2>Chat games</h2>
@@ -442,10 +470,18 @@
 <tr><td><strong>Trivia</strong></td><td>720 × 360</td><td>The question and its A–D answers; then the right answer and the first right answers. At the end, the result and the best scores.</td><td><strong>Title</strong>, <strong>Show the top scores at the end</strong></td></tr>
 <tr><td><strong>Marble race</strong></td><td>960 × 420</td><td>A winding track that changes every race, marbles with names (only the top 3 when more than 12 race), the join hint, the top 3 at the end</td><td><strong>Title</strong>, <strong>Join hint</strong>, <strong>Show names</strong></td></tr>
 <tr><td><strong>Plinko</strong></td><td>620 × 680</td><td>The peg board and its point slots; every overlay shows the same bounces</td><td><strong>Title</strong>, <strong>Show names</strong>, <strong>Show the top 3</strong></td></tr>
-<tr><td><strong>Bits race</strong></td><td>640 × 300</td><td>One bar per team (or per viewer) with its total</td><td><strong>Title</strong>, <strong>Value</strong> (<code>{value}</code>, <code>{members}</code>)</td></tr>
+<tr><td><strong>Bits race</strong></td><td>640 × 300</td><td>One bar per team (or per viewer) with its total. In <strong>Tug of war</strong> mode, one rope between two teams.</td><td><strong>Title</strong>, <strong>Value</strong> (<code>{value}</code>, <code>{members}</code>)</td></tr>
 </tbody>
 </table></div>
 <p>An empty Title uses the game's name. Each sends <code>minigame_finished</code> when it ends, for example to play a sound for the winner through a connector.</p>
+
+<h3>Stream bingo</h3>
+<p>The shared board of a <a href="help:bingo">stream bingo</a> round. You run the round in the Stream bingo window ({{icon:grid_on}} on the <strong>Chatbot</strong> tab); viewers get their squares with <code>!bingo</code>. 640 × 640.</p>
+<ul>
+  <li><strong>Content</strong>: <strong>Title</strong> (empty uses the round's own), <strong>How to play</strong> (<code>{command}</code>, <code>{players}</code>). Options: <strong>Show square numbers</strong>, <strong>Show the winners</strong>, <strong>Hide when no round is on</strong>. Style: <strong>Ticked squares</strong> (stamp, cross or fill) and colors.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show the bingo board</em> (Bingo update).</li>
+</ul>
+<p>Keep <strong>Show square numbers</strong> on: viewers only know their squares by number.</p>
 
 <h2>Chat &amp; community</h2>
 
@@ -486,6 +522,24 @@
   <li><strong>Reacts with</strong>: no starting rule. Action <em>Roll the credits</em>; Custom code <code>sporeCreditsRoll('id')</code>.</li>
 </ul>
 <p>Put it in your ending scene. With <strong>Roll when the overlay loads</strong> on and OBS's <strong>Refresh browser when scene becomes active</strong> ticked, it rolls every time you switch to that scene.</p>
+
+<h3>Emote combo</h3>
+<p>Counts up when different viewers send the same emote or word right after each other. 420 × 160.</p>
+<ul>
+  <li><strong>Content</strong>: <strong>Label</strong>, <strong>Counter</strong> (<code>{viewers}</code>, <code>{text}</code>). When it shows: <strong>Viewers needed</strong>, <strong>Within (seconds)</strong>, <strong>Count words too</strong>, <strong>Never count</strong>. On screen: <strong>Stays for (seconds)</strong>, <strong>Combos at once</strong>, <strong>Show the emote's name</strong>. Style: <strong>Each new viewer</strong> (the effect), <strong>Grows with the combo</strong>.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Show chat combos</em>, which counts chat on Twitch, YouTube and Kick. Other action: <em>Clear the combos</em>.</li>
+</ul>
+<p>One viewer counts once per combo, however often they send it.</p>
+
+<h3>Chat avatars</h3>
+<p>Everyone who chats gets a round avatar with their profile picture. It walks along the bottom of the block and says what they wrote. 1600 × 320.</p>
+<ul>
+  <li><strong>Content</strong>: Who shows: <strong>Most at once</strong>, <strong>Leaves after (quiet minutes)</strong>, <strong>Never show</strong> (add your bot here). Messages: <strong>Show what they say</strong>, <strong>Bubble stays for (seconds)</strong>, <strong>Longest message (letters)</strong>. Commands: <strong>Viewers can move them</strong> with <code>!jump</code> and <code>!dance</code>. Alerts: <strong>Celebrate support</strong>, <strong>Raiders run in</strong>.</li>
+  <li><strong>Style</strong>: <strong>Show viewers as</strong> (<em>Their profile picture</em> or <em>A mushroom</em>), <strong>Size (px)</strong>, <strong>Ring around pictures (px)</strong>, <strong>Avatar color</strong> (the ring, or the mushroom's cap), <strong>Names</strong>, <strong>Walking speed (%)</strong>, and the bubble colors.</li>
+  <li><strong>Reacts with</strong>: chat, subs, gifts, bits, tips and raids by itself. Actions <em>Everyone jumps</em>, <em>Everyone dances</em>, <em>A crowd runs in</em> and <em>Send everyone away</em> are for your own rules or a Stream Deck key.</li>
+</ul>
+<p>Pictures come from Twitch, YouTube and Kick while Mycelian is connected to them. Until a picture is there, and for viewers without one, the circle shows the first letter of their name. The preview shows letters only, because its viewers are made up. In a raid everyone who runs in wears the picture of the channel that raided you.</p>
+<p>Deleted messages disappear from the bubbles, and timed out or banned viewers leave.</p>
 
 <h3>Archipelago console</h3>
 <p>The console of your <a href="help:archipelago">Archipelago</a> multiworld room, like the Text Client: who found which item for whom (<em>Mossling sent Glowberry Tonic to Brightcap (Mossy Hollow Chest)</em>), plus hints, goals and chat if you want them. Player names, items by class and locations each get their own colour. 760 × 300.</p>

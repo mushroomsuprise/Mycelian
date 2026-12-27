@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 _LOCK = HubSafeLock()
 _MAX_KEYS = 64
-_MAX_VALUE_CHARS = 2000
+_MAX_VALUE_CHARS = 4000  # an unfinished guide is the longest value
 
 
 def _prefs_path() -> str:

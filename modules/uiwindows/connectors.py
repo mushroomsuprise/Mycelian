@@ -1004,7 +1004,8 @@ _ACTION_ICONS = {
 }
 _ACTION_BRANDS = {"send_discord_message": "discord", "obs_control": "obs", "spotify_control": "spotify"}
 _ACTION_BRANDS.update({t: "twitch" for t in (
-    "twitch_shoutout", "twitch_raid", "twitch_stream_marker", "twitch_set_title", "twitch_set_game", "twitch_snooze_ad",
+    "twitch_shoutout", "twitch_raid", "twitch_stream_marker", "twitch_set_title", "twitch_stream_preset",
+    "twitch_set_game", "twitch_snooze_ad",
     "twitch_start_poll", "twitch_end_poll", "twitch_start_prediction", "twitch_lock_prediction",
     "twitch_resolve_prediction", "twitch_cancel_prediction", "twitch_create_clip", "twitch_update_reward",
     "twitch_timeout_user", "twitch_ban_user", "twitch_unban_user", "twitch_delete_message",

@@ -43,6 +43,7 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Part</th><th>What it does</th></tr></thead>
   <tbody>
+    <tr><td><strong>How do I…?</strong></td><td>Say what you want to make and get a guide that builds it with you. See How do I…? below.</td></tr>
     <tr><td><strong>Start something new</strong></td><td>Five starters. Each opens the New template dialog with a size and a few blocks ready:
       <ul>
         <li><strong>Alert</strong> (800 × 200): an image, two lines of text and a sound. Waits its turn behind other alerts.</li>
@@ -52,6 +53,7 @@
         <li><strong>Blank</strong> (800 × 200): nothing on the canvas.</li>
       </ul></td></tr>
     <tr><td><strong>Scenes: combine overlays</strong></td><td>Switches to Scenes. See <a href="help:spore_studio_containers">Scenes</a>.</td></tr>
+    <tr><td><strong>Template packs: ready-made overlays</strong></td><td>Opens the gallery with overlays you can install, and lets you share yours. Only in the Mycelian window, not in a browser tab. See <a href="help:overlay_packs">Template packs</a>.</td></tr>
     <tr><td><strong>Your templates</strong></td><td>Every template, A to Z, with a small picture of each one, its kind (Alert, Overlay or Legacy), size and number of blocks. The open one says <strong>Open now</strong> (<strong>Open · unsaved</strong> with unsaved changes). Type in <strong>Filter templates</strong> to find one by name; arrow keys move between cards.</td></tr>
     <tr><td>Card {{icon:more_horiz}}</td><td><strong>Open</strong>, <strong>Duplicate…</strong> and <strong>Delete…</strong>. Legacy templates can't be copied or deleted here.</td></tr>
     <tr><td><strong>Back to editor</strong></td><td>Returns to the open template (top left and top right). <kbd>Esc</kbd> does the same. Esc in the filter box clears it first.</td></tr>
@@ -108,7 +110,7 @@
     <tr><td>Save state</td><td><strong>Saved</strong> with a green dot, or <strong>Unsaved changes</strong> as soon as you edit. Undoing back to the saved state shows <strong>Saved</strong> again.</td></tr>
     <tr><td>{{icon:refresh}} <strong>Reload</strong></td><td>Loads a fresh copy of the editor and the open template from the saved files. Use it after the overlay server restarts or when the page looks stale. If you have unsaved changes it asks first.</td></tr>
     <tr><td>{{icon:open_in_new}} <strong>Open in browser</strong></td><td>Opens the editor at <code>http://127.0.0.1:{port}/_spore_studio_editor</code> in your default browser, with the same template (or scene) open. The browser shows the saved version, so save first. If your browser can't be opened, a notification offers <strong>Copy address</strong>. This button only shows inside the app.</td></tr>
-    <tr><td>{{icon:more_horiz}} More</td><td>New template, Duplicate template, Template settings, Take the tour, Delete template.</td></tr>
+    <tr><td>{{icon:more_horiz}} More</td><td>New template, Duplicate template, Template settings, How do I…?, Take the tour, Delete template.</td></tr>
     <tr><td>{{icon:play_arrow}} <strong>Preview</strong></td><td>Opens the live preview window. Click again to close it.</td></tr>
     <tr><td>{{icon:check}} <strong>Save</strong></td><td>Saves the template. The button shows its shortcut: <kbd>Ctrl</kbd> <kbd>S</kbd>, or <kbd>⌘</kbd><kbd>S</kbd> on a Mac.</td></tr>
   </tbody>
@@ -177,6 +179,33 @@
   </tbody>
 </table></div>
 
+<h2>How do I…? Build it with a guide</h2>
+
+<p>Not sure where to start? Say what you want on stream and Spore Studio builds it with you, in the real editor, from an empty canvas to OBS.</p>
+
+<ol>
+  <li>Type a question such as <em>how can I make a sub goal?</em> in <strong>How do I…?</strong> at the top of the home screen, or in the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>⌘</kbd><kbd>K</kbd>). You can also choose <strong>How do I…?</strong> in the {{icon:more_horiz}} menu and pick from the list.</li>
+  <li>Answer one to three short questions, such as how many subs and whether gifted subs count.</li>
+  <li>Follow the glowing ring. Each step says what to do and why, and moves on by itself once it is done.</li>
+  <li>Send a test event, save, and add the overlay to OBS.</li>
+</ol>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>On the guide card</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Do this step for me</strong></td><td>Does the step in the editor, so you can watch or skip ahead. A few steps only you can do, such as picking your own sound.</td></tr>
+    <tr><td><strong>Show me</strong></td><td>Points at the control again.</td></tr>
+    <tr><td><strong>All steps</strong></td><td>Lists every step with the finished ones ticked.</td></tr>
+    <tr><td>{{icon:close}}</td><td>Leaves the guide. <strong>Continue</strong> on the home screen goes on where you stopped, also after a restart.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Guides look at your overlay, not at your clicks: doing a step another way counts too. If something is off, such as the wrong block or the wrong event, the card says so and shows the way back. A guide starts a new template unless you choose to use the open one.</p>
+
+<p>There are guides for a follow, sub, cheer or raid alert, a sub, follow or bits goal, the latest follower, a starting-soon countdown, a chat poll, confetti on raids, a death counter with a button, a subathon timer, a heart rate chart, a giveaway screen and a scene with chat and alerts. <strong>Why doesn't my overlay react?</strong> checks an overlay you already have, step by step. If no guide fits your question, you see the closest ones.</p>
+
+<div class="hx-callout hx-note"><p>With OBS connected, the last step adds the overlay to the OBS scene you pick. Without OBS it shows the address to paste into a browser source.</p></div>
+
 <h2>Your first overlay in 5 steps</h2>
 
 <p>This builds a follow alert from the <strong>Alert</strong> starter. It takes about five minutes.</p>
@@ -216,7 +245,7 @@
 
 </section>
 
-<div class="hx-callout hx-note"><p>Spore Studio does not control OBS. You add the saved address as a normal browser source, the same way as the built-in templates. OBS shows the last saved version, so save after every change you want on stream.</p></div>
+<div class="hx-callout hx-note"><p>Outside of the guides above, Spore Studio does not add anything to OBS. You add the saved address as a normal browser source, the same way as the built-in templates. OBS shows the last saved version, so save after every change you want on stream.</p></div>
 
 <h2>Search and jump (⌘K)</h2>
 
@@ -229,6 +258,7 @@
 <ul>
   <li><strong>Recent</strong>: what you ran last (with an empty search).</li>
   <li><strong>Actions</strong>: Save, Preview, Undo, Redo, Show or hide outlines, Zoom to fit, Zoom to 100%, Turn snapping on or off, Hand tool, Template settings, New template, Duplicate template, All templates, Reload from disk, Take the tour, Open help, Switch to Scenes, show a panel, Delete template. With a block selected also Animate, <em>Rules: make “…” react to events</em>, <strong>New rule…</strong>, Duplicate and Delete for that block. With no block selected, <em>Rules: pick a block first</em> says that rules belong to a block and opens Layers (or Add, when the template has no blocks yet).</li>
+  <li><strong>How do I…?</strong>: guides that match your question. Picking one starts it.</li>
   <li><strong>Elements on canvas</strong>: pick one to select it.</li>
   <li><strong>Add a block</strong>: pick one to add it to the middle of the canvas.</li>
   <li><strong>Rule recipes</strong>: ready-made rules for the selected block. Picking one opens it in the rule window on the Behavior tab.</li>
@@ -274,7 +304,7 @@
 
 <h2>The guided tour</h2>
 
-<p>The first time you open Spore Studio it asks <em>New here?</em> with <strong>Start tour</strong> and <strong>Not now</strong>. The tour has 12 short steps, each with a spotlight on that part of the editor:</p>
+<p>The first time you open Spore Studio it asks <em>New here?</em> with <strong>Start tour</strong>, <strong>Help me build one</strong> (opens the guides) and <strong>Not now</strong>. The tour has 12 short steps, each with a spotlight on that part of the editor:</p>
 
 <ol>
   <li>Welcome to Spore Studio (the rail)</li>

@@ -1645,6 +1645,9 @@ class DatabaseTab:
                         .props("dense")
                         .classes("px-3")
                     )
+            from ..backup_ui import BackupSection
+
+            BackupSection().build()
             with section("info", "Good to know"):
                 hint("Saving checks the new connection first. If it can't connect, Mycelian keeps using the database that works.")
                 hint("Firebase and MongoDB keep your data online, so a crash or a new PC doesn't lose it. A local file is faster.")

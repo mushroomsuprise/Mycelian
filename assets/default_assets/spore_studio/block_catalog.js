@@ -107,6 +107,36 @@
             synonyms: ["hype cup", "tip jar", "tipjar", "jar", "cup", "mug", "glass", "goblet", "fishbowl", "marbles", "marble", "bits",
                 "cheermotes", "physics", "explode", "break"]
         },
+        emote_combo: {
+            description: "Pops up when viewers spam the same emote.",
+            tip: "Counts how many different viewers send the same emote or word and shows it with a growing number.",
+            synonyms: ["emote", "combo", "streak", "spam", "hype", "counter", "emote counter", "chat combo", "7tv"]
+        },
+        stream_schedule: {
+            description: "Your next streams, from your Twitch schedule.",
+            tip: "Lists your coming streams with day, time, title and category, straight from your Twitch schedule. Good on a starting or ending scene.",
+            synonyms: ["schedule", "calendar", "next stream", "upcoming", "when", "plan", "week"]
+        },
+        clip_player: {
+            description: "Plays your Twitch clips, for example on a break.",
+            tip: "Plays your most viewed, newest or random clips one after another and starts over, so a break scene is never empty.",
+            synonyms: ["clips", "clip", "twitch clips", "highlights", "break", "brb", "player"]
+        },
+        bingo_card: {
+            description: "A bingo board that viewers play along with.",
+            tip: "Squares get ticked when something happens on stream, by itself or by you. Viewers type !bingo to get their squares.",
+            synonyms: ["bingo", "stream bingo", "board", "squares", "game", "chat game"]
+        },
+        splits: {
+            description: "Your speedrun splits and timer, live from LiveSplit.",
+            tip: "Shows every split with how far ahead or behind you are, gold splits and the running clock. Turn it on in Settings \u2192 LiveSplit.",
+            synonyms: ["livesplit", "speedrun", "speedrunning", "run", "timer", "segments", "personal best", "pb", "gold", "any%"]
+        },
+        chat_avatars: {
+            description: "Your chatters walk around as their profile pictures.",
+            tip: "Everyone who chats gets an avatar (their profile picture or a mushroom) that walks along the bottom, shows their messages and jumps, dances or celebrates.",
+            synonyms: ["avatar", "avatars", "stream avatars", "characters", "mushroom", "profile picture", "pfp", "pets", "walking", "viewers", "crowd"]
+        },
         archipelago_feed: {
             description: "Your Archipelago room's console: items found and sent.",
             tip: "Shows who found which item for whom in your Archipelago multiworld, like the Text Client, plus hints, goals "
@@ -418,6 +448,43 @@
                 [65, 36, 5.5, "#4ade80"], [60, 27, 4.5, "#a78bfa"]];
             return c(60, 7, 4.5, "", FILL("#facc15")) + balls.map(function (b) { return c(b[0], b[1], b[2], "", FILL(b[3])); }).join("") +
                 p("M40 14 L44 50 Q44.5 53 48 53 H72 Q75.5 53 76 50 L80 14", "bt-stroke", ' fill="none" stroke-width="2" stroke-linecap="round"');
+        },
+        emote_combo: function () {
+            return c(40, 30, 14, "", FILL("#facc15")) + c(35, 27, 2, "", FILL("#1f2937")) + c(45, 27, 2, "", FILL("#1f2937")) +
+                p("M33 34 Q40 41 47 34", "", ' fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"') +
+                t(62, 36, 22, "bt-fg", "x12", HEAVY) + t(63, 46, 7, "bt-acc", "COMBO", BOLD + ' letter-spacing="1"');
+        },
+        stream_schedule: function () {
+            return [["Today", "19:30", 40], ["Wed", "19:30", 32], ["Sat", "14:00", 36]].map(function (row, i) {
+                var y = 8 + i * 15.5;
+                return r(12, y, 96, 13, 3, "bt-track") + (i ? "" : r(12, y, 2.5, 13, 1, "bt-acc")) +
+                    t(19, y + 9, 7, "bt-acc", row[0], BOLD) + t(42, y + 9, 7, "bt-fg", row[1]) + r(66, y + 4.5, row[2], 4, 2, "bt-fg", ' opacity="0.45"');
+            }).join("");
+        },
+        clip_player: function () {
+            return r(20, 7, 80, 46, 5, "", FILL("#312e81")) + p("M54 21 L54 37 L69 29 Z", "", FILL("#ffffff")) +
+                r(20, 43, 46, 10, 0, "", FILL("#000000") + ' opacity="0.6"') + r(25, 46, 34, 4, 2, "", FILL("#ffffff"));
+        },
+        bingo_card: function () {
+            var out = "";
+            for (var i = 0; i < 9; i++) {
+                var x = 37 + (i % 3) * 16, y = 7 + Math.floor(i / 3) * 16, on = i === 0 || i === 4 || i === 8 || i === 5;
+                out += r(x, y, 14, 14, 2.5, "bt-track") + (on ? c(x + 7, y + 7, 4.6, "", FILL("#22c55e")) : r(x + 3, y + 6, 8, 2, 1, "bt-fg", ' opacity="0.4"'));
+            }
+            return out;
+        },
+        splits: function () {
+            return [["#22c55e", 40], ["#facc15", 32], ["#f87171", 46]].map(function (row, i) {
+                var y = 9 + i * 9;
+                return r(18, y, row[1], 3.5, 1.7, "bt-fg", ' opacity="0.7"') + r(74, y, 11, 3.5, 1.7, "", FILL(row[0])) + r(90, y, 13, 3.5, 1.7, "bt-fg");
+            }).join("") + t(103, 52, 15, "", "12:34.5", HEAVY + ' text-anchor="end"' + FILL("#22c55e"));
+        },
+        chat_avatars: function () {
+            return r(40, 6, 40, 13, 5, "bt-fg", ' opacity="0.9"') + r(46, 11, 28, 3, 1.5, "bt-track") +
+                [[28, "#ef4444"], [60, "#22c55e"], [92, "#3b82f6"]].map(function (m) {
+                    return c(m[0], 40, 12, "", FILL(m[1])) + c(m[0], 36.5, 4, "", FILL("#ffffff")) +
+                        p("M" + (m[0] - 7.5) + " 48.5 a7.5 7 0 0 1 15 0 Z", "", FILL("#ffffff"));
+                }).join("") + r(8, 53, 104, 1.5, 0, "bt-track");
         },
         archipelago_feed: function () {
             var rows = [["#ee00ee", 22, "#00eeee", 26, "#00ff7f", 30], ["#fafad2", 18, "#af99ef", 30, "#00ff7f", 24],

@@ -4,7 +4,7 @@
 """
 MIT License — same as repository root.
 
-Runtime patches for twitchAPI EventSub gaps:
+Runtime patches for twitchAPI gaps (EventSub payloads and sign-in scopes):
 
 1. ChannelChatNotificationData omits Twitch's ``watch_streak`` and ``modiversary``
    payload fields, so TwitchObject drops them during deserialization.
@@ -15,11 +15,14 @@ Runtime patches for twitchAPI EventSub gaps:
    so TwitchObject drops ``gif.url`` / ``gif_id`` during deserialization.
 4. ChannelBitsUseData omits Twitch's ``custom_power_up`` object, so the title of
    a Custom Power-Up is dropped during deserialization.
+5. AuthScope omits ``channel:manage:clips`` (Get Clips Download), so it could neither be
+   requested nor recognised on a token.
 
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-notification-event
 https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelhype_trainbegin
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-message-event
 https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelbitsuse
+https://dev.twitch.tv/docs/authentication/scopes/
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from twitchAPI.object.eventsub import (
     HypeTrainEndEvent,
     HypeTrainEvent,
 )
+from twitchAPI.type import AuthScope
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +211,28 @@ def ensure_channel_bits_use_custom_power_up_patch() -> None:
     logger.debug(
         "Patched ChannelBitsUseData.custom_power_up for EventSub deserialization"
     )
+
+
+def ensure_auth_scope(name: str, value: str) -> AuthScope:
+    """The ``AuthScope`` member for *value*, added as *name* when twitchAPI doesn't have it.
+
+    A real member (not a look-alike) also works where the library turns a token's scopes
+    back into ``AuthScope``; there an unknown one becomes None and counts as missing.
+    """
+    known = AuthScope._value2member_map_.get(value)
+    if known is not None:
+        return known  # type: ignore[return-value]
+    member = object.__new__(AuthScope)
+    member._name_ = name
+    member._value_ = value
+    member.__objclass__ = AuthScope
+    member._sort_order_ = len(AuthScope._member_names_)
+    AuthScope._member_names_.append(name)
+    AuthScope._member_map_[name] = member
+    AuthScope._value2member_map_[value] = member
+    type.__setattr__(AuthScope, name, member)
+    logger.info("Patched twitchAPI AuthScope: added %s", value)
+    return member
 
 
 def _merge_annotations(cls: type, extra: dict) -> None:

@@ -135,6 +135,15 @@ def test_chat_message_builds_payload_and_runs_chatbot(api, pipe):
     assert pipe.bot.process_event.call_args.args[0] == tw.EventType.CHAT_MESSAGE
 
 
+def test_chat_message_puts_viewer_and_text_on_the_bus_event(api, pipe, monkeypatch):
+    from modules.events import get_bus
+
+    seen = []
+    monkeypatch.setattr(get_bus(), "_run", lambda ev, sinks, report: seen.append((ev.kind, ev.user_id, ev.message)))
+    run(api.on_chat_message(_chat("hello there", message_id="bus-fields-1")))
+    assert seen and set(seen) == {("chat", "7", "hello there")}
+
+
 def test_chat_message_color_non_string_and_fragment_error(api, pipe, monkeypatch):
     monkeypatch.setattr(tw, "serialize_chat_message_fragments", MagicMock(side_effect=RuntimeError("x")))
     run(api.on_chat_message(_chat("x", [_frag("x")], color=123)))
@@ -457,12 +466,17 @@ def test_broadcast_twitch_data_update_guards(api, pipe, state, monkeypatch):
     api._broadcast_twitch_data_update("x")
 
 
-def test_seed_current_category(api, pipe, state):
+def test_seed_current_category(api, pipe, state, monkeypatch):
+    from modules import stream_profiles
+
+    switched = []
+    monkeypatch.setattr(stream_profiles, "category_changed", switched.append)
     api.twitch = MagicMock()
     api.twitch.get_channel_information = AsyncMock(return_value=[SimpleNamespace(game_name="New")])
     run(api._seed_current_category())
     state.update_twitch_field.assert_called_once_with("current_category", "New")
     pipe.engine.safe_emit.assert_called_once()
+    assert switched == ["New"], "changed while Mycelian was closed: stream profiles follow it"
 
 
 def test_seed_current_category_noops(api, pipe, state):

@@ -29,7 +29,7 @@ Options = Union[Dict[str, str], Callable[[dict], Dict[str, str]]]
 class Field:
     key: str
     label: str
-    kind: str = "text"  # text | textarea | number | select | toggle | json | targets | slider
+    kind: str = "text"  # text | textarea | number | select | toggle | json | targets | pills | slider
     default: Any = ""
     options: Optional[Options] = None
     variables: bool = False  # offers the insert-variable button and is substituted at runtime
@@ -182,6 +182,7 @@ ACTION_GROUPS: Tuple[Tuple[str, str], ...] = (
     ("Alerts & overlays", "notifications_active"),
     ("OBS", "obs"),
     ("Input & audio", "keyboard"),
+    ("Lights & avatar", "lightbulb"),
     ("Files & web", "language"),
     ("Games", "sports_esports"),
     ("Logic & variables", "account_tree"),
@@ -244,6 +245,117 @@ _add(ActionSpec("twitch_set_title", "Change stream title", "Twitch", "title", "S
 _add(ActionSpec("twitch_set_game", "Change category", "Twitch", "category", "Switch the stream category", [
     Field("game", "Category", variables=True, required=True, placeholder="Just Chatting",
           help="The closest Twitch category match is used."),
+]))
+
+
+def _sound_options(_cfg: dict) -> Dict[str, str]:
+    try:
+        from ..soundboard import options
+
+        return options()
+    except Exception:
+        return {}
+
+
+_add(ActionSpec("play_sound", "Play a sound", "Alerts & overlays", "graphic_eq", "Play a pad from your soundboard", [
+    Field("operation", "What to do", "select", default="play", rerender=True,
+          options={"play": "Play a sound", "stop": "Stop all soundboard sounds"}),
+    Field("pad", "Sound", "select", options=_sound_options, required=True, strict=False, show=_is("operation", "play"),
+          help="Add sounds with the Soundboard button (top right of the window). They play through the alerts overlay."),
+]))
+
+
+def _light_options(_cfg: dict) -> Dict[str, str]:
+    try:
+        from ..smart_lights import options
+
+        return options()
+    except Exception:
+        return {}
+
+
+def _vtube_options(what: str) -> Callable[[dict], Dict[str, str]]:
+    def options(_cfg: dict) -> Dict[str, str]:
+        try:
+            from ..vtube_studio_service import ANY_ITEM, get_vtube_studio_service
+
+            service = get_vtube_studio_service()
+            if what == "hotkeys":
+                return {h["id"]: h["name"] for h in service.hotkeys}
+            if what == "expressions":
+                return {x["file"]: x["name"].removesuffix(".exp3.json") for x in service.expressions}
+            return {ANY_ITEM: "Any item (random)", **{name: name for name in service.items}}
+        except Exception:
+            return {}
+
+    return options
+
+
+_add(ActionSpec("set_lights", "Set lights", "Lights & avatar", "lightbulb", "Color, flash or switch your Hue, Govee and WLED lights", [
+    Field("lights", "Lights", "pills", default=[], options=_light_options,
+          help="Pick none to use them all. Add lights in Settings → Smart Lights."),
+    Field("operation", "Do", "select", default="color", rerender=True, width="half",
+          options={"color": "Set a color", "flash": "Flash", "on": "Turn on", "off": "Turn off"}),
+    Field("color", "Color", variables=True, default="#8b5cf6", required=True, width="half", placeholder="#8b5cf6",
+          show=_is("operation", "color", "flash"),
+          help="A name (red, hot pink), a code (#8b5cf6) or random. {message} lets a viewer pick the color."),
+    Field("brightness", "Brightness", "slider", default=100, min=1, max=100, unit="%", integer=True, show=_is("operation", "color", "flash")),
+    Field("flashes", "Flashes", "number", default=3, min=1, max=20, integer=True, width="half", show=_is("operation", "flash"),
+          help="One a second. Faster flashing can be dangerous for viewers with epilepsy."),
+    Field("seconds", "Go back after", "number", default=10, min=0, max=3600, unit="seconds", width="half", show=_not("operation", "flash"),
+          help="0 leaves the lights this way. A flash always goes back."),
+]))
+_add(ActionSpec("vtube_studio", "VTube Studio", "Lights & avatar", "face", "Press a hotkey, switch an expression or throw an item at your model", [
+    Field("operation", "Do", "select", default="hotkey", rerender=True,
+          options={"hotkey": "Press a hotkey", "expression": "Switch an expression", "throw": "Throw an item"}),
+    Field("hotkey", "Hotkey", "select", options=_vtube_options("hotkeys"), required=True, strict=False, show=_is("operation", "hotkey"),
+          help="Hotkeys of the model that is loaded now. Connect in Settings → VTube Studio to see them."),
+    Field("expression", "Expression", "select", options=_vtube_options("expressions"), required=True, strict=False,
+          show=_is("operation", "expression"), help="Expressions of the model that is loaded now."),
+    Field("mode", "Switch it", "select", default="on", width="half", rerender=True, show=_is("operation", "expression"),
+          options={"on": "On", "off": "Off", "toggle": "On or off (the other way)"}),
+    Field("seconds", "Off again after", "number", default=0, min=0, max=3600, unit="seconds", width="half", help="0 leaves it on.",
+          show=lambda cfg: cfg.get("operation") == "expression" and cfg.get("mode") != "off"),
+    Field("item", "Item", "select", default="*", options=_vtube_options("items"), strict=False, show=_is("operation", "throw"),
+          help="Pictures and GIFs from VTube Studio's Items folder."),
+    Field("count", "How many", variables=True, default="1", width="half", show=_is("operation", "throw"), help="Up to 30 in the air at once."),
+    Field("side", "From", "select", default="random", width="half", show=_is("operation", "throw"),
+          options={"random": "Either side", "left": "The left", "right": "The right"}),
+    Field("size", "Size", "slider", default=25, min=5, max=100, unit="%", show=_is("operation", "throw")),
+    Field("height", "Aim", "slider", default=25, min=-100, max=100, step=5, unit="%", show=_is("operation", "throw"),
+          help="0 is the middle of your model, higher numbers are closer to the head."),
+]))
+
+
+def _stream_preset_options(_cfg: dict) -> Dict[str, str]:
+    try:
+        from ..stream_presets import options
+
+        return options()
+    except Exception:
+        return {}
+
+
+def _stream_profile_options(_cfg: dict) -> Dict[str, str]:
+    try:
+        from ..stream_profiles import options
+
+        return options()
+    except Exception:
+        return {}
+
+
+_add(ActionSpec("stream_profile", "Switch the stream profile", "Logic & variables", "switch_account",
+                "Turn a saved set of connectors, commands and alerts on and off", [
+    Field("profile", "Profile", "select", options=_stream_profile_options, required=True, strict=False,
+          help="Make profiles in Settings > Stream Profiles. Default is your normal setup. A connector that "
+               "the profile turns off can't switch back."),
+]))
+_add(ActionSpec("twitch_stream_preset", "Apply a stream preset", "Twitch", "live_tv",
+                "Set the title, category and tags you saved", [
+    Field("preset", "Preset", "select", options=_stream_preset_options, required=True, strict=False,
+          help="Make presets in Settings > Stream Profiles. Their titles can use "
+               "this connector's variables."),
 ]))
 _add(ActionSpec("twitch_snooze_ad", "Snooze next ad", "Twitch", "snooze", "Push the next scheduled ad back 5 minutes"))
 _add(ActionSpec("twitch_create_clip", "Create a clip", "Twitch", "movie",
@@ -417,7 +529,7 @@ _add(ActionSpec("game_lookup", "Look up game progress", "Games", "emoji_events",
     Field("game", "Game", variables=True, placeholder="{game_title}",
           help="A game's name, or a variable such as {game_title}. Leave empty for the most recently played game. "
                "Later actions can use {actionN.title}, {actionN.progress} and the other results."),
-    Field("platform", "Platform", "select", default="", options={"": "Any", "psn": "PlayStation", "steam": "Steam"},
+    Field("platform", "Platform", "select", default="", options={"": "Any", "psn": "PlayStation", "steam": "Steam", "retro": "RetroAchievements"},
           width="half"),
 ]))
 _GOAL_OPS = {"add": "Count up", "subtract": "Count down", "set": "Set the count to", "complete": "Mark done", "reset": "Reset to 0"}
@@ -425,7 +537,7 @@ _add(ActionSpec("game_goal_update", "Update game goal", "Games", "flag",
                 "Count a manual goal up or down, or mark it done (Games Tracker)", [
     Field("game", "Game", variables=True, placeholder="Elden Ring",
           help="A game's name, or a variable such as {command_message}. Leave empty for the most recently played game."),
-    Field("platform", "Platform", "select", default="", options={"": "Any", "psn": "PlayStation", "steam": "Steam"},
+    Field("platform", "Platform", "select", default="", options={"": "Any", "psn": "PlayStation", "steam": "Steam", "retro": "RetroAchievements"},
           width="half"),
     Field("goal", "Goal", variables=True, placeholder="Get all endings",
           help="The goal's name (part of it is enough). Leave empty for the game's first open manual goal. "
@@ -581,6 +693,14 @@ _add(ActionSpec("minigame_control", "Mini-games", "Chatbot features", "sports_es
           options={"start": "Start a game", "skip": "Skip to the next part", "stop": "Stop the game"}),
     Field("game", "Game", "select", default="trivia", width="half", show=_is("operation", "start"),
           options={"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race", "plinko": "Plinko"}),
+]))
+_add(ActionSpec("bingo_control", "Stream bingo", "Chatbot features", "grid_on",
+                "Start or end a bingo round, or tick a square", [
+    Field("operation", "Do", "select", default="tick", rerender=True, width="half", clears=("square",),
+          options={"tick": "Tick a square", "untick": "Untick a square", "start": "Start a round", "end": "End the round"}),
+    Field("square", "Square", variables=True, required=True, width="half", placeholder="Dies to fall damage",
+          show=_is("operation", "tick", "untick"),
+          help="Its number or its exact text. Nothing happens when the round's board doesn't have it."),
 ]))
 _add(ActionSpec("song_request_control", "Song requests", "Chatbot features", "queue_music",
                 "Request a song, skip the playing one, or clear the queue (Spotify Premium)", [
@@ -1017,6 +1137,28 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
         return _quote(render(c.get("title") or "")) or "Choose a title"
     if action_type == "twitch_set_game":
         return render(c.get("game") or "") or "Choose a category"
+    if action_type == "play_sound":
+        if c.get("operation") == "stop":
+            return "Stop all sounds"
+        return _sound_options({}).get(c.get("pad") or "", c.get("pad") or "") or "Choose a sound"
+    if action_type == "set_lights":
+        names = _light_options({})
+        which = ", ".join(names.get(x, x) for x in c.get("lights") or []) or "All lights"
+        what = {"flash": f"flash {render(str(c.get('color') or ''))}", "on": "on", "off": "off"}.get(
+            c.get("operation") or "", render(str(c.get("color") or "")))
+        return f"{which} · {what}"
+    if action_type == "vtube_studio":
+        op = c.get("operation") or "hotkey"
+        if op == "throw":
+            item = c.get("item") or "*"
+            return f"Throw {render(str(c.get('count') or '1'))} × {'any item' if item == '*' else item}"
+        value = str(c.get(op) or "")
+        name = _vtube_options(op + "s")({}).get(value, value)
+        return name if op == "hotkey" and name else f"{name} {c.get('mode') or 'on'}" if name else f"Choose {'a hotkey' if op == 'hotkey' else 'an expression'}"
+    if action_type == "stream_profile":
+        return _stream_profile_options({}).get(c.get("profile") or "", c.get("profile") or "") or "Choose a profile"
+    if action_type == "twitch_stream_preset":
+        return _stream_preset_options({}).get(c.get("preset") or "", c.get("preset") or "") or "Choose a preset"
     if action_type in ("twitch_start_poll", "twitch_end_poll", "twitch_start_prediction"):
         verb = {"twitch_start_poll": "Start poll", "twitch_end_poll": "End poll",
                 "twitch_start_prediction": "Start prediction"}[action_type]

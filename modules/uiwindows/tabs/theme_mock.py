@@ -15,22 +15,12 @@ from ..service_brand_icons import SERVICE_BRAND_SVG
 
 _MAIN_TABS = ("Activity Feed", "Alerts", "Source Settings", "Source Controls", "Connectors", "Chatbot", "Spore Studio", "Games Tracker", "Settings")
 
-# Same order and icons as the real Settings sub-tab bar.
+# Same order and icons as the real sub-tab bar of Settings > Mycelian.
 _SUB_TABS = (
-    ("brand", "twitch", "Twitch"),
-    ("brand", "obs", "OBS"),
-    ("brand", "psn", "PSN"),
-    ("brand", "steam", "Steam"),
-    ("brand", "spotify", "Spotify"),
-    ("brand", "youtube", "YouTube"),
-    ("brand", "streamlabs", "Streamlabs"),
-    ("brand", "streamelements", "StreamElements"),
-    ("icon", "memory", "Game Hooks"),
-    ("icon", "emoji_events", "Games Tracker"),
-    ("icon", "storage", "Database"),
-    ("icon", "analytics", "Statistics"),
-    ("icon", "palette", "Theme"),
     ("icon", "tune", "App Settings"),
+    ("icon", "palette", "Theme"),
+    ("icon", "analytics", "Statistics"),
+    ("icon", "storage", "Database"),
     ("icon", "info", "About"),
 )
 

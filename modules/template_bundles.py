@@ -30,7 +30,7 @@ import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +96,29 @@ def _app_version() -> str:
 # ---------------------------------------------------------------------------
 
 
+def template_config(name: str) -> Dict[str, Any]:
+    """The template's Source Settings, {} when it has none."""
+    config_path = _config_path(name)
+    if not os.path.isfile(config_path):
+        return {}
+    with open(config_path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def template_assets(name: str) -> List[Tuple[str, str]]:
+    """``(path inside the template's assets folder, full path)`` of every file a bundle may carry."""
+    _get_template_path, get_assets_path = _paths()
+    assets_root = os.path.join(get_assets_path(), name)
+    files: List[Tuple[str, str]] = []
+    for folder, _dirs, names in os.walk(assets_root, followlinks=False):
+        for file_name in sorted(names):
+            full = os.path.join(folder, file_name)
+            rel = os.path.relpath(full, assets_root).replace(os.sep, "/")
+            if not os.path.islink(full) and PurePosixPath(rel).suffix.lower() in ASSET_TYPES:
+                files.append((rel, full))
+    return files
+
+
 def export_bundle(template_name: str, out_path: str) -> str:
     """Write ``out_path`` (``.mycelian``) for a Spore Studio template. Returns the path written."""
     from .spore_studio import template_parser_back
@@ -105,22 +128,8 @@ def export_bundle(template_name: str, out_path: str) -> str:
     model = template_parser_back.load_sidecar(name)
     if not model:
         raise BundleError(f"“{name}” isn't a Spore Studio template, so it can't be shared as a bundle.")
-    _get_template_path, get_assets_path = _paths()
-    config: Dict[str, Any] = {}
-    config_path = _config_path(name)
-    if os.path.isfile(config_path):
-        with open(config_path, "r", encoding="utf-8") as fh:
-            config = json.load(fh)
-    assets_root = os.path.join(get_assets_path(), name)
-    files: List[Tuple[str, str]] = []
-    if os.path.isdir(assets_root):
-        for folder, _dirs, names in os.walk(assets_root, followlinks=False):
-            for file_name in sorted(names):
-                full = os.path.join(folder, file_name)
-                rel = os.path.relpath(full, assets_root).replace(os.sep, "/")
-                if os.path.islink(full) or PurePosixPath(rel).suffix.lower() not in ASSET_TYPES:
-                    continue
-                files.append((rel, full))
+    config = template_config(name)
+    files = template_assets(name)
     manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "template_name": name,
                 "app_version": _app_version(), "created": time.time(), "assets": [rel for rel, _ in files]}
     if not out_path.lower().endswith(EXTENSION):
@@ -230,6 +239,15 @@ def _load(zf: zipfile.ZipFile) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str
     return manifest, model, config if isinstance(config, dict) else {}, members
 
 
+# Names Windows can't write (one of them would stop the whole import there).
+_BAD_NAME = re.compile(r'[<>:"|?*\x00-\x1f]|[. ](?:/|$)|(?:^|/)(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|/|$)', re.I)
+
+
+def usable_asset(inner: str) -> bool:
+    """A media or font file with a name every system can write."""
+    return PurePosixPath(inner).suffix.lower() in ASSET_TYPES and not _BAD_NAME.search(inner)
+
+
 def _asset_members(members: Dict[str, zipfile.ZipInfo]) -> Tuple[Dict[str, zipfile.ZipInfo], List[str]]:
     keep: Dict[str, zipfile.ZipInfo] = {}
     skipped: List[str] = []
@@ -237,21 +255,42 @@ def _asset_members(members: Dict[str, zipfile.ZipInfo]) -> Tuple[Dict[str, zipfi
         if not rel.startswith("assets/"):
             continue
         inner = rel[len("assets/"):]
-        if PurePosixPath(inner).suffix.lower() in ASSET_TYPES:
+        if usable_asset(inner):
             keep[inner] = info
         else:
             skipped.append(inner)
     return keep, skipped
 
 
-def free_name(wanted: str) -> str:
-    """``wanted`` or ``wanted 2``, ``wanted 3``… with no template HTML and no non-empty assets folder."""
-    from .spore_studio.save_pipeline import _validate_name
+_TEMPLATE_CODE = re.compile(r"\{(?=[{%#])")
 
-    base = _validate_name(wanted)
+
+def defuse(value: Any) -> Any:
+    """A downloaded model with ``{{``, ``{%`` and ``{#`` pulled apart in every text and key.
+
+    Overlay pages are Jinja templates, so those would be read as template code. The compiler escapes
+    them too; this keeps a file from someone else harmless even where it would miss one. Advanced JS
+    is left alone: the compiler keeps it out of Jinja as a whole.
+    """
+    if isinstance(value, dict):
+        return {_TEMPLATE_CODE.sub("{ ", str(k)): v if k == "advanced_js" else defuse(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [defuse(v) for v in value]
+    return _TEMPLATE_CODE.sub("{ ", value) if isinstance(value, str) else value
+
+
+def free_name(wanted: str, also_taken: Iterable[str] = ()) -> str:
+    """``wanted`` or ``wanted 2``, ``wanted 3``… with no template HTML and no non-empty assets folder."""
+    from .spore_studio.containers import container_route_exists
+    from .spore_studio.save_pipeline import check_name
+
+    base = check_name(wanted)
     get_template_path, get_assets_path = _paths()
+    promised = {str(n).lower() for n in also_taken}
 
     def taken(candidate: str) -> bool:
+        if candidate.lower() in promised or container_route_exists(candidate):
+            return True
         folder = os.path.join(get_assets_path(), candidate)
         return os.path.exists(get_template_path(f"{candidate}.html")) or (os.path.isdir(folder) and bool(os.listdir(folder)))
 
@@ -307,9 +346,102 @@ def _carry_values(new_config_path: str, old_config: Dict[str, Any], rewrite) -> 
         os.replace(tmp, new_config_path)
 
 
+def write_assets(zf: zipfile.ZipFile, assets: Dict[str, zipfile.ZipInfo], target: str) -> List[str]:
+    """Unpack ``assets`` into the template's assets folder. Returns the files written; cleans up on error."""
+    _get_template_path, get_assets_path = _paths()
+    assets_root = os.path.realpath(os.path.join(get_assets_path(), target))
+    os.makedirs(assets_root, exist_ok=True)
+    written: List[str] = []
+    try:
+        for inner, info in assets.items():
+            dest = os.path.realpath(os.path.join(assets_root, *inner.split("/")))
+            if not dest.startswith(assets_root + os.sep):
+                raise BundleError(f"The bundle contains an unsafe path ({inner!r}).")
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            written.append(dest)
+            with zf.open(info) as src, open(dest, "wb") as out:
+                remaining = MAX_FILE_BYTES + 1
+                while True:
+                    chunk = src.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    if remaining <= 0:
+                        raise BundleError(f"{inner} is larger than it claims.")
+                    out.write(chunk)
+    except Exception:
+        remove_assets(target, written)
+        raise
+    return written
+
+
+def remove_assets(target: str, written: List[str]) -> None:
+    """Take back files from :func:`write_assets` and the folders that are empty without them."""
+    _get_template_path, get_assets_path = _paths()
+    for dest in written:
+        try:
+            os.remove(dest)
+        except OSError:
+            pass
+    for folder, _dirs, _files in sorted(os.walk(os.path.join(get_assets_path(), target)), reverse=True):
+        try:
+            os.rmdir(folder)  # only removes folders left empty
+        except OSError:
+            pass
+
+
+def _own_counters(model: Dict[str, Any], target: str) -> None:
+    """A saved counter from someone else only ever writes to a template's own counters, not to other data."""
+    for element in model.get("elements") or []:
+        counter = element.get("counter") if isinstance(element, dict) else None
+        if isinstance(counter, dict) and counter.get("database_path"):
+            if not re.fullmatch(r"[^/]+/counters", str(counter["database_path"]).strip()):
+                counter["database_path"] = f"{target}/counters"
+
+
+def _remove_written(target: str) -> None:
+    """What a failed save left behind. The name was free, so all of it is ours."""
+    from .spore_studio.template_parser_back import remove_sidecar
+
+    get_template_path, _get_assets_path = _paths()
+    remove_sidecar(target)
+    for path in (get_template_path(f"{target}.html"), _config_path(target)):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def install_template(zf: zipfile.ZipFile, target: str, model: Dict[str, Any], config: Dict[str, Any],
+                     assets: Dict[str, zipfile.ZipInfo], rename: Callable[[Any], Any]) -> None:
+    """Install one template from a bundle as ``target``, a free name. ``rename`` points texts at the new name."""
+    from .spore_studio.save_pipeline import SporeStudioError, save_template
+
+    written = write_assets(zf, assets, target)
+    try:
+        model = rename(defuse(model))
+        model["template_name"] = target
+        model.pop("legacy", None)
+        _own_counters(model, target)
+        try:
+            save_template(model)
+        except (SporeStudioError, OSError, TypeError, ValueError, KeyError, AttributeError) as exc:
+            if not isinstance(exc, SporeStudioError):
+                logger.warning("The model of %r couldn't be compiled", target, exc_info=True)
+            raise BundleError(f"The template couldn't be built: {exc}") from exc
+    except Exception:
+        _remove_written(target)
+        remove_assets(target, written)
+        raise
+    try:
+        _carry_values(_config_path(target), config, rename)
+    except Exception:
+        logger.warning("Couldn't carry the bundle's Source Settings values over", exc_info=True)
+
+
 def install_bundle(path: str, name: Optional[str] = None) -> str:
     """Install the bundle as a new template (never overwrites). Returns the installed name."""
-    from .spore_studio.save_pipeline import SporeStudioError, _rewrite_copied_strings, save_template
+    from .spore_studio.save_pipeline import SporeStudioError, _rewrite_copied_strings
 
     with _open(path) as zf:
         manifest, model, config, members = _load(zf)
@@ -319,53 +451,7 @@ def install_bundle(path: str, name: Optional[str] = None) -> str:
             target = free_name(name or original)
         except SporeStudioError as exc:
             raise BundleError(str(exc)) from exc
-        _get_template_path, get_assets_path = _paths()
-        assets_root = os.path.realpath(os.path.join(get_assets_path(), target))
-        os.makedirs(assets_root, exist_ok=True)
-        written: List[str] = []
-        try:
-            for inner, info in assets.items():
-                dest = os.path.realpath(os.path.join(assets_root, *inner.split("/")))
-                if not dest.startswith(assets_root + os.sep):
-                    raise BundleError(f"The bundle contains an unsafe path ({inner!r}).")
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                with zf.open(info) as src, open(dest, "wb") as out:
-                    remaining = MAX_FILE_BYTES + 1
-                    while True:
-                        chunk = src.read(min(1024 * 1024, remaining))
-                        if not chunk:
-                            break
-                        remaining -= len(chunk)
-                        if remaining <= 0:
-                            raise BundleError(f"{inner} is larger than it claims.")
-                        out.write(chunk)
-                written.append(dest)
-            model = _rewrite_copied_strings(model, original, target) if original != target else model
-            model["template_name"] = target
-            model.pop("legacy", None)
-            try:
-                save_template(model)
-            except SporeStudioError as exc:
-                raise BundleError(f"The template couldn't be built: {exc}") from exc
-        except Exception:
-            for dest in written:
-                try:
-                    os.remove(dest)
-                except OSError:
-                    pass
-            for folder, _dirs, _files in sorted(os.walk(assets_root), reverse=True):
-                try:
-                    os.rmdir(folder)  # only removes folders left empty
-                except OSError:
-                    pass
-            raise
-    def rewrite(value: Any) -> Any:
-        return _rewrite_copied_strings(value, original, target) if original != target else value
-
-    try:
-        _carry_values(_config_path(target), config, rewrite)
-    except Exception:
-        logger.warning("Couldn't carry the bundle's Source Settings values over", exc_info=True)
+        install_template(zf, target, model, config, assets,
+                         lambda value: _rewrite_copied_strings(value, original, target) if original != target else value)
     logger.info("Installed template bundle as %r (%d assets)", target, len(assets))
     return target
-

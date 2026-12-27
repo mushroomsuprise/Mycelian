@@ -25,7 +25,7 @@ from typing import Any, List  # noqa: E402
 import pytest  # noqa: E402
 from nicegui import ui  # noqa: E402
 
-from modules import dataobjects, spotify  # noqa: E402
+from modules import audio_ducking, dataobjects, spotify  # noqa: E402
 from modules.dataobjects import SpotifyData  # noqa: E402
 from modules.help_system import help_render  # noqa: E402
 from modules.uiwindows.tabs import spotify_tab as tabmod  # noqa: E402
@@ -119,8 +119,23 @@ class FakeButton:
         return self
 
 
+class FakeDucker:
+    def __init__(self):
+        self.settings = audio_ducking.DuckingSettings()
+        self.save_result = True
+
+    def load(self):
+        return self.settings
+
+    def save_settings(self, settings):
+        if self.save_result:
+            self.settings = settings
+        return self.save_result
+
+
 class Env:
     def __init__(self):
+        self.ducker = FakeDucker()
         self.state = FakeState()
         self.creds = FakeCreds()
         self.notes: List[dict] = []
@@ -154,6 +169,7 @@ def env(monkeypatch):
         e.timers.append(t)
         return t
 
+    monkeypatch.setattr(audio_ducking, "get_audio_ducker", lambda: e.ducker)
     monkeypatch.setattr(tabmod, "layout_schedule", schedule)
     monkeypatch.setattr(spotify, "get_spotify_status", lambda: dict(e.status))
     monkeypatch.setattr(spotify, "spotify_client", None)
@@ -777,5 +793,34 @@ def test_build_with_saved_credentials_folds_closed(env):
         assert tab._fold.expansion.value is False
         assert "JP" not in tab.ui_elements["market_country"].options
         await user.should_see("Click Connect and approve Mycelian in your browser")
+
+    run_ui(build, check)
+
+
+def test_music_volume_settings_save_and_discard(env):
+    holder = {}
+
+    def build():
+        holder["tab"] = tabmod.SpotifyTab()
+        holder["tab"].build(ui.column())
+
+    async def check(user):
+        tab = holder["tab"]
+        await user.should_see("Lower music during alerts")
+        assert not tab.dirty
+        tab.ui_elements["ducking_enabled"].value = True
+        tab.ui_elements["ducking_level"].value = 50
+        assert tab.dirty and env.ducker.settings.enabled is False
+        tab.discard()
+        assert not tab.dirty and tab.ui_elements["ducking_enabled"].value is False
+        assert tab.ui_elements["ducking_level"].value == 30
+
+        tab.ui_elements["ducking_enabled"].value = True
+        env.ducker.save_result = False
+        tab.save()
+        assert tab.dirty and env.notes[-1]["type"] == "error"
+        env.ducker.save_result = True
+        tab.save()
+        assert not tab.dirty and env.ducker.settings == audio_ducking.DuckingSettings(True, 30)
 
     run_ui(build, check)

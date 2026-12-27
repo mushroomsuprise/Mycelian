@@ -10,8 +10,15 @@ from typing import Any, Dict, List, Optional
 
 PSN = "psn"
 STEAM = "steam"
-PLATFORMS = (PSN, STEAM)
-PLATFORM_LABELS = {PSN: "PlayStation", STEAM: "Steam"}
+RETRO = "retro"
+PLATFORMS = (PSN, STEAM, RETRO)
+PLATFORM_LABELS = {PSN: "PlayStation", STEAM: "Steam", RETRO: "RetroAchievements"}
+
+
+def platform_name(platform: str, label: str = "") -> str:
+    """The console a game is on ("PS5", "SNES") when known, else the platform's name."""
+    return label or PLATFORM_LABELS.get(platform, platform)
+
 
 GRADES = ("bronze", "silver", "gold", "platinum")
 
@@ -40,20 +47,20 @@ def grade_counts(raw: Any) -> Dict[str, int]:
 
 @dataclass
 class TrackedGame:
-    """One game in the library. PSN games keep per-grade counts; Steam games keep unlocked achievement names."""
+    """One game in the library. PSN games keep per-grade counts; the other platforms keep which achievements are unlocked."""
 
     platform: str
-    game_id: str  # NPWR..._00 for PSN, the app ID for Steam
+    game_id: str  # NPWR..._00 for PSN, the app ID for Steam, the game ID for RetroAchievements
     title: str = ""  # name from the platform (trophy list name / Steam store name)
     title_override: str = ""  # display title the user chose
-    platform_label: str = ""  # PS5, PS4, ... or Steam
+    platform_label: str = ""  # PS5, PS4, ..., Steam, or the console on RetroAchievements
     np_title_id: str = ""
     cover_url: str = ""
     earned: Dict[str, int] = field(default_factory=dict)  # PSN: per grade
     defined: Dict[str, int] = field(default_factory=dict)  # PSN: per grade
-    unlocked_ids: List[str] = field(default_factory=list)  # Steam: unlocked achievement API names
-    total_achievements: int = 0  # Steam
-    progress: int = 0  # 0-100 (PSN's own weighted value; Steam unlocked/total)
+    unlocked_ids: List[str] = field(default_factory=list)  # Steam API names / RetroAchievements IDs
+    total_achievements: int = 0  # not PSN
+    progress: int = 0  # 0-100 (PSN's own weighted value; the others unlocked/total)
     playtime_min: int = 0  # Steam
     last_played: float = 0.0
     first_seen: float = 0.0
@@ -96,7 +103,7 @@ class TrackedGame:
 
     @property
     def is_complete(self) -> bool:
-        """Platinum (PSN), every achievement (Steam), or 100% for lists without a platinum."""
+        """Platinum (PSN), every achievement (Steam, RetroAchievements), or 100% for lists without a platinum."""
         if self.platform == PSN:
             if self.has_platinum:
                 return True
@@ -157,6 +164,8 @@ class GameEvent:
     unlock_description: str = ""
     unlock_rarity: Optional[float] = None  # percent of players
     unlock_icon: str = ""
+    unlock_points: int = 0  # RetroAchievements only
+    unlock_hardcore: bool = False  # RetroAchievements only
     milestone: Optional[int] = None
     # goal_progress / goal_completed only
     goal_id: str = ""
@@ -186,6 +195,8 @@ class GameEvent:
             "unlock_description": self.unlock_description,
             "unlock_rarity": "" if self.unlock_rarity is None else self.unlock_rarity,
             "unlock_icon": self.unlock_icon,
+            "unlock_points": self.unlock_points or "",
+            "unlock_hardcore": self.unlock_hardcore,
             "milestone": "" if self.milestone is None else self.milestone,
             "goal_id": self.goal_id,
             "goal_name": self.goal_name,
@@ -235,6 +246,7 @@ SETTINGS_VERSION = 2  # 2: cover art kept 30 days by default (was 7)
 class TrackerSettings:
     psn_enabled: bool = True
     steam_enabled: bool = True
+    retro_enabled: bool = True
     sync_minutes: int = 10
     cover_ttl_days: int = 30
     cover_missing_hours: int = 6
@@ -267,7 +279,7 @@ class TrackerSettings:
         return asdict(self)
 
     def platform_enabled(self, platform: str) -> bool:
-        return self.psn_enabled if platform == PSN else self.steam_enabled
+        return bool(getattr(self, f"{platform}_enabled", False))
 
 
 def clean_milestones(values: Any) -> List[int]:

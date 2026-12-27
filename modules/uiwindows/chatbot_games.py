@@ -232,26 +232,36 @@ class GamesPanel:
         b = s.bar_race
         _head, body = card("Bits race", GAME_ICONS["bar_race"])
         with body:
-            seg({"teams": "Teams", "viewers": "Viewers"}, b.mode,
+            seg({"teams": "Teams", "viewers": "Viewers", "tug": "Tug of war"}, b.mode,
                 lambda v: self._save(lambda st: setattr(st.bar_race, "mode", v), rebuild=True))
-            if b.mode == "teams":
+            if b.mode in ("teams", "tug"):
                 teams = ui.input("Teams", value=", ".join(b.teams)).props("outlined dense").classes("w-full")
-                teams.tooltip("2 to 6 team names, separated by commas")
+                teams.tooltip("Team names, separated by commas. The first two play."
+                              if b.mode == "tug" else "2 to 6 team names, separated by commas")
                 teams.on("blur", lambda: self._save(lambda st: setattr(
                     st.bar_race, "teams", [t.strip() for t in str(teams.value or "").split(",") if t.strip()]), rebuild=True))
-                cmd = ui.input("Team command", value=b.team_command).props("outlined dense prefix=!").classes("gp-mono")
-                cmd.on("blur", lambda: self._save(lambda st: setattr(st.bar_race, "team_command", cmd.value or "team")))
+                attr, title, usual = (("pull_command", "Pull command", "pull") if b.mode == "tug"
+                                      else ("team_command", "Team command", "team"))
+                cmd = ui.input(title, value=getattr(b, attr)).props("outlined dense prefix=!").classes("gp-mono")
+                cmd.on("blur", lambda: self._save(lambda st: setattr(st.bar_race, attr, cmd.value or usual)))
             with ui.element("div").classes("mg-grid"):
                 self._number("Length (s)", b.duration_seconds, lambda st, v: setattr(st.bar_race, "duration_seconds", max(10, int(v))), minimum=10)
                 if b.mode == "viewers":
                     self._number("Bars shown", b.top_n, lambda st, v: setattr(st.bar_race, "top_n", max(1, int(v))), minimum=1)
+                if b.mode == "tug":
+                    self._number("Per !pull", b.pull_value, lambda st, v: setattr(st.bar_race, "pull_value", v), fmt="%.0f")
+                    self._number("Seconds between pulls", b.pull_cooldown_seconds,
+                                 lambda st, v: setattr(st.bar_race, "pull_cooldown_seconds", max(0, int(v))), hint="For each viewer")
+                    self._number("Lead that wins", b.win_lead, lambda st, v: setattr(st.bar_race, "win_lead", v), fmt="%.0f",
+                                 hint="0 = play until time is up")
                 self._number("Per bit", b.bits_weight, lambda st, v: setattr(st.bar_race, "bits_weight", v), step=0.1, fmt="%.2f")
                 self._number("Per channel point", b.points_weight, lambda st, v: setattr(st.bar_race, "points_weight", v),
                              step=0.01, fmt="%.3f")
                 self._number("Per sub", b.sub_weight, lambda st, v: setattr(st.bar_race, "sub_weight", v), fmt="%.0f")
                 self._number("Per donation unit", b.donation_weight, lambda st, v: setattr(st.bar_race, "donation_weight", v),
                              fmt="%.0f", hint="Per dollar, euro…")
-            ui.label("Team viewers who never picked a team join the smallest one when they cheer.").classes("gp-hint")
+            ui.label("Viewers who never picked a team join the smaller one when they pull or cheer." if b.mode == "tug"
+                     else "Team viewers who never picked a team join the smallest one when they cheer.").classes("gp-hint")
 
     def _plinko_card(self, s: Any) -> None:
         from ..minigames import plinko_slots

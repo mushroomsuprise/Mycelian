@@ -90,11 +90,11 @@ def test_request_quit_with_unsaved_asks_first(monkeypatch, mods):
     monkeypatch.setattr(unsaved_work, "unsaved_areas", lambda: ["Alerts"])
     monkeypatch.setattr(tray_controller, "is_minimized", lambda: True)
     monkeypatch.setattr(tray_controller, "restore_from_tray", lambda *, reason: restored.append(reason))
-    monkeypatch.setattr(unsaved_work, "_in_main_page", lambda fn: prompts.append(fn) or True)
+    monkeypatch.setattr(unsaved_work, "in_main_page", lambda fn: prompts.append(fn) or True)
     unsaved_work.request_quit("window_close", quit_fn=quits.append)
     assert quits == [] and restored == ["unsaved_quit"] and len(prompts) == 1
     # No page to ask on: nothing visible can be lost, so quit.
-    monkeypatch.setattr(unsaved_work, "_in_main_page", lambda fn: False)
+    monkeypatch.setattr(unsaved_work, "in_main_page", lambda fn: False)
     unsaved_work.request_quit("window_close", quit_fn=quits.append)
     assert quits == ["window_close"]
 

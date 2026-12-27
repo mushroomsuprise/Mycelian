@@ -1414,6 +1414,8 @@ def create_ui_elements():
                     saved_main = "Activity Feed"
                 initial_main_tab = main_tabs_by_label.get(saved_main, activity_tab)
                 initial_main_label = saved_main if saved_main in main_tabs_by_label else "Activity Feed"
+                # Shown on every tab: only what belongs to none of them. Tools that do sit in their tab
+                # (event simulator: Alerts, bingo: Chatbot, raid finder: Activity Feed, packs: Spore Studio).
                 with ui.row().classes("items-center gap-0 shrink-0 self-end mb-1"):
                     from .command_palette import open_palette
                     from .setup_wizard import create_continue_chip
@@ -1421,6 +1423,22 @@ def create_ui_elements():
 
                     create_continue_chip()
 
+                    def show_golive() -> None:
+                        from .uiwindows.golive import open_golive
+
+                        open_golive()
+
+                    def show_soundboard() -> None:
+                        from .uiwindows.soundboard_ui import toggle_soundboard
+
+                        toggle_soundboard()
+
+                    ui.button(icon="rocket_launch", on_click=show_golive).props(
+                        "flat round dense size=sm"
+                    ).props(icon_label("Go Live checklist"))
+                    ui.button(icon="graphic_eq", on_click=show_soundboard).props(
+                        "flat round dense size=sm"
+                    ).props(icon_label("Soundboard"))
                     ui.button(icon="search", on_click=lambda: open_palette()).props(
                         "flat round dense size=sm"
                     ).props(icon_label("Search everything (Ctrl+K / Cmd+K)"))

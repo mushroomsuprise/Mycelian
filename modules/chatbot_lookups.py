@@ -352,7 +352,7 @@ LOOKUPS: List[Dict[str, Any]] = [
             {
                 "key": "platform",
                 "label": "Platform",
-                "choices": {"any": "PlayStation or Steam", "psn": "PlayStation only", "steam": "Steam only"},
+                "choices": {"any": "Any platform", "psn": "PlayStation only", "steam": "Steam only", "retro": "RetroAchievements only"},
                 "default": "any",
             }
         ],
@@ -836,6 +836,9 @@ async def _stream_marker(config, context, kind, entry):
         raise LookupFailure("error", f"Twitch said: {exc}") from None
     rows = _rows(data)
     seconds = int((rows[0].get("position_seconds") if rows else 0) or 0)
+    from .stream_sessions import get_stream_sessions
+
+    get_stream_sessions().note_marker(seconds, description)
     hours, rest = divmod(seconds, 3600)
     return {"marker_time": f"{hours}:{rest // 60:02d}:{rest % 60:02d}"}
 
@@ -843,13 +846,15 @@ async def _stream_marker(config, context, kind, entry):
 async def _raid(config, context, kind, entry):
     user = await resolve_target_user(config, context, kind)
     try:
-        await helix_request("POST", f"{HELIX}/raids", {
-            "from_broadcaster_id": broadcaster_id(),
-            "to_broadcaster_id": user.get("id"),
-        })
+        await start_raid(str(user.get("id") or ""))
     except HelixError as exc:
         raise LookupFailure("error", f"Twitch said: {exc}", _target_basics(user)) from None
     return _target_basics(user)
+
+
+async def start_raid(user_id: str) -> None:
+    """Start Twitch's 90-second raid countdown. Raises HelixError when Twitch refuses."""
+    await helix_request("POST", f"{HELIX}/raids", {"from_broadcaster_id": broadcaster_id(), "to_broadcaster_id": user_id})
 
 
 async def _snooze_ad(config, context, kind, entry):
@@ -906,6 +911,8 @@ def game_lookup_variables(game: Any, query: str, goals: Sequence[Any] = ()) -> D
         return {"game_played": "no", "game_title": query, "game_progress": "0", "game_trophies": "", "game_earned": "0",
                 "game_total": "0", "game_completed": "no", "game_platform": "", "game_console": "",
                 "game_last_played": "", "game_playtime": "", "game_query": query, **game_goal_variables(None, [])}
+    from .game_tracker.models import PLATFORM_LABELS, platform_name
+
     psn = game.platform == "psn"
     if psn:
         earned = game.earned or {}
@@ -916,7 +923,7 @@ def game_lookup_variables(game: Any, query: str, goals: Sequence[Any] = ()) -> D
     else:
         trophies = "no achievements"
     hours = int(game.playtime_min or 0) / 60
-    playtime = "" if psn else (f"{hours:.0f} hour{'s' if round(hours) != 1 else ''}" if hours >= 1 else f"{game.playtime_min} minutes")
+    playtime = "" if game.platform != "steam" else (f"{hours:.0f} hour{'s' if round(hours) != 1 else ''}" if hours >= 1 else f"{game.playtime_min} minutes")
     return {
         "game_played": "yes",
         "game_title": game.display_title,
@@ -925,8 +932,8 @@ def game_lookup_variables(game: Any, query: str, goals: Sequence[Any] = ()) -> D
         "game_earned": str(game.earned_total),
         "game_total": str(game.defined_total),
         "game_completed": "yes" if game.is_complete else "no",
-        "game_platform": "PlayStation" if psn else "Steam",
-        "game_console": game.platform_label or ("PlayStation" if psn else "Steam"),
+        "game_platform": PLATFORM_LABELS.get(game.platform, game.platform),
+        "game_console": platform_name(game.platform, game.platform_label),
         "game_last_played": _ago(game.last_played),
         "game_playtime": playtime,
         "game_query": query,
@@ -1037,6 +1044,19 @@ def _run_coro_in_thread(coro, timeout: float):
     return future.result(timeout=timeout)
 
 
+def run_blocking(make_coro, timeout: float):
+    """Run ``make_coro()`` from sync code and return its result (raises what it raises).
+
+    On a thread with a running asyncio loop it runs on a helper thread; the caller still
+    waits, up to *timeout*.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(make_coro())
+    return _run_coro_in_thread(make_coro(), timeout)
+
+
 def run_lookup_blocking(
     lookup: Dict[str, Any],
     context: Optional[Dict[str, Any]] = None,
@@ -1056,14 +1076,7 @@ def run_lookup_blocking(
         return await asyncio.wait_for(run_lookup(lookup["id"], lookup, context, kind=kind), timeout)
 
     try:
-        try:
-            asyncio.get_running_loop()
-            on_loop = True
-        except RuntimeError:
-            on_loop = False
-        if on_loop:
-            return _run_coro_in_thread(_bounded(), timeout + 1)
-        return asyncio.run(_bounded())
+        return run_blocking(_bounded, timeout + 1)
     except Exception as exc:
         logger.warning("Lookup %s did not finish: %s", lookup.get("id"), exc)
         return _failure("error", "Twitch did not answer in time" if isinstance(

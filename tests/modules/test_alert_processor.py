@@ -931,3 +931,25 @@ def test_skipped_alert_reports_skipped(eng, monkeypatch):
     eng.web_engine_instance = FakeOverlay(on_emit=lambda data: aps.get_session().force_finish("skip"))
     ap.process_alert(_alert("SK"))
     assert seen[-1][0] == "alert_finished" and seen[-1][1]["skipped"] is True
+
+
+def test_simulated_alerts_are_tracked_dropped_and_not_announced(eng, monkeypatch):
+    from modules import connector_integration
+
+    told, seen = [], []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda _s, event, _d: told.append(event))
+    real, fake = _alert("real"), _alert("fake", is_simulation=True)
+    ap.enqueue_alert(real)
+    assert not ap.simulated_alerts()
+    ap.enqueue_alert(fake)
+    assert ap.simulated_alerts()
+    assert ap.drop_simulated_alerts() is False
+    assert ap.snapshot_alert_queue() == [real] and not ap.simulated_alerts()
+    monkeypatch.setattr(ap, "_process_alert", lambda a: seen.append((ap.simulated_alerts(), ap.drop_simulated_alerts())))
+    ap.process_alert(fake)
+    ap.process_alert(real)
+    assert seen == [(True, True), (False, False)] and not ap.simulated_alerts()
+    ap._emit_alert_connector("alert_started", fake)
+    assert told == []
+    ap._emit_alert_connector("alert_started", real)
+    assert told == ["alert_started"]

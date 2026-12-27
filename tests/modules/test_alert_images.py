@@ -168,5 +168,25 @@ def test_kick_avatar_is_looked_up_at_kick(monkeypatch):
     assert asked == ["Bob"]
 
 
+def test_viewer_pictures(monkeypatch):
+    from modules import kick_service
+
+    asked = []
+
+    def kick(name):
+        asked.append(name)
+        if name == "broken":
+            raise OSError("offline")
+        return "" if name == "plain" else CDN + name
+
+    monkeypatch.setattr(kick_service, "get_kick_service", lambda: SimpleNamespace(fetch_avatar=kick))
+    monkeypatch.setattr(twitch_avatars, "fetch_avatars", lambda names: {n: "" if n == "plain" else CDN + n for n in names})
+    assert ai.viewer_pictures("twitch", ["ann", "plain", "ann", 5, "", "x" * 101]) == {"ann": CDN + "ann"}
+    assert ai.viewer_pictures("kick", ["bob", "plain", "broken"]) == {"bob": CDN + "bob"}
+    assert ai.viewer_pictures("kick", ["bob", "plain"]) == {"bob": CDN + "bob"}
+    assert asked == ["bob", "plain", "broken"]  # known answers are not asked for again
+    assert ai.viewer_pictures("youtube", ["ann"]) == {} == ai.viewer_pictures("twitch", "ann")
+
+
 def test_not_a_dict():
     assert ai.attach(None) is None and ai.remembered("x") == "x"

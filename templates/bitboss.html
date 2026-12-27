@@ -450,6 +450,8 @@
 
         socket.on('instant_alert', function (alertData) {
             console.log('Received instant_alert:', alertData);
+            // Event simulator: Mycelian ignores saves and reloads this page when it is done.
+            if (alertData && alertData.simulated) { window.mycelianSimulating = true; }
             if (!isEnabled) {
                 console.log('BitBoss is disabled, skipping alert processing');
                 return;
@@ -1252,6 +1254,7 @@
 
         // Save boss state to database and localStorage
         function saveBossState() {
+            if (window.mycelianSimulating) { return; }
             var state = {
                 name: currentBoss.name,
                 avatar: currentBoss.avatar,

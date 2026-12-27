@@ -208,3 +208,18 @@ def test_bits_use_event_keeps_custom_power_up_title(saved):
     from modules import twitch as tw
 
     assert tw._bits_use_power_up_label(event.event) == "Hydrate"
+
+
+def test_missing_auth_scope_is_a_real_member():
+    from twitchAPI.helper import build_scope, fields_to_enum
+    from twitchAPI.type import AuthScope
+
+    scope = tp.ensure_auth_scope("CHANNEL_MANAGE_CLIPS", "channel:manage:clips")
+    assert scope is AuthScope("channel:manage:clips") is AuthScope.CHANNEL_MANAGE_CLIPS is AuthScope["CHANNEL_MANAGE_CLIPS"]
+    assert isinstance(scope, AuthScope) and (scope.name, scope.value) == ("CHANNEL_MANAGE_CLIPS", "channel:manage:clips")
+    assert list(AuthScope).count(scope) == 1 and len({scope, AuthScope.BITS_READ}) == 2
+    assert tp.ensure_auth_scope("OTHER_NAME", "channel:manage:clips") is scope and "OTHER_NAME" not in AuthScope.__members__
+    assert tp.ensure_auth_scope("X", "bits:read") is AuthScope.BITS_READ
+    # What the library does when it signs in and when it checks a token.
+    assert build_scope([scope]) == "channel:manage:clips"
+    assert fields_to_enum({"scopes": ["channel:manage:clips"]}, ["scopes"], AuthScope, None)["scopes"] == [scope]

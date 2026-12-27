@@ -942,6 +942,15 @@ SIMPLE_TRIGGER_TYPES = (
     "qa_question_shown",
     "minigame_started",
     "minigame_finished",
+    "bingo_started",
+    "bingo_square",
+    "bingo_won",
+    "speedrun_started",
+    "speedrun_split",
+    "speedrun_gold",
+    "speedrun_finished",
+    "speedrun_pb",
+    "speedrun_reset",
     "song_request_added",
     "song_request_skipped",
     "chatbot_poll_started",
@@ -1013,11 +1022,74 @@ class VariableChangedTrigger(BaseTrigger):
         return self.evaluate_conditions(event_data)
 
 
+def _number(value: Any, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@dataclass
+class ChatSpeedUpTrigger(BaseTrigger):
+    """Chat gets much faster than normal (modules/chat_pulse.py). Fires once per crossing."""
+
+    times_faster: float = 3.0
+    min_per_minute: int = 20
+
+    def __post_init__(self):
+        from .chat_pulse import MIN_RATE, MIN_RATIO
+
+        self.trigger_type = TriggerType.CHAT_SPEED_UP
+        self.times_faster = max(MIN_RATIO, _number(self.times_faster, 3.0))
+        self.min_per_minute = max(MIN_RATE, int(_number(self.min_per_minute, 20)))
+
+    def _reached(self, per_minute: Any, times: Any) -> bool:
+        return _number(per_minute, 0) >= self.min_per_minute and _number(times, 0) >= self.times_faster
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "chat_speed_up":
+            return False
+        if not self._reached(event_data.get("messages_per_minute"), event_data.get("times_faster")):
+            return False
+        if self._reached(event_data.get("previous_per_minute"), event_data.get("previous_times_faster")):
+            return False
+        return self.evaluate_conditions(event_data)
+
+
+@dataclass
+class ChatComboTrigger(BaseTrigger):
+    """Several different viewers send the same word, phrase or emote within a few seconds."""
+
+    viewers: int = 5
+    seconds: int = 15
+    text: str = ""  # only this word, phrase or emote; empty = anything
+
+    def __post_init__(self):
+        from .chat_pulse import COMBO_WINDOW_S, MIN_COMBO_VIEWERS
+
+        self.trigger_type = TriggerType.CHAT_COMBO
+        self.viewers = max(MIN_COMBO_VIEWERS, int(_number(self.viewers, 5)))
+        self.seconds = max(1, min(int(COMBO_WINDOW_S), int(_number(self.seconds, 15))))
+
+    def should_trigger(self, event_data: Dict[str, Any]) -> bool:
+        if event_data.get("event_type") != "chat_combo" or not _name_matches(self.text, event_data.get("text")):
+            return False
+        others = sum(1 for age in event_data.get("recent_ages") or () if _number(age, 1e9) <= self.seconds)
+        # Only the message that completes the combo counts, not each one after it.
+        own_age = event_data.get("own_age")
+        already_counted = own_age is not None and _number(own_age, 1e9) <= self.seconds
+        if already_counted or others + 1 != self.viewers:
+            return False
+        return self.evaluate_conditions(event_data)
+
+
 def trigger_class_events() -> Dict[str, str]:
     """Class name -> event type for the generated and filtered triggers above."""
     table = {cls.__name__: et for et, cls in SIMPLE_TRIGGERS.items()}
     table["TemplateOutputTrigger"] = "template_output"
     table["VariableChangedTrigger"] = "variable_changed"
+    table["ChatSpeedUpTrigger"] = "chat_speed_up"
+    table["ChatComboTrigger"] = "chat_combo"
     return table
 
 
@@ -1030,7 +1102,7 @@ def _platform_matches(wanted: str, event_data: Dict[str, Any]) -> bool:
 class GameUnlockTrigger(BaseTrigger):
     """A trophy or achievement is unlocked (Games Tracker)."""
 
-    platform: str = ""  # "" any, "psn" or "steam"
+    platform: str = ""  # "" any, "psn", "steam" or "retro"
     grade: str = ""  # "" any, bronze / silver / gold / platinum, or "achievement" (Steam)
 
     def __post_init__(self):
@@ -1111,7 +1183,7 @@ class GameMilestoneTrigger(BaseTrigger):
 
 @dataclass
 class _GameGoalTrigger(BaseTrigger):
-    platform: str = ""  # "" any, "psn" or "steam"
+    platform: str = ""  # "" any, "psn", "steam" or "retro"
     game: str = ""  # part of the game's name; "" any
     goal: str = ""  # part of the goal's name; "" any
     goal_kind: str = ""  # "" any, "manual", "auto" or a goal kind (complete / count / percent / unlock)
@@ -1223,6 +1295,15 @@ CONNECTOR_EVENT_TYPES = frozenset(
         "qa_question_shown",
         "minigame_started",
         "minigame_finished",
+        "bingo_started",
+        "bingo_square",
+        "bingo_won",
+        "speedrun_started",
+        "speedrun_split",
+        "speedrun_gold",
+        "speedrun_finished",
+        "speedrun_pb",
+        "speedrun_reset",
         "song_request_added",
         "song_request_skipped",
         "chatbot_poll_started",
@@ -1242,7 +1323,8 @@ CONNECTOR_EVENT_TYPES = frozenset(
         # Left out: template_output (some results, like counter changes, can come
         # many times a second), alert_started / alert_finished (every alert is
         # already its own event) and variable_changed (connectors cause it, so
-        # "Any event" connectors would answer their own changes).
+        # "Any event" connectors would answer their own changes). chat_speed_up and
+        # chat_combo repeat while chat is busy; only their own triggers can tell which counts.
     }
 )
 
@@ -1322,6 +1404,8 @@ def create_trigger(
         **{TriggerType(et): cls for et, cls in SIMPLE_TRIGGERS.items()},
         TriggerType.TEMPLATE_OUTPUT: TemplateOutputTrigger,
         TriggerType.VARIABLE_CHANGED: VariableChangedTrigger,
+        TriggerType.CHAT_SPEED_UP: ChatSpeedUpTrigger,
+        TriggerType.CHAT_COMBO: ChatComboTrigger,
         TriggerType.GAME_UNLOCK: GameUnlockTrigger,
         TriggerType.GAME_COMPLETED: GameCompletedTrigger,
         TriggerType.GAME_STARTED: GameStartedTrigger,

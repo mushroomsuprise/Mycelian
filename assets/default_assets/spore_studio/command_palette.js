@@ -19,10 +19,10 @@
     var RECENT_KEY = "mycelian-spore-cmdk-recent";
     var RECENT_MAX = 6;
     var PER_SECTION = 8;       /* with a query: the best few of each section */
-    var SECTION_ORDER = ["recent", "actions", "elements", "boxes", "blocks", "recipes", "settings", "templates", "scenes"];
+    var SECTION_ORDER = ["recent", "actions", "elements", "boxes", "blocks", "recipes", "guides", "settings", "templates", "scenes"];
     var SECTION_TITLES = {
         recent: "Recent", actions: "Actions", elements: "Elements on canvas", boxes: "Boxes in this scene", blocks: "Add a block",
-        recipes: "Rule recipes", settings: "Settings", templates: "Templates", scenes: "Scenes"
+        recipes: "Rule recipes", guides: "Guides: build it step by step", settings: "Settings", templates: "Templates", scenes: "Scenes"
     };
     /* Template settings fields worth finding by name: [section, label, words, field id or selector]. */
     var SHEET_FIELDS = [
@@ -668,6 +668,7 @@
             { icon: "refresh", keywords: "refresh restart" });
         act("tour", "Take the tour", function () { clickButton("ss-btn-tour"); },
             { icon: "compass", keywords: "walkthrough guide intro learn" });
+        askAction(act);
         act("help", "Open help", function () { if (S && S.openHelp) { S.openHelp(); } },
             { icon: "question", shortcut: "F1", keywords: "docs manual how" });
         act("scenes", "Switch to Scenes", function () {
@@ -894,6 +895,7 @@
             { icon: "layers", keywords: "templates editor mode leave scenes" });
         viaButton("reload", "ss-btn-reload", "Reload from disk", "refresh", { keywords: "refresh restart" });
         act("tour", "Take the tour", function () { clickButton("ss-btn-tour"); }, { icon: "compass", keywords: "walkthrough guide intro" });
+        askAction(act);
         act("help", "Open help", function () { if (S && S.openHelp) { S.openHelp(); } }, { icon: "question", shortcut: "F1", keywords: "docs manual" });
         viaButton("delete", "mc-btn-delete", "Delete scene", "trash", { danger: true, keywords: "remove container", reason: "Open a scene first" });
 
@@ -969,6 +971,30 @@
 
     /* ------------------------------------------------------------ filtering */
 
+    function askAction(act) {
+        if (!window.SporeGuideRunner) { return; }
+        act("ask", "How do I…?", function () { window.SporeGuideRunner.ask(); },
+            { icon: "question", keywords: "guide walkthrough learn show me help build step tutorial" });
+    }
+
+    /*
+     * Guides that answer what was typed ("how can i make a sub goal"). They are matched as a
+     * question, not word by word. When nothing else matches either (alone), a question still
+     * lists the closest ones.
+     */
+    function guideRows(q, alone) {
+        var runner = window.SporeGuideRunner;
+        if (!runner || !window.SporeGuides) { return []; }
+        var found = window.SporeGuides.match(q);
+        var asking = /^(how|why|what|where|can|help)\b|\?$/i.test(q);
+        if (found.empty || !(found.sure || (asking && alone))) { return []; }
+        return found.results.slice(0, 4).map(function (r, i) {
+            return { ranges: [], strong: true, score: (asking ? 500 : 4) - i, item: { id: "guide:" + r.guide.id, section: "guides",
+                label: r.guide.question, detail: found.sure ? r.guide.about : "Closest guide", icon: r.guide.icon, rememberAs: null,
+                run: function () { runner.ask({ id: r.guide.id, answers: r.answers }); } } };
+        });
+    }
+
     /* Sections in order; with a query the sections with the best match come first. */
     function arrange(items, query) {
         var q = String(query || "").trim();
@@ -998,6 +1024,7 @@
             var bonus = recentIds.indexOf(it.id) >= 0 ? 8 - recentIds.indexOf(it.id) : 0;
             scored.push({ item: it, ranges: m.ranges, strong: m.strong, score: m.score + bonus + (it.boost || 0) - (it.disabled ? 15 : 0) });
         });
+        scored = scored.concat(guideRows(q, !scored.length));
         scored.forEach(function (row) { (groups[row.item.section] = groups[row.item.section] || []).push(row); });
         var out = [];
         Object.keys(groups).forEach(function (s) {

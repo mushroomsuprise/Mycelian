@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from nicegui import context, ui
 
@@ -37,6 +37,8 @@ class PaletteItem:
     hint: str = ""
     # Lower sorts first among equal matches (tabs and actions before long lists).
     rank: int = 5
+    # Question words this item puts up with ("how do i make a …"); they never match on their own.
+    filler: FrozenSet[str] = frozenset()
     _haystack: str = field(default="", repr=False)
 
     def haystack(self) -> str:
@@ -126,7 +128,87 @@ def _action_items() -> List[PaletteItem]:
                                  keywords="first run getting started onboarding connect", rank=2))
     except Exception:
         pass
+
+    def go_live() -> None:
+        from .uiwindows.golive import open_golive
+
+        open_golive()
+
+    def soundboard() -> None:
+        from .uiwindows.soundboard_ui import open_soundboard
+
+        open_soundboard()
+
+    def stream_bingo() -> None:
+        from .uiwindows.bingo_ui import open_bingo
+
+        open_bingo()
+
+    def raid_finder() -> None:
+        from .uiwindows.raid_finder_ui import open_raid_finder
+
+        open_raid_finder()
+
+    def simulator() -> None:
+        from .uiwindows.event_simulator_ui import open_simulator
+
+        open_simulator()
+
+    def packs(view: str = "gallery") -> None:
+        from .uiwindows.packs_ui import open_packs
+
+        open_packs(view)
+
+    def last_report() -> None:
+        from . import stream_sessions
+        from .notification_engine import notify
+        from .uiwindows.stream_report_ui import open_report
+
+        streams = stream_sessions.history()
+        if streams:
+            open_report(streams[0]["id"])
+        else:
+            notify("It shows up after your next stream.", type="info", source="statistics", title="No stream report yet")
+
+    items += [
+        PaletteItem("Find a channel to raid", "Action", "groups_2", raid_finder,
+                    keywords="raid finder followed live twitch end stream", rank=2),
+        PaletteItem("Simulate stream events", "Action", "science", simulator,
+                    keywords="event simulator test alerts overlays fake raid gift bomb hype train script", rank=2),
+        PaletteItem("Template packs", "Action", "widgets", packs,
+                    keywords="overlay packs gallery browse community download themes templates install speedrun subathon neon forest starting "
+                             "soon screens import", rank=2),
+        PaletteItem("Share my overlays as a pack", "Action", "ios_share", lambda: packs("share"),
+                    keywords="export gallery submit publish mycelian", rank=3),
+        PaletteItem("Open the last stream report", "Action", "insights", last_report,
+                    keywords="recap summary statistics clips markers regulars", rank=3),
+        PaletteItem("Go-live checklist", "Action", "rocket_launch", go_live,
+                    keywords="start stream ready check before mic title", rank=2),
+        PaletteItem("Manage stream profiles and title presets", "Action", "switch_account",
+                    lambda: _nav().navigate_to_settings_subtab("Stream Profiles"),
+                    keywords="stream presets title category game tags twitch turn on off", rank=3),
+        PaletteItem("Open the soundboard", "Action", "graphic_eq", soundboard,
+                    keywords="sounds pads effects sfx play", rank=2),
+        PaletteItem("Open stream bingo", "Action", "grid_on", stream_bingo,
+                    keywords="bingo board squares card round game chat winner", rank=2),
+    ]
     return items
+
+
+def _user_action_items() -> List[PaletteItem]:
+    """Stream presets and other actions made from things the user saved."""
+    from . import quick_actions
+    from .notification_engine import notify
+
+    def runner(action: "quick_actions.QuickAction") -> Callable[[], None]:
+        def done(ok: bool, message: str) -> None:
+            notify("" if ok else message, type="success" if ok else "error", source="app",
+                   title=message if ok else f"“{action.label}” didn't work")
+
+        return lambda: quick_actions.run_in_background(action.id, on_done=done)
+
+    return [PaletteItem(a.label, a.group, a.icon, runner(a), keywords="apply play run", rank=3)
+            for a in quick_actions.user_actions()]
 
 
 def _chatbot_items() -> List[PaletteItem]:
@@ -250,6 +332,26 @@ def _template_items() -> List[PaletteItem]:
     ]
 
 
+def _guide_items() -> List[PaletteItem]:
+    """Spore Studio's "How do I…?" guides: picking one starts it in the editor."""
+    from .spore_studio.guide_index import FILLER, GUIDES
+
+    def start(guide_id: str) -> Callable[[], None]:
+        def run() -> None:
+            from .uiwindows.spore_studio.editor_view import open_guide
+
+            _nav().navigate_to_main_tab("Spore Studio")
+            open_guide(guide_id)
+
+        return run
+
+    return [
+        PaletteItem(g.question, "Guide", "explore", start(g.id), keywords=g.keywords,
+                    hint="Spore Studio walks you through it", rank=5, filler=FILLER)
+        for g in GUIDES
+    ]
+
+
 def _help_items() -> List[PaletteItem]:
     from .help_system.help_manager import get_help_manager
 
@@ -269,7 +371,8 @@ def _help_items() -> List[PaletteItem]:
 
 
 _SOURCES: List[Callable[[], List[PaletteItem]]] = [
-    _tab_items, _action_items, _chatbot_items, _connector_items, _template_items, _help_items,
+    _tab_items, _action_items, _user_action_items, _chatbot_items, _connector_items, _template_items,
+    _guide_items, _help_items,
 ]
 
 
@@ -288,7 +391,7 @@ def build_index() -> List[PaletteItem]:
 
 def score(item: PaletteItem, query: str) -> Optional[float]:
     """Lower is better; None when ``item`` does not match. Every word must appear."""
-    words = query.lower().split()
+    words = [w for w in (word.rstrip("?,.") for word in query.lower().split()) if w]
     if not words:
         # Nothing typed: just the main tabs and quick actions, not every sub-tab,
         # command and help page.
@@ -296,6 +399,10 @@ def score(item: PaletteItem, query: str) -> Optional[float]:
     hay = item.haystack()
     title = item.title.lower()
     total = float(item.rank)
+    if item.filler:
+        words = [w for w in words if w not in item.filler]
+        if not words:
+            return None
     for word in words:
         if word not in hay:
             return None

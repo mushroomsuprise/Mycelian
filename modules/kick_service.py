@@ -31,6 +31,7 @@ import secrets
 import threading
 import time
 from dataclasses import asdict, dataclass, fields
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
@@ -308,7 +309,24 @@ class KickService:
             s.channel_id = str(data.get("id") or s.channel_id or "")
             s.broadcaster_user_id = str(data.get("user_id") or s.broadcaster_user_id or "")
         self._persist()
+        self._note_running_stream(data.get("livestream"))
         return bool(s.chatroom_id)
+
+    def _note_running_stream(self, stream: Any) -> None:
+        """Kick only tells the moment a stream starts, so one that already runs is found here."""
+        if not isinstance(stream, dict) or not stream.get("is_live"):
+            return
+        self.live = True
+        started = 0.0
+        text = str(stream.get("start_time") or stream.get("created_at") or "").strip().replace(" ", "T").replace("Z", "+00:00")
+        try:
+            when = datetime.fromisoformat(text)
+            started = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
+        except ValueError:
+            pass
+        from .stream_sessions import get_stream_sessions
+
+        get_stream_sessions().platform_live(PLATFORM, started)
 
     def pusher_key(self) -> Tuple[str, str]:
         """The realtime key kick.com uses now (falls back to the last known one)."""

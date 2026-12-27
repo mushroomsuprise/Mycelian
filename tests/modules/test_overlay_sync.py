@@ -324,3 +324,18 @@ def test_tick_survives_a_failing_check(engine, monkeypatch):
     keeper.tick(1.0)
     keeper.tick(2.0)
     assert ran == ["helper", "files", "helper"]
+
+
+# --- reload after a simulation
+
+
+def test_reload_overlay_pages_leaves_previews_and_old_pages_alone(engine):
+    hello(engine, "a", "alerts")
+    hello(engine, "p", "chat", embed=True)
+    hello(engine, "old", "chat", html="", config="")
+    engine.emitted.clear()
+    pages = engine.open_overlay_pages()
+    assert {sid: p["reloads"] for sid, p in pages.items()} == {"a": True, "p": False, "old": False}
+    assert pages["p"] == {"route": "chat", "embed": True, "reloads": False}
+    engine.reload_overlay_pages("simulation-1")
+    assert engine.emitted == [("overlay_reload", {"rev": "simulation-1"}, "a")]

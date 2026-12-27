@@ -306,6 +306,32 @@ def _fetch_avatar(platform: str, name: str) -> None:
     twitch_avatars.fetch_avatar(name)
 
 
+def viewer_pictures(platform: str, names: Any) -> Dict[str, str]:
+    """{name: link} for viewers in chat; names without a picture are left out.
+
+    Waits for lookups, so never call it on the server thread. YouTube messages bring their own.
+    """
+    if platform not in ("twitch", "kick") or not isinstance(names, (list, tuple)):
+        return {}
+    wanted = list(dict.fromkeys(n for n in names if isinstance(n, str) and 0 < len(n) <= 100))[:100]
+    if platform == "twitch":
+        from . import twitch_avatars
+
+        return {name: url for name, url in twitch_avatars.fetch_avatars(wanted).items() if url}
+    found = {}
+    for name in wanted:
+        url = _avatar(platform, name)
+        if url is None:
+            try:
+                _fetch_avatar(platform, name)
+            except Exception as exc:
+                logger.debug("No picture for a chatter: %s", exc)
+            url = _avatar(platform, name)
+        if url:
+            found[name] = url
+    return found
+
+
 def _resolve(alert: Dict[str, Any], avatar_name: str) -> Tuple[Dict[str, str], List[Callable[[], None]]]:
     """(pictures known now, lookups that could add more)."""
     kind = _TYPES.get(str(alert.get("alert_type") or alert.get("type") or "").lower())

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Dict, Any, Optional, Tuple
 
 from nicegui import run, ui
@@ -9,7 +10,7 @@ from ...notification_engine import nav_actions_settings, notify, notify_progress
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
 
-from ... import dataobjects
+from ... import audio_ducking, dataobjects
 from ...dataobjects import state_manager
 from ...api_credentials_manager import api_credentials_manager
 from ...spotify import SPOTIFY_OAUTH_REDIRECT_URI
@@ -27,6 +28,7 @@ from .integration_ui import (
     row,
     section,
     set_connect_style,
+    switch_row,
 )
 
 _MARKETS = {
@@ -296,6 +298,21 @@ class SpotifyTab:
                         "market_country", self._str_from_value_event(e)
                     )
                 )
+                self.ui_elements["ducking_enabled"] = switch_row(
+                    "Lower music during alerts",
+                    "Spotify gets quieter while an alert plays, then goes back. Needs Spotify Premium",
+                    self._ducking.enabled,
+                    lambda on: self._set_ducking(enabled=on),
+                )
+                _r, ctrl = row("Music volume during alerts", "Percent of the volume the music has at the time")
+                with ctrl:
+                    self.ui_elements["ducking_level"] = (
+                        ui.number(value=self._ducking.level, min=audio_ducking.MIN_LEVEL,
+                                  max=audio_ducking.MAX_LEVEL, step=5, suffix="%", format="%g")
+                        .props("outlined dense")
+                        .style("width:110px")
+                    )
+                self.ui_elements["ducking_level"].on_value_change(lambda e: self._set_ducking(level=e.value))
         with page.wide():
             with section("speed", "API use"):
                 self._usage = UsageRow(["Spotify"], page=page)
@@ -310,7 +327,16 @@ class SpotifyTab:
         self._creds = dict(api_credentials_manager.get_spotify_credentials())
         self._saved_creds = dict(self._creds)
         self._changed_fields = set()
+        self._ducking = replace(audio_ducking.get_audio_ducker().load())
         self.dirty = False
+
+    def _set_ducking(self, **changes: Any) -> None:
+        if changes.get("level", 0) is None:
+            return  # the field is empty while typing
+        updated = replace(self._ducking, **changes)
+        if updated != self._ducking:
+            self._ducking = updated
+            self.dirty = True
 
     def has_unsaved_changes(self) -> bool:
         """Fields and credentials use the dirty flag. The page's Save calls save() directly,
@@ -350,6 +376,11 @@ class SpotifyTab:
         self._persist_credentials_to_state()
         for field in sorted(self._changed_fields):
             state_manager.update_spotify_field(field, getattr(self.buffer, field))
+        ducker = audio_ducking.get_audio_ducker()
+        if self._ducking != ducker.load() and not ducker.save_settings(self._ducking):
+            notify("", type="error", source="spotify", title="Couldn't save the music volume settings",
+                   hint="Your changes are still here. Try Save again.")
+            return
         if state_manager.save_changes():
             notify("", type="success", source="spotify", title="Spotify settings saved")
             self._changed_fields = set()
@@ -370,6 +401,9 @@ class SpotifyTab:
                 element.value = self._creds.get(key, "")
             elif hasattr(self.buffer, key) and hasattr(element, "value"):
                 element.value = getattr(self.buffer, key)
+        for key, value in (("ducking_enabled", self._ducking.enabled), ("ducking_level", self._ducking.level)):
+            if key in self.ui_elements:
+                self.ui_elements[key].value = value
         self.dirty = False
         self._refresh_saved_tag()
 

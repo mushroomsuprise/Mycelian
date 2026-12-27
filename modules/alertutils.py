@@ -2775,6 +2775,7 @@ class AlertObj:
     skip_alert: bool = False
     is_replay: bool = False
     is_test: bool = False
+    is_simulation: bool = False  # from the event simulator: rules apply, connectors don't hear about it
     # True: main alerts overlay only holds queue timing; dedicated browser sources show visuals
     hold_queue_only: bool = False
     # Template overlay (its route, e.g. "boo game") that shows this alert instead of the main

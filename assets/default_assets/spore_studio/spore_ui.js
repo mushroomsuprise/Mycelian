@@ -94,6 +94,10 @@
         camframe: '<rect x="3" y="5" width="18" height="14" rx="3"/><rect x="6.5" y="8.5" width="11" height="7" rx="1.5"/>',
         plinko: '<circle cx="12" cy="5" r="1.2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><circle cx="6" cy="15" r="1.2"/><circle cx="12" cy="15" r="1.2"/><circle cx="18" cy="15" r="1.2"/><path d="M3 20h18M7 20v-2M12 20v-2M17 20v-2"/>',
         film_play: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
+        calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/>',
+        bingo: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/><circle cx="12" cy="12" r="1.4"/><circle cx="6" cy="6" r="1.4"/>',
+        splits: '<path d="M3 5h9M3 10h9M3 15h9"/><path d="M17 5h4M17 10h4M17 15h4"/><path d="M3 20h18"/>',
+        mushroom: '<path d="M3 12a9 8 0 0 1 18 0c0 1.5-18 1.5-18 0Z"/><path d="M9 13c0 3-1 5-.6 6.6.2 1.8 7 1.8 7.2 0C16 18 15 16 15 13"/><circle cx="9" cy="8.5" r="1.1"/><circle cx="14.5" cy="7.5" r="1.3"/>',
         gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
         dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
         chevron_left: '<path d="m15 6-6 6 6 6"/>',
@@ -111,7 +115,8 @@
         emote_rain: "smile", subathon_timer: "hourglass", train_meter: "train", leaderboard: "trophy",
         credits: "scroll", shoutout_card: "megaphone", instant_replay: "film", song_queue: "music", qa_card: "question", qa_queue: "question", trivia: "question",
         marble_race: "dice", bar_race: "flag", plinko: "plinko", live_chart: "chart", cam_frame: "camframe", viewer_queue: "list", ad_countdown: "timer",
-        archipelago_feed: "globe", hype_cup: "cup"
+        archipelago_feed: "globe", hype_cup: "cup",
+        emote_combo: "smile", stream_schedule: "calendar", clip_player: "film_play", bingo_card: "bingo", splits: "splits", chat_avatars: "mushroom"
     };
 
     function icon(name, extraClass) {

@@ -11,7 +11,8 @@ Every game follows the same shape: an optional join phase, the game itself, then
   their marble. The race is decided here (each marble gets checkpoint times) and overlays
   animate it on a track drawn from ``track_seed``.
 * **Bits race**: bars fill from bits, channel points, subs and donations for a set time,
-  per team (viewers pick with ``!team <name>``) or per viewer.
+  per team (viewers pick with ``!team <name>``) or per viewer. As a **tug of war** two teams
+  share one rope: ``!pull`` tugs it too, and a big enough lead ends the game early.
 * **Plinko**: viewers ``!drop`` balls down a board of pegs into point slots (a few each, with a
   cooldown); bits and channel points drop bonus balls. Each ball's path is decided here, so every
   overlay shows the same bounces, and points count once the ball lands.
@@ -61,6 +62,9 @@ _PLINKO_LADDER = (1, 2, 5, 10, 25, 50, 100)
 LETTERS = "ABCD"
 CHECKPOINTS = 8
 RESULTS_SECONDS = 15.0
+# A team called "Blue" is drawn blue.
+COLOR_NAMES = {"red": "#f43f5e", "orange": "#f97316", "yellow": "#eab308", "green": "#22c55e", "blue": "#3b82f6",
+               "purple": "#a855f7", "pink": "#ec4899", "white": "#e2e8f0", "black": "#334155"}
 COLORS = ("#f43f5e", "#22c55e", "#3b82f6", "#eab308", "#a855f7", "#f97316", "#14b8a6", "#ec4899",
           "#84cc16", "#06b6d4", "#ef4444", "#8b5cf6")
 
@@ -106,7 +110,7 @@ class MarbleSettings:
 
 @dataclass
 class BarRaceSettings:
-    mode: str = "teams"          # teams | viewers
+    mode: str = "teams"          # teams | viewers | tug
     teams: List[str] = field(default_factory=lambda: ["Red", "Blue"])
     team_command: str = "team"
     duration_seconds: int = 180
@@ -115,6 +119,11 @@ class BarRaceSettings:
     sub_weight: float = 500.0     # per sub (gifts count each)
     donation_weight: float = 100.0  # per currency unit
     top_n: int = 5
+    # Tug of war
+    pull_command: str = "pull"
+    pull_value: float = 10.0      # what one !pull adds
+    pull_cooldown_seconds: int = 3  # per viewer
+    win_lead: float = 2000.0      # a lead this big wins at once (0 = only the clock decides)
 
 
 @dataclass
@@ -185,7 +194,7 @@ def settings_from_dict(raw: Any) -> GameSettings:
         s.plinko.rows = max(PLINKO_ROWS[0], min(PLINKO_ROWS[1], int(s.plinko.rows or 10)))
     except (TypeError, ValueError):
         s.plinko.rows = 10
-    if s.bar_race.mode not in ("teams", "viewers"):
+    if s.bar_race.mode not in ("teams", "viewers", "tug"):
         s.bar_race.mode = "teams"
     teams = [str(t).strip() for t in (s.bar_race.teams or []) if str(t).strip()][:6]
     s.bar_race.teams = teams if len(teams) >= 2 else ["Red", "Blue"]
@@ -337,6 +346,15 @@ class MiniGames:
 
     # -- state -----------------------------------------------------------------
 
+    def _by_team(self) -> bool:
+        return self.settings.bar_race.mode in ("teams", "tug")
+
+    def _tug(self) -> bool:
+        return self.kind == "bar_race" and self.settings.bar_race.mode == "tug"
+
+    def _label(self) -> str:
+        return "Tug of war" if self._tug() else GAME_LABELS.get(self.kind, "")
+
     def _reset(self) -> None:
         self.kind = ""
         self.phase = IDLE
@@ -411,7 +429,7 @@ class MiniGames:
         with self._lock:
             self.load()
             if self.active and self.phase != RESULTS:
-                return False, f"{GAME_LABELS[self.kind]} is still running. Stop it first."
+                return False, f"{self._label()} is still running. Stop it first."
             self._reset()
             self.kind, self.started_at = kind, now
             s = self.settings
@@ -440,16 +458,23 @@ class MiniGames:
             else:
                 br = s.bar_race
                 self.phase, self.ends_at = RUNNING, now + max(10, int(br.duration_seconds or 180))
-                if br.mode == "teams":
-                    self.teams = {t.lower(): {"name": t, "color": COLORS[i % len(COLORS)], "value": 0.0, "members": 0}
-                                  for i, t in enumerate(br.teams)}
-                    names = " or ".join(br.teams)
-                    say = (f"Bits race! Pick a team with !{_clean_command(br.team_command, 'team')} {names}, "
-                           "then cheer, redeem and sub to push your bar.")
+                if self._by_team():
+                    names_used = br.teams[:2] if br.mode == "tug" else br.teams
+                    self.teams = {t.lower(): {"name": t, "color": COLOR_NAMES.get(t.lower(), COLORS[i % len(COLORS)]), "value": 0.0, "members": 0}
+                                  for i, t in enumerate(names_used)}
+                    names = " or ".join(names_used)
+                    if br.mode == "tug":
+                        pull = _clean_command(br.pull_command, "pull")
+                        say = (f"Tug of war! Type !{pull} {names} to join a team, then keep typing !{pull}. "
+                               "Cheer, redeem and sub to pull harder.")
+                    else:
+                        say = (f"Bits race! Pick a team with !{_clean_command(br.team_command, 'team')} {names}, "
+                               "then cheer, redeem and sub to push your bar.")
                 else:
                     say = "Bits race! Every bit, channel point and sub pushes your bar. Top of the board wins."
+            label = self._label()
         self._changed()
-        _emit_connector("minigame_started", {"game": kind, "game_name": GAME_LABELS.get(kind, kind)})
+        _emit_connector("minigame_started", {"game": kind, "game_name": label})
         self._say(say)
         if kind == "trivia" and self.settings.trivia.post_in_chat:
             self._say(self._question_chat_text())
@@ -505,6 +530,8 @@ class MiniGames:
         banner = ""
         changed = False
         with self._lock:
+            if self._tug() and self.phase == RUNNING and self._tug_won():
+                self.ends_at = now
             if self.phase != IDLE and now >= self.ends_at:
                 changed = True
                 if self.phase == QUESTION:
@@ -653,8 +680,7 @@ class MiniGames:
     def _contribute(self, key: str, name: str, value: float) -> None:
         if value <= 0:
             return
-        br = self.settings.bar_race
-        if br.mode == "teams":
+        if self._by_team():
             player = self.players.get(key)
             if player is None or player.get("team") not in self.teams:
                 smallest = min(self.teams, key=lambda t: (self.teams[t]["members"], self.teams[t]["value"]))
@@ -670,12 +696,29 @@ class MiniGames:
 
     def _bars(self) -> List[Dict[str, Any]]:
         br = self.settings.bar_race
-        if br.mode == "teams":
+        if self._by_team():
             return [{"name": t["name"], "color": t["color"], "value": round(t["value"], 2), "members": t["members"]}
                     for t in self.teams.values()]
         ranked = sorted(self.players.values(), key=lambda p: -p.get("value", 0))[: max(1, int(br.top_n or 5))]
         return [{"name": p["name"], "color": p.get("color", COLORS[0]), "value": round(p.get("value", 0), 2)}
                 for p in ranked]
+
+    def _pull(self, key: str, name: str, team: str, now: float) -> None:
+        """One ``!pull``, with an optional team name. Without a team the smaller one gets the viewer."""
+        if team:
+            self._team_pick(key, name, team)
+        br = self.settings.bar_race
+        player = self.players.get(key) or {}
+        if now - player.get("pulled_at", -1e9) < max(0, float(br.pull_cooldown_seconds or 0)):
+            return
+        self._contribute(key, name, float(br.pull_value or 0))
+        if key in self.players:
+            self.players[key]["pulled_at"] = now
+
+    def _tug_won(self) -> bool:
+        lead = float(self.settings.bar_race.win_lead or 0)
+        values = [t["value"] for t in self.teams.values()]
+        return lead > 0 and len(values) == 2 and abs(values[0] - values[1]) >= lead
 
     def _bar_winners(self) -> List[str]:
         bars = [b for b in self._bars() if b["value"] > 0]
@@ -741,7 +784,7 @@ class MiniGames:
     # -- results -------------------------------------------------------------------
 
     def _finish(self, now: float, winners: List[str]) -> str:
-        label = GAME_LABELS.get(self.kind, "Game")
+        label = self._label() or "Game"
         self.winners = winners
         self.phase, self.ends_at = RESULTS, now + RESULTS_SECONDS
         if not winners:
@@ -751,7 +794,9 @@ class MiniGames:
         elif self.kind == "plinko":
             top = max((pl.get("score", 0) for pl in self.players.values()), default=0)
             self.message = f"{' and '.join(winners)} {'wins' if len(winners) == 1 else 'win'} Plinko with {top} points!"
-        elif self.kind == "bar_race" and self.settings.bar_race.mode == "teams":
+        elif self._tug():
+            self.message = f"Team {winners[0]} wins the tug of war!" if len(winners) == 1 else "The tug of war is a draw!"
+        elif self.kind == "bar_race" and self._by_team():
             self.message = f"Team {' and '.join(winners)} wins the bits race!"
         else:
             self.message = f"{' and '.join(winners)} {'wins' if len(winners) == 1 else 'win'} {label.lower()}!"
@@ -794,7 +839,11 @@ class MiniGames:
                     and cmd == _clean_command(self.settings.plinko.drop_command, "drop"):
                 self._drop(key, name, self._clock())
                 return None
-            if self.phase == RUNNING and self.settings.bar_race.mode == "teams" and len(parts) > 1 \
+            if self._tug() and self.phase == RUNNING \
+                    and cmd == _clean_command(self.settings.bar_race.pull_command, "pull"):
+                self._pull(key, name, parts[1] if len(parts) > 1 else "", self._clock())
+                return None
+            if self.phase == RUNNING and self._by_team() and len(parts) > 1 \
                     and cmd == _clean_command(self.settings.bar_race.team_command, "team"):
                 self._team_pick(key, name, parts[1])
         return None
@@ -856,7 +905,7 @@ class MiniGames:
         with self._lock:
             now = self._clock()
             state: Dict[str, Any] = {
-                "kind": self.kind, "phase": self.phase, "title": GAME_LABELS.get(self.kind, ""),
+                "kind": self.kind, "phase": self.phase, "title": self._label(),
                 "server_now": now, "ends_at": self.ends_at,
                 "remaining": max(0.0, round(self.ends_at - now, 2)) if self.active else 0,
                 "winners": list(self.winners), "message": self.message,
@@ -898,6 +947,10 @@ class MiniGames:
                 bars = self._bars()
                 state["bar"] = {"mode": self.settings.bar_race.mode, "bars": bars,
                                 "max": max([b["value"] for b in bars] + [0])}
+                if self._tug():
+                    br = self.settings.bar_race
+                    state["bar"].update(command="!" + _clean_command(br.pull_command, "pull"),
+                                        win_lead=float(br.win_lead or 0))
             return state
 
 

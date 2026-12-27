@@ -337,3 +337,34 @@ def test_full_flag_only_for_explicit_syncs(tmp_path, monkeypatch):
     service._sync(PSN, service.settings)
     service._sync(PSN, service.settings, full=True)
     assert seen == [False, True]
+
+
+def test_a_switched_off_platform_sleeps(db):
+    """Its next check is never due, or the worker would wake several times a second."""
+    service = svc.GameTrackerService(db, psn_client_fn=lambda: None, steam_client_fn=lambda: None, start_delay=0)
+    asked = []
+
+    class Adapter:
+        def poll_wait(self):
+            asked.append(1)
+            return 0.0
+
+    service._platforms["retro"], service._queues["retro"] = Adapter(), svc.queue.Queue()
+    service._settings = TrackerSettings()
+    looks = []
+
+    class Off:
+        def platform_enabled(self, platform):
+            looks.append(platform)
+            return False
+
+    service_type = type("Quiet", (type(service),), {"settings": property(lambda self: Off())})
+    service.__class__ = service_type
+    worker = threading.Thread(target=service._run, args=("retro",), daemon=True)
+    worker.start()
+    assert wait_for(lambda: len(looks) >= 2)
+    time.sleep(0.6)
+    service._stop.set()
+    service._queues["retro"].put(("stop", None))
+    worker.join(2)
+    assert not asked and len(looks) <= 4

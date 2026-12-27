@@ -83,9 +83,10 @@ def test_disabled_event_never_triggers():
 
 
 SUMMARY = {
-    "games": 650, "psn_games": 412, "steam_games": 238, "platinums": 23, "perfect": 11, "completed": 34,
+    "games": 650, "psn_games": 412, "steam_games": 238, "platinums": 23, "perfect": 18, "completed": 34,
     "trophies": 4812, "trophies_by_grade": {"bronze": 3537, "silver": 940, "gold": 312, "platinum": 23},
-    "achievements": 2904, "avg_completion": 46,
+    "achievements": 4084, "avg_completion": 46, "steam_perfect": 11, "steam_achievements": 2904,
+    "retro_games": 64, "retro_perfect": 7, "retro_achievements": 1180,
     "current": {"title": "Elden Ring", "platform_label": "PS5", "progress": 78, "earned": 33, "total": 42},
 }
 
@@ -102,7 +103,8 @@ def fake_service(monkeypatch):
 @pytest.mark.parametrize("key,expected", [
     ("total", "650"), ("completed", "34"), ("avg_completion", "46"), ("psn.games", "412"), ("psn.platinums", "23"),
     ("psn.trophies", "4812"), ("psn.gold", "312"), ("steam.games", "238"), ("steam.perfect", "11"),
-    ("steam.achievements", "2904"), ("current.title", "Elden Ring"), ("current.platform", "PS5"),
+    ("steam.achievements", "2904"), ("retro.games", "64"), ("retro.perfect", "7"), ("retro.achievements", "1180"),
+    ("current.title", "Elden Ring"), ("current.platform", "PS5"),
     ("current.progress", "78"), ("current.earned", "33"), ("current.total", "42"),
 ])
 def test_games_values(fake_service, key, expected):

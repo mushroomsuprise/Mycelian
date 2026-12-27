@@ -54,6 +54,7 @@ logger = logging.getLogger(__name__)
 
 SECTIONS: Tuple[Tuple[str, str, str], ...] = (
     ("overview", "Overview", "insights"),
+    ("streams", "Streams", "live_tv"),
     ("leaders", "Leaderboards", "leaderboard"),
     ("lifetime", "Lifetime", "all_inclusive"),
     ("lookup", "Viewer lookup", "person_search"),
@@ -483,6 +484,7 @@ class StatisticsTab:
             with self.body:
                 {
                     "overview": self._build_overview,
+                    "streams": self._build_streams,
                     "leaders": self._build_leaders,
                     "lifetime": self._build_lifetime,
                     "lookup": self._build_lookup,
@@ -1107,6 +1109,14 @@ class StatisticsTab:
         self.heatmap_scope = scope
         self._update_heatmap(self._heatmap_grid(self._range()))
 
+    def _build_streams(self) -> None:
+        from ..stream_report_ui import StreamsSection
+        from .integration_ui import inject_integration_styles
+
+        inject_integration_styles()
+        self.streams = StreamsSection(self._open_viewer)
+        self.streams.build()
+
     # ======================================================================
     # Leaderboards
     # ======================================================================
@@ -1320,12 +1330,12 @@ class StatisticsTab:
                     ui.label("Biggest winners").classes("mst-section-title mt-3 mb-1")
                     self._ranked_list(winners, "points won")
 
-            with self._lifetime_card("Games Tracker", "emoji_events", "PlayStation and Steam progress since each account's first import"):
+            with self._lifetime_card("Games Tracker", "emoji_events", "PlayStation, Steam and RetroAchievements progress since each account's first import"):
                 self._kv_grid(values, (
                     ("games.trophies", "Trophies earned"), ("games.platinum", "Platinum trophies"),
                     ("games.gold", "Gold"), ("games.silver", "Silver"), ("games.bronze", "Bronze"),
-                    ("games.achievements", "Steam achievements"), ("games.platinums", "Lists completed (PSN)"),
-                    ("games.perfect", "Perfect games (Steam)"), ("games.started", "New games started"),
+                    ("games.achievements", "Achievements"), ("games.platinums", "Lists completed (PSN)"),
+                    ("games.perfect", "Perfect games"), ("games.started", "New games started"),
                     ("games.milestones", "Progress milestones"),
                 ))
 

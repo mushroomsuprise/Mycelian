@@ -986,6 +986,70 @@
      ]
     }
    ],
+   "clip_player": [
+    {
+     "default_enabled": true,
+     "description": "A clip started playing.",
+     "event": "clip_started",
+     "id": "started",
+     "label": "clip started",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "title",
+       "label": "Clip title",
+       "type": "string"
+      },
+      {
+       "key": "creator",
+       "label": "Clipped by",
+       "type": "string"
+      },
+      {
+       "key": "url",
+       "label": "Clip link",
+       "type": "string"
+      }
+     ]
+    },
+    {
+     "default_enabled": true,
+     "description": "The last clip ended (each round, when the clips start over).",
+     "event": "clips_finished",
+     "id": "finished",
+     "label": "finished",
+     "match_key": "elementId",
+     "only_when": "",
+     "payload": [
+      {
+       "key": "template",
+       "label": "Template name",
+       "type": "string"
+      },
+      {
+       "key": "elementId",
+       "label": "Block",
+       "type": "string"
+      },
+      {
+       "key": "count",
+       "label": "Clips in this round",
+       "type": "number"
+      }
+     ]
+    }
+   ],
    "counter": [
     {
      "default_enabled": true,
@@ -2154,6 +2218,64 @@
      "text": ""
     }
    },
+   "bingo_card": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "bingo_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "Show the bingo board",
+    "source": {
+     "events": [
+      "bingo_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
    "cam_frame": {
     "actions": [
      {
@@ -2181,6 +2303,124 @@
     },
     "id": "feed1",
     "label": "Pulse on every alert",
+    "source": {
+     "events": [
+      "instant_alert",
+      "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
+   "chat_avatars": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "avatars_jump",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
+    "source": {
+     "events": [
+      "instant_alert",
+      "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
+   "clip_player": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "clips_play",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
     "source": {
      "events": [
       "instant_alert",
@@ -2656,6 +2896,64 @@
      "events": [
       "instant_alert",
       "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
+   "emote_combo": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "combo_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "Show chat combos",
+    "source": {
+     "events": [
+      "chat_combo"
      ],
      "kind": "event",
      "refresh_ms": 0,
@@ -3913,6 +4211,64 @@
      "text": ""
     }
    },
+   "splits": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "splits_show",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "Show the run",
+    "source": {
+     "events": [
+      "livesplit_update"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
    "stat_card": {
     "actions": [
      {
@@ -3940,6 +4296,65 @@
     },
     "id": "feed1",
     "label": "Show the statistic",
+    "source": {
+     "events": [
+      "instant_alert",
+      "next_alert"
+     ],
+     "kind": "event",
+     "refresh_ms": 0,
+     "refresh_on": [],
+     "template_output": {
+      "event": "",
+      "match": {},
+      "template": ""
+     },
+     "value": {
+      "kind": "data_source",
+      "source": ""
+     }
+    },
+    "timing": {
+     "delay_ms": 0
+    },
+    "v": 2,
+    "value": {
+     "fallback": "",
+     "max": "",
+     "min": "",
+     "number": "",
+     "round": "",
+     "split_field": "",
+     "text": ""
+    }
+   },
+   "stream_schedule": {
+    "actions": [
+     {
+      "amount": "result",
+      "fixed": 1,
+      "options": {},
+      "target": "schedule_refresh",
+      "unit": "",
+      "when": ""
+     }
+    ],
+    "enabled": true,
+    "filters": {
+     "alert_type": "any",
+     "alert_types": [],
+     "cooldown_ms": 0,
+     "dedupe_ms": 0,
+     "match": "all",
+     "max_per_minute": 0,
+     "rules": [],
+     "skip_first": 0,
+     "tier": "any",
+     "users_allow": "",
+     "users_block": ""
+    },
+    "id": "feed1",
+    "label": "",
     "source": {
      "events": [
       "instant_alert",
@@ -4456,8 +4871,14 @@
    "bar_race": [
     "minigame_update"
    ],
+   "bingo_card": [
+    "bingo_update"
+   ],
    "confetti": [
     "giveaway_winner"
+   ],
+   "emote_combo": [
+    "chat_combo"
    ],
    "emote_rain": [
     "new-message"
@@ -4505,6 +4926,9 @@
    "song_queue": [
     "song_requests_update"
    ],
+   "splits": [
+    "livesplit_update"
+   ],
    "subathon_timer": [
     "next_alert",
     "instant_alert"
@@ -4524,12 +4948,16 @@
    "archipelago_feed": "ap_add",
    "audio": "play_media",
    "bar_race": "bar_race_show",
+   "bingo_card": "bingo_show",
    "cam_frame": "frame_pulse",
+   "chat_avatars": "avatars_jump",
+   "clip_player": "clips_play",
    "confetti": "confetti_burst",
    "counter": "counter_increment",
    "credits": "credits_roll",
    "data_display": "set_text",
    "embed": "set_embed_url",
+   "emote_combo": "combo_show",
    "emote_rain": "emote_rain_chat",
    "game_panel": "repaint",
    "hype_cup": "cup_drop",
@@ -4549,7 +4977,9 @@
    "qr": "set_qr_text",
    "shoutout_card": "shoutout_show",
    "song_queue": "song_queue_show",
+   "splits": "splits_show",
    "stat_card": "set_value",
+   "stream_schedule": "schedule_refresh",
    "subathon_timer": "subathon_add",
    "text": "set_text",
    "timer": "timer_start",
@@ -6036,7 +6466,8 @@
      {
       "examples": [
        "psn",
-       "steam"
+       "steam",
+       "retro"
       ],
       "key": "platform",
       "label": "Platform key",
@@ -6045,7 +6476,8 @@
      {
       "examples": [
        "PlayStation",
-       "Steam"
+       "Steam",
+       "RetroAchievements"
       ],
       "key": "platform_name",
       "label": "Platform",
@@ -6102,6 +6534,16 @@
       "key": "unlock_icon",
       "label": "Icon URL",
       "type": "string"
+     },
+     {
+      "key": "unlock_points",
+      "label": "Points (RetroAchievements)",
+      "type": "number"
+     },
+     {
+      "key": "unlock_hardcore",
+      "label": "Earned in hardcore mode (RetroAchievements)",
+      "type": "boolean"
      },
      {
       "key": "milestone",
@@ -6170,7 +6612,7 @@
     "payload": [
      {
       "key": "key",
-      "label": "Game key (psn:<NPWR ID> or steam:<app ID>)",
+      "label": "Game key (psn:<NPWR ID> steam:<app ID> or retro:<game ID>)",
       "type": "string"
      },
      {
@@ -6181,7 +6623,8 @@
      {
       "examples": [
        "psn",
-       "steam"
+       "steam",
+       "retro"
       ],
       "key": "platform",
       "label": "Platform key",
@@ -6190,7 +6633,8 @@
      {
       "examples": [
        "PS5",
-       "Steam"
+       "Steam",
+       "SNES"
       ],
       "key": "platform_label",
       "label": "System",
@@ -6298,13 +6742,18 @@
       "type": "number"
      },
      {
+      "key": "retro_games",
+      "label": "RetroAchievements games",
+      "type": "number"
+     },
+     {
       "key": "platinums",
       "label": "Platinum trophies",
       "type": "number"
      },
      {
       "key": "perfect",
-      "label": "Perfect Steam games",
+      "label": "Perfect games (Steam, RetroAchievements)",
       "type": "number"
      },
      {
@@ -6319,7 +6768,7 @@
      },
      {
       "key": "achievements",
-      "label": "Steam achievements earned",
+      "label": "Achievements earned",
       "type": "number"
      },
      {
@@ -6469,6 +6918,256 @@
       ],
       "key": "platform",
       "label": "Platform",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Several viewers sent the same emote, word or short message. Sent for every message that at least two viewers have in common in the last minute (Twitch, YouTube and Kick).",
+    "event": "chat_combo",
+    "label": "Chat combo",
+    "payload": [
+     {
+      "examples": [
+       "LUL",
+       "GG"
+      ],
+      "key": "text",
+      "label": "Emote or word",
+      "type": "string"
+     },
+     {
+      "key": "viewers",
+      "label": "Viewers who sent it in the last minute",
+      "type": "number"
+     },
+     {
+      "key": "emote",
+      "label": "It is an emote",
+      "type": "boolean"
+     },
+     {
+      "key": "username",
+      "label": "Latest viewer",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "twitch",
+       "kick",
+       "youtube"
+      ],
+      "key": "platform",
+      "label": "Platform",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The stream bingo round changes: it starts or ends, a square is ticked, a viewer joins or wins.",
+    "event": "bingo_update",
+    "label": "Stream bingo",
+    "payload": [
+     {
+      "examples": [
+       "open",
+       "over",
+       "idle"
+      ],
+      "key": "state",
+      "label": "State",
+      "type": "string"
+     },
+     {
+      "key": "title",
+      "label": "Title",
+      "type": "string"
+     },
+     {
+      "key": "done",
+      "label": "Squares ticked",
+      "type": "number"
+     },
+     {
+      "key": "players",
+      "label": "Viewers playing",
+      "type": "number"
+     },
+     {
+      "key": "last_square",
+      "label": "Square ticked last",
+      "type": "string"
+     },
+     {
+      "key": "winner",
+      "label": "Latest winner",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Your whole run in LiveSplit: sent when the timer starts, splits, pauses, ends or resets, and every few seconds in between. Turn it on in Settings \u2192 LiveSplit.",
+    "event": "livesplit_update",
+    "label": "Speedrun (LiveSplit)",
+    "payload": [
+     {
+      "key": "game",
+      "label": "Game",
+      "type": "string"
+     },
+     {
+      "key": "category",
+      "label": "Category",
+      "type": "string"
+     },
+     {
+      "key": "attempts",
+      "label": "Attempts",
+      "type": "number"
+     },
+     {
+      "examples": [
+       "NotRunning",
+       "Running",
+       "Paused",
+       "Ended"
+      ],
+      "key": "phase",
+      "label": "State",
+      "type": "string"
+     },
+     {
+      "key": "running",
+      "label": "The timer is running",
+      "type": "boolean"
+     },
+     {
+      "key": "current_split",
+      "label": "Current split",
+      "type": "string"
+     },
+     {
+      "key": "delta",
+      "label": "Ahead or behind at the last split",
+      "type": "string"
+     },
+     {
+      "key": "best_time",
+      "label": "Personal best",
+      "type": "string"
+     },
+     {
+      "key": "progress",
+      "label": "Splits done (percent)",
+      "type": "number"
+     },
+     {
+      "key": "time_ms",
+      "label": "Timer (milliseconds)",
+      "type": "number"
+     },
+     {
+      "key": "connected",
+      "label": "LiveSplit is connected",
+      "type": "boolean"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "One thing that happened in your run: it starts, you split, a split is a gold, you finish, a new record, a reset.",
+    "event": "livesplit_event",
+    "label": "Speedrun moment (LiveSplit)",
+    "payload": [
+     {
+      "examples": [
+       "started",
+       "split",
+       "gold",
+       "finished",
+       "pb",
+       "reset"
+      ],
+      "key": "kind",
+      "label": "What happened",
+      "type": "string"
+     },
+     {
+      "key": "game",
+      "label": "Game",
+      "type": "string"
+     },
+     {
+      "key": "category",
+      "label": "Category",
+      "type": "string"
+     },
+     {
+      "key": "attempts",
+      "label": "Attempts",
+      "type": "number"
+     },
+     {
+      "key": "split_name",
+      "label": "Split",
+      "type": "string"
+     },
+     {
+      "key": "split_number",
+      "label": "Split number",
+      "type": "number"
+     },
+     {
+      "key": "split_count",
+      "label": "Splits in the run",
+      "type": "number"
+     },
+     {
+      "key": "time",
+      "label": "Time on the clock",
+      "type": "string"
+     },
+     {
+      "key": "time_seconds",
+      "label": "Time in seconds",
+      "type": "number"
+     },
+     {
+      "key": "delta",
+      "label": "Ahead or behind",
+      "type": "string"
+     },
+     {
+      "key": "delta_seconds",
+      "label": "Ahead or behind in seconds",
+      "type": "number"
+     },
+     {
+      "key": "ahead",
+      "label": "Ahead of the personal best",
+      "type": "boolean"
+     },
+     {
+      "key": "segment_time",
+      "label": "Time of this split alone",
+      "type": "string"
+     },
+     {
+      "key": "gold",
+      "label": "Gold split",
+      "type": "boolean"
+     },
+     {
+      "key": "personal_best",
+      "label": "New personal best",
+      "type": "boolean"
+     },
+     {
+      "key": "best_time",
+      "label": "Personal best",
       "type": "string"
      }
     ]
@@ -8635,6 +9334,74 @@
      "label": "Latest follower"
     },
     {
+     "description": "Shows the name of your latest subscriber (or who gifted subs).",
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "set_text",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [
+        "sub",
+        "resub",
+        "giftsub"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "last_sub",
+      "label": "Latest sub",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username}"
+      }
+     },
+     "id": "last_sub",
+     "label": "Latest sub"
+    },
+    {
      "description": "Shows who cheered last and how many bits.",
      "feed": {
       "actions": [
@@ -8699,6 +9466,135 @@
      },
      "id": "last_cheer",
      "label": "Latest cheer"
+    },
+    {
+     "description": "Shows the name of the last channel that raided you.",
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "set_text",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "raid",
+       "alert_types": [
+        "raid"
+       ],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "last_raid",
+      "label": "Latest raid",
+      "source": {
+       "events": [
+        "instant_alert",
+        "next_alert"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{username}"
+      }
+     },
+     "id": "last_raid",
+     "label": "Latest raid"
+    },
+    {
+     "description": "Shows who won when a giveaway winner is drawn.",
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {},
+        "target": "set_text",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "giveaway_name",
+      "label": "Giveaway winner's name",
+      "source": {
+       "events": [
+        "giveaway_winner"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": "{winners}"
+      }
+     },
+     "id": "giveaway_name",
+     "label": "Giveaway winner's name"
     }
    ],
    "train_meter": [
@@ -8836,6 +9732,74 @@
      "id": "follow_train",
      "label": "Follow train"
     }
+   ],
+   "wheel": [
+    {
+     "description": "Fills the wheel with everyone who entered and lands on the winner.",
+     "feed": {
+      "actions": [
+       {
+        "amount": "result",
+        "fixed": 1.0,
+        "options": {
+         "land_field": "winners",
+         "segments_field": "pool_entries"
+        },
+        "target": "wheel_spin",
+        "unit": "",
+        "when": ""
+       }
+      ],
+      "enabled": true,
+      "filters": {
+       "alert_type": "any",
+       "alert_types": [],
+       "cooldown_ms": 0,
+       "dedupe_ms": 0,
+       "match": "all",
+       "max_per_minute": 0,
+       "rules": [],
+       "skip_first": 0,
+       "tier": "any",
+       "users_allow": "",
+       "users_block": ""
+      },
+      "id": "giveaway_spin",
+      "label": "Spin for the giveaway winner",
+      "source": {
+       "events": [
+        "giveaway_winner"
+       ],
+       "kind": "event",
+       "refresh_ms": 0,
+       "refresh_on": [],
+       "template_output": {
+        "event": "",
+        "match": {},
+        "template": ""
+       },
+       "value": {
+        "kind": "data_source",
+        "source": ""
+       }
+      },
+      "timing": {
+       "delay_ms": 0
+      },
+      "v": 2,
+      "value": {
+       "fallback": "",
+       "max": "",
+       "min": "",
+       "number": "",
+       "round": "",
+       "split_field": "",
+       "text": ""
+      }
+     },
+     "id": "giveaway_spin",
+     "label": "Spin for the giveaway winner"
+    }
    ]
   },
   "rule_max_actions": 16,
@@ -8908,6 +9872,7 @@
     "color": "#22c55e",
     "events": [
      "new-message",
+     "chat_combo",
      "chat_add_message",
      "message_moderation",
      "chat_display_banner"
@@ -8944,6 +9909,7 @@
     "color": "#eab308",
     "events": [
      "minigame_update",
+     "bingo_update",
      "qa_update",
      "viewer_queue_update",
      "giveaway_start",
@@ -8964,7 +9930,9 @@
      "game_tracker_games",
      "game_tracker_update",
      "steam_data_update",
-     "steam_achievement_unlocked"
+     "steam_achievement_unlocked",
+     "livesplit_update",
+     "livesplit_event"
     ],
     "id": "games",
     "label": "Games tracker & Steam"
@@ -9380,9 +10348,11 @@
    "ad_countdown": "Count down to ads",
    "archipelago_feed": "Show room messages",
    "bar_race": "Show the bits race",
+   "bingo_card": "Show the bingo board",
    "cam_frame": "Pulse on every alert",
    "confetti": "Confetti for winners",
    "data_display": "Latest alert's name",
+   "emote_combo": "Show chat combos",
    "emote_rain": "Rain emotes from chat",
    "game_panel": "Show the game",
    "hype_cup": "Alerts drop marbles",
@@ -9398,6 +10368,7 @@
    "qa_card": "Show the Q&A question",
    "shoutout_card": "Shout out raiders",
    "song_queue": "Show the song requests",
+   "splits": "Show the run",
    "stat_card": "Show the statistic",
    "train_meter": "Follow the hype train",
    "trivia": "Show the trivia game",
@@ -11092,6 +12063,418 @@
      "units": []
     }
    ],
+   "bingo_card": [
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "",
+     "description": "Paints the board from a bingo update.",
+     "id": "bingo_show",
+     "label": "Show the bingo board",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
    "cam_frame": [
     {
      "accepts": "trigger",
@@ -11158,6 +12541,911 @@
      "description": "Sets the frame color to this rule's text, such as #22c55e.",
      "id": "frame_color",
      "label": "Change the frame color",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
+   "chat_avatars": [
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Every avatar jumps once.",
+     "id": "avatars_jump",
+     "label": "Everyone jumps",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Every avatar dances for a while.",
+     "id": "avatars_dance",
+     "label": "Everyone dances",
+     "options": [
+      {
+       "default": 6,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 120,
+       "min": 1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "A crowd runs across the screen, like for a raid.",
+     "id": "avatars_raid",
+     "label": "A crowd runs in",
+     "options": [
+      {
+       "default": 20,
+       "key": "count",
+       "label": "How many",
+       "max": 100,
+       "min": 1,
+       "tooltip": "",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Removes every avatar. Viewers come back when they chat.",
+     "id": "avatars_clear",
+     "label": "Send everyone away",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
+   "clip_player": [
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Starts from the first clip.",
+     "id": "clips_play",
+     "label": "Play the clips",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Skips to the next clip.",
+     "id": "clips_next",
+     "label": "Next clip",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Stops and hides the block.",
+     "id": "clips_stop",
+     "label": "Stop the clips",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "text",
+     "blank_text": false,
+     "describe": "Play the clip {text}",
+     "description": "Plays the clip whose link is this rule's text, then goes back to the usual clips.",
+     "id": "clips_play_one",
+     "label": "Play one clip",
      "options": [],
      "units": []
     },
@@ -14456,6 +16744,428 @@
      "description": "Loads this rule's text as the page address.",
      "id": "set_embed_url",
      "label": "Set the page URL",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
+   "emote_combo": [
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "",
+     "description": "Counts the combo and shows it once enough viewers joined in. Use with Chat combo.",
+     "id": "combo_show",
+     "label": "Show the combo",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Takes every combo off screen.",
+     "id": "combo_clear",
+     "label": "Clear the combos",
      "options": [],
      "units": []
     },
@@ -23853,6 +26563,418 @@
      "units": []
     }
    ],
+   "splits": [
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "",
+     "description": "Paints the splits and the timer from a LiveSplit update.",
+     "id": "splits_show",
+     "label": "Show the run",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
    "stat_card": [
     {
      "accepts": "item",
@@ -23861,6 +26983,418 @@
      "description": "Shows this rule's value using the card's Value format.",
      "id": "set_value",
      "label": "Set the card value",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "show",
+     "label": "Show this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "hide",
+     "label": "Hide this block",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "",
+     "id": "toggle",
+     "label": "Toggle visibility",
+     "options": [],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Show this block for {options.seconds} s",
+     "description": "Shows the block, then hides it again.",
+     "id": "show_for",
+     "label": "Show for a few seconds",
+     "options": [
+      {
+       "default": 5,
+       "key": "seconds",
+       "label": "Seconds",
+       "max": 600,
+       "min": 0.1,
+       "tooltip": "",
+       "type": "number"
+      },
+      {
+       "default": "motion",
+       "key": "anim_in",
+       "label": "Entrance",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideIn",
+         "label": "Slide in"
+        },
+        {
+         "id": "scaleIn",
+         "label": "Scale in"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this comes in. Same as Motion tab uses the entrance set on this block's Motion tab.",
+       "type": "select"
+      },
+      {
+       "default": "motion",
+       "key": "anim_out",
+       "label": "Exit",
+       "options": [
+        {
+         "id": "motion",
+         "label": "Same as Motion tab"
+        },
+        {
+         "id": "none",
+         "label": "None"
+        },
+        {
+         "id": "fade",
+         "label": "Fade"
+        },
+        {
+         "id": "slideOut",
+         "label": "Slide out"
+        },
+        {
+         "id": "scaleOut",
+         "label": "Scale out"
+        },
+        {
+         "id": "bounce",
+         "label": "Bounce"
+        },
+        {
+         "id": "typewriter",
+         "label": "Typewriter"
+        },
+        {
+         "id": "flip",
+         "label": "Flip"
+        },
+        {
+         "id": "zoom",
+         "label": "Zoom"
+        },
+        {
+         "id": "spring",
+         "label": "Spring"
+        },
+        {
+         "id": "blur",
+         "label": "Blur"
+        }
+       ],
+       "tooltip": "How this leaves. Same as Motion tab uses the exit set on this block's Motion tab.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Play the {options.class_name} animation",
+     "description": "Plays a short animation on this block.",
+     "id": "flash_class",
+     "label": "Play an animation",
+     "options": [
+      {
+       "default": "sporePop",
+       "key": "class_name",
+       "label": "Animation",
+       "options": [
+        {
+         "id": "sporeShake",
+         "label": "Shake"
+        },
+        {
+         "id": "sporePop",
+         "label": "Pop"
+        }
+       ],
+       "other": "Other (type its name)",
+       "tooltip": "Which short animation plays. Shake and Pop are built in; Other plays an animation from your Custom code (type its CSS class name).",
+       "type": "select"
+      },
+      {
+       "default": 420,
+       "key": "duration_ms",
+       "label": "How long (ms)",
+       "max": 60000,
+       "min": 0,
+       "tooltip": "How long the animation plays, in seconds (0.5 is half a second).",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": null,
+     "describe": "Set the {options.property|lower} to \u201c{options.fixed}\u201d",
+     "describe_when": {
+      "fixed": {
+       "": "Set the {options.property|lower} to \u201c{text}\u201d"
+      }
+     },
+     "description": "Sets one style property to this rule's value (or a fixed value).",
+     "id": "set_style",
+     "label": "Change a style property",
+     "options": [
+      {
+       "default": "background_color",
+       "key": "property",
+       "label": "Property",
+       "options": [
+        "background_color",
+        "color",
+        "border_color",
+        "opacity",
+        "font_size"
+       ],
+       "tooltip": "",
+       "type": "select"
+      },
+      {
+       "default": "",
+       "key": "fixed",
+       "label": "Fixed value",
+       "tooltip": "Leave blank to use this rule's value.",
+       "type": "text"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move this block to a random spot",
+     "description": "Moves this block to a random place on the canvas.",
+     "id": "randomize_position",
+     "label": "Jump to a random spot",
+     "options": [
+      {
+       "default": 0,
+       "key": "x_min",
+       "label": "Left edge from (px)",
+       "tooltip": "The block's left edge lands at least this many pixels from the left of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "x_max",
+       "label": "Left edge up to (px)",
+       "tooltip": "The block's left edge lands at most this many pixels from the left. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      },
+      {
+       "default": 0,
+       "key": "y_min",
+       "label": "Top edge from (px)",
+       "tooltip": "The block's top edge lands at least this many pixels from the top of the canvas.",
+       "type": "number"
+      },
+      {
+       "default": -1,
+       "key": "y_max",
+       "label": "Top edge up to (px)",
+       "tooltip": "The block's top edge lands at most this many pixels from the top. -1 keeps the whole block on the canvas.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Move, turn or resize this block",
+     "description": "Moves, turns or resizes this block. Blank fields are skipped.",
+     "id": "set_transform",
+     "label": "Move, turn or resize",
+     "options": [
+      {
+       "default": "",
+       "key": "translate_x",
+       "label": "Move right (px)",
+       "tooltip": "Moves this block right by this many pixels (a minus number moves it left). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "translate_y",
+       "label": "Move down (px)",
+       "tooltip": "Moves this block down by this many pixels (a minus number moves it up). Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "rotate_deg",
+       "label": "Turn (degrees)",
+       "tooltip": "Turns this block clockwise by this many degrees. Leave blank to skip.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale",
+       "label": "Size (1 = normal)",
+       "tooltip": "Makes this block bigger or smaller: 1 is normal, 2 is double, 0.5 is half. Leave blank to skip.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "Wiggle this block at random",
+     "description": "Moves, turns or resizes this block by a random amount each time.",
+     "id": "transform_jitter",
+     "label": "Wiggle at random",
+     "options": [
+      {
+       "default": 8,
+       "key": "rotate_range",
+       "label": "Turn up to (degrees)",
+       "tooltip": "Each time, turns this block a random amount, up to this many degrees either way.",
+       "type": "number"
+      },
+      {
+       "default": 10,
+       "key": "translate_range",
+       "label": "Move up to (px)",
+       "tooltip": "Each time, moves this block a random amount, up to this many pixels in any direction.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_min",
+       "label": "Smallest size (1 = normal)",
+       "tooltip": "The smallest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": "",
+       "key": "scale_max",
+       "label": "Largest size (1 = normal)",
+       "tooltip": "The largest random size. Leave both sizes blank to keep the size.",
+       "type": "number"
+      },
+      {
+       "default": 600,
+       "key": "duration_ms",
+       "label": "Wiggles for (ms)",
+       "max": 10000,
+       "min": 0,
+       "tooltip": "How long it wiggles, in seconds, before it settles back where it was. 0 moves it once and leaves it there.",
+       "type": "number"
+      }
+     ],
+     "units": []
+    },
+    {
+     "accepts": "item",
+     "amount": "number",
+     "describe": "Change the counter \u201c{options.counter_id}\u201d by {amount}",
+     "description": "Adds to, takes away from, sets or resets any counter in this template.",
+     "id": "counter_adjust",
+     "label": "Change a counter",
+     "options": [
+      {
+       "default": "",
+       "key": "counter_id",
+       "label": "Counter",
+       "tooltip": "Which of this template's counters to change. Counters are made with Counter blocks.",
+       "type": "counter"
+      },
+      {
+       "default": "increment",
+       "key": "operation",
+       "label": "Change",
+       "options": [
+        {
+         "id": "increment",
+         "label": "Add"
+        },
+        {
+         "id": "decrement",
+         "label": "Take away"
+        },
+        {
+         "id": "set",
+         "label": "Set to"
+        },
+        {
+         "id": "reset",
+         "label": "Reset to its start"
+        }
+       ],
+       "tooltip": "Add to the counter, take away from it, set it to a number, or put it back to its start.",
+       "type": "select"
+      }
+     ],
+     "units": []
+    }
+   ],
+   "stream_schedule": [
+    {
+     "accepts": "trigger",
+     "amount": null,
+     "describe": "",
+     "description": "Asks Twitch for your schedule now. The block does this by itself every ten minutes.",
+     "id": "schedule_refresh",
+     "label": "Read the schedule again",
      "options": [],
      "units": []
     },
@@ -30814,7 +34348,8 @@
      {
       "examples": [
        "psn",
-       "steam"
+       "steam",
+       "retro"
       ],
       "key": "platform",
       "label": "Platform key",
@@ -30823,7 +34358,8 @@
      {
       "examples": [
        "PlayStation",
-       "Steam"
+       "Steam",
+       "RetroAchievements"
       ],
       "key": "platform_name",
       "label": "Platform",
@@ -30880,6 +34416,16 @@
       "key": "unlock_icon",
       "label": "Icon URL",
       "type": "string"
+     },
+     {
+      "key": "unlock_points",
+      "label": "Points (RetroAchievements)",
+      "type": "number"
+     },
+     {
+      "key": "unlock_hardcore",
+      "label": "Earned in hardcore mode (RetroAchievements)",
+      "type": "boolean"
      },
      {
       "key": "milestone",
@@ -30948,7 +34494,7 @@
     "payload": [
      {
       "key": "key",
-      "label": "Game key (psn:<NPWR ID> or steam:<app ID>)",
+      "label": "Game key (psn:<NPWR ID> steam:<app ID> or retro:<game ID>)",
       "type": "string"
      },
      {
@@ -30959,7 +34505,8 @@
      {
       "examples": [
        "psn",
-       "steam"
+       "steam",
+       "retro"
       ],
       "key": "platform",
       "label": "Platform key",
@@ -30968,7 +34515,8 @@
      {
       "examples": [
        "PS5",
-       "Steam"
+       "Steam",
+       "SNES"
       ],
       "key": "platform_label",
       "label": "System",
@@ -31076,13 +34624,18 @@
       "type": "number"
      },
      {
+      "key": "retro_games",
+      "label": "RetroAchievements games",
+      "type": "number"
+     },
+     {
       "key": "platinums",
       "label": "Platinum trophies",
       "type": "number"
      },
      {
       "key": "perfect",
-      "label": "Perfect Steam games",
+      "label": "Perfect games (Steam, RetroAchievements)",
       "type": "number"
      },
      {
@@ -31097,7 +34650,7 @@
      },
      {
       "key": "achievements",
-      "label": "Steam achievements earned",
+      "label": "Achievements earned",
       "type": "number"
      },
      {
@@ -31247,6 +34800,256 @@
       ],
       "key": "platform",
       "label": "Platform",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Several viewers sent the same emote, word or short message. Sent for every message that at least two viewers have in common in the last minute (Twitch, YouTube and Kick).",
+    "event": "chat_combo",
+    "label": "Chat combo",
+    "payload": [
+     {
+      "examples": [
+       "LUL",
+       "GG"
+      ],
+      "key": "text",
+      "label": "Emote or word",
+      "type": "string"
+     },
+     {
+      "key": "viewers",
+      "label": "Viewers who sent it in the last minute",
+      "type": "number"
+     },
+     {
+      "key": "emote",
+      "label": "It is an emote",
+      "type": "boolean"
+     },
+     {
+      "key": "username",
+      "label": "Latest viewer",
+      "type": "string"
+     },
+     {
+      "examples": [
+       "twitch",
+       "kick",
+       "youtube"
+      ],
+      "key": "platform",
+      "label": "Platform",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "The stream bingo round changes: it starts or ends, a square is ticked, a viewer joins or wins.",
+    "event": "bingo_update",
+    "label": "Stream bingo",
+    "payload": [
+     {
+      "examples": [
+       "open",
+       "over",
+       "idle"
+      ],
+      "key": "state",
+      "label": "State",
+      "type": "string"
+     },
+     {
+      "key": "title",
+      "label": "Title",
+      "type": "string"
+     },
+     {
+      "key": "done",
+      "label": "Squares ticked",
+      "type": "number"
+     },
+     {
+      "key": "players",
+      "label": "Viewers playing",
+      "type": "number"
+     },
+     {
+      "key": "last_square",
+      "label": "Square ticked last",
+      "type": "string"
+     },
+     {
+      "key": "winner",
+      "label": "Latest winner",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "Your whole run in LiveSplit: sent when the timer starts, splits, pauses, ends or resets, and every few seconds in between. Turn it on in Settings \u2192 LiveSplit.",
+    "event": "livesplit_update",
+    "label": "Speedrun (LiveSplit)",
+    "payload": [
+     {
+      "key": "game",
+      "label": "Game",
+      "type": "string"
+     },
+     {
+      "key": "category",
+      "label": "Category",
+      "type": "string"
+     },
+     {
+      "key": "attempts",
+      "label": "Attempts",
+      "type": "number"
+     },
+     {
+      "examples": [
+       "NotRunning",
+       "Running",
+       "Paused",
+       "Ended"
+      ],
+      "key": "phase",
+      "label": "State",
+      "type": "string"
+     },
+     {
+      "key": "running",
+      "label": "The timer is running",
+      "type": "boolean"
+     },
+     {
+      "key": "current_split",
+      "label": "Current split",
+      "type": "string"
+     },
+     {
+      "key": "delta",
+      "label": "Ahead or behind at the last split",
+      "type": "string"
+     },
+     {
+      "key": "best_time",
+      "label": "Personal best",
+      "type": "string"
+     },
+     {
+      "key": "progress",
+      "label": "Splits done (percent)",
+      "type": "number"
+     },
+     {
+      "key": "time_ms",
+      "label": "Timer (milliseconds)",
+      "type": "number"
+     },
+     {
+      "key": "connected",
+      "label": "LiveSplit is connected",
+      "type": "boolean"
+     }
+    ]
+   },
+   {
+    "alert_system": "either",
+    "description": "One thing that happened in your run: it starts, you split, a split is a gold, you finish, a new record, a reset.",
+    "event": "livesplit_event",
+    "label": "Speedrun moment (LiveSplit)",
+    "payload": [
+     {
+      "examples": [
+       "started",
+       "split",
+       "gold",
+       "finished",
+       "pb",
+       "reset"
+      ],
+      "key": "kind",
+      "label": "What happened",
+      "type": "string"
+     },
+     {
+      "key": "game",
+      "label": "Game",
+      "type": "string"
+     },
+     {
+      "key": "category",
+      "label": "Category",
+      "type": "string"
+     },
+     {
+      "key": "attempts",
+      "label": "Attempts",
+      "type": "number"
+     },
+     {
+      "key": "split_name",
+      "label": "Split",
+      "type": "string"
+     },
+     {
+      "key": "split_number",
+      "label": "Split number",
+      "type": "number"
+     },
+     {
+      "key": "split_count",
+      "label": "Splits in the run",
+      "type": "number"
+     },
+     {
+      "key": "time",
+      "label": "Time on the clock",
+      "type": "string"
+     },
+     {
+      "key": "time_seconds",
+      "label": "Time in seconds",
+      "type": "number"
+     },
+     {
+      "key": "delta",
+      "label": "Ahead or behind",
+      "type": "string"
+     },
+     {
+      "key": "delta_seconds",
+      "label": "Ahead or behind in seconds",
+      "type": "number"
+     },
+     {
+      "key": "ahead",
+      "label": "Ahead of the personal best",
+      "type": "boolean"
+     },
+     {
+      "key": "segment_time",
+      "label": "Time of this split alone",
+      "type": "string"
+     },
+     {
+      "key": "gold",
+      "label": "Gold split",
+      "type": "boolean"
+     },
+     {
+      "key": "personal_best",
+      "label": "New personal best",
+      "type": "boolean"
+     },
+     {
+      "key": "best_time",
+      "label": "Personal best",
       "type": "string"
      }
     ]
@@ -36641,6 +40444,18 @@
     "mg_title",
     "value_format"
    ],
+   "bingo_card": [
+    "bng_color",
+    "bng_gap",
+    "bng_hide",
+    "bng_join",
+    "bng_mark",
+    "bng_numbers",
+    "bng_radius",
+    "bng_square",
+    "bng_title",
+    "bng_winners"
+   ],
    "cam_frame": [
     "frame_color",
     "frame_label",
@@ -36649,6 +40464,45 @@
     "frame_width",
     "pulse_ms",
     "react_color"
+   ],
+   "chat_avatars": [
+    "avt_bubble_bg",
+    "avt_bubble_color",
+    "avt_bubble_max",
+    "avt_bubble_s",
+    "avt_bubbles",
+    "avt_colors",
+    "avt_commands",
+    "avt_dance",
+    "avt_ignore",
+    "avt_jump",
+    "avt_max",
+    "avt_minutes",
+    "avt_names",
+    "avt_raid",
+    "avt_raid_max",
+    "avt_react",
+    "avt_ring",
+    "avt_size",
+    "avt_speed",
+    "avt_style"
+   ],
+   "clip_player": [
+    "cpl_autoplay",
+    "cpl_channel",
+    "cpl_count",
+    "cpl_fit",
+    "cpl_loop",
+    "cpl_max_s",
+    "cpl_muted",
+    "cpl_order",
+    "cpl_pause_hidden",
+    "cpl_period",
+    "cpl_radius",
+    "cpl_sub",
+    "cpl_text_bg",
+    "cpl_title",
+    "cpl_volume"
    ],
    "clock": [
     "format"
@@ -36693,6 +40547,20 @@
     "refresh_seconds",
     "scale",
     "url"
+   ],
+   "emote_combo": [
+    "ec_accent",
+    "ec_format",
+    "ec_grow",
+    "ec_hit",
+    "ec_hold_s",
+    "ec_ignore",
+    "ec_label",
+    "ec_min",
+    "ec_rows",
+    "ec_show_name",
+    "ec_window_s",
+    "ec_words"
    ],
    "emote_rain": [
     "burst_count",
@@ -37142,12 +41010,45 @@
     "sq_rows",
     "sq_title"
    ],
+   "splits": [
+    "spl_ahead",
+    "spl_behind",
+    "spl_current",
+    "spl_deltas",
+    "spl_digits",
+    "spl_foot",
+    "spl_gold",
+    "spl_hide",
+    "spl_last",
+    "spl_rows",
+    "spl_sub",
+    "spl_timer",
+    "spl_timer_size",
+    "spl_title"
+   ],
    "stat_card": [
     "format",
     "icon",
     "label",
     "label_color",
     "value_color"
+   ],
+   "stream_schedule": [
+    "sch_accent",
+    "sch_cancelled",
+    "sch_clock",
+    "sch_count",
+    "sch_countdown",
+    "sch_day",
+    "sch_empty",
+    "sch_layout",
+    "sch_radius",
+    "sch_row_bg",
+    "sch_show_category",
+    "sch_show_title",
+    "sch_title",
+    "sch_vacation",
+    "sch_zone"
    ],
    "subathon_timer": [
     "cap_s",
@@ -37277,10 +41178,40 @@
    "auto_start",
    "autohide_seconds",
    "autoplay",
+   "avt_bubble_bg",
+   "avt_bubble_color",
+   "avt_bubble_max",
+   "avt_bubble_s",
+   "avt_bubbles",
+   "avt_colors",
+   "avt_commands",
+   "avt_dance",
+   "avt_ignore",
+   "avt_jump",
+   "avt_max",
+   "avt_minutes",
+   "avt_names",
+   "avt_raid",
+   "avt_raid_max",
+   "avt_react",
+   "avt_ring",
+   "avt_size",
+   "avt_speed",
+   "avt_style",
    "bar_color",
    "bar_color_2",
    "bar_height",
    "bar_radius",
+   "bng_color",
+   "bng_gap",
+   "bng_hide",
+   "bng_join",
+   "bng_mark",
+   "bng_numbers",
+   "bng_radius",
+   "bng_square",
+   "bng_title",
+   "bng_winners",
    "break_format",
    "burst_count",
    "burst_emotes",
@@ -37298,6 +41229,21 @@
    "color_stops",
    "colors",
    "count_format",
+   "cpl_autoplay",
+   "cpl_channel",
+   "cpl_count",
+   "cpl_fit",
+   "cpl_loop",
+   "cpl_max_s",
+   "cpl_muted",
+   "cpl_order",
+   "cpl_pause_hidden",
+   "cpl_period",
+   "cpl_radius",
+   "cpl_sub",
+   "cpl_text_bg",
+   "cpl_title",
+   "cpl_volume",
    "credits_title",
    "dim_losers",
    "direction",
@@ -37306,6 +41252,18 @@
    "duration_s",
    "duration_seconds",
    "easing",
+   "ec_accent",
+   "ec_format",
+   "ec_grow",
+   "ec_hit",
+   "ec_hold_s",
+   "ec_ignore",
+   "ec_label",
+   "ec_min",
+   "ec_rows",
+   "ec_show_name",
+   "ec_window_s",
+   "ec_words",
    "emote_duration_s",
    "emote_size",
    "empty_text",
@@ -37637,6 +41595,21 @@
    "row_radius",
    "row_template",
    "scale",
+   "sch_accent",
+   "sch_cancelled",
+   "sch_clock",
+   "sch_count",
+   "sch_countdown",
+   "sch_day",
+   "sch_empty",
+   "sch_layout",
+   "sch_radius",
+   "sch_row_bg",
+   "sch_show_category",
+   "sch_show_title",
+   "sch_title",
+   "sch_vacation",
+   "sch_zone",
    "scroll_speed",
    "shape_kind",
    "show_added",
@@ -37671,6 +41644,20 @@
    "source_event",
    "speed",
    "spin_ms",
+   "spl_ahead",
+   "spl_behind",
+   "spl_current",
+   "spl_deltas",
+   "spl_digits",
+   "spl_foot",
+   "spl_gold",
+   "spl_hide",
+   "spl_last",
+   "spl_rows",
+   "spl_sub",
+   "spl_timer",
+   "spl_timer_size",
+   "spl_title",
    "spread",
    "sq_by_format",
    "sq_now_format",

@@ -35,7 +35,7 @@ def tdir(tmp_path, monkeypatch):
     """A throwaway templates/assets/data folder; nothing may reach the real ones."""
     import modules
     from modules import notification_engine, template_config_parser
-    from modules.spore_studio import containers, save_pipeline, template_parser_back, template_reverse_parser
+    from modules.spore_studio import containers, overlay_recovery_inject, save_pipeline, template_parser_back, template_reverse_parser
 
     templates = tmp_path / "templates"
     assets = tmp_path / "assets"
@@ -57,7 +57,9 @@ def tdir(tmp_path, monkeypatch):
     monkeypatch.setattr(template_config_parser, "get_data_path", lambda rel: str(tmp_path / rel))
     monkeypatch.setattr(modules, "web_engine", type("E", (), {"web_engine_instance": None}), raising=False)
     monkeypatch.setattr(notification_engine, "notify", lambda *a, **k: None)
-    return templates
+    overlay_recovery_inject._has_local_socket_io.cache_clear()
+    yield templates
+    overlay_recovery_inject._has_local_socket_io.cache_clear()  # it remembers the answer for this folder
 
 
 def _write(tdir, name, model, html="<html>old</html>", config='{"old": true}'):

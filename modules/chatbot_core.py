@@ -107,8 +107,11 @@ _GAMES_KEYS = {
     "psn.gold": ("trophies_by_grade", "gold"),
     "psn.platinum": ("trophies_by_grade", "platinum"),
     "steam.games": ("steam_games",),
-    "steam.perfect": ("perfect",),
-    "steam.achievements": ("achievements",),
+    "steam.perfect": ("steam_perfect",),
+    "steam.achievements": ("steam_achievements",),
+    "retro.games": ("retro_games",),
+    "retro.perfect": ("retro_perfect",),
+    "retro.achievements": ("retro_achievements",),
     "current.title": ("current", "title"),
     "current.platform": ("current", "platform_label"),
     "current.progress": ("current", "progress"),
@@ -1385,7 +1388,7 @@ def chat_text_matches(message: Any, pattern: Any, match_type: str) -> bool:
     return text == wanted
 
 
-GAME_PLATFORM_FILTERS = ("any", "psn", "steam")
+GAME_PLATFORM_FILTERS = ("any", "psn", "steam", "retro")
 GAME_GRADE_FILTERS = ("any", "bronze", "silver", "gold", "platinum", "achievement")
 # "auto" = any goal that follows the game's progress; the rest are goal kinds (modules.game_tracker.goals)
 GAME_GOAL_KIND_FILTERS = ("any", "manual", "auto", "complete", "count", "percent", "unlock")

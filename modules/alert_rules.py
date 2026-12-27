@@ -41,6 +41,19 @@ AMOUNT_FIELDS: Dict[str, str] = {
 }
 RULE_TYPES = ("bit", "sub", "resub", "giftsub", "streak", "donation", "raid", "hype_train_level", "follow", "point")
 
+# Alerts tab id -> runtime alert types its rules apply to (Subscriptions covers resubs).
+TAB_RUNTIME_TYPES: Dict[str, List[str]] = {
+    "bits": ["bit"],
+    "subs": ["sub", "resub"],
+    "streaks": ["streak"],
+    "giftsubs": ["giftsub"],
+    "donations": ["donation"],
+    "raids": ["raid"],
+    "follows": ["follow"],
+    "points": ["point"],
+    "hypetrain": ["hype_train_level"],
+}
+
 TTS_ENGINES = ("browser", "edge")
 # A few natural-sounding Microsoft Edge voices (any Edge voice name also works).
 EDGE_VOICES = (
@@ -53,6 +66,7 @@ VISUAL_EXTS = (".gif", ".png", ".jpg", ".jpeg", ".webp", ".apng", ".avif")
 
 @dataclass
 class TypeRules:
+    enabled: bool = True       # off: never plays, but still reaches the activity feed
     priority: int = 0          # higher plays first
     interrupt: bool = False    # may cut short a lower-priority alert that is playing
     min_amount: float = 0.0    # drop events below this (bits, donation, raiders, gift count…)
@@ -161,11 +175,13 @@ def amount_of(alert: Any) -> float:
 
 def filter_reason(alert: Any, rules: Optional[AlertRules] = None) -> str:
     """Why this event should not play ("" when it should). Tests and replays always play."""
-    if getattr(alert, "is_test", False) or getattr(alert, "is_replay", False):
+    if getattr(alert, "is_replay", False) or (getattr(alert, "is_test", False) and not getattr(alert, "is_simulation", False)):
         return ""
     rules = rules or get_rules()
     alert_type = str(getattr(alert, "alert_type", "") or "")
     r = rules.for_type(alert_type)
+    if not r.enabled:
+        return "this alert type is turned off"
     user = str(getattr(alert, "username", "") or "").strip().lower()
     if r.ignore_users and user and user in {u.strip().lower().lstrip("@") for u in r.ignore_users if u.strip()}:
         return f"{user} is on the ignore list"

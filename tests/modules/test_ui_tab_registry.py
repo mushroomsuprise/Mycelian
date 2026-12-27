@@ -36,3 +36,10 @@ def test_other_helpers_read_the_registry():
     assert ui_tab_transitions.SETTINGS_TAB_ORDER == reg.SETTINGS_TAB_LABELS
     assert tab_visibility._MAIN_TAB_LABELS == frozenset(reg.MAIN_TAB_LABELS)
     assert tab_visibility._CHATBOT_SUB_TABS == frozenset(reg.CHATBOT_TAB_LABELS)
+
+
+def test_every_settings_page_is_in_one_group():
+    assert len(set(reg.SETTINGS_TAB_LABELS)) == len(reg.SETTINGS_TAB_LABELS)
+    assert reg.settings_group_of("OBS") == "Streaming" and reg.settings_group_of("nope") == ""
+    assert set(reg.RENAMED_SETTINGS_TABS.values()) <= set(reg.SETTINGS_TAB_LABELS)
+    assert not set(reg.RENAMED_SETTINGS_TABS) & set(reg.SETTINGS_TAB_LABELS)

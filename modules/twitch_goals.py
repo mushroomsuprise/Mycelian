@@ -43,8 +43,8 @@ _goals: Dict[str, Dict[str, Any]] = {}
 # ---------------------------------------------------------------------------
 
 
-def scope_status() -> str:
-    """"ok", "missing" (sign in again), "offline" or "unknown" (not validated yet)."""
+def scope_status(scope: str = GOAL_SCOPE) -> str:
+    """Whether the sign-in has *scope*: "ok", "missing" (sign in again), "offline" or "unknown" (not validated yet)."""
     try:
         from . import twitch
         from .twitch_token_auth import token_scopes
@@ -59,7 +59,7 @@ def scope_status() -> str:
     if granted is None:
         check_scopes_in_background()
         return "unknown"
-    return "ok" if GOAL_SCOPE in granted else "missing"
+    return "ok" if scope in granted else "missing"
 
 
 def notify_scope_missing() -> None:
@@ -273,7 +273,11 @@ def goal_template_model(name: str, goal_type: str, label: str = "") -> Dict[str,
 
 def suggested_template_name(goal_type: str) -> str:
     """A free template name like ``twitch_goal_followers`` (``_2``, ``_3``... when taken)."""
-    base = "twitch_goal_" + re.sub(r"[^a-z0-9_]+", "_", GOAL_TYPES.get(goal_type, goal_type or "goal").lower()).strip("_")
+    return free_template_name("twitch_goal_" + re.sub(r"[^a-z0-9_]+", "_", GOAL_TYPES.get(goal_type, goal_type or "goal").lower()).strip("_"))
+
+
+def free_template_name(base: str) -> str:
+    """``base``, or ``base_2``, ``base_3``... when an overlay has that name already."""
     try:
         import os
 
@@ -315,7 +319,7 @@ def reset_for_tests() -> None:
 
 
 __all__ = [
-    "GOAL_EVENTS", "GOAL_SCOPE", "GOAL_TYPES", "active_goals", "create_goal_template", "goal_template_model",
+    "GOAL_EVENTS", "GOAL_SCOPE", "GOAL_TYPES", "active_goals", "create_goal_template", "free_template_name", "goal_template_model",
     "handle_event", "normalize", "notify_scope_missing", "refresh_from_twitch", "scope_status", "send_state",
     "suggested_template_name",
 ]

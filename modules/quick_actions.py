@@ -129,12 +129,60 @@ ACTIONS: Tuple[QuickAction, ...] = (
 BY_ID: Dict[str, QuickAction] = {a.id: a for a in ACTIONS}
 
 
+def _preset_actions() -> List[QuickAction]:
+    from . import stream_presets
+
+    return [QuickAction(stream_presets.QUICK_PREFIX + p["id"], p["name"], "Stream presets", "title",
+                        lambda ref=p["id"]: stream_presets.run(ref))
+            for p in stream_presets.store().all()]
+
+
+def _profile_actions() -> List[QuickAction]:
+    from . import stream_profiles
+
+    choices = stream_profiles.options()
+    if len(choices) < 2:  # only Default
+        return []
+    return [QuickAction(stream_profiles.QUICK_PREFIX + ref, name, "Stream profiles", "switch_account",
+                        lambda ref=ref: stream_profiles.switch(ref)) for ref, name in choices.items()]
+
+
+def _sound_actions() -> List[QuickAction]:
+    from . import soundboard
+
+    pads = [QuickAction(soundboard.QUICK_PREFIX + p["id"], p["name"], "Soundboard", "graphic_eq",
+                        lambda ref=p["id"]: soundboard.play(ref))
+            for p in soundboard.store().all()]
+    return pads + [QuickAction(soundboard.STOP_ID, "Stop all sounds", "Soundboard", "stop", soundboard.stop_all)] if pads else []
+
+
+# Actions made from things the user saved: they come and go with those.
+_SOURCES: Tuple[Callable[[], List[QuickAction]], ...] = (_profile_actions, _preset_actions, _sound_actions)
+
+
+def user_actions() -> List[QuickAction]:
+    found: List[QuickAction] = []
+    for source in _SOURCES:
+        try:
+            found += source()
+        except Exception:
+            logger.debug("quick actions: %s skipped", source.__name__, exc_info=True)
+    return found
+
+
+def find(action_id: object) -> Optional[QuickAction]:
+    action_id = str(action_id or "")
+    return BY_ID.get(action_id) or next((a for a in user_actions() if a.id == action_id), None)
+
+
 def options() -> Dict[str, str]:
-    return {a.id: a.label for a in ACTIONS}
+    out = {a.id: a.label for a in ACTIONS}
+    out.update({a.id: f"{a.group}: {a.label}" for a in user_actions()})
+    return out
 
 
 def run(action_id: str) -> Result:
-    action = BY_ID.get(str(action_id or ""))
+    action = find(action_id)
     if action is None:
         return False, f"Unknown action “{action_id}”"
     try:
@@ -160,6 +208,6 @@ def run_in_background(action_id: str, on_done: Optional[Callable[[bool, str], No
 
 def grouped() -> List[Tuple[str, List[QuickAction]]]:
     groups: Dict[str, List[QuickAction]] = {}
-    for action in ACTIONS:
+    for action in (*ACTIONS, *user_actions()):
         groups.setdefault(action.group, []).append(action)
     return list(groups.items())

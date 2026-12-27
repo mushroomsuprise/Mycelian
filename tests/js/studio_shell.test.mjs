@@ -180,7 +180,7 @@ test("the ⋯ menu: aria-expanded, arrow keys skip disabled items, Esc returns f
     assert.equal(more.getAttribute("aria-expanded"), "true");
     // Reload and Open in browser sit in the top bar itself, not in ⋯.
     assert.deepEqual(menuLabels(s), ["New template", "Duplicate template", "Template settings",
-        "Take the tour", "Delete template"]);
+        "How do I…?", "Take the tour", "Delete template"]);
     const items = s.$$(".ss-menu .ss-menu__item");
     assert.equal(s.doc.activeElement, items[0]);
     key(s, "ArrowDown", {}, items[0]);
@@ -333,7 +333,7 @@ test("Scenes from the rail switches mode; a panel or settings asked for from Sce
     assert.equal(shell(s).activePanel(), null);
     assert.equal(s.$("#ss-template-summary").hidden, true, "no template summary in Scenes");
     s.$("#ss-btn-more").click();
-    assert.deepEqual(menuLabels(s), ["New scene", "Duplicate scene", "Take the tour", "Delete scene"]);
+    assert.deepEqual(menuLabels(s), ["New scene", "Duplicate scene", "How do I…?", "Take the tour", "Delete scene"]);
     shell(s).closeMenu();
     // a second click on Scenes toggles its library panel
     rail(s, "scenes").click();

@@ -63,7 +63,7 @@ RECAP_TOKENS = ("{duration}", "{follows}", "{subs}", "{gift_subs}", "{bits}", "{
                 "{chat}", "{chatters}", "{title}")
 
 
-def _duration_text(seconds: float) -> str:
+def duration_text(seconds: float) -> str:
     minutes = max(0, int(seconds // 60))
     hours, minutes = divmod(minutes, 60)
     if hours:
@@ -82,7 +82,7 @@ def format_recap(template: str, stats: Dict[str, Any], *, duration_s: float, tit
         return f"{int(value):,}" if value.is_integer() else f"{value:,.2f}"
 
     values = {
-        "duration": _duration_text(duration_s), "follows": num("follows"), "subs": num("subs"),
+        "duration": duration_text(duration_s), "follows": num("follows"), "subs": num("subs"),
         "gift_subs": num("gift_subs"), "bits": num("bits"), "raids": num("raids"),
         "donations": num("donations"), "chat": num("chat"), "chatters": num("unique_users"), "title": title,
     }
@@ -224,17 +224,27 @@ class GoLiveAnnouncer:
         if ended - started < RECAP_MIN_SECONDS:
             logger.info("Discord recap skipped: the stream was shorter than %s minutes", RECAP_MIN_SECONDS // 60)
             return False
-        channels = _normalize_channel_targets(getattr(data, "go_live_channels", None))
-        if not channels:
-            return False
-        message = format_recap(getattr(data, "recap_message", "") or "", stream_stats(started, ended),
-                               duration_s=ended - started, title=self.last_title)
-        if not message.strip():
-            return False
-        ok = send_to_channels(message, channels)
-        if not ok:
-            logger.warning("Discord end-of-stream recap failed to send")
-        return ok
+        return post_recap(started, ended, self.last_title)
+
+
+def recap_channels() -> List[Dict[str, Any]]:
+    """Where recaps go: the go-live channels."""
+    return _normalize_channel_targets(getattr(state_manager.get_discord_data(), "go_live_channels", None))
+
+
+def post_recap(started: float, ended: float, title: str = "") -> bool:
+    """Post the recap of a stream to the go-live channels, whether or not automatic recaps are on."""
+    channels = recap_channels()
+    if not channels:
+        return False
+    message = format_recap(getattr(state_manager.get_discord_data(), "recap_message", "") or "", stream_stats(started, ended),
+                           duration_s=ended - started, title=title)
+    if not message.strip():
+        return False
+    ok = send_to_channels(message, channels)
+    if not ok:
+        logger.warning("Discord end-of-stream recap failed to send")
+    return ok
 
 
 def _format_go_live_message(

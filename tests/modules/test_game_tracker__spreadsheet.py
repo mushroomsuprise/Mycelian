@@ -96,7 +96,7 @@ def test_history_sheet_says_when_empty(tmp_path):
 
 def test_summary_sheet(store):
     summary = dict(rows(workbook(store, include_hidden=True)["Summary"]))
-    assert isinstance(summary["Exported"], datetime) and summary["Platforms"] == "PlayStation and Steam"
+    assert isinstance(summary["Exported"], datetime) and summary["Platforms"] == "PlayStation, Steam"
     assert summary["Games"] == 2 and summary["Platinums"] == 1 and summary["Trophies"] == 35 and summary["  Gold"] == 3
     assert summary["Perfect games"] == 0 and summary["Achievements"] == 19
     assert summary["Average completion (started games)"] == pytest.approx(0.68)

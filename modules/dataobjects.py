@@ -121,6 +121,14 @@ def _keep_existing_if_blank_secret(field: str, incoming: Any, existing: Any, sec
     return incoming
 
 
+def _psn_to_store(psn: Dict[str, Any]) -> Dict[str, Any]:
+    """The NPSSO code signs in to the PlayStation account, so it is stored encrypted."""
+    out = dict(psn)
+    if out.get("npsso_code"):
+        out["npsso_code"] = ensure_encrypted(out["npsso_code"])
+    return out
+
+
 def _write_discord_data_merged(payload: Dict[str, Any]) -> bool:
     """Atomically merge and write DiscordData. Never blank an existing bot_token."""
     from . import database_manager
@@ -273,6 +281,7 @@ class AppSettings:
     # Statistics tab filters (Spotlight picks, export sections, hidden viewers); see
     # uiwindows/tabs/statistics_tab.StatisticsTab._load_filters. Keys hold what is hidden.
     statistics_filters: dict = field(default_factory=dict)
+    stream_report_opens: bool = True  # open the stream report by itself when a stream ends
     alert_storage_auto_trim: bool = False
     alert_storage_trim_mode: str = "both"
     alert_storage_keep_count: int = 500
@@ -1062,6 +1071,12 @@ class StateManager:
             filtered_dict = {
                 k: v for k, v in psn_settings_dict.items() if k in valid_keys
             }
+            code = filtered_dict.get("npsso_code")
+            if code and is_encrypted(code):
+                filtered_dict["npsso_code"] = ensure_decrypted(code)
+            elif code and not self._initialized:
+                self._changed_fields.add("psn_settings_data.npsso_code")  # stored as plain text by an older version
+                self._changes_pending = True
             self._psn_settings_data = PSNSettingsData(**filtered_dict)
         else:
             self._psn_settings_data = PSNSettingsData()
@@ -1774,7 +1789,7 @@ class StateManager:
                         self._changed_fields.add(f"psn_settings_data.{key}")
 
                 # Snapshot payload for the unlocked write
-                psn_settings_payload = self._state["psn_settings_data"].copy()
+                psn_settings_payload = _psn_to_store(self._state["psn_settings_data"])
 
                 # Update the local object
                 self._update_local_objects()
@@ -2469,7 +2484,7 @@ class StateManager:
                     writes.append(
                         (
                             self._paths["psn_settings_data"],
-                            self._state["psn_settings_data"].copy(),
+                            _psn_to_store(self._state["psn_settings_data"]),
                         )
                     )
 

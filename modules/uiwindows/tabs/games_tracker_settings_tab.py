@@ -82,6 +82,9 @@ class GamesTrackerSettingsTab:
                 self.ui_elements["opt_steam"] = switch_row(
                     "Track Steam library", "Games you have played (playtime above zero)",
                     b.steam_enabled, lambda v: self._set_opt(steam_enabled=v))
+                self.ui_elements["opt_retro"] = switch_row(
+                    "Track RetroAchievements", "Every game with an unlock, plus the ones you played lately",
+                    b.retro_enabled, lambda v: self._set_opt(retro_enabled=v))
                 self.ui_elements["opt_stats"] = switch_row(
                     "Count changes in Statistics", "Unlocks, platinums, 100% games, new games and milestones after the first import",
                     b.record_stats, lambda v: self._set_opt(record_stats=v))
@@ -104,7 +107,7 @@ class GamesTrackerSettingsTab:
                         self.ui_elements["milestones"] = ui.element("div").classes("gtr-tokens")
                 hint("The first import of each account is silent. Only changes after it count toward Statistics, chatbot events and "
                      "connectors. Switching account starts a new silent import.")
-                self._usage = UsageRow(["PSN", "Steam"], page=page)
+                self._usage = UsageRow(["PSN", "Steam", "RetroAchievements"], page=page)
         with page.wide():
             with section("build", "Maintenance"):
                 with tool_row("image", "Cover art cache", "Covers are kept on disk. Clearing re-downloads them in the background."):

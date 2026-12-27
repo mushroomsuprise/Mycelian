@@ -48,6 +48,10 @@
         song_requests_update: "Song requests change",
         heart_rate_update: "Your heart rate updates",
         archipelago_message: "Your Archipelago room has a new message",
+        chat_combo: "Viewers send the same emote or word",
+        bingo_update: "The stream bingo round changes",
+        livesplit_update: "Your speedrun in LiveSplit changes",
+        livesplit_event: "Something happens in your speedrun",
         instant_replay: "An instant replay is saved",
         qa_update: "The Q&A queue changes",
         prediction_state: "The prediction changes",
@@ -150,6 +154,10 @@
         song_requests_update: "A song request is added, starts playing, is skipped or is removed.",
         heart_rate_update: "Your live heart rate, about once a second.",
         archipelago_message: "A line of your Archipelago room's console: an item found or sent, a hint, a goal, chat.",
+        chat_combo: "At least two viewers sent the same emote, word or short message within a minute. Runs again for everyone who joins in.",
+        bingo_update: "A stream bingo round starts or ends, a square is ticked, or a viewer joins or wins.",
+        livesplit_update: "Your whole run in LiveSplit: the timer starts, splits, pauses, ends or resets, and every few seconds in between.",
+        livesplit_event: "A moment in your LiveSplit run: started, split, gold, finished, pb or reset. Filter on \u201cWhat happened\u201d to pick one.",
         instant_replay: "Instant replay saves a clip from OBS.",
         qa_update: "The Q&A queue changes: a question is asked, approved, shown or hidden.",
         prediction_state: "A Twitch prediction starts, gets channel points, locks or ends.",
@@ -179,14 +187,14 @@
         poll_state: "Polls & predictions", poll_ended: "Polls & predictions", prediction_state: "Polls & predictions",
         prediction_ended: "Polls & predictions",
         "new-message": "Chat", chat_display_banner: "Chat", chat_add_message: "Chat", message_moderation: "Chat",
-        minigame_update: "Chat", viewer_queue_update: "Chat", song_requests_update: "Chat", qa_update: "Chat",
+        chat_combo: "Chat", bingo_update: "Chat", minigame_update: "Chat", viewer_queue_update: "Chat", song_requests_update: "Chat", qa_update: "Chat",
         twitch_goal_begin: "Twitch", twitch_goal_progress: "Twitch", twitch_goal_end: "Twitch", twitch_goal_sync: "Twitch",
         ad_schedule_update: "Twitch", "twitch-api-response": "Twitch", instant_replay: "Twitch",
         spotify_data_update: "Games, music & more", steam_data_update: "Games, music & more",
         steam_achievement_unlocked: "Games, music & more", game_tracker_event: "Games, music & more",
         game_tracker_game: "Games, music & more", game_tracker_games: "Games, music & more",
         game_tracker_update: "Games, music & more", heart_rate_update: "Games, music & more",
-        archipelago_message: "Games, music & more",
+        archipelago_message: "Games, music & more", livesplit_update: "Games, music & more", livesplit_event: "Games, music & more",
         dock_notify: "Other"
     };
 
@@ -928,6 +936,12 @@
             list.push({ id: "show_sub", icon: "eye", label: "Show on sub",
                 description: "Shows this for 5 seconds when someone subscribes.",
                 build: alertRule("sub", "show_for", { seconds: 5 }) });
+            list.push({ id: "show_cheer", icon: "eye", label: "Show on cheer",
+                description: "Shows this for 5 seconds when someone cheers bits.",
+                build: alertRule("bit", "show_for", { seconds: 5 }) });
+            list.push({ id: "show_raid", icon: "eye", label: "Show on raid",
+                description: "Shows this for 5 seconds when someone raids.",
+                build: alertRule("raid", "show_for", { seconds: 5 }) });
             list.push({ id: "shake_cheer", icon: "sparkles", label: "Shake on cheer",
                 description: "Gives this a quick shake when someone cheers bits.",
                 build: alertRule("bit", "flash_class", { class_name: "sporeShake", duration_ms: 420 }) });

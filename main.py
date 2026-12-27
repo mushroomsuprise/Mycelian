@@ -416,6 +416,11 @@ if __name__ == "__main__":
         if not ensure_single_instance():
             sys.exit(0)
 
+        # A restore the user asked for: before anything opens a database or reads a template.
+        from modules.backup import apply_pending as _apply_pending_restore
+
+        _apply_pending_restore()
+
         # Before anything reads the templates (see build.py FORCE_TEMPLATE_SETTINGS).
         from modules.forced_settings import apply_pending as _apply_forced_settings
 
@@ -591,9 +596,10 @@ if __name__ == "__main__":
 
             # 3rd party services (import inside starters so ui.run is not delayed)
             def _start_spotify():
-                from modules import spotify
+                from modules import audio_ducking, spotify
 
                 spotify.start_spotify_service()
+                audio_ducking.get_audio_ducker().recover()
 
             def _start_psn():
                 from modules import psn_service
@@ -660,6 +666,27 @@ if __name__ == "__main__":
 
             service_manager.register("heart_rate", _start_heart_rate, priority=8)
 
+            def _start_livesplit():
+                from modules.livesplit_service import start_livesplit_service
+
+                start_livesplit_service()
+
+            service_manager.register("livesplit", _start_livesplit, priority=8)
+
+            def _start_vtube_studio():
+                from modules.vtube_studio_service import start_vtube_studio_service
+
+                start_vtube_studio_service()
+
+            service_manager.register("vtube_studio", _start_vtube_studio, priority=8)
+
+            def _start_system_media():
+                from modules.system_media import start_system_media
+
+                start_system_media()
+
+            service_manager.register("system_media", _start_system_media, priority=8)
+
             def _start_archipelago():
                 from modules.archipelago_service import start_archipelago_service
 
@@ -680,6 +707,20 @@ if __name__ == "__main__":
                 start_kick_service()
 
             service_manager.register("kick", _start_kick, priority=7)
+
+            def _start_backup():
+                from modules.backup import start_backup_service
+
+                start_backup_service()
+
+            service_manager.register("backup", _start_backup, priority=9)
+
+            def _start_stream_sessions():
+                from modules.stream_sessions import start_stream_sessions
+
+                start_stream_sessions()
+
+            service_manager.register("stream_sessions", _start_stream_sessions, priority=9)
 
             from modules.connection_monitor import start as start_connection_monitor
 

@@ -29,7 +29,7 @@ import time
 from collections import deque
 from types import SimpleNamespace
 
-from . import alert_template_ties
+from . import alert_template_ties, audio_ducking
 from .alertutils import AlertObj, initialize_alert_state
 from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
@@ -246,6 +246,30 @@ def clear_alert_queue() -> int:
     return count
 
 
+# From the moment a simulated alert leaves the queue (its speech may still have to be made).
+_simulation_playing = False
+
+
+def simulated_alerts() -> bool:
+    """True while an alert from the event simulator is queued or playing."""
+    if _simulation_playing:
+        return True
+    with _ALERT_QUEUE_LOCK:
+        return any(getattr(a, "is_simulation", False) for a in ALERT_QUEUE)
+
+
+def drop_simulated_alerts() -> bool:
+    """Take the simulator's alerts off the queue. True when one of them is playing now."""
+    with _ALERT_QUEUE_LOCK:
+        keep = [a for a in ALERT_QUEUE if not getattr(a, "is_simulation", False)]
+        dropped = len(ALERT_QUEUE) - len(keep)
+        ALERT_QUEUE.clear()
+        ALERT_QUEUE.extend(keep)
+    if dropped:
+        _broadcast_queue_state()
+    return _simulation_playing
+
+
 def current_alert_info() -> dict | None:
     """Copy of the alert process_alert is handling, or None."""
     with _CURRENT_ALERT_LOCK:
@@ -318,6 +342,8 @@ def _alert_connector_fields(alert) -> dict:
 
 
 def _emit_alert_connector(event_type: str, alert, **extra) -> None:
+    if getattr(alert, "is_simulation", False):
+        return
     try:
         from .connector_integration import emit_event
 
@@ -355,10 +381,14 @@ def process_alert(alert: AlertObj):
     Args:
         alert (AlertObj): The alert object to process
     """
+    global _simulation_playing
+    _simulation_playing = bool(getattr(alert, "is_simulation", False))
     try:
         _process_alert(alert)
         _after_alert_finished(alert)
     finally:
+        _simulation_playing = False
+        audio_ducking.alert_finished()
         _set_current_alert(None)
         _broadcast_queue_state()
 
@@ -558,6 +588,7 @@ def _process_alert(alert: AlertObj):
             web_engine.abort_alert_playback("emit_failed")
             _notify_alert_dropped(alert, "emit_failed")
             return
+        audio_ducking.alert_started()
         _emit_alert_connector("alert_started", alert)
         session = get_session()
         if session is None or session.seq != queue_seq or session.finished:

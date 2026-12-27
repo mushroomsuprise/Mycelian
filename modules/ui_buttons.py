@@ -108,3 +108,14 @@ def browser_link(label: str, url: str) -> ui.button:
     btn.classes("text-theme-info px-0")
     btn.on_click(lambda u=url: webbrowser.open(u, new=2))
     return btn
+
+
+def tab_tool(icon: str, label: str, on_click: Callable[[], Any]) -> Any:
+    """A small button at the right end of a tab row, for a tool that belongs to that tab.
+
+    Create it inside a ``mycelian-sub-tab-shell has-tab-buttons`` element.
+    """
+    from .ui_tooltip import icon_label
+
+    with ui.element("div").classes("mycelian-tab-tools is-right"):
+        return ui.button(icon=icon, on_click=on_click).props("flat round dense size=sm").props(icon_label(label))

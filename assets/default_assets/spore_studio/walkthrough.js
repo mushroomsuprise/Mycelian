@@ -793,6 +793,7 @@
             "<p id=\"ss-tour-prompt-text\">New here? A short tour points at the main parts of Spore Studio. You can open it later from the ⋯ menu (Take the tour).</p>" +
             '<div class="ss-tour-prompt__actions">' +
             '<button type="button" class="ss-btn ss-btn--ghost" data-act="later">Not now</button>' +
+            (window.SporeGuideRunner ? '<button type="button" class="ss-btn" data-act="ask" title="Build an overlay step by step, with help">Help me build one</button>' : "") +
             '<button type="button" class="ss-btn ss-btn--primary" data-act="start">Start tour</button>' +
             "</div>";
         box.querySelector("[data-act=later]").addEventListener("click", function () {
@@ -800,6 +801,14 @@
             dismissPrompt(true);
         });
         box.querySelector("[data-act=start]").addEventListener("click", startTour);
+        var askBtn = box.querySelector("[data-act=ask]");
+        if (askBtn) {
+            askBtn.addEventListener("click", function () {
+                markSeen();
+                dismissPrompt(false);
+                window.SporeGuideRunner.ask();
+            });
+        }
         /* Escape closes it for now (it is offered again next time, like an Escape out of the tour). */
         box.addEventListener("keydown", function (ev) {
             if (ev.key !== "Escape") { return; }

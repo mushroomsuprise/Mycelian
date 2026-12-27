@@ -86,7 +86,7 @@ def test_update_key_of_80_chars_allowed(prefs_file):
 
 
 def test_update_skips_values_too_long(prefs_file):
-    out = ui_prefs.update_prefs({"big": "x" * 2000, "small": "y"})
+    out = ui_prefs.update_prefs({"big": "x" * ui_prefs._MAX_VALUE_CHARS, "small": "y"})
     assert out == {"small": "y"}
 
 
