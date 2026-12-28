@@ -22,9 +22,10 @@ from __future__ import annotations
 
 import logging
 import os
-import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+
+from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ _NOT_TIEABLE = frozenset({
 })
 
 _warned_missing: set = set()
-_warned_lock = threading.Lock()
+_warned_lock = HubSafeLock()
 
 
 def _field(alert: Any, name: str) -> Any:

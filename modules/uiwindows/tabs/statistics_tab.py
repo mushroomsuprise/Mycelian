@@ -46,7 +46,7 @@ from ...statistics_manager import get_statistics_manager
 from ...ui_buttons import primary_button
 from ...ui_form_controls import form_input, form_select
 from ...ui_timer import layout_schedule, run_on_ui_loop
-from .statistics_charts import ChartColors, level_columns, time_columns, weekly_heatmap
+from .statistics_charts import ChartColors, chart_colors, level_columns, time_columns, weekly_heatmap
 from .statistics_styles import STATISTICS_CSS
 
 logger = logging.getLogger(__name__)
@@ -246,12 +246,7 @@ class StatisticsTab:
         return Insights(self.mgr)
 
     def _colors(self) -> ChartColors:
-        try:
-            from ...theme_manager import get_theme_manager
-
-            return ChartColors.from_theme(get_theme_manager().get_theme())
-        except Exception:
-            return ChartColors.from_theme(None)
+        return chart_colors()
 
     def _range(self) -> DateRange:
         if self.range_key == "custom" and self.custom_start and self.custom_end:

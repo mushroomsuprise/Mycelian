@@ -22,6 +22,7 @@ import time
 from datetime import datetime
 from typing import Any, Callable, Dict, Optional
 
+from .coerce import float_or as _num
 from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
@@ -40,13 +41,6 @@ SESSION_ROWS = (
     ("donations", ("donation",), "amount"),
     ("chat", ("chat_message",), "count"),
 )
-
-
-def _num(value: Any, default: float = 0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def _timestamp(value: Any) -> Optional[float]:

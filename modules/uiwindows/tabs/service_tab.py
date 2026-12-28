@@ -11,12 +11,13 @@ from typing import Any, Dict, Optional
 
 from ...notification_engine import notify
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import IntegrationPage, field, switch_row
 
 logger = logging.getLogger(__name__)
 
 
-class ServiceTab:
+class ServiceTab(ServicePageTab):
     name = ""  # the tab's label in ui_tab_registry
     key = ""  # brand key for the page (integration_ui.BRAND_COLORS)
     title = ""
@@ -26,6 +27,7 @@ class ServiceTab:
     help_tooltip = ""
     source = "app"  # notification source
     refresh_s = 2.0
+    live_timers = ("_timer",)
 
     def __init__(self) -> None:
         self.buffer: Any = None
@@ -43,6 +45,10 @@ class ServiceTab:
     def write_settings(self, settings: Any) -> bool:
         raise NotImplementedError
 
+    def settings_unread(self) -> bool:
+        """True while the saved settings couldn't be read (``StoredState.stored_unread``)."""
+        return False
+
     def problem(self, settings: Any) -> str:
         """Why these settings can't be saved ("" when they can)."""
         return ""
@@ -59,20 +65,12 @@ class ServiceTab:
     # -- lifecycle -------------------------------------------------------------------------
 
     def on_enter(self) -> None:
-        if self._timer is not None:
-            self._timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self.refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._timer is not None:
-            self._timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def build(self, parent_container) -> None:
         self.buffer = copy.deepcopy(self.read_settings())
+        self._note_shown(self.settings_unread())
         self.dirty = False
         self._page = IntegrationPage(
             parent_container, self.key, self.title, self.subtitle, on_save=self.save, on_discard=self.discard,
@@ -121,10 +119,9 @@ class ServiceTab:
 
     # -- save ------------------------------------------------------------------------------
 
-    def has_unsaved_changes(self) -> bool:
-        return self.dirty
-
     def save(self) -> None:
+        if self._save_blocked(self.settings_unread(), self.discard):
+            return
         problem = self.problem(self.buffer)
         if problem:
             notify(problem, type="warning", source=self.source, title=f"{self.title} settings not saved")
@@ -141,6 +138,7 @@ class ServiceTab:
 
     def discard(self) -> None:
         self.buffer = copy.deepcopy(self.read_settings())
+        self._note_shown(self.settings_unread())
         for key, el in self.ui_elements.items():
             if hasattr(self.buffer, key) and hasattr(el, "value"):
                 value = getattr(self.buffer, key)

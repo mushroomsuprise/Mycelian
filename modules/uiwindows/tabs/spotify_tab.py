@@ -14,6 +14,7 @@ from ... import audio_ducking, dataobjects
 from ...dataobjects import state_manager
 from ...api_credentials_manager import api_credentials_manager
 from ...spotify import SPOTIFY_OAUTH_REDIRECT_URI
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     UsageRow,
@@ -48,7 +49,7 @@ _WARN_STATUSES = (
 _NOTHING_PLAYING = "Nothing playing"
 
 
-class SpotifyTab:
+class SpotifyTab(ServicePageTab):
     name = "Spotify"
 
     def __init__(self) -> None:
@@ -68,34 +69,9 @@ class SpotifyTab:
         self._track_box: Optional[Any] = None
         self._track_html: str = ""
 
-    @staticmethod
-    def _str_from_value_event(e: Any) -> str:
-        """
-        Read full string from input/slider value events. Do not use e.args[0] when
-        args is already a str — that would keep only the first character.
-        """
-        v = getattr(e, "value", None)
-        if v is not None and not isinstance(v, (list, tuple)):
-            return str(v)
-        args = getattr(e, "args", None)
-        if isinstance(args, str):
-            return args
-        if isinstance(args, (list, tuple)) and len(args) > 0:
-            return str(args[0])
-        return ""
-
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def _describe(self, status_text: str, connected: bool) -> Tuple[str, str, str, str, str]:
         """(card state kind, card name, state line, header pill kind, header pill text)."""
@@ -338,11 +314,6 @@ class SpotifyTab:
             self._ducking = updated
             self.dirty = True
 
-    def has_unsaved_changes(self) -> bool:
-        """Fields and credentials use the dirty flag. The page's Save calls save() directly,
-        so the Settings field snapshot (taken when the tab opened) goes stale after a save."""
-        return bool(self.dirty)
-
     def _set(self, field: str, value) -> None:
         if getattr(self.buffer, field) != value:
             setattr(self.buffer, field, value)
@@ -386,13 +357,6 @@ class SpotifyTab:
             self._changed_fields = set()
             self.dirty = False
         # A failed save_changes() was already reported once (changes stay pending).
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._load_from_state()
@@ -698,22 +662,6 @@ class SpotifyTab:
                 details=f"{type(e).__name__}: {e}",
             )
             self._cleanup_test()
-
-    def _cleanup_test(self) -> None:
-        """Clean up after Spotify connection test"""
-        try:
-            # Mark test as no longer in progress
-            self._test_in_progress = False
-
-            # Reset button state
-            if "test_button" in self.ui_elements:
-                self.ui_elements["test_button"].set_text("Test")
-                self.ui_elements["test_button"].enable()
-        except Exception as e:
-            import logging
-
-            logger = logging.getLogger(__name__)
-            logger.error(f"Error cleaning up Spotify test: {str(e)}")
 
     def _save_settings_only(self) -> bool:
         """Save Spotify credentials to DB and api_credentials.json.

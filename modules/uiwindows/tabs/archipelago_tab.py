@@ -13,6 +13,7 @@ from ...archipelago_service import ArchipelagoSettings, get_archipelago_service,
 from ...notification_engine import notify
 from ...ui_buttons import outline_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import AccountCard, IntegrationPage, field, fields, hint, section, steps, switch_row
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,8 @@ logger = logging.getLogger(__name__)
 _FIELDS = ("enabled", "no_join", "server", "slot", "password")
 
 
-class ArchipelagoTab:
+class ArchipelagoTab(ServicePageTab):
+    live_timers = ("_timer",)
     name = "Archipelago"
 
     def __init__(self) -> None:
@@ -34,20 +36,8 @@ class ArchipelagoTab:
     # -- lifecycle -------------------------------------------------------------------------
 
     def on_enter(self) -> None:
-        if self._timer is not None:
-            self._timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._timer is not None:
-            self._timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
-
-    def has_unsaved_changes(self) -> bool:
-        return self.dirty
 
     def _load(self) -> None:
         self.buffer = copy.deepcopy(get_archipelago_service().load())

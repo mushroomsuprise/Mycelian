@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .models import GOAL_COMPLETED, GOAL_PROGRESS, GRADES, PSN, GameEvent, TrackedGame, grade_counts
+from ..coerce import truncated_int_or as _int
 
 MANUAL = "manual"
 COMPLETE = "complete"
@@ -34,13 +35,6 @@ GOAL_KIND_LABELS = {
     UNLOCK: "Specific trophy / achievement",
 }
 MAX_TARGET = 100000
-
-
-def _int(value: Any, default: int = 0) -> int:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
 
 
 def new_goal_id() -> str:

@@ -52,7 +52,7 @@ def clamp_preview_resolution(width: Any, height: Any) -> Optional[Tuple[int, int
     try:
         w = int(float(width))
         h = int(float(height))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if w <= 0 or h <= 0:
         return None

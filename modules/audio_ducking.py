@@ -52,7 +52,7 @@ class DuckingSettings:
         raw = raw if isinstance(raw, dict) else {}
         try:
             level = int(float(raw.get("level", 30)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             level = 30
         return cls(bool(raw.get("enabled", False)), max(MIN_LEVEL, min(MAX_LEVEL, level)))
 

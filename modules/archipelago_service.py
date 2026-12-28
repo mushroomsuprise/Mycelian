@@ -35,6 +35,8 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
+from .broadcast import send_to_overlays
+from .coerce import int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .reconnect import Backoff, StopSignal
 
@@ -268,13 +270,6 @@ def item_class(flags: int) -> str:
     return "filler"
 
 
-def _int(value: Any, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def render_segments(parts: Any, ctx: RoomContext) -> List[Dict[str, Any]]:
     """JSONMessagePart list -> ``[{text, kind, ...}]`` with names resolved."""
     out: List[Dict[str, Any]] = []
@@ -487,14 +482,7 @@ class ArchipelagoService:
 
     @staticmethod
     def _emit(event: str, payload: Any) -> None:
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit(event, payload)
-        except Exception:
-            logger.debug("%s emit failed", event, exc_info=True)
+        send_to_overlays(event, payload)
 
     # -- protocol -------------------------------------------------------------------------
 

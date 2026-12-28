@@ -20,6 +20,7 @@ from ..ui_buttons import outline_button, primary_button
 from ..ui_dialog_layout import dialog_width
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import card, esc, inject_styles, open_in_spore_studio, seg, toggle
+from .chatbot_panel import ChatbotPanel
 from .editor_variables import raw_html
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 
@@ -44,38 +45,27 @@ def _inject_games_styles() -> None:
     inject_page_stylesheet("mycelian-chatbot-games", promote_color_importance(scope_selectors(GAMES_CSS, ".cnx")))
 
 
-class GamesPanel:
+class GamesPanel(ChatbotPanel):
     def __init__(self) -> None:
-        self.root: Optional[ui.element] = None
+        super().__init__()
         self.status: Optional[ui.element] = None
-        self._timer = None
         self._signature: Any = None
 
     def build(self, container: ui.element) -> None:
         inject_styles()
         _inject_games_styles()
         self._stop_timer()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._build_root(container)
         self.refresh()
         on_chatbot_subtab_shown(TAB, self._tick)
         self._timer = layout_schedule(0.5, self._tick)
 
-    def _stop_timer(self) -> None:
-        if self._timer is not None:
-            try:
-                self._timer.cancel()
-            except Exception:
-                pass
-            self._timer = None
-
     def refresh(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         games = get_minigames()
         games.load()
+        self._note_shown(games.stored_unread)
         s = games.settings
         self.root.clear()
         with self.root:
@@ -92,8 +82,7 @@ class GamesPanel:
         self._render_status()
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            self._stop_timer()
+        if self._closed():
             return
         if chatbot_subtab_hidden(TAB):
             return
@@ -173,6 +162,8 @@ class GamesPanel:
 
     def _save(self, apply: Callable[[Any], None], rebuild: bool = False) -> None:
         games = get_minigames()
+        if self._save_blocked(games.stored_unread, self.refresh):
+            return
         settings = games.settings
         apply(settings)
         if not games.save_settings(settings):

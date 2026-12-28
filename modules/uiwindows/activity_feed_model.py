@@ -14,6 +14,8 @@ import re
 import time
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+from ..coerce import bool_or as _coerce_bool, truncated_int_or as _coerce_int
+
 # --------------------------------------------------------------------------- settings
 
 # short key -> (AppSettings field, default, allowed values or None for bool/int ranges)
@@ -45,27 +47,6 @@ FEED_SETTINGS: Dict[str, tuple] = {
 FEED_SETTING_FIELDS: Dict[str, str] = {key: spec[0] for key, spec in FEED_SETTINGS.items()}
 FIELD_TO_FEED_KEY: Dict[str, str] = {spec[0]: key for key, spec in FEED_SETTINGS.items()}
 DEFAULT_PERSON_HOURS = 12
-
-
-def _coerce_bool(value: Any, default: bool) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value != 0
-    if isinstance(value, str):
-        lowered = value.strip().lower()
-        if lowered in {"1", "true", "yes", "on"}:
-            return True
-        if lowered in {"0", "false", "no", "off", ""}:
-            return False
-    return default
-
-
-def _coerce_int(value: Any, default: int) -> int:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
 
 
 def _read(source: Any, field: str, key: str) -> Any:
@@ -125,7 +106,7 @@ def duration_months_value(value: Any) -> int:
     """Months a sub or gift covers (Twitch ``duration_months``); 0 when unknown or 1."""
     try:
         months = int(float(str(value).replace(",", "")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
     return months if months > 1 else 0
 
@@ -347,7 +328,7 @@ def _to_int(value: Any) -> Optional[int]:
         return None
     try:
         return int(float(str(value).replace(",", "")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

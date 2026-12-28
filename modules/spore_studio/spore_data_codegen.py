@@ -304,7 +304,7 @@ def control_base_payload(ctrl: Dict[str, Any], handler_action: str) -> Optional[
 def _nonneg_int(value: Any, default: int) -> int:
     try:
         return max(0, int(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -615,7 +615,7 @@ def _counter_image_transition_meta(el: Dict[str, Any]) -> Dict[str, Any] | None:
         atype = "fade"
     try:
         dur = max(0, int(float(tr.get("duration_ms", 400))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         dur = 400
     return {
         "enabled": True,
@@ -632,7 +632,7 @@ def _value_animation_meta(el: Dict[str, Any]) -> Dict[str, Any] | None:
         return None
     try:
         dur = max(0, int(float(va.get("duration_ms", 500))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         dur = 500
     atype = str(va.get("type") or "fade-in").strip()
     if atype not in ("tick_up", "fade-in", "slide-in", "bounce"):
@@ -712,11 +712,11 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                     continue
                 try:
                     lo = int(float(row.get("min", 0)))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     lo = 0
                 try:
                     hi = int(float(row.get("max", lo)))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     hi = lo
                 src = str(row.get("src") or "").strip()
                 if not src:
@@ -767,12 +767,12 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
             )
             try:
                 max_default = int(float(ps.get("max", 100)))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 max_default = 100
             max_var = progress_bar_max_config_id(eid_slug)
             try:
                 threshold = int(float(props.get("near_goal_threshold", 90)))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 threshold = 90
             threshold = max(0, min(100, threshold))
             threshold_var = f"{eid_slug}_near_goal_threshold"
@@ -1015,7 +1015,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                 tz = "local"
             try:
                 off = int(float(props.get("timezone_offset_minutes", 0)))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 off = 0
             lines.append(
                 "window.__sporeClocks.push({"

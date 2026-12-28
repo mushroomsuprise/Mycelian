@@ -41,6 +41,7 @@ from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict
 
 from .hub_safe_lock import HubSafeRLock
+from .json_file import read_json_file
 from .path_utils import get_data_path
 from .database_manager import normalize_firebase_database_url
 from .notification_engine import nav_actions_settings, notify_critical
@@ -118,8 +119,7 @@ class ConfigManager:
     def _load_config(self) -> AppConfig:
         """Load configuration from file"""
         try:
-            with open(self.config_path, 'r') as f:
-                config_data = json.load(f)
+            config_data = read_json_file(self.config_path)
             
             # Validate and create AppConfig object
             # Filter out any unknown fields to handle config upgrades
@@ -299,7 +299,7 @@ class ConfigManager:
             export_path_obj.parent.mkdir(parents=True, exist_ok=True)
             
             config_dict = asdict(self._config)
-            with open(export_path_obj, 'w') as f:
+            with open(export_path_obj, 'w', encoding='utf-8') as f:
                 json.dump(config_dict, f, indent=2, sort_keys=True)
             
             logger.info(f"Exported config to {export_path}")
@@ -317,8 +317,7 @@ class ConfigManager:
                 logger.error(f"Import file not found: {import_path}")
                 return False
             
-            with open(import_path_obj, 'r') as f:
-                config_data = json.load(f)
+            config_data = read_json_file(import_path_obj)
             
             # Validate and create AppConfig object
             valid_fields = {field.name for field in AppConfig.__dataclass_fields__.values()}

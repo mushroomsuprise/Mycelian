@@ -18,10 +18,13 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, Optional
 
+from .broadcast import say_in_chat, send_to_overlays
+from .coerce import dataclass_from
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -51,13 +54,7 @@ class AdSettings:
 
 
 def settings_from_dict(raw: Any) -> AdSettings:
-    if not isinstance(raw, dict):
-        return AdSettings()
-    known = {f.name for f in fields(AdSettings)}
-    try:
-        return AdSettings(**{k: v for k, v in raw.items() if k in known})
-    except TypeError:
-        return AdSettings()
+    return dataclass_from(AdSettings, raw)
 
 
 def _fill(template: str, seconds: int) -> str:
@@ -66,12 +63,14 @@ def _fill(template: str, seconds: int) -> str:
             .replace("{minutes}", str(minutes)))
 
 
-class AdManager:
+class AdManager(StoredState):
+    stored_name = "Ad manager"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = AdSettings()
-        self._loaded = False
         self.state = IDLE
         self.next_ad_at: Optional[float] = None
         self.ad_seconds = 0
@@ -88,19 +87,18 @@ class AdManager:
     # -- storage ---------------------------------------------------------------------
 
     def load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        try:
-            from . import database_manager
+        self._read_stored()
 
-            raw, ok = database_manager.get_data_checked(DB_PATH)
-            if ok:
-                self.settings = settings_from_dict(raw)
-        except Exception:
-            logger.debug("Ad manager settings load failed", exc_info=True)
+    def _apply_stored(self, raw: Any) -> None:
+        self.settings = settings_from_dict(raw)
+
+    def _recovered(self) -> None:
+        self.start()
+        self._emit()
 
     def save_settings(self, settings: AdSettings) -> bool:
+        if not self._may_save():
+            return False
         with self._lock:
             self.settings = settings_from_dict(asdict(settings))
         try:
@@ -228,24 +226,10 @@ class AdManager:
 
     def _emit(self) -> None:
         self._last_emit = self._clock()
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("ad_schedule_update", self.snapshot())
-        except Exception:
-            logger.debug("ad_schedule_update emit failed", exc_info=True)
+        send_to_overlays("ad_schedule_update", self.snapshot)
 
     def _say(self, text: str) -> None:
-        if not text:
-            return
-        try:
-            from .chatbot import send_chatbot_message
-
-            send_chatbot_message(text)
-        except Exception:
-            logger.debug("Ad manager chat message failed", exc_info=True)
+        say_in_chat(text, "Ad manager")
 
     def _banner(self, text: str) -> None:
         try:
@@ -274,7 +258,7 @@ class AdManager:
         if op == "run":
             try:
                 secs = int(float(length or 60))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 secs = 60
             secs = min(RUN_LENGTHS, key=lambda v: abs(v - secs))
             engine._submit_twitch_api_coro(self._run_ad(secs))

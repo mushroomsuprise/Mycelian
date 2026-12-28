@@ -17,6 +17,7 @@ from ...ui_tooltip import clickable
 from ...notification_engine import nav_actions_settings, notify, notify_progress
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import (
     AccountCard,
     IntegrationPage,
@@ -936,7 +937,7 @@ class DatabaseViewer:
             self.dialog.close()
 
 
-class DatabaseTab:
+class DatabaseTab(ServicePageTab):
     name = "Database"
 
     def __init__(self) -> None:
@@ -958,10 +959,7 @@ class DatabaseTab:
         self._switch_hint: Optional[Any] = None
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status_async, once=True)
 
     def _refresh_status(self) -> None:
@@ -1456,12 +1454,6 @@ class DatabaseTab:
         except json.JSONDecodeError:
             return False
 
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
-
     def _update_config_visibility(self) -> None:
         """Show only the selected database type's fields."""
         if not self.buffer:
@@ -1705,11 +1697,6 @@ class DatabaseTab:
 
         with element.add_slot("after"):
             ui.button(icon="folder_open", on_click=pick).props("flat round dense").tooltip("Browse")
-
-    def has_unsaved_changes(self) -> bool:
-        """Fields use the dirty flag. The page's Save calls save() directly, so the
-        Settings field snapshot (taken when the tab opened) goes stale after a save."""
-        return bool(self.dirty)
 
     def _set(self, field: str, value) -> None:
         if getattr(self.buffer, field) != value:

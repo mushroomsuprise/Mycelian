@@ -39,7 +39,7 @@ def kick(monkeypatch, capture):
 
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     svc = ks.KickService()
     svc.load()
     return svc

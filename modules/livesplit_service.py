@@ -22,13 +22,16 @@ import os
 import socket
 import threading
 import time
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .broadcast import send_to_overlays
+from .coerce import dataclass_from
 from .game_tracker.speedrun import (LSS_EXTENSIONS, LssError, Segment, format_time, parse_segments, parse_timespan,
                                     read_shared, split_name)
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .reconnect import Backoff, StopSignal
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -303,12 +306,14 @@ class RunTracker:
         }
 
 
-class LiveSplitService:
+class LiveSplitService(StoredState):
+    stored_name = "LiveSplit"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, client_factory: Callable[[str, int], Any] = LiveSplitClient) -> None:
         self._client_factory = client_factory
         self._lock = HubSafeRLock()
         self.settings = LiveSplitSettings()
-        self._loaded = False
         self._stop = StopSignal()
         self._thread: Optional[threading.Thread] = None
         self._client: Any = None
@@ -322,23 +327,19 @@ class LiveSplitService:
     # -- settings -----------------------------------------------------------------------
 
     def load(self) -> LiveSplitSettings:
-        with self._lock:
-            if self._loaded:
-                return self.settings
-            try:
-                from . import database_manager
+        self._read_stored()
+        return self.settings
 
-                data, found = database_manager.get_data_checked(DB_PATH)
-            except Exception:
-                logger.debug("LiveSplit settings load failed", exc_info=True)
-                return self.settings
-            self._loaded = True
-            if found and isinstance(data, dict):
-                known = {f.name for f in fields(LiveSplitSettings)}
-                self.settings = LiveSplitSettings(**{k: v for k, v in data.items() if k in known})
-            return self.settings
+    def _apply_stored(self, data: Any) -> None:
+        if isinstance(data, dict):
+            self.settings = dataclass_from(LiveSplitSettings, data)
+
+    def _recovered(self) -> None:
+        self.start()
 
     def save_settings(self, settings: LiveSplitSettings) -> bool:
+        if not self._may_save():
+            return False
         settings.host = settings.host.strip() or "127.0.0.1"
         try:
             from . import database_manager
@@ -524,45 +525,22 @@ class LiveSplitService:
 
 
 def _emit_overlay(name: str, payload: Dict[str, Any]) -> None:
-    try:
-        from . import web_engine
-
-        engine = web_engine.web_engine_instance
-        if engine is not None:
-            engine.safe_emit(name, payload)
-    except Exception:
-        logger.debug("%s emit failed", name, exc_info=True)
+    send_to_overlays(name, payload)
 
 
 def overlay_model(name: str) -> Dict[str, Any]:
     """A Spore Studio model with one Splits block. The block follows the run without a rule."""
-    from .spore_studio.kit_blocks import KIT_FIELDS
+    from .spore_studio.single_block_overlay import single_block_model
 
-    props = {row[0]: row[2] for row in KIT_FIELDS["splits"]}
-    look = {"color": "#ffffff", "font_family": "Arial", "font_size": 22, "background_color": "rgba(15,15,25,0.86)", "border_radius": 14}
-    return {
-        "template_name": name, "alert_system": "instant", "design": {"width": 440, "height": 540}, "duration_seconds": 5.0,
-        "queued": False, "advanced_js": "", "streamdeck_options": {"description": "", "actions": {}}, "dynamic_controls": {"elements": []},
-        "elements": [{
-            "id": "splits", "type": "splits", "category": "Splits", "position": {"x": 10, "y": 10}, "size": {"w": 420, "h": 520},
-            "props": {**look, **props}, "source_settings_expose": {key: True for key in (*look, *props)}, "bindings": [], "data_feed": [],
-            "animations": {"anim_delay_ms": 0, "anim_easing": "ease-out", "anim_in": "none", "anim_in_ms": 300, "anim_out": "none", "anim_out_ms": 300},
-        }],
-    }
+    return single_block_model(name, block_id="splits", block_type="splits", category="Splits",
+                              width=440, height=540, border_radius=14)
 
 
 def create_overlay() -> Tuple[bool, str]:
     """Save a new Splits overlay. (True, its name) or (False, a readable error)."""
-    try:
-        from .spore_studio.save_pipeline import save_template
-        from .twitch_goals import free_template_name
+    from .spore_studio import single_block_overlay
 
-        name = free_template_name("speedrun_splits")
-        save_template(overlay_model(name))
-    except Exception as exc:
-        logger.warning("Creating the Splits overlay failed: %s", exc)
-        return False, str(exc) or type(exc).__name__
-    return True, name
+    return single_block_overlay.create_overlay("speedrun_splits", overlay_model, "Splits")
 
 
 _instance: Optional[LiveSplitService] = None

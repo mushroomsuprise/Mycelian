@@ -16,6 +16,7 @@ from ...discord_service import RECAP_TOKENS
 from ...notification_engine import nav_actions_settings, notify
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     AccountCard,
@@ -53,7 +54,7 @@ class _InviteRow(CopyRow):
         self._on_copy()
 
 
-class DiscordTab:
+class DiscordTab(ServicePageTab):
     name = "Discord"
 
     def __init__(self) -> None:
@@ -82,35 +83,10 @@ class DiscordTab:
         self._picker_hint: Optional[Any] = None
         self._connected: Optional[bool] = None
 
-    @staticmethod
-    def _str_from_value_event(e: Any) -> str:
-        """
-        Read full string from input value events. Do not use e.args[0] when
-        args is already a str — that would keep only the first character.
-        """
-        v = getattr(e, "value", None)
-        if v is not None and not isinstance(v, (list, tuple)):
-            return str(v)
-        args = getattr(e, "args", None)
-        if isinstance(args, str):
-            return args
-        if isinstance(args, (list, tuple)) and len(args) > 0:
-            return str(args[0])
-        return ""
-
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
         layout_schedule(0.15, self._reload_guilds, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def _load_from_state(self) -> None:
         raw = state_manager.get_discord_data()
@@ -824,13 +800,6 @@ class DiscordTab:
                 notify("", type="success", source="discord", title="Discord settings saved")
             self._refresh_status()
         # A failed save was already reported by _save_settings_only / save_changes.
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._load_from_state()

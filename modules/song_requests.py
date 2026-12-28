@@ -22,10 +22,13 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .broadcast import fire_connector, send_to_overlays
+from .coerce import dataclass_from, fill_placeholders
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -37,14 +40,6 @@ _UPCOMING_SHOWN = 5
 QUEUED, PLAYING, PLAYED, SKIPPED, REMOVED = "queued", "playing", "played", "skipped", "removed"
 
 
-def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
-    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
-    try:
-        from .connector_integration import emit_event
-
-        emit_event("song_requests", event_type, fields)
-    except Exception:
-        logger.debug("song request connector event %s skipped", event_type, exc_info=True)
 OPS = ("skip", "clear_queue")
 
 
@@ -69,13 +64,6 @@ def _clean_command(value: Any, default: str) -> str:
     return text[0].lower() if text else default
 
 
-def _fmt(template: str, values: Dict[str, Any]) -> str:
-    out = str(template or "")
-    for key, value in values.items():
-        out = out.replace("{" + key + "}", str(value))
-    return out
-
-
 def blocked(track: Dict[str, Any], blocklist: str) -> bool:
     """True when the title, artist or track ID matches a blocklist line (case-insensitive)."""
     haystack = f"{track.get('title', '')} {track.get('artist', '')}".casefold()
@@ -91,7 +79,10 @@ def blocked(track: Dict[str, Any], blocklist: str) -> bool:
     return False
 
 
-class SongRequests:
+class SongRequests(StoredState):
+    stored_name = "Song requests"
+    stored_paths = (_SETTINGS_PATH, _QUEUE_PATH)
+
     def __init__(self, spotify: Optional[Callable[[], Any]] = None) -> None:
         self._lock = HubSafeRLock()
         self.settings = SongRequestSettings()
@@ -99,7 +90,6 @@ class SongRequests:
         self._last_request: Dict[str, float] = {}
         self._skip_votes: Dict[str, set] = {}  # track id -> voter keys
         self._listeners: List[Callable[[], None]] = []
-        self._loaded = False
         self.version = 0
         self._spotify = spotify
 
@@ -117,22 +107,20 @@ class SongRequests:
     # -- storage -----------------------------------------------------------------------
 
     def load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        try:
-            from . import database_manager
+        self._read_stored()
 
-            raw, ok = database_manager.get_data_checked(_SETTINGS_PATH)
-            if ok and isinstance(raw, dict):
-                known = {f.name for f in fields(SongRequestSettings)}
-                self.settings = SongRequestSettings(**{k: v for k, v in raw.items() if k in known})
-                self._tidy_settings()
-            raw, ok = database_manager.get_data_checked(_QUEUE_PATH)
-            if ok and isinstance(raw, dict):
-                self.items = [i for i in raw.get("items") or [] if isinstance(i, dict) and i.get("id")]
-        except Exception:
-            logger.debug("song requests load failed", exc_info=True)
+    def _apply_stored(self, settings: Any, queue: Any) -> None:
+        if isinstance(settings, dict):
+            self.settings = dataclass_from(SongRequestSettings, settings)
+            self._tidy_settings()
+        if isinstance(queue, dict):
+            items = [i for i in queue.get("items") or [] if isinstance(i, dict) and i.get("id")]
+            self.items = self._with_unsaved(items, self.items, "id")
+
+    def _recovered(self) -> None:
+        with self._lock:
+            self._save_queue()
+        self._changed()
 
     def _tidy_settings(self) -> None:
         s = self.settings
@@ -142,6 +130,8 @@ class SongRequests:
             s.skip_command = "skip" if s.command != "skip" else "srskip"
 
     def _save_queue(self) -> None:
+        if not self._may_save():
+            return
         try:
             from . import database_manager
 
@@ -152,6 +142,8 @@ class SongRequests:
     def save_settings(self, **updates: Any) -> bool:
         with self._lock:
             self.load()
+            if not self._may_save():
+                return False
             data = asdict(self.settings)
             data.update({k: v for k, v in updates.items() if k in data})
             self.settings = SongRequestSettings(**data)
@@ -187,14 +179,7 @@ class SongRequests:
                 logger.debug("song request listener failed", exc_info=True)
 
     def _emit(self) -> None:
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("song_requests_update", self.overlay_state())
-        except Exception:
-            logger.debug("song_requests_update emit failed", exc_info=True)
+        send_to_overlays("song_requests_update", self.overlay_state)
 
     def _by_status(self, status: str) -> List[Dict[str, Any]]:
         return [i for i in self.items if i.get("status") == status]
@@ -252,7 +237,7 @@ class SongRequests:
         return reply, command_name
 
     def _error(self, username: str, reason: str) -> Tuple[bool, str]:
-        return False, _fmt(self.settings.reply_error, {"username": username, "reason": reason})
+        return False, fill_placeholders(self.settings.reply_error, {"username": username, "reason": reason})
 
     def request(self, username: str, user_id: str, query: str, now: Optional[float] = None) -> Tuple[bool, str]:
         now = time.time() if now is None else now
@@ -299,10 +284,10 @@ class SongRequests:
             position = len(self._by_status(QUEUED))
         self._changed()
         logger.info("Song request from %s: %s - %s", username, track["artist"], track["title"])
-        _emit_connector("song_request_added", {"username": username, "title": track["title"], "artist": track["artist"],
-                                               "position": position, "url": track["url"]})
-        return True, _fmt(s.reply_added, {"username": username, "title": track["title"], "artist": track["artist"],
-                                          "position": position, "url": track["url"]})
+        fire_connector("song_requests", "song_request_added", {"username": username, "title": track["title"], "artist": track["artist"],
+                                                               "position": position, "url": track["url"]})
+        return True, fill_placeholders(s.reply_added, {"username": username, "title": track["title"], "artist": track["artist"],
+                                                       "position": position, "url": track["url"]})
 
     def vote_skip(self, username: str, user_id: str, is_mod: bool) -> str:
         from . import spotify as spotify_mod
@@ -337,9 +322,9 @@ class SongRequests:
                     self._save_queue()
             self._changed()
             if skipped:
-                _emit_connector("song_request_skipped", {"username": skipped.get("username", ""),
-                                                         "title": skipped.get("title", ""),
-                                                         "artist": skipped.get("artist", "")})
+                fire_connector("song_requests", "song_request_skipped", {"username": skipped.get("username", ""),
+                                                                         "title": skipped.get("title", ""),
+                                                                         "artist": skipped.get("artist", "")})
         return ok, message
 
     def on_track_changed(self, track_id: str) -> None:

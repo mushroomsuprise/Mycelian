@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from .broadcast import send_to_overlays
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
@@ -364,13 +365,7 @@ class GiveawayManager:
 
     def _emit_event(self, event: str, data: Dict[str, Any]) -> None:
         """Emit a Socket.IO event to the giveaway browser template."""
-        try:
-            from . import web_engine
-
-            if web_engine.web_engine_instance:
-                web_engine.web_engine_instance.safe_emit(event, data)
-        except Exception as e:
-            logger.debug("giveaway emit %s: %s", event, e)
+        send_to_overlays(event, data)
         self._emit_connector(event, data)
 
     @staticmethod

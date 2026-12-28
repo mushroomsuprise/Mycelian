@@ -18,6 +18,7 @@ from ..ui_buttons import outline_button, primary_button
 from ..ui_timer import layout_schedule
 from ..viewer_queue import get_viewer_queue
 from .chatbot_gp_styles import card, inject_styles, open_in_spore_studio, toggle
+from .chatbot_panel import ChatbotPanel
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 
 logger = logging.getLogger(__name__)
@@ -25,37 +26,26 @@ logger = logging.getLogger(__name__)
 TAB = "Queue"
 
 
-class QueuePanel:
+class QueuePanel(ChatbotPanel):
     def __init__(self) -> None:
-        self.root: Optional[ui.element] = None
+        super().__init__()
         self.list_box: Optional[ui.element] = None
-        self._timer = None
         self._sig: Any = None
 
     def build(self, container: ui.element) -> None:
         inject_styles()
         self._stop_timer()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._build_root(container)
         self.refresh()
         on_chatbot_subtab_shown(TAB, self._tick)
         self._timer = layout_schedule(1.0, self._tick)
 
-    def _stop_timer(self) -> None:
-        if self._timer is not None:
-            try:
-                self._timer.cancel()
-            except Exception:
-                pass
-            self._timer = None
-
     def refresh(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         q = get_viewer_queue()
         q.load()
+        self._note_shown(q.stored_unread)
         s = q.settings
         self.root.clear()
         with self.root:
@@ -68,8 +58,7 @@ class QueuePanel:
         self._render_list()
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            self._stop_timer()
+        if self._closed():
             return
         if chatbot_subtab_hidden(TAB):
             return
@@ -149,6 +138,8 @@ class QueuePanel:
 
     def _save(self, apply: Callable[[Any], None], rebuild: bool = False) -> None:
         q = get_viewer_queue()
+        if self._save_blocked(q.stored_unread, self.refresh):
+            return
         settings = q.settings
         apply(settings)
         if not q.save_settings(settings):

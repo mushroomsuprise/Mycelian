@@ -27,6 +27,7 @@ import logging
 from dataclasses import dataclass, field, fields
 from typing import Any, Dict, List, Optional, Tuple
 
+from .coerce import float_or as _number
 from .connector_core import BaseTrigger, TriggerType
 from .hotkey_listener import normalize_hotkey_combo
 
@@ -514,7 +515,7 @@ class TimerTrigger(BaseTrigger):
         self.trigger_type = TriggerType.TIMER
         try:
             self.interval_seconds = max(1, int(float(self.interval_seconds)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             self.interval_seconds = 60
 
     def should_trigger(self, event_data: Dict[str, Any]) -> bool:
@@ -844,7 +845,7 @@ class HeartRateTrigger(BaseTrigger):
         self.trigger_type = TriggerType.HEART_RATE
         try:
             self.threshold = max(1, int(float(self.threshold)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             self.threshold = 120
         if self.direction not in ("above", "below"):
             self.direction = "above"
@@ -1022,13 +1023,6 @@ class VariableChangedTrigger(BaseTrigger):
         return self.evaluate_conditions(event_data)
 
 
-def _number(value: Any, default: float) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
 @dataclass
 class ChatSpeedUpTrigger(BaseTrigger):
     """Chat gets much faster than normal (modules/chat_pulse.py). Fires once per crossing."""
@@ -1164,7 +1158,7 @@ class GameMilestoneTrigger(BaseTrigger):
         self.trigger_type = TriggerType.GAME_MILESTONE
         try:
             self.milestone = max(0, int(float(self.milestone or 0)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             self.milestone = 0
 
     def should_trigger(self, event_data: Dict[str, Any]) -> bool:
@@ -1176,7 +1170,7 @@ class GameMilestoneTrigger(BaseTrigger):
             try:
                 if int(float(event_data.get("milestone") or 0)) != self.milestone:
                     return False
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return False
         return self.evaluate_conditions(event_data)
 

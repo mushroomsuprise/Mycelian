@@ -201,19 +201,6 @@ def _ensure_cache_doc(game: TrackedGame, docs: Dict[str, dict]) -> None:
         doc.update(fill)
 
 
-def _baseline(store: GameTrackerStore, account: str) -> bool:
-    """True when the silent first import for this account is done; another account wipes the old one's games."""
-    base = store.baseline(PSN)
-    if base is None:
-        return False
-    if base.get("account") != account:
-        logger.info("Games Tracker: PlayStation account changed; starting a new silent import")
-        store.clear_platform(PSN)
-        store.delete_meta(f"baseline:{PSN}")
-        return False
-    return True
-
-
 def _unchanged(old: Optional[TrackedGame], title: Dict[str, Any]) -> bool:
     """True when a listed title matches what the store already has (nothing earned, nothing added)."""
     if old is None or not old.baselined:
@@ -241,7 +228,7 @@ def sync_library(
     account = str(client.get_trophy_target_account_id() or "")
     if not account:
         return None
-    baseline_done = _baseline(store, account)
+    baseline_done = store.baseline_done(PSN, account, "PlayStation account")
     stored = store.games_by_id(PSN)
     meta = store.get_meta(SYNC_META_KEY, {}) or {}
     full = full or not baseline_done or time.time() - float(meta.get("full_at") or 0) >= FULL_SYNC_SEC

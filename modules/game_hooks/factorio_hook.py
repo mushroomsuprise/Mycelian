@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .base import HookUiMetadata, runtime_os_key
 from .memory.base import find_process_pid
+from ..coerce import float_or as _as_float, truncated_int_or as _as_int
 
 logger = logging.getLogger(__name__)
 
@@ -275,20 +276,6 @@ def _as_bool(value: Any, default: bool = False) -> bool:
     if text in {"0", "false", "no", "off", ""}:
         return False
     return default
-
-
-def _as_int(value: Any, default: int) -> int:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
-
-
-def _as_float(value: Any, default: float) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def parse_item_list(raw: Any) -> List[str]:
@@ -560,7 +547,7 @@ def format_playtime_text(ticks: Any) -> str:
     """Format map ticks the way Factorio does, with days once past 24h."""
     try:
         tick_n = int(float(ticks))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return "--:--:--"
     sec = max(0, tick_n // 60)
     seconds = sec % 60

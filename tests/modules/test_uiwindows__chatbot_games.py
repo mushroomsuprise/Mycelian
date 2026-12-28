@@ -38,7 +38,7 @@ class FakeSchedule:
 def env(monkeypatch):
     e = SimpleNamespace(schedules=[], shown={}, hidden=False, store={}, notes=[])
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: e.store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), path in e.store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), True))
     g = mg.MiniGames()
     g.rng = random.Random(3)
     for name in ("_say", "_banner", "_ensure_thread"):

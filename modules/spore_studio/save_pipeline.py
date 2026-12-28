@@ -513,7 +513,7 @@ def _resolved_legacy_binding_value(
                     float(design.get("height") or 0) - float(raw) - float(height or 0)
                 )
             )
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return raw
     if model_path == "position.x" and anchor.get("x") == "right":
         width = _resolve_model_path(el, "size.w")
@@ -521,7 +521,7 @@ def _resolved_legacy_binding_value(
             return int(
                 round(float(design.get("width") or 0) - float(raw) - float(width or 0))
             )
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return raw
     return raw
 

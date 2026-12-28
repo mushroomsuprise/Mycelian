@@ -32,6 +32,7 @@ from ...game_hooks.registry import (
     set_hook_enabled_cached,
 )
 from ..os_brand_icons import OS_BRAND_ROW
+from .base import ServicePageTab
 from .integration_ui import IntegrationPage, esc, section
 
 logger = logging.getLogger(__name__)
@@ -107,7 +108,7 @@ def _initials(title: str) -> str:
     return "".join(w[0] for w in words[:3]).upper() or "?"
 
 
-class GameHooksTab:
+class GameHooksTab(ServicePageTab):
     name = "Game Hooks"
 
     def __init__(self) -> None:
@@ -570,11 +571,6 @@ class GameHooksTab:
                 return meta.title
         return hook_id
 
-    def has_unsaved_changes(self) -> bool:
-        """Toggles use the dirty flag. The page's Save calls save() directly, so the
-        Settings field snapshot (taken when the tab opened) goes stale after a save."""
-        return bool(self.dirty)
-
     def _on_toggle(self, hook_id: str, value: bool) -> None:
         if not self._hook_supported.get(hook_id, True):
             return
@@ -583,17 +579,8 @@ class GameHooksTab:
             self.dirty = True
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_all_runtime_status_async, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def save(self) -> None:
         try:

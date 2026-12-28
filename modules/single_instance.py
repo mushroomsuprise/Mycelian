@@ -148,7 +148,7 @@ def _try_acquire_lock() -> bool:
 
     lock_path = _data_dir() / _LOCK_FILENAME
     try:
-        fh = open(lock_path, "a+")
+        fh = open(lock_path, "a+", encoding="utf-8")
     except OSError as e:
         logger.warning("Single instance: cannot open %s (%s); not enforcing", lock_path, e)
         return True

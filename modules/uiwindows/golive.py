@@ -16,16 +16,13 @@ from nicegui import run, ui
 from .. import golive_checks
 from ..notification_engine import notify
 from ..ui_buttons import outline_button, primary_button
+from ..ui_kit import gone as _gone
 from .tabs.integration_ui import list_box, list_empty, page_dialog, row_text_html
 
 logger = logging.getLogger(__name__)
 
 _ICONS = {golive_checks.OK: "check_circle", golive_checks.WARN: "warning", golive_checks.PROBLEM: "error"}
 _WORDS = {golive_checks.OK: "OK", golive_checks.WARN: "Check this", golive_checks.PROBLEM: "Problem"}
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 class GoLiveDialog:

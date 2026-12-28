@@ -20,10 +20,13 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .broadcast import fire_connector, send_to_overlays
+from .coerce import dataclass_from, fill_placeholders
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -36,19 +39,9 @@ PENDING, QUEUED, ANSWERED, REJECTED = "pending", "queued", "answered", "rejected
 OPS = ("next", "hide", "approve_next", "clear_queue")
 
 
-def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
-    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
-    try:
-        from .connector_integration import emit_event
-
-        emit_event("qa", event_type, fields)
-    except Exception:
-        logger.debug("Q&A connector event %s skipped", event_type, exc_info=True)
-
-
 def _emit_shown(item: Optional[Dict[str, Any]]) -> None:
     if item:
-        _emit_connector("qa_question_shown", {"username": item.get("username", ""), "question": item.get("text", "")})
+        fire_connector("qa", "qa_question_shown", {"username": item.get("username", ""), "question": item.get("text", "")})
 
 
 @dataclass
@@ -69,14 +62,10 @@ def _clean_command(value: Any) -> str:
     return text[0].lower() if text else "ask"
 
 
-def _fmt(template: str, values: Dict[str, Any]) -> str:
-    out = str(template or "")
-    for key, value in values.items():
-        out = out.replace("{" + key + "}", str(value))
-    return out
+class QaQueue(StoredState):
+    stored_name = "Q&A"
+    stored_paths = (_SETTINGS_PATH, _QUEUE_PATH)
 
-
-class QaQueue:
     def __init__(self) -> None:
         self._lock = HubSafeRLock()
         self.settings = QaSettings()
@@ -84,31 +73,30 @@ class QaQueue:
         self.current_id: str = ""
         self._last_ask: Dict[str, float] = {}
         self._listeners: List[Callable[[], None]] = []
-        self._loaded = False
         self.version = 0  # bumps on every change (the Chatbot tab redraws when it moves)
 
     # -- storage -----------------------------------------------------------------
 
     def load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        try:
-            from . import database_manager
+        self._read_stored()
 
-            raw, ok = database_manager.get_data_checked(_SETTINGS_PATH)
-            if ok and isinstance(raw, dict):
-                known = {f.name for f in fields(QaSettings)}
-                self.settings = QaSettings(**{k: v for k, v in raw.items() if k in known})
-                self.settings.command = _clean_command(self.settings.command)
-            raw, ok = database_manager.get_data_checked(_QUEUE_PATH)
-            if ok and isinstance(raw, dict):
-                self.items = [i for i in raw.get("items") or [] if isinstance(i, dict) and i.get("id")]
-                self.current_id = str(raw.get("current_id") or "")
-        except Exception:
-            logger.debug("Q&A load failed", exc_info=True)
+    def _apply_stored(self, settings: Any, queue: Any) -> None:
+        if isinstance(settings, dict):
+            self.settings = dataclass_from(QaSettings, settings)
+            self.settings.command = _clean_command(self.settings.command)
+        if isinstance(queue, dict):
+            items = [i for i in queue.get("items") or [] if isinstance(i, dict) and i.get("id")]
+            self.items = self._with_unsaved(items, self.items, "id")
+            self.current_id = (self.current_id if self._read_failed else "") or str(queue.get("current_id") or "")
+
+    def _recovered(self) -> None:
+        with self._lock:
+            self._save_queue()
+        self._changed()
 
     def _save_queue(self) -> None:
+        if not self._may_save():
+            return
         try:
             from . import database_manager
 
@@ -119,6 +107,8 @@ class QaQueue:
     def save_settings(self, **updates: Any) -> bool:
         with self._lock:
             self.load()
+            if not self._may_save():
+                return False
             data = asdict(self.settings)
             data.update({k: v for k, v in updates.items() if k in data})
             data["command"] = _clean_command(data.get("command"))
@@ -154,14 +144,7 @@ class QaQueue:
                 logger.debug("Q&A listener failed", exc_info=True)
 
     def _emit(self) -> None:
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("qa_update", self.overlay_state())
-        except Exception:
-            logger.debug("qa_update emit failed", exc_info=True)
+        send_to_overlays("qa_update", self.overlay_state)
 
     # -- views ---------------------------------------------------------------------
 
@@ -245,11 +228,11 @@ class QaQueue:
             self._trim()
             self._save_queue()
             position = len(self._by_status(QUEUED))
-            reply = _fmt(s.reply_held if s.require_approval else s.reply_queued,
-                         {"username": username, "position": position, "question": text})
+            reply = fill_placeholders(s.reply_held if s.require_approval else s.reply_queued,
+                                      {"username": username, "position": position, "question": text})
         self._changed()
-        _emit_connector("qa_question_asked", {"username": username, "user_id": user_id, "question": text,
-                                              "needs_approval": item["status"] == PENDING, "position": position})
+        fire_connector("qa", "qa_question_asked", {"username": username, "user_id": user_id, "question": text,
+                                                   "needs_approval": item["status"] == PENDING, "position": position})
         return True, reply
 
     # -- moderation / showing --------------------------------------------------------

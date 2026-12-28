@@ -14,12 +14,29 @@ sizes and colours icons differently; :func:`icon_span` takes that class.
 from __future__ import annotations
 
 import html
-from typing import Any
+from typing import Any, Iterable
 
 
 def esc(text: Any) -> str:
     """HTML-escape any value for ``ui.html`` (``None`` becomes an empty string)."""
     return html.escape(str(text if text is not None else ""))
+
+
+def gone(element: Any) -> bool:
+    """True when *element* was never built or its page has closed."""
+    return element is None or bool(getattr(element, "is_deleted", False))
+
+
+def copy_name(base: str, taken: Iterable[str], fallback: str) -> str:
+    """A name for a copy of *base* that isn't in *taken* yet (upper and lower case count as the same)."""
+    root = (base or fallback).strip() or fallback
+    candidate = f"{root} copy"
+    number = 2
+    taken_lower = {name.lower() for name in taken if name}
+    while candidate.lower() in taken_lower:
+        candidate = f"{root} copy {number}"
+        number += 1
+    return candidate
 
 
 def icon_span(name: str, cls: str = "material-icons", *, hidden: bool = True) -> str:

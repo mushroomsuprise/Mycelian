@@ -755,7 +755,7 @@ class ThemeTab:
 
         try:
             radius = max(0, min(28, int(float(self._notify_look(theme, "notify_radius")))))
-        except ValueError:
+        except (ValueError, OverflowError):
             radius = 12
         variables = (
             f"--notify-radius:{radius}px;--color-bg-surface:{c('bg_surface')};--color-bg-base:{c('bg_base')};"

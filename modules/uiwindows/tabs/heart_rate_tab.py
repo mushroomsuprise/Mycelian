@@ -13,6 +13,7 @@ from nicegui import ui
 from ...heart_rate_service import PROVIDERS, HeartRateSettings, get_heart_rate_service
 from ...notification_engine import notify
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import AccountCard, IntegrationPage, field, field_label, fields, hint, section, steps, switch_row
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,8 @@ logger = logging.getLogger(__name__)
 PROVIDER_LABELS = {"pulsoid": "Pulsoid", "hyperate": "HypeRate"}
 
 
-class HeartRateTab:
+class HeartRateTab(ServicePageTab):
+    live_timers = ("_timer",)
     name = "Heart Rate"
 
     def __init__(self) -> None:
@@ -35,23 +37,12 @@ class HeartRateTab:
     # -- lifecycle -------------------------------------------------------------------------
 
     def on_enter(self) -> None:
-        if self._timer is not None:
-            self._timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._timer is not None:
-            self._timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
-
-    def has_unsaved_changes(self) -> bool:
-        return self.dirty
 
     def _load(self) -> None:
         self.buffer = copy.deepcopy(get_heart_rate_service().load())
+        self._note_shown(get_heart_rate_service().stored_unread)
         self.dirty = False
 
     def _set(self, key: str, value: Any) -> None:
@@ -172,6 +163,8 @@ class HeartRateTab:
     # -- save ----------------------------------------------------------------------------
 
     def save(self) -> None:
+        if self._save_blocked(get_heart_rate_service().stored_unread, self.discard):
+            return
         if get_heart_rate_service().save_settings(copy.deepcopy(self.buffer)):
             notify("", type="success", source="app", title="Heart rate settings saved")
             self.dirty = False

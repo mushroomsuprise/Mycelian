@@ -229,6 +229,17 @@ class DatabaseInterface(ABC):
         """Get a complete snapshot of all database data as a nested dictionary"""
         pass
 
+    @staticmethod
+    def _set_nested_value(d: Dict[str, Any], path: str, value: Any) -> None:
+        """Set a value in a nested dictionary using a path string"""
+        keys = path.split("/")
+        current = d
+        for key in keys[:-1]:
+            if key not in current:
+                current[key] = {}
+            current = current[key]
+        current[keys[-1]] = value
+
 
 # Matches safe_alert_timestamp for numeric and missing timestamps.
 _ALERT_TS_SQL = "COALESCE(CAST(json_extract(data_json, '$.timestamp') AS REAL), 0)"
@@ -938,17 +949,6 @@ class SQLDatabase(DatabaseInterface):
             if conn:
                 self._return_connection(conn)
 
-    def _set_nested_value(self, d: Dict[str, Any], path: str, value: Any) -> None:
-        """Set a value in a nested dictionary using a path string"""
-        keys = path.split("/")
-        current = d
-        for key in keys[:-1]:
-            if key not in current:
-                current[key] = {}
-            current = current[key]
-        current[keys[-1]] = value
-
-
 class FirebaseDatabase(DatabaseInterface):
     """Firebase Realtime Database implementation"""
 
@@ -1004,7 +1004,7 @@ class FirebaseDatabase(DatabaseInterface):
             try:
                 import json
 
-                with open(self.service_account_path, "r") as f:
+                with open(self.service_account_path, "r", encoding="utf-8") as f:
                     key_data = json.load(f)
                     required_fields = [
                         "type",
@@ -1910,16 +1910,6 @@ class MongoDatabase(DatabaseInterface):
             )
             self.snapshot_error = str(e)
             return {}
-
-    def _set_nested_value(self, d: Dict[str, Any], path: str, value: Any) -> None:
-        """Set a value in a nested dictionary using a path string"""
-        keys = path.split("/")
-        current = d
-        for key in keys[:-1]:
-            if key not in current:
-                current[key] = {}
-            current = current[key]
-        current[keys[-1]] = value
 
     def _collection_map(self, document: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Treat a parent Alerts/AlertStorage document as id -> alert, if it is one."""

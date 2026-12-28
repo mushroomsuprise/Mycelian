@@ -29,7 +29,7 @@ class Clock:
 def game(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     clock = Clock()
     g = mg.MiniGames(clock=clock)
     g.clock, g.store, g.said, g.banners, g.emits = clock, store, [], [], []
@@ -38,6 +38,7 @@ def game(monkeypatch):
     monkeypatch.setattr(g, "_emit", lambda: g.emits.append(g.overlay_state()))
     monkeypatch.setattr(g, "_ensure_thread", lambda: None)
     g.rng = random.Random(7)
+    g.load()  # the tests change settings, so nothing may load over them later
     return g
 
 

@@ -75,13 +75,6 @@ def test_limit_line_once_over_100_percent():
     assert "markLine" not in chart.usage_lines(data(), ["PSN"], DARK)["series"][0]
 
 
-def test_chart_colors_fall_back_without_a_theme(monkeypatch):
-    from modules import theme_manager
-
-    monkeypatch.setattr(theme_manager, "get_theme_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")))
-    assert isinstance(chart.chart_colors(), ChartColors)
-
-
 def test_usage_row_redraws_only_when_the_counts_change():
     rows: List[Any] = []
 

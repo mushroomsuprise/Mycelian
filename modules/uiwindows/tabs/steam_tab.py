@@ -17,6 +17,7 @@ from ...notification_engine import notify
 from ...steamapi import parse_profile
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     AccountCard,
@@ -104,7 +105,7 @@ def game_panel_html(live: Any) -> str:
     )
 
 
-class SteamTab:
+class SteamTab(ServicePageTab):
     name = "Steam"
 
     def __init__(self) -> None:
@@ -125,17 +126,8 @@ class SteamTab:
     # ----- lifecycle -----
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def build(self, parent_container) -> None:
         from ...help_system.help_render import inject_page_stylesheet
@@ -232,16 +224,6 @@ class SteamTab:
             self.dirty = True
             if self._page is not None:
                 self._page.refresh_dirty()
-
-    def has_unsaved_changes(self) -> bool:
-        return bool(self.dirty)
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._load_from_state()

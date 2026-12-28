@@ -2900,7 +2900,7 @@ class FF7Hook:
         try:
             v = int(float(s))
             return max(0, min(255, v)), None
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None, f"bad battle speed: {raw}"
 
     def _parse_float_or_random(self, raw: Any) -> Tuple[Optional[float], Optional[str]]:
@@ -5339,7 +5339,7 @@ def ff7_connector_config_to_hook_kwargs(cfg: Dict[str, Any]) -> Dict[str, Any]:
         if not _has_placeholder(raw_sp) and not re.match(r"^random\s*:", raw_sp, re.I):
             try:
                 raw_sp = str(max(0, min(255, int(float(raw_sp)))))
-            except ValueError:
+            except (ValueError, OverflowError):
                 pass
         return {
             "speed": raw_sp,
@@ -5724,7 +5724,7 @@ class Ff7GameHook:
             dur_raw = kwargs.get("duration_sec", 0)
             try:
                 dur = max(0, int(float(dur_raw)))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 dur = 0
             expires_at = (now_ms + dur * 1000) if dur > 0 else None
             row = {

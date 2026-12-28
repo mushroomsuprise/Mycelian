@@ -25,10 +25,13 @@ import logging
 import re
 import time
 from collections import deque
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
+from .broadcast import say_in_chat
+from .coerce import dataclass_from, truncated_int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -102,13 +105,7 @@ class ModerationSettings:
 
 
 def _sub(cls: Any, raw: Any) -> Any:
-    if not isinstance(raw, dict):
-        return cls()
-    known = {f.name for f in fields(cls)}
-    try:
-        obj = cls(**{k: v for k, v in raw.items() if k in known})
-    except TypeError:
-        return cls()
+    obj = dataclass_from(cls, raw)
     if obj.action not in ACTIONS:
         obj.action = "delete"
     return obj
@@ -126,13 +123,6 @@ def settings_from_dict(raw: Any) -> ModerationSettings:
     s.spam = _sub(SpamSettings, raw.get("spam"))
     s.words = _sub(WordSettings, raw.get("words"))
     return s
-
-
-def _int(value: Any, default: int = 0) -> int:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
 
 
 def _host_allowed(host: str, allowed: List[str]) -> bool:
@@ -208,12 +198,14 @@ class Verdict:
     warned_only: bool = False
 
 
-class ChatModeration:
+class ChatModeration(StoredState):
+    stored_name = "Chat moderation"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = ModerationSettings()
-        self._loaded = False
         self._permits: Dict[str, float] = {}                 # login -> expires
         self._history: Dict[str, Deque[Tuple[float, str]]] = {}  # user -> recent (time, folded text)
         self._warned: Dict[Tuple[str, str], float] = {}      # (user, filter) -> time
@@ -223,19 +215,14 @@ class ChatModeration:
     # -- storage -----------------------------------------------------------------
 
     def load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        try:
-            from . import database_manager
+        self._read_stored()
 
-            raw, ok = database_manager.get_data_checked(DB_PATH)
-            if ok:
-                self.settings = settings_from_dict(raw)
-        except Exception:
-            logger.debug("Moderation settings load failed", exc_info=True)
+    def _apply_stored(self, raw: Any) -> None:
+        self.settings = settings_from_dict(raw)
 
     def save(self, settings: ModerationSettings) -> bool:
+        if not self._may_save():
+            return False
         with self._lock:
             self.settings = settings_from_dict(asdict(settings))
         try:
@@ -350,14 +337,7 @@ class ChatModeration:
     # -- acting --------------------------------------------------------------------
 
     def _say(self, text: str) -> None:
-        if not text:
-            return
-        try:
-            from .chatbot import send_chatbot_message
-
-            send_chatbot_message(text)
-        except Exception:
-            logger.debug("Moderation chat message failed", exc_info=True)
+        say_in_chat(text, "Moderation")
 
     async def enforce(self, verdict: Verdict, message_data: Dict[str, Any]) -> bool:
         """Delete / time out / ban on Twitch, then post the warning. True when Twitch agreed."""

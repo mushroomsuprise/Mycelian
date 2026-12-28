@@ -22,6 +22,7 @@ from ..notification_engine import nav_actions_settings, notify
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import avatar_color, card, copy_text, esc, icon, inject_styles, open_in_spore_studio, overlay_rows, plural, toggle
 from .chatbot_gp_styles import ago as _ago
+from .chatbot_panel import ChatbotPanel
 from .editor_variables import VariableKit, raw_html
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 
@@ -84,10 +85,10 @@ def _warn_announce_failed(message: str, details: str = "") -> None:
     )
 
 
-class GiveawaysPanel:
+class GiveawaysPanel(ChatbotPanel):
     def __init__(self) -> None:
+        super().__init__()
         self.query = ""
-        self.root: Optional[ui.element] = None
         self.hero: Optional[ui.element] = None
         self.alert: Optional[ui.element] = None
         self.entrants: Optional[ui.element] = None
@@ -99,7 +100,6 @@ class GiveawaysPanel:
         self.step_value: Optional[ui.label] = None
         self.stats: Optional[ui.html] = None
         self._stats_markup = ""
-        self._timer = None
         self._signature: Any = None
         self._entrant_signature: Any = None
 
@@ -108,10 +108,7 @@ class GiveawaysPanel:
     def build(self, container: ui.element) -> None:
         inject_styles()
         self._stop_timer()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._build_root(container)
         self._render_all()
         on_chatbot_subtab_shown("Giveaways", self._tick)
         self._timer = layout_schedule(1.5, self._tick)
@@ -119,16 +116,8 @@ class GiveawaysPanel:
     def refresh(self) -> None:
         self._render_all()
 
-    def _stop_timer(self) -> None:
-        if self._timer is not None:
-            try:
-                self._timer.cancel()
-            except Exception:
-                pass
-            self._timer = None
-
     def _render_all(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         gm = get_giveaway_manager()
         cfg = gm.get_config()
@@ -150,8 +139,7 @@ class GiveawaysPanel:
         self._render_live(force=True)
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            self._stop_timer()
+        if self._closed():
             return
         if chatbot_subtab_hidden("Giveaways"):
             return

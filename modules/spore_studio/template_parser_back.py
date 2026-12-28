@@ -351,7 +351,7 @@ def design_size(template_name: str) -> Optional[Tuple[int, int]]:
         return None
     try:
         width, height = int(float(design.get("width"))), int(float(design.get("height")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if width < 1 or height < 1:
         return None

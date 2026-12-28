@@ -70,6 +70,16 @@ class ChartColors:
         )
 
 
+def chart_colors() -> ChartColors:
+    """The colors of the active theme."""
+    try:
+        from ...theme_manager import get_theme_manager
+
+        return ChartColors.from_theme(get_theme_manager().get_theme())
+    except Exception:
+        return ChartColors.from_theme(None)
+
+
 def _compact_label(v: float) -> str:
     if v >= 1e6:
         return f"{v / 1e6:.1f}M"

@@ -373,12 +373,12 @@ def _int_from_watch_field(watch: Any, key: str) -> int:
         return 0
 
 
-def _streak_count_from_system_message(*texts: Any) -> int:
-    """Parse watch-streak count from Twitch system / chat text."""
+def _first_number(pattern: "re.Pattern[str]", texts: Any) -> int:
+    """The number the first matching text holds (group 1 of *pattern*), 0 without one."""
     for text in texts:
         if not text:
             continue
-        match = _WATCH_STREAK_COUNT_RE.search(str(text))
+        match = pattern.search(str(text))
         if not match:
             continue
         try:
@@ -386,6 +386,11 @@ def _streak_count_from_system_message(*texts: Any) -> int:
         except (TypeError, ValueError):
             continue
     return 0
+
+
+def _streak_count_from_system_message(*texts: Any) -> int:
+    """Parse watch-streak count from Twitch system / chat text."""
+    return _first_number(_WATCH_STREAK_COUNT_RE, texts)
 
 
 def _paid_tier_from_plan(raw: Any) -> int:
@@ -404,17 +409,7 @@ def _paid_tier_from_plan(raw: Any) -> int:
 
 def _modiversary_months_from_texts(*texts: Any) -> int:
     """Parse moderator tenure from a Twitch system message when the field is missing."""
-    for text in texts:
-        if not text:
-            continue
-        match = _MODIVERSARY_MONTHS_RE.search(str(text))
-        if not match:
-            continue
-        try:
-            return int(match.group(1))
-        except (TypeError, ValueError):
-            continue
-    return 0
+    return _first_number(_MODIVERSARY_MONTHS_RE, texts)
 
 
 def _send_chat_event_line(

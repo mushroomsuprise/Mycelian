@@ -17,6 +17,7 @@ from ...api_credentials_manager import api_credentials_manager
 from ... import dataobjects
 from ...dataobjects import state_manager, YouTubeData
 from ...youtube import YOUTUBE_OAUTH_REDIRECT_URI
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     UsageRow,
@@ -64,7 +65,7 @@ def _restart_live_chat() -> None:
         )
 
 
-class YouTubeTab:
+class YouTubeTab(ServicePageTab):
     name = "YouTube"
 
     def __init__(self) -> None:
@@ -96,23 +97,8 @@ class YouTubeTab:
         self._bot_connect: Any = None
         self._bot_busy: bool = False
 
-    @staticmethod
-    def _str_from_value_event(e: Any) -> str:
-        v = getattr(e, "value", None)
-        if v is not None and not isinstance(v, (list, tuple)):
-            return str(v)
-        args = getattr(e, "args", None)
-        if isinstance(args, str):
-            return args
-        if isinstance(args, (list, tuple)) and len(args) > 0:
-            return str(args[0])
-        return ""
-
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
 
     def _status(self) -> tuple:
@@ -287,28 +273,6 @@ class YouTubeTab:
                 details=f"{type(e).__name__}: {e}",
             )
             self._cleanup_test()
-
-    def _cleanup_test(self) -> None:
-        """Clean up after YouTube connection test"""
-        try:
-            # Mark test as no longer in progress
-            self._test_in_progress = False
-
-            # Reset button state
-            if "test_button" in self.ui_elements:
-                self.ui_elements["test_button"].set_text("Test")
-                self.ui_elements["test_button"].enable()
-        except Exception as e:
-            import logging
-
-            logger = logging.getLogger(__name__)
-            logger.error(f"Error cleaning up YouTube test: {str(e)}")
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def _persist_credentials_to_state(self, flush: bool = True) -> bool:
         """Write UI OAuth credentials to YouTubeData and api_credentials.json.
@@ -915,13 +879,6 @@ class YouTubeTab:
             self.dirty = False
             self._refresh_status()
         # A failed save_changes() was already reported once (changes stay pending).
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._suppress_dirty = True

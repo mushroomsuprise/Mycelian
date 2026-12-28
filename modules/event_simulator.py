@@ -22,6 +22,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .hub_safe_lock import HubSafeLock
 from .saved_items import SavedItems
 
 logger = logging.getLogger(__name__)
@@ -147,7 +148,7 @@ class Simulator:
     """Runs one script at a time on its own thread."""
 
     def __init__(self) -> None:
-        self._start_lock = threading.Lock()
+        self._start_lock = HubSafeLock()
         self._halt = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._speed = 1.0

@@ -15,6 +15,7 @@ import copy
 import dataclasses
 import json
 import logging
+import math
 import re
 import secrets
 import time
@@ -35,6 +36,7 @@ from ..ui_timer import layout_schedule
 from . import connector_action_schemas as schemas
 from .connector_action_schemas import Field
 from .connector_editor_styles import CONNECTOR_EDITOR_CSS, CONNECTOR_EDITOR_MENU_CSS
+from .editor_steps import EditorSteps
 from .editor_variables import DEFAULT_DATE_FORMATS, VariableKit
 from .editor_variables import esc as _esc
 from .editor_variables import icon_html as _ic
@@ -195,13 +197,14 @@ def _operators(kind: str) -> List[Tuple[str, str]]:
 
 
 def _as_float(value: Any, default: Any = 0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
+    for candidate in (value, default):
         try:
-            return float(default)
-        except (TypeError, ValueError):
-            return 0.0
+            number = float(candidate)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(number):  # "inf" and "nan" are no numbers a field can show
+            return number
+    return 0.0
 
 
 def _hotkey_combo_from_event(event) -> str:
@@ -664,7 +667,7 @@ class _LogCapture(logging.Handler):
         self._logger.removeHandler(self)
 
 
-class ConnectorEditor:
+class ConnectorEditor(EditorSteps):
     def __init__(self, connector_id: Optional[str], on_saved: Callable[[], None],
                  on_tested: Optional[Callable[[str], None]] = None):
         self.on_saved = on_saved
@@ -890,34 +893,6 @@ class ConnectorEditor:
     @staticmethod
     def _count(n: int, word: str) -> str:
         return f"{n} {word}{'s' if n != 1 else ''}" if n else ""
-
-    def _step(self, n: int, key: str, title: str, sub: str, body: Callable[[ui.element], None],
-              tag: Optional[Callable[[], str]] = None) -> ui.element:
-        with ui.element("section").classes("ce-step"):
-            _html(f'<div class="ce-step-rail"><span class="ce-step-n">{n}</span></div>', "contents")
-            with ui.element("div").classes("ce-step-main"):
-                with ui.element("div").classes("ce-step-head"):
-                    ui.label(key).classes("ce-step-key")
-                    ui.label(title).classes("ce-step-title")
-                    ui.label(sub).classes("ce-step-sub")
-                    ui.element("div").classes("ce-spacer")
-                    if tag is not None:
-                        tag_label = ui.label("").classes("ce-tag")
-
-                        def upd() -> bool:
-                            if tag_label.is_deleted:
-                                return False
-                            text = tag()
-                            tag_label.set_text(text)
-                            tag_label.set_visibility(bool(text))
-                            return True
-
-                        upd()
-                        self._live.append(upd)
-                container = ui.element("div").classes("ce-stack")
-                with container:
-                    body(container)
-        return container
 
     # -- trigger ---------------------------------------------------------
 

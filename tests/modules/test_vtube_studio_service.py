@@ -208,7 +208,7 @@ def test_settings_and_token_storage(monkeypatch):
 
     saved = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: saved.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (saved.get(path), path in saved))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (saved.get(path), True))
     monkeypatch.setattr(encryption_utils, "ensure_encrypted", lambda v: "enc:" + v)
     monkeypatch.setattr(encryption_utils, "ensure_decrypted", lambda v: v.removeprefix("enc:"))
     assert vts._load_token() == ""

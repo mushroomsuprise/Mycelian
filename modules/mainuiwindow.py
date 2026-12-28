@@ -53,7 +53,7 @@ ensure_outbox_snapshot_patch()
 def get_version():
     """Get application version from version.txt"""
     try:
-        with open("version.txt", "r") as f:
+        with open("version.txt", "r", encoding="utf-8") as f:
             content = f.read()
             # Parse version from the file
             for line in content.split("\n"):

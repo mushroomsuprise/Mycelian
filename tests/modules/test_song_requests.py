@@ -46,7 +46,7 @@ class FakeSpotify:
 def songs(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     fake = FakeSpotify()
     s = sr.SongRequests(spotify=lambda: fake)
     s.fake, s.store, s.emits = fake, store, []

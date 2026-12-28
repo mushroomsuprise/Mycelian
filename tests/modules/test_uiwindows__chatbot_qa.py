@@ -36,7 +36,7 @@ class FakeSchedule:
 def env(monkeypatch):
     e = SimpleNamespace(schedules=[], shown={}, hidden=False, store={})
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: e.store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), path in e.store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), True))
     q = qa_queue.QaQueue()
     monkeypatch.setattr(q, "_emit", lambda: None)
     e.qa = q

@@ -236,7 +236,7 @@ def test_settings_round_trip(monkeypatch):
 
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.__setitem__(path, data) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     assert ls.LiveSplitService().save_settings(ls.LiveSplitSettings(host=" ", port=17000))
     loaded = ls.LiveSplitService().load()
     assert (loaded.enabled, loaded.host, loaded.port) == (False, "127.0.0.1", 17000)

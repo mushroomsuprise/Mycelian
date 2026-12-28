@@ -962,7 +962,8 @@ class UsageRow:
 
     def _chart_options(self) -> Dict[str, Any]:
         from ...api_usage import series
-        from .api_usage_chart import chart_colors, usage_chart
+        from .api_usage_chart import usage_chart
+        from .statistics_charts import chart_colors
 
         data = series(self.platforms, span=self.span)
         self._chart_sig = (self.span, data["labels"][-1],

@@ -16,6 +16,7 @@ import re
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import twitch_permissions
 from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
@@ -43,20 +44,7 @@ _CALL_TIMEOUT = 20.0
 
 def scope_status() -> str:
     """"ok", "missing" (sign in again), "offline" (Twitch not connected) or "unknown" (not validated yet)."""
-    try:
-        from . import twitch
-        from .twitch_token_auth import token_scopes
-
-        api = twitch.get_twitch_api()
-        if api is None or not getattr(api, "is_connected", False) or not getattr(api, "auth_token", ""):
-            return "offline"
-        granted = token_scopes(api.auth_token)
-    except Exception:
-        logger.debug("Twitch poll scope check failed", exc_info=True)
-        return "unknown"
-    if granted is None:
-        return "unknown"
-    return "ok" if POLL_SCOPE in granted else "missing"
+    return twitch_permissions.scope_status(POLL_SCOPE, "poll")
 
 
 def scope_missing() -> bool:
@@ -68,22 +56,7 @@ def readiness() -> str:
 
     An "unknown" scope starts a background check of the sign-in, so asking again shortly gives the answer.
     """
-    status = scope_status()
-    if status == "unknown":
-        check_scopes_in_background()
-        return status
-    if status != "ok":
-        return status
-    try:
-        from . import twitch
-
-        user = getattr(twitch.get_twitch_api(), "user", None)
-        kind = getattr(user, "broadcaster_type", None)
-    except Exception:
-        kind = None
-    if kind is not None and str(getattr(kind, "value", kind) or "").strip() == "":
-        return "not_eligible"
-    return "ok"
+    return twitch_permissions.partner_readiness(scope_status(), check_scopes_in_background)
 
 
 _checked_tokens: set = set()
@@ -135,21 +108,9 @@ def clamp_choice_name(name: Any) -> str:
 
 def notify_scope_missing() -> None:
     """Ask the user to sign in again (once per session); called after Twitch connects without the scope."""
-    try:
-        from .notification_engine import nav_actions_settings, notify
-
-        notify(
-            "Twitch polls stay off until you sign in to Twitch again. Everything else works as before.",
-            type="warning",
-            source="twitch",
-            title="Sign in to Twitch again to use Twitch polls",
-            hint="Open Settings → Twitch and click Connect, then approve Mycelian in your browser.",
-            actions=nav_actions_settings("Twitch"),
-            dedupe_key="twitch:poll_scope_missing",
-            dedupe_cooldown_sec=6 * 3600.0,
-        )
-    except Exception:
-        logger.debug("Could not show the Twitch poll sign-in notice", exc_info=True)
+    twitch_permissions.ask_to_sign_in_again(
+        "Twitch polls stay off until you sign in to Twitch again. Everything else works as before.",
+        "Sign in to Twitch again to use Twitch polls", "poll")
 
 
 # ---------------------------------------------------------------------------
@@ -229,15 +190,7 @@ def _broadcaster_and_api():
 
 
 def _twitch_error_text(exc: BaseException) -> str:
-    text = str(exc) or type(exc).__name__
-    lowered = text.lower()
-    if "partner" in lowered or "affiliate" in lowered:
-        return "Twitch only lets partners and affiliates run polls."
-    if "active" in lowered and "poll" in lowered:
-        return "A poll is already running on your Twitch channel. End it there first."
-    if "401" in lowered or "scope" in lowered:
-        return readiness_message("missing")
-    return f"Twitch said: {text}"
+    return twitch_permissions.partner_error_text(exc, "poll", readiness_message("missing"))
 
 
 def create_poll(title: str, choices: List[str], duration: int, *, points_enabled: bool = False,

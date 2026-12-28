@@ -286,7 +286,7 @@ def note_current_alert_duration(queue_seq: int, duration_ms: float) -> bool:
     """Overlay-reported run time for the playing alert (keeps the longest report)."""
     try:
         ms = int(round(float(duration_ms)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     if ms <= 0 or ms > 3_600_000:
         return False

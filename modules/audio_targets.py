@@ -654,8 +654,8 @@ def _pulse_device(pulse: Any, kind: str, ident: str) -> Any:
     )
 
 
-def get_windows_applications() -> Dict[str, str]:
-    """Get Windows applications using psutil"""
+def _running_applications(system: str, system_processes: list) -> Dict[str, str]:
+    """Names of running programs, without those containing one of *system_processes*."""
     try:
         import psutil
 
@@ -666,97 +666,35 @@ def get_windows_applications() -> Dict[str, str]:
                 if proc.info["name"]:
                     app_name = proc.info["name"]
                     # Filter out system processes
-                    if not any(
-                        sys_proc in app_name.lower()
-                        for sys_proc in [
-                            "svchost",
-                            "system",
-                            "winlogon",
-                            "csrss",
-                            "smss",
-                        ]
-                    ):
+                    if not any(sys_proc in app_name.lower() for sys_proc in system_processes):
                         applications[app_name] = app_name
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
 
         # Sort alphabetically and limit to first 50 to avoid UI clutter
-        sorted_apps = dict(sorted(applications.items())[:50])
-        return sorted_apps
+        return dict(sorted(applications.items())[:50])
     except ImportError:
-        logger.warning("psutil not available for Windows application enumeration")
+        logger.warning("psutil not available for %s application enumeration", system)
         return {"default": "Default Application"}
     except Exception as e:
-        logger.error(f"Error getting Windows applications: {e}")
+        logger.error(f"Error getting {system} applications: {e}")
         return {"default": "Default Application"}
+
+
+
+def get_windows_applications() -> Dict[str, str]:
+    """Get Windows applications using psutil"""
+    return _running_applications("Windows", ["svchost", "system", "winlogon", "csrss", "smss"])
 
 
 def get_macos_applications() -> Dict[str, str]:
     """Get macOS applications using psutil"""
-    try:
-        import psutil
-
-        applications = {}
-
-        for proc in psutil.process_iter(["pid", "name"]):
-            try:
-                if proc.info["name"]:
-                    app_name = proc.info["name"]
-                    # Filter out system processes
-                    if not any(
-                        sys_proc in app_name.lower()
-                        for sys_proc in ["kernel", "launchd", "system", "windowserver"]
-                    ):
-                        applications[app_name] = app_name
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-
-        # Sort alphabetically and limit to first 50 to avoid UI clutter
-        sorted_apps = dict(sorted(applications.items())[:50])
-        return sorted_apps
-    except ImportError:
-        logger.warning("psutil not available for macOS application enumeration")
-        return {"default": "Default Application"}
-    except Exception as e:
-        logger.error(f"Error getting macOS applications: {e}")
-        return {"default": "Default Application"}
+    return _running_applications("macOS", ["kernel", "launchd", "system", "windowserver"])
 
 
 def get_linux_applications() -> Dict[str, str]:
     """Get Linux applications using psutil"""
-    try:
-        import psutil
-
-        applications = {}
-
-        for proc in psutil.process_iter(["pid", "name"]):
-            try:
-                if proc.info["name"]:
-                    app_name = proc.info["name"]
-                    # Filter out system processes
-                    if not any(
-                        sys_proc in app_name.lower()
-                        for sys_proc in [
-                            "systemd",
-                            "init",
-                            "kthreadd",
-                            "ksoftirqd",
-                            "migration",
-                        ]
-                    ):
-                        applications[app_name] = app_name
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-
-        # Sort alphabetically and limit to first 50 to avoid UI clutter
-        sorted_apps = dict(sorted(applications.items())[:50])
-        return sorted_apps
-    except ImportError:
-        logger.warning("psutil not available for Linux application enumeration")
-        return {"default": "Default Application"}
-    except Exception as e:
-        logger.error(f"Error getting Linux applications: {e}")
-        return {"default": "Default Application"}
+    return _running_applications("Linux", ["systemd", "init", "kthreadd", "ksoftirqd", "migration"])
 
 
 def check_audio_permissions() -> Dict[str, Any]:

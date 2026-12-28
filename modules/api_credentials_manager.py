@@ -46,6 +46,7 @@ from .encryption_utils import (
     ensure_decrypted,
 )
 from .hub_safe_lock import HubSafeLock
+from .json_file import read_json_file
 from .notification_engine import notify_critical
 from .path_utils import get_data_path
 
@@ -132,8 +133,7 @@ class APICredentialsManager:
     def _load_credentials(self) -> APICredentials:
         """Load credentials from file"""
         try:
-            with open(self.config_path, "r") as f:
-                credentials_data = json.load(f)
+            credentials_data = read_json_file(self.config_path)
 
             # Debug logging
             logger.debug(
@@ -207,7 +207,7 @@ class APICredentialsManager:
                 credentials_dict = asdict(self._credentials)
                 tmp_path = self.config_path.with_name(self.config_path.name + ".tmp")
                 try:
-                    with open(tmp_path, "w") as f:
+                    with open(tmp_path, "w", encoding="utf-8") as f:
                         json.dump(credentials_dict, f, indent=2, sort_keys=True)
                         f.flush()
                         os.fsync(f.fileno())
@@ -485,7 +485,7 @@ class APICredentialsManager:
             export_path_obj.parent.mkdir(parents=True, exist_ok=True)
 
             credentials_dict = asdict(self._credentials)
-            with open(export_path_obj, "w") as f:
+            with open(export_path_obj, "w", encoding="utf-8") as f:
                 json.dump(credentials_dict, f, indent=2, sort_keys=True)
 
             logger.info(f"Exported credentials to {export_path}")
@@ -505,8 +505,7 @@ class APICredentialsManager:
                 logger.error(f"Import file not found: {import_path}")
                 return False
 
-            with open(import_path_obj, "r") as f:
-                credentials_data = json.load(f)
+            credentials_data = read_json_file(import_path_obj)
 
             # Validate and create APICredentials object
             valid_fields = {

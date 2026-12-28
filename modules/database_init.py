@@ -331,7 +331,7 @@ def get_database_status() -> dict:
             else:
                 status["settings_configured"] = False
                 status["configured_database_type"] = None
-        except:
+        except Exception:
             status["settings_configured"] = False
             status["configured_database_type"] = None
 

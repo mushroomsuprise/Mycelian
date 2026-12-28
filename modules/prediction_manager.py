@@ -21,6 +21,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import twitch_predictions as tp
+from .broadcast import send_to_overlays
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
@@ -529,10 +530,4 @@ class PredictionManager:
             logger.debug("prediction connector dispatch: %s", exc)
 
     def _emit(self, event: str, data: Dict[str, Any]) -> None:
-        try:
-            from . import web_engine
-
-            if web_engine.web_engine_instance:
-                web_engine.web_engine_instance.safe_emit(event, data)
-        except Exception as exc:
-            logger.debug("prediction emit %s: %s", event, exc)
+        send_to_overlays(event, data)

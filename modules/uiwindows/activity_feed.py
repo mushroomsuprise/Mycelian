@@ -42,6 +42,7 @@ from typing import Any, Callable, Dict, List, Optional
 from nicegui import background_tasks, run, ui
 
 from .. import layout_events
+from ..coerce import bool_or as _coerce_bool
 from ..hub_safe_lock import HubSafeLock, HubSafeRLock
 from ..notification_engine import nav_actions_main_tab, nav_actions_settings, notify
 from .. import alertutils
@@ -261,21 +262,6 @@ _JSON_DROP = object()
 def default_filter_state() -> Dict[str, bool]:
     """All event filters on. This is the view used when nothing is saved."""
     return {key: True for key in FILTER_KEYS}
-
-
-def _coerce_bool(value: Any, default: bool) -> bool:
-    """Coerce stored checkbox values without treating the string "false" as true."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value != 0
-    if isinstance(value, str):
-        lowered = value.strip().lower()
-        if lowered in {"1", "true", "yes", "on"}:
-            return True
-        if lowered in {"0", "false", "no", "off", ""}:
-            return False
-    return default
 
 
 def normalize_filter_state(raw: Any) -> Dict[str, bool]:
@@ -1999,7 +1985,7 @@ def parse_condensed_historical_hours(value: Any, default: int = 12) -> int:
     """Coerce condensed-view hours from config/socket payloads to a positive int."""
     try:
         hours = int(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         hours = default
     if hours < 1:
         return default

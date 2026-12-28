@@ -36,6 +36,9 @@ class LiveSplitTab(ServiceTab):
     def write_settings(self, settings: ls.LiveSplitSettings) -> bool:
         return ls.get_livesplit_service().save_settings(settings)
 
+    def settings_unread(self) -> bool:
+        return ls.get_livesplit_service().stored_unread
+
     def problem(self, settings: ls.LiveSplitSettings) -> str:
         return port_problem(settings.port)
 

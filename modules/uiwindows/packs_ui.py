@@ -23,6 +23,7 @@ from ..template_bundles import EXTENSION, BundleError
 from ..template_exporter import bundle_path, downloads_folder, reveal as show_in_folder
 from ..ui_buttons import outline_button, primary_button
 from ..ui_form_controls import form_select
+from ..ui_kit import gone as _gone
 from ..ui_tooltip import clickable
 from .tabs.integration_ui import (
     button_row, copy_to_clipboard, field, field_label, fields, hint, icon_html, list_box, list_empty, open_url, page_dialog, pill_html,
@@ -34,10 +35,6 @@ logger = logging.getLogger(__name__)
 SHOWN = 48  # gallery cards drawn at once; search narrows the rest
 PAGES = (("gallery", "Gallery", "storefront"), ("share", "Share", "ios_share"))
 Shown = Union[template_packs.Pack, pack_gallery.Listing]
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def _count(number: int, what: str) -> str:

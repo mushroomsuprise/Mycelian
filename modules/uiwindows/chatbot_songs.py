@@ -17,6 +17,7 @@ from ..song_requests import get_song_requests
 from ..ui_buttons import outline_button
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import ago, card, esc, inject_styles, open_in_spore_studio, toggle
+from .chatbot_panel import ChatbotPanel
 from .chatbot_qa import _inject_qa_styles
 from .editor_variables import raw_html
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
@@ -41,31 +42,27 @@ def spotify_ready() -> tuple:
     return True, ""
 
 
-class SongsPanel:
+class SongsPanel(ChatbotPanel):
     def __init__(self) -> None:
-        self.root: Optional[ui.element] = None
+        super().__init__()
         self.live: Optional[ui.element] = None
-        self._timer = None
         self._version = -1
 
     def build(self, container: ui.element) -> None:
         inject_styles()
         _inject_qa_styles()
-        if self._timer is not None:
-            self._timer.cancel()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._stop_timer()
+        self._build_root(container)
         self.refresh()
         on_chatbot_subtab_shown(TAB, self._tick)
         self._timer = layout_schedule(1.0, self._tick)
 
     def refresh(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         songs = get_song_requests()
         songs.load()
+        self._note_shown(songs.stored_unread)
         self.root.clear()
         with self.root:
             with ui.element("div").classes("gp-cols"):
@@ -78,10 +75,7 @@ class SongsPanel:
         self._render_live()
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            if self._timer is not None:
-                self._timer.cancel()
-                self._timer = None
+        if self._closed():
             return
         if chatbot_subtab_hidden(TAB):
             return
@@ -185,6 +179,8 @@ class SongsPanel:
             reply.on("blur", lambda: self._save(reply_added=reply.value or ""))
 
     def _save(self, **updates: Any) -> None:
+        if self._save_blocked(get_song_requests().stored_unread, self.refresh):
+            return
         if not get_song_requests().save_settings(**updates):
             notify("", type="error", source="chatbot", title="Couldn't save the song request settings", hint="Try again.")
             return

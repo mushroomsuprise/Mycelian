@@ -572,6 +572,21 @@ class GameTrackerStore:
         value = self.get_meta(_BASELINE_KEY.format(platform=platform))
         return value if isinstance(value, dict) else None
 
+    def baseline_done(self, platform: str, account: str, changed: str) -> bool:
+        """True when the silent first import for this account is done.
+
+        Another account wipes the old one's games; *changed* says what changed, for the log.
+        """
+        base = self.baseline(platform)
+        if base is None:
+            return False
+        if base.get("account") != account:
+            logger.info("Games Tracker: %s changed; starting a new silent import", changed)
+            self.clear_platform(platform)
+            self.delete_meta(_BASELINE_KEY.format(platform=platform))
+            return False
+        return True
+
     def set_baseline(self, platform: str, account: str) -> None:
         self.set_meta(_BASELINE_KEY.format(platform=platform), {"account": str(account), "at": time.time()})
 

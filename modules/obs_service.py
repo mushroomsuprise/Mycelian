@@ -1294,7 +1294,7 @@ class ObsServiceImpl:
                 }
             )
 
-        def on_stream_state_changed(data):
+        def output_state_changed(kind, data):
             active = bool(_attr(data, "output_active", "outputActive") or False)
             state_str = (
                 _attr(data, "output_state", "outputState")
@@ -1304,11 +1304,11 @@ class ObsServiceImpl:
             state_str = str(state_str or "")
             ts = time.time()
             with obs._cache_lock:
-                obs._snapshot["stream_output_active"] = active
-                obs._snapshot["stream_output_state"] = state_str
+                obs._snapshot[f"{kind}_output_active"] = active
+                obs._snapshot[f"{kind}_output_state"] = state_str
             obs._enqueue_connector_event(
                 {
-                    "event_type": "obs_stream_state",
+                    "event_type": f"obs_{kind}_state",
                     "source": "obs",
                     "timestamp": ts,
                     "output_active": active,
@@ -1319,30 +1319,11 @@ class ObsServiceImpl:
                 }
             )
 
+        def on_stream_state_changed(data):
+            output_state_changed("stream", data)
+
         def on_record_state_changed(data):
-            active = bool(_attr(data, "output_active", "outputActive") or False)
-            state_str = (
-                _attr(data, "output_state", "outputState")
-                or _attr(data, "state")
-                or ""
-            )
-            state_str = str(state_str or "")
-            ts = time.time()
-            with obs._cache_lock:
-                obs._snapshot["record_output_active"] = active
-                obs._snapshot["record_output_state"] = state_str
-            obs._enqueue_connector_event(
-                {
-                    "event_type": "obs_record_state",
-                    "source": "obs",
-                    "timestamp": ts,
-                    "output_active": active,
-                    "output_state": state_str,
-                    # Short form: started, stopped, starting, paused…
-                    "state": state_str.rsplit("_", 1)[-1].lower(),
-                    "username": "",
-                }
-            )
+            output_state_changed("record", data)
 
         def on_input_mute_state_changed(data):
             inp = _attr(data, "input_name", "inputName") or ""

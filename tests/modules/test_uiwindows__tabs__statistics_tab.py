@@ -7,21 +7,23 @@ chart, spotlight, event mix, weekly heatmap).
 Uses a real StatisticsManager on a temp statistics.db; the UI runs in NiceGUI's user
 simulation (tests/ui_sim.py)."""
 
+# Fixtures come from the shared file, so each test that takes one "redefines" an import.
+# ruff: noqa: F811
+
 from __future__ import annotations
 
 import json
-import os
-import sqlite3
 import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 TESTS = ROOT / "tests"
 if str(TESTS) not in sys.path:
     sys.path.insert(0, str(TESTS))
@@ -29,153 +31,13 @@ if str(TESTS) not in sys.path:
 import pytest  # noqa: E402
 from nicegui import ui  # noqa: E402
 from nicegui.testing.user_interaction import UserInteraction  # noqa: E402
-from PIL import Image  # noqa: E402
-from ui_sim import run_ui, until  # noqa: E402
+from ui_sim import until  # noqa: E402
 
-import modules  # noqa: E402
-import modules.statistics_manager as sm  # noqa: E402
 import modules.uiwindows.tabs.statistics_tab as tabmod  # noqa: E402
 from modules.statistics_insights import METRICS, METRICS_BY_KEY, DateRange, Insights, preset_range  # noqa: E402
-
-
-# --------------------------------------------------------------------------- fixtures and helpers
-
-
-class FakeTimer:
-    def __init__(self, interval, callback, active=True):
-        self.interval, self.callback, self.active = interval, callback, active
-
-
-@pytest.fixture
-def ctx(tmp_path, monkeypatch):
-    root = tmp_path / "data_root"
-    root.mkdir()
-    monkeypatch.setattr(sm, "get_data_path", lambda rel: os.path.join(str(root), rel))
-    monkeypatch.setattr(sm, "get_data", lambda path: None)
-    monkeypatch.setattr(sm, "set_data", lambda path, value: True)
-    import modules.notification_engine as ne
-
-    monkeypatch.setattr(ne, "notify", lambda *a, **k: None)
-    m = sm.StatisticsManager()
-    m._username_backfill_thread.join(2)
-    monkeypatch.setattr(tabmod, "get_statistics_manager", lambda: m)
-
-    import modules.help_system.help_render as hr
-
-    sheets = []
-    monkeypatch.setattr(hr, "inject_page_stylesheet", lambda sid, css: sheets.append((sid, css)))
-    timers = []
-
-    def schedule(interval, callback, *, once=False, active=True):
-        t = FakeTimer(interval, callback, active)
-        timers.append(t)
-        return t
-
-    monkeypatch.setattr(tabmod, "layout_schedule", schedule)
-    notes = []
-    monkeypatch.setattr(tabmod, "notify", lambda message, **kw: notes.append(dict(kw, message=message)))
-
-    from modules.theme_manager import ThemeColors
-    import modules.theme_manager as tm
-
-    theme = ThemeColors(**json.loads((ROOT / "themes" / "dark_theme.json").read_text()))
-    monkeypatch.setattr(tm, "get_theme_manager", lambda: SimpleNamespace(get_theme=lambda: theme))
-    settings = SimpleNamespace(streamer_name="Streamy")
-    monkeypatch.setattr(tabmod.dataobjects, "state_manager", SimpleNamespace(get_app_settings=lambda: settings))
-    status = {"user_name": "TwitchName"}
-    twitch = ModuleType("modules.twitch")
-    twitch.get_twitch_connection_status = lambda: status
-    monkeypatch.setitem(sys.modules, "modules.twitch", twitch)
-    monkeypatch.setattr(modules, "twitch", twitch, raising=False)
-
-    import modules.statistics_export as ex
-
-    renders = []
-
-    def fake_render(highlights, start, end, **kw):
-        renders.append(dict(kw, highlights=highlights, start=start, end=end))
-        return Image.new("RGB", (64, 36), (10, 20, 30))
-
-    monkeypatch.setattr(ex, "render_highlights_image", fake_render)
-    import modules.path_utils as pu
-
-    exports_root = tmp_path / "exports_root"
-    monkeypatch.setattr(pu, "get_data_path", lambda rel: os.path.join(str(exports_root), rel))
-    reveals = []
-    monkeypatch.setattr(pu, "reveal_in_file_manager", lambda p: reveals.append(p))
-
-    ns = SimpleNamespace(mgr=m, sheets=sheets, timers=timers, notes=notes, theme=theme, settings=settings,
-                         status=status, renders=renders, reveals=reveals, exports_root=exports_root, twitch=twitch)
-    yield ns
-    m._close_statistics_db()
-    m._event_flush_thread.join(2)
-
-
-def recent(seconds_ago: float = 60) -> float:
-    """A moment earlier today (never before midnight)."""
-    midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-    return max(midnight + 1, time.time() - seconds_ago)
-
-
-def add(m, rows):
-    """rows: (username, event_type, amount, alert_name, timestamp)."""
-    conn = sqlite3.connect(m._stats_db_path)
-    conn.executemany(
-        "INSERT INTO user_events (username, event_type, amount, alert_name, timestamp, username_lower) "
-        "VALUES (?, ?, ?, ?, ?, lower(?))",
-        [(*r, r[0]) for r in rows],
-    )
-    conn.commit()
-    conn.close()
-
-
-def seed(m):
-    t = recent()
-    add(m, [
-        ("Alice", "chat_message", 1, "", t), ("Alice", "chat_message", 1, "", t), ("Alice", "chat_message", 1, "", t),
-        ("Bob", "chat_message", 1, "", t), ("Bob", "bit", 500, "Cheer", t), ("Cara", "giftsub", 3, "", t),
-        ("Dan", "watch_streak", 12, "", t), ("Eve", "sub", 0, "", t), ("Eve", "follow", 0, "", t),
-        ("__system__", "giveaway_draw_complete", 1, "", t),
-        ("Alice", "chat_message", 1, "", time.time() - 45 * 86400),  # previous period
-    ])
-
-
-def clickable(el):
-    while el is not None:
-        if any(listener.type == "click" for listener in el._event_listeners.values()):
-            return el
-        el = el.parent_slot.parent if el.parent_slot else None
-    return None
-
-
-def click_text(user, text, index=0):
-    """Click the nearest clickable ancestor of the index-th element showing ``text``."""
-    targets = []
-    for el in sorted(user.find(text).elements, key=lambda e: e.id):
-        target = clickable(el)
-        if target is not None and target not in targets:
-            targets.append(target)
-    assert targets, f"nothing clickable shows {text!r}"
-    UserInteraction(user, {targets[index]}, None).click()
-
-
-def icon_button(user, icon):
-    buttons = [e for e in user.find(kind=ui.button).elements if e.props.get("icon") == icon]
-    assert buttons, icon
-    return buttons[0]
-
-
-def run_tab(build_tab, check):
-    def build():
-        build_tab.build(ui.column())
-
-    async def settled_check(user):
-        # The overview's queries run on a worker thread; wait for the cards to replace the spinner.
-        await until(lambda: build_tab.body is not None
-                    and not any(isinstance(e, ui.spinner) for e in build_tab.body.descendants()))
-        await check(user)
-
-    run_ui(build, settled_check)
+from _statistics_tab_env import (  # noqa: F401  (fixtures are used by name)
+    FakeTimer, add, click_text, clickable, ctx, icon_button, recent, run_tab, seed,
+)
 
 
 # --------------------------------------------------------------------------- module helpers

@@ -19,6 +19,7 @@ from ..notification_engine import notify
 from ..ui_buttons import outline_button
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import card, inject_styles, open_in_spore_studio, toggle
+from .chatbot_panel import ChatbotPanel
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 
 logger = logging.getLogger(__name__)
@@ -31,37 +32,26 @@ def _clock(seconds: float) -> str:
     return f"{s // 60}:{s % 60:02d}"
 
 
-class AdsPanel:
+class AdsPanel(ChatbotPanel):
     def __init__(self) -> None:
-        self.root: Optional[ui.element] = None
+        super().__init__()
         self.status: Optional[ui.label] = None
         self.detail: Optional[ui.label] = None
-        self._timer = None
 
     def build(self, container: ui.element) -> None:
         inject_styles()
         self._stop_timer()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._build_root(container)
         self.refresh()
         on_chatbot_subtab_shown(TAB, self._tick)
         self._timer = layout_schedule(1.0, self._tick)
 
-    def _stop_timer(self) -> None:
-        if self._timer is not None:
-            try:
-                self._timer.cancel()
-            except Exception:
-                pass
-            self._timer = None
-
     def refresh(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         mgr = get_ad_manager()
         mgr.load()
+        self._note_shown(mgr.stored_unread)
         s = mgr.settings
         self.root.clear()
         with self.root:
@@ -73,8 +63,7 @@ class AdsPanel:
         self._tick()
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            self._stop_timer()
+        if self._closed():
             return
         if chatbot_subtab_hidden(TAB) or self.status is None or self.status.is_deleted:
             return
@@ -123,6 +112,8 @@ class AdsPanel:
 
     def _save(self, apply: Callable[[Any], None], rebuild: bool = False) -> None:
         mgr = get_ad_manager()
+        if self._save_blocked(mgr.stored_unread, self.refresh):
+            return
         settings = mgr.settings
         apply(settings)
         if not mgr.save_settings(settings):

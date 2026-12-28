@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+from .coerce import count_or_zero as _int_or_zero
+
 logger = logging.getLogger(__name__)
 
 # --- Why a connector action failed -------------------------------------------
@@ -106,13 +108,6 @@ def current_action_connector() -> Optional[tuple]:
 # Events caused by a connector (e.g. "Variable changed") carry ``chain_depth`` and
 # ``from_connector_id``; past MAX_CHAIN_DEPTH (above) they are dropped so connectors
 # can't loop forever.
-
-
-def _int_or_zero(value: Any) -> int:
-    try:
-        return max(0, int(value or 0))
-    except (TypeError, ValueError):
-        return 0
 
 
 def chain_fields() -> Optional[Dict[str, Any]]:
@@ -996,7 +991,7 @@ _MAX_BLOCK = 50  # same limit as connector_actions.MAX_BLOCK
 def _clamped(value: Any, low: int, default: int) -> int:
     try:
         return max(low, min(_MAX_BLOCK, int(float(value))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -1033,7 +1028,7 @@ def normalize_sub_tier(raw: Any) -> int:
         return 1
     try:
         value = int(float(text))
-    except ValueError:
+    except (ValueError, OverflowError):
         return 1
     if value in (1000, 2000, 3000):
         return value // 1000

@@ -958,6 +958,8 @@ class _SafeEmitQueue:
         self.maxsize = maxsize
         self._items: Deque[Tuple[tuple, Optional[tuple]]] = deque()
         self._latest: Dict[tuple, tuple] = {}
+        # A plain lock on purpose: it is held for a few list operations only, never across a wait or a
+        # read. A HubSafeLock would let another greenlet in between and change the delivery order.
         self._not_full = threading.Condition(threading.Lock())
 
     def qsize(self) -> int:
@@ -1767,6 +1769,108 @@ class WebEngine(OverlaySyncMixin):
         # thread, so no lock is needed.
         self._maintenance_hooks_last_run = 0.0
 
+        self._register_request_hooks()
+        self._register_phone_remote_routes()
+        self._register_asset_and_config_routes()
+        self._register_spore_studio_editor_routes()
+        self._register_spore_studio_container_routes()
+        self._register_spore_studio_data_routes()
+        self._register_spore_studio_asset_routes()
+        self._register_spore_studio_template_routes()
+        self._register_streamdeck_routes()
+
+        # WebSocket-based Stream Deck communication handlers
+        self.register_streamdeck_websocket_handlers()
+
+        # Process-wide parser: same mtime-keyed results, one cached tree (WE-33)
+        self.template_config_parser = get_shared_parser()
+
+        # Register dynamic routes based on HTML templates
+        self.register_routes()
+        self._registered_container_routes = set()
+        self.register_container_routes()
+
+        # Register a catch-all template route AFTER all explicit routes so
+        # templates created at runtime (Spore Studio "Create" or files
+        # dropped into ``templates/``) become live without an app restart.
+        # Flask 3 forbids ``add_url_rule`` after the first request, but
+        # this one-time registration during __init__ is safe; subsequent
+        # template creations are served by a single fallback that does
+        # the disk lookup at request time.
+        self._register_template_fallback_route()
+
+        # WebSocket event handlers
+        self.register_socket_events()
+
+        # Thread for running the server
+        self.server_thread = None
+        self._known_server_threads: List[threading.Thread] = []
+        # Server threads that already failed a join: their hub is frozen and a
+        # thread can't be killed, so later restarts don't wait on them again.
+        self._abandoned_server_threads: List[threading.Thread] = []
+        self._cached_listener: Any = None
+        self._listener_cache_lock = HubSafeLock()
+        self.is_running = False
+
+        # Auto-recovery: a native supervisor thread (started by alert_processor)
+        # restarts the server when its thread exits or the gevent hub freezes,
+        # so OBS browser sources, Stream Deck, and alerts come back without the
+        # user having to restart the whole app.
+        self._restart_lock = HubSafeLock()
+        self._last_restart_ts = 0.0
+        self._restart_attempts = 0
+        # When the last restart "succeeded". A server that freezes again soon
+        # after a successful restart keeps its attempt count, so a hub that
+        # re-freezes every cycle reaches the give-up notice instead of looping.
+        self._last_restart_success_ts = 0.0
+        self._supervisor_thread: Optional[threading.Thread] = None
+        self._restart_giveup_notified = False
+        self._restart_in_progress = False
+        self._foreign_port_wait_active = False
+        self._last_run_error: Optional[str] = None
+        self._server_started_at: Optional[float] = None
+
+        # Overload / bottleneck tracking
+        self._slow_request_times: Deque[float] = deque(maxlen=64)
+        self._overload_lock = HubSafeLock()
+        self._all_template_configs_rate: Dict[str, Deque[float]] = {}
+        self._all_template_configs_rate_lock = HubSafeLock()
+        self._all_template_configs_rate_log_at = 0.0
+        self._last_reported_health_state: Optional[str] = None
+        self._last_overload_health_log_at = 0.0
+        self._bottleneck_since_mono: Optional[float] = None
+        self._clear_since_mono: Optional[float] = None
+        self._held_overloaded = False
+        self._http_latency_samples: Deque[Tuple[float, float]] = deque(
+            maxlen=self._HTTP_LATENCY_MAX_SAMPLES
+        )
+        self._http_latency_lock = HubSafeLock()
+        self._tc_enqueue_times: Deque[float] = deque(maxlen=self._QUEUE_MAX_SIZE)
+        self._tw_enqueue_times: Deque[float] = deque(maxlen=self._QUEUE_MAX_SIZE)
+        self._queue_metrics_lock = HubSafeLock()
+        self._emit_delivery_lags_ms: Deque[float] = deque(maxlen=64)
+        self._tc_drop_times: Deque[float] = deque(maxlen=64)
+        self._tw_drop_times: Deque[float] = deque(maxlen=64)
+        self._socket_emit_error_times: Deque[float] = deque(maxlen=64)
+        self._socket_connect_times: Deque[float] = deque(maxlen=256)
+        self._socket_disconnect_times: Deque[float] = deque(maxlen=256)
+        self._last_heartbeat_mono: Optional[float] = None
+        self._template_control_worker_alive = False
+        # Singleflight build flags, guarded by the matching cache locks.
+        # Never wait on these with a native Condition -- see the note above
+        # _get_all_template_configs_cached.
+        self._all_template_configs_building = False
+        self._template_queue_metadata_cache: Optional[Tuple[float, bytes]] = None
+        self._template_queue_metadata_cache_lock = HubSafeLock()
+        self._template_queue_metadata_building = False
+        # Short-TTL cache for GET /api/template-configs (dynamic controls)
+        self._dynamic_controls_cache: Optional[Tuple[str, float, bytes]] = None
+        self._dynamic_controls_cache_lock = HubSafeLock()
+        self._dynamic_controls_building = False
+
+    def _register_request_hooks(self) -> None:
+        """Checks and headers for every request."""
+
         # Add CORS headers to all responses for Stream Deck plugin compatibility
         @self.app.before_request
         def _bottleneck_request_start():
@@ -1872,6 +1976,9 @@ class WebEngine(OverlaySyncMixin):
                     "Access-Control-Allow-Headers": "Content-Type, Authorization",
                 },
             )
+
+    def _register_phone_remote_routes(self) -> None:
+        """The phone remote page and its API."""
 
         # ---- Phone remote (opt-in, PIN; see modules/phone_remote.py) ----
         def _remote_json(body: Dict[str, Any], status: int = 200):
@@ -1983,6 +2090,9 @@ class WebEngine(OverlaySyncMixin):
             else:
                 ok, message = remote.run_action(str(data.get("action") or ""))
             return _remote_json({"ok": ok, "message": message})
+
+    def _register_asset_and_config_routes(self) -> None:
+        """Files, template settings, health and other data overlays load."""
 
         @self.app.route("/replay/<token>")
         def serve_instant_replay(token):
@@ -2274,6 +2384,9 @@ class WebEngine(OverlaySyncMixin):
                     {"Content-Type": "application/json"},
                 )
 
+    def _register_spore_studio_editor_routes(self) -> None:
+        """The Spore Studio editor pages and the lists it shows."""
+
         # ------------------------------------------------------------------
         # Spore Studio — visual template editor endpoints.
         # The editor itself is a static HTML/JS bundle under
@@ -2489,6 +2602,9 @@ class WebEngine(OverlaySyncMixin):
                 logger.error("Container template list error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
 
+    def _register_spore_studio_container_routes(self) -> None:
+        """Containers: list, preview, save, delete and duplicate."""
+
         @self.app.route("/api/spore-studio/containers")
         def serve_spore_studio_containers():
             try:
@@ -2697,6 +2813,9 @@ class WebEngine(OverlaySyncMixin):
                 logger.error("Container duplicate error: %s", e, exc_info=True)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
 
+    def _register_spore_studio_data_routes(self) -> None:
+        """Models, live state, preferences and fonts for the editor."""
+
         @self.app.route("/api/spore-studio/poll-state/<template_name>")
         def serve_spore_studio_poll_state(template_name):
             """Live poll snapshot for the Spore Studio canvas preview."""
@@ -2796,6 +2915,9 @@ class WebEngine(OverlaySyncMixin):
                 logger.error("Spore Studio fonts endpoint error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
 
+    def _register_spore_studio_asset_routes(self) -> None:
+        """Media files of a template."""
+
         @self.app.route(
             "/api/spore-studio/assets/<template_name>/upload", methods=["POST"]
         )
@@ -2872,6 +2994,9 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.error("Spore Studio assets endpoint error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
+
+    def _register_spore_studio_template_routes(self) -> None:
+        """Save, preview, create, delete and export templates."""
 
         @self.app.route("/api/spore-studio/save", methods=["POST"])
         def save_spore_studio_template():
@@ -3111,7 +3236,7 @@ class WebEngine(OverlaySyncMixin):
                                 if design_h not in (None, "")
                                 else 200
                             )
-                        except (TypeError, ValueError):
+                        except (TypeError, ValueError, OverflowError):
                             width, height = 800, 200
                         source = "estimate"
                     return (
@@ -3450,6 +3575,9 @@ class WebEngine(OverlaySyncMixin):
                     500,
                     {"Content-Type": "application/json"},
                 )
+
+    def _register_streamdeck_routes(self) -> None:
+        """The Stream Deck plugin's HTTP API and connector webhooks."""
 
         # Add Stream Deck API endpoints
         @self.app.route("/api/streamdeck/toggle_alerts", methods=["POST"])
@@ -4212,7 +4340,7 @@ class WebEngine(OverlaySyncMixin):
                     return {"success": False, "message": "operation must be add or subtract"}, 400
                 try:
                     amount = max(1, int(float(data.get("amount") or 1)))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     return {"success": False, "message": "amount must be a number"}, 400
                 svc = get_service()
                 goal, error = svc.adjust_goal_by_id(goal_id, operation, amount)
@@ -4370,95 +4498,6 @@ class WebEngine(OverlaySyncMixin):
                     500,
                     {"Content-Type": "application/json"},
                 )
-
-        # WebSocket-based Stream Deck communication handlers
-        self.register_streamdeck_websocket_handlers()
-
-        # Process-wide parser: same mtime-keyed results, one cached tree (WE-33)
-        self.template_config_parser = get_shared_parser()
-
-        # Register dynamic routes based on HTML templates
-        self.register_routes()
-        self._registered_container_routes = set()
-        self.register_container_routes()
-
-        # Register a catch-all template route AFTER all explicit routes so
-        # templates created at runtime (Spore Studio "Create" or files
-        # dropped into ``templates/``) become live without an app restart.
-        # Flask 3 forbids ``add_url_rule`` after the first request, but
-        # this one-time registration during __init__ is safe; subsequent
-        # template creations are served by a single fallback that does
-        # the disk lookup at request time.
-        self._register_template_fallback_route()
-
-        # WebSocket event handlers
-        self.register_socket_events()
-
-        # Thread for running the server
-        self.server_thread = None
-        self._known_server_threads: List[threading.Thread] = []
-        # Server threads that already failed a join: their hub is frozen and a
-        # thread can't be killed, so later restarts don't wait on them again.
-        self._abandoned_server_threads: List[threading.Thread] = []
-        self._cached_listener: Any = None
-        self._listener_cache_lock = HubSafeLock()
-        self.is_running = False
-
-        # Auto-recovery: a native supervisor thread (started by alert_processor)
-        # restarts the server when its thread exits or the gevent hub freezes,
-        # so OBS browser sources, Stream Deck, and alerts come back without the
-        # user having to restart the whole app.
-        self._restart_lock = HubSafeLock()
-        self._last_restart_ts = 0.0
-        self._restart_attempts = 0
-        # When the last restart "succeeded". A server that freezes again soon
-        # after a successful restart keeps its attempt count, so a hub that
-        # re-freezes every cycle reaches the give-up notice instead of looping.
-        self._last_restart_success_ts = 0.0
-        self._supervisor_thread: Optional[threading.Thread] = None
-        self._restart_giveup_notified = False
-        self._restart_in_progress = False
-        self._foreign_port_wait_active = False
-        self._last_run_error: Optional[str] = None
-        self._server_started_at: Optional[float] = None
-
-        # Overload / bottleneck tracking
-        self._slow_request_times: Deque[float] = deque(maxlen=64)
-        self._overload_lock = HubSafeLock()
-        self._all_template_configs_rate: Dict[str, Deque[float]] = {}
-        self._all_template_configs_rate_lock = HubSafeLock()
-        self._all_template_configs_rate_log_at = 0.0
-        self._last_reported_health_state: Optional[str] = None
-        self._last_overload_health_log_at = 0.0
-        self._bottleneck_since_mono: Optional[float] = None
-        self._clear_since_mono: Optional[float] = None
-        self._held_overloaded = False
-        self._http_latency_samples: Deque[Tuple[float, float]] = deque(
-            maxlen=self._HTTP_LATENCY_MAX_SAMPLES
-        )
-        self._http_latency_lock = HubSafeLock()
-        self._tc_enqueue_times: Deque[float] = deque(maxlen=self._QUEUE_MAX_SIZE)
-        self._tw_enqueue_times: Deque[float] = deque(maxlen=self._QUEUE_MAX_SIZE)
-        self._queue_metrics_lock = HubSafeLock()
-        self._emit_delivery_lags_ms: Deque[float] = deque(maxlen=64)
-        self._tc_drop_times: Deque[float] = deque(maxlen=64)
-        self._tw_drop_times: Deque[float] = deque(maxlen=64)
-        self._socket_emit_error_times: Deque[float] = deque(maxlen=64)
-        self._socket_connect_times: Deque[float] = deque(maxlen=256)
-        self._socket_disconnect_times: Deque[float] = deque(maxlen=256)
-        self._last_heartbeat_mono: Optional[float] = None
-        self._template_control_worker_alive = False
-        # Singleflight build flags, guarded by the matching cache locks.
-        # Never wait on these with a native Condition -- see the note above
-        # _get_all_template_configs_cached.
-        self._all_template_configs_building = False
-        self._template_queue_metadata_cache: Optional[Tuple[float, bytes]] = None
-        self._template_queue_metadata_cache_lock = HubSafeLock()
-        self._template_queue_metadata_building = False
-        # Short-TTL cache for GET /api/template-configs (dynamic controls)
-        self._dynamic_controls_cache: Optional[Tuple[str, float, bytes]] = None
-        self._dynamic_controls_cache_lock = HubSafeLock()
-        self._dynamic_controls_building = False
 
     def _build_all_template_configs(self, preview_tok: Optional[str]) -> Dict[str, Any]:
         """Load every template JSON (used by cached all-template-configs route)."""
@@ -7969,6 +8008,30 @@ class WebEngine(OverlaySyncMixin):
     def register_socket_events(self):
         """Register SocketIO event handlers"""
 
+        self._register_connection_events()
+        self._register_alert_playback_events()
+        self._register_database_events()
+        self._register_stored_alert_events()
+        self._register_service_data_events()
+        self._register_overlay_state_events()
+        self._register_spotify_events()
+        self._register_activity_feed_events()
+        self._register_stream_tool_events()
+        self._register_queue_and_route_events()
+        # Dynamic template control handlers
+        self.register_dynamic_control_handlers()
+
+        # Standalone template relay handlers
+        self.register_standalone_template_relay_handlers()
+
+        # Template output relay (roulette_result, wheel_result, ...)
+        self.register_template_output_relay()
+
+        self._register_template_events()
+
+    def _register_connection_events(self) -> None:
+        """Connect and disconnect, editor previews, docks, themes and game hook commands."""
+
         @self.socketio.on("get_audio_files")
         def handle_get_audio_files(data):
             """
@@ -8420,6 +8483,9 @@ class WebEngine(OverlaySyncMixin):
                     f"Error handling game_hook_command: {str(e)}", exc_info=True
                 )
 
+    def _register_alert_playback_events(self) -> None:
+        """What the alerts overlay reports while an alert plays, and the pause and clear buttons."""
+
         def _parse_handshake_seq(data):
             seq = data.get("queue_seq") if isinstance(data, dict) else None
             try:
@@ -8548,6 +8614,9 @@ class WebEngine(OverlaySyncMixin):
         def handle_toggle_alerts():
             # Handle the legacy toggle_alerts event for backward compatibility
             self.toggle_alerts()
+
+    def _register_database_events(self) -> None:
+        """Overlays reading and writing database paths."""
 
         @self.socketio.on("set_data")
         def handle_data_set(data):
@@ -8695,6 +8764,9 @@ class WebEngine(OverlaySyncMixin):
                     err_payload["request_id"] = data.get("request_id")
                 self.socketio.emit("get_data", err_payload, to=request.sid)
                 return False
+
+    def _register_stored_alert_events(self) -> None:
+        """Alert state and stored alerts."""
 
         @self.socketio.on("get_alert_state")
         @self._hub_alert_state_serialized
@@ -8862,6 +8934,9 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.error(f"Error getting stored alerts: {str(e)}", exc_info=True)
                 return {}
+
+    def _register_service_data_events(self) -> None:
+        """Twitch API calls for overlays, PlayStation and Steam data."""
 
         @self.socketio.on("twitch_api_proxy")
         def handle_twitch_api_proxy(data):
@@ -9150,6 +9225,9 @@ class WebEngine(OverlaySyncMixin):
                 self.socketio.emit("steam_data_error", {"error": str(e)}, to=client_sid)
                 return False
 
+    def _register_overlay_state_events(self) -> None:
+        """Pause and mute, and the current state for overlays that just loaded."""
+
         @self.socketio.on("pause-loaded")
         def handle_pause_loaded():
             """
@@ -9363,6 +9441,9 @@ class WebEngine(OverlaySyncMixin):
                 logger.error(f"Error setting mute status: {str(e)}", exc_info=True)
                 return {"success": False, "error": str(e)}
 
+    def _register_spotify_events(self) -> None:
+        """Spotify data, sign-in and settings."""
+
         @self.socketio.on("get_spotify_data")
         def handle_get_spotify_data(data=None):
             """
@@ -9543,6 +9624,9 @@ class WebEngine(OverlaySyncMixin):
                     "spotify_status_error", {"error": str(e)}, to=request.sid
                 )
                 return {"success": False, "error": str(e)}
+
+    def _register_activity_feed_events(self) -> None:
+        """Twitch data and the activity feed dock."""
 
         @self.socketio.on("get_twitch_data")
         def handle_get_twitch_data(data=None):
@@ -9801,6 +9885,9 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.error("Error handling skip_alert: %s", e, exc_info=True)
                 return {"ok": False, "success": False, "reason": "error"}
+
+    def _register_stream_tool_events(self) -> None:
+        """Q&A, songs, games, bingo, queue, ads and the other stream tools."""
 
         @self.socketio.on("qa_request_state")
         def handle_qa_request_state(data=None):
@@ -10073,6 +10160,9 @@ class WebEngine(OverlaySyncMixin):
                 logger.error("Error handling ad_manager_control: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
+    def _register_queue_and_route_events(self) -> None:
+        """The alert queue and overlay route checks."""
+
         @self.socketio.on("activity_feed_skip_alert")
         def handle_activity_feed_skip_alert(data=None):
             """Dock Skip: {alert_id} skips that alert (playing or queued); no id / type
@@ -10172,14 +10262,8 @@ class WebEngine(OverlaySyncMixin):
                 )
                 return {"success": False, "error": str(e)}
 
-        # Dynamic template control handlers
-        self.register_dynamic_control_handlers()
-
-        # Standalone template relay handlers
-        self.register_standalone_template_relay_handlers()
-
-        # Template output relay (roulette_result, wheel_result, ...)
-        self.register_template_output_relay()
+    def _register_template_events(self) -> None:
+        """Chat banner, streamer info, template statistics and logs, Stream Deck template actions."""
 
         # Chat-specific handlers
         @self.socketio.on("chat_banner_request")
@@ -12511,6 +12595,13 @@ class WebEngine(OverlaySyncMixin):
             logger.debug("Sent next_alert: %s", alert_data)
         return ok
 
+    def _emit_logged(self, event: str, data: Any, label: str = "") -> bool:
+        """safe_emit, plus a debug line with what was sent."""
+        ok = self.safe_emit(event, data)
+        if ok and logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Sent %s: %s", label or event, data)
+        return ok
+
     def activity_feed_alert(self, alert_data):
         """
         Trigger an 'activity_feed_alert' websocket event specifically for the activity feed
@@ -12518,10 +12609,7 @@ class WebEngine(OverlaySyncMixin):
         Args:
             alert_data (dict): Alert data to send as JSON to activity feed
         """
-        ok = self.safe_emit("activity_feed_alert", alert_data)
-        if ok and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Sent activity_feed_alert: %s", alert_data)
-        return ok
+        return self._emit_logged("activity_feed_alert", alert_data)
 
     def instant_alert(self, alert_data):
         """
@@ -12607,10 +12695,7 @@ class WebEngine(OverlaySyncMixin):
         Args:
             message_data (dict): Message data to send as JSON
         """
-        ok = self.safe_emit("new-message", message_data)
-        if ok and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Sent new-message: %s", message_data)
-        return ok
+        return self._emit_logged("new-message", message_data)
 
     def broadcast_overlay_recovery(
         self, service: str = "twitch", reason: str = "reconnected"
@@ -12629,10 +12714,7 @@ class WebEngine(OverlaySyncMixin):
         Args:
             moderation_data (dict): Moderation data to send as JSON
         """
-        ok = self.safe_emit("message_moderation", moderation_data)
-        if ok and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Sent message_moderation: %s", moderation_data)
-        return ok
+        return self._emit_logged("message_moderation", moderation_data)
 
     def state(self, state_data):
         """
@@ -12641,10 +12723,7 @@ class WebEngine(OverlaySyncMixin):
         Args:
             state_data (dict): State data to send as JSON
         """
-        ok = self.safe_emit("state", state_data)
-        if ok and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Sent state update: %s", state_data)
-        return ok
+        return self._emit_logged("state", state_data, "state update")
 
     def pause_status_update(self):
         """
@@ -13512,10 +13591,7 @@ class WebEngine(OverlaySyncMixin):
         Args:
             message_ids (list): List of message IDs to remove
         """
-        ok = self.safe_emit("remove-messages", message_ids)
-        if ok and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Sent remove-messages: %s", message_ids)
-        return ok
+        return self._emit_logged("remove-messages", message_ids)
 
 
 def broadcast_overlay_recovery(

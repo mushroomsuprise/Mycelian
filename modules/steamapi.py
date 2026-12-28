@@ -243,7 +243,7 @@ def _catalog_save(fn: str, appid: int, data: dict) -> None:
 def _percent(value: Any) -> float | None:
     try:
         return round(float(value), 1)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

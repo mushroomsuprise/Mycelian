@@ -1060,7 +1060,7 @@ def _create_spore_counter_control(template_name, element):
     def current_amount() -> int:
         try:
             return max(1, int(float(amount["value"])))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return step
 
     def send(operation: str) -> None:

@@ -23,6 +23,7 @@ from ..notification_engine import notify
 from ..statistics_insights import compact
 from ..ui_buttons import outline_button
 from ..ui_dialog_layout import confirm_dialog
+from ..ui_kit import gone as _gone
 from ..ui_tooltip import icon_label
 from .tabs.integration_ui import list_box, list_empty, page_dialog, row_text_html, switch_row
 from .tabs.statistics_charts import ChartColors, time_columns
@@ -37,10 +38,6 @@ RAID_BUTTON_S = 1800.0  # the raid button only makes sense right after the strea
 
 def _icon(name: str) -> str:
     return f'<span class="material-icons" aria-hidden="true">{name}</span>'
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def when_text(session: Dict[str, Any]) -> str:

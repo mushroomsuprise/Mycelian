@@ -637,7 +637,7 @@ class HotkeyListener:
                     # Try to handle as character anyway
                     try:
                         keys.append(KeyCode.from_char(key_name))
-                    except:
+                    except Exception:
                         logger.warning(f"Unknown key: {key_name}")
                         return []
 

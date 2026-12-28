@@ -32,6 +32,8 @@ def test_status_words():
 
 
 class Service:
+    stored_unread = False
+
     def __init__(self):
         self.saved, self.calls, self.fail = vts.VTubeStudioSettings(), [], False
         self.status, self.status_detail, self.model = "connected", "", "Mossy"

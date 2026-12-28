@@ -187,7 +187,7 @@ def clips(options: Any) -> Dict[str, Any]:
         days = PERIODS.get(str(options.get("period")), 30)
         try:
             count = max(1, min(MAX_CLIPS, int(float(options.get("count") or 10))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             count = 10
         # Twitch only sorts by views: newest and random pick from a bigger list.
         amount = count if order == "top" else RANDOM_POOL

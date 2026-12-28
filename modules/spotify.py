@@ -822,7 +822,7 @@ class SpotifyClient:
         if op == "volume":
             try:
                 level = max(0, min(100, int(float(str(value).strip().rstrip("%")))))
-            except ValueError:
+            except (ValueError, OverflowError):
                 return False, f"The volume “{value}” isn't a number from 0 to 100.", {}
             ok, _data, err = self.spotify_call("PUT", "/me/player/volume", params={"volume_percent": level})
             return ok, err or f"Volume {level}%", {"volume": level}
@@ -1574,7 +1574,7 @@ def diagnose_token_storage() -> Dict[str, Any]:
             db_settings = state_manager.get_database_settings()
             if db_settings:
                 diagnosis["current_database_type"] = db_settings.database_type
-        except:
+        except Exception:
             diagnosis["current_database_type"] = "Unknown"
 
         # Check current location

@@ -176,12 +176,6 @@ class Val:
 # --------------------------------------------------------------------------- module helpers
 
 
-def test_npsso_trace_prints(capsys):
-    tabmod._npsso_trace("hello")
-    out = capsys.readouterr().out
-    assert "[NPSSO_TRACE]" in out and "hello" in out and "thread=" in out
-
-
 @pytest.mark.parametrize(
     "event,expected",
     [
@@ -676,7 +670,7 @@ def test_auth_success_full_flow(env, auth, capsys):
     timer.cb()
     assert timer.cancelled is True and tab._npsso_capture_timer is None
     assert len(env.progress) == 1
-    assert "[NPSSO_TRACE]" in capsys.readouterr().out
+    assert capsys.readouterr().out == ""  # signing in prints nothing
 
 
 @pytest.mark.parametrize("save_ok,expect", [(False, "close"), (None, "close")])

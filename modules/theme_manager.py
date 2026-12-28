@@ -105,7 +105,7 @@ class ThemeColors:
 def _notify_radius(theme: ThemeColors) -> int:
     try:
         return max(0, min(28, int(float(theme.notify_radius))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 12
 
 

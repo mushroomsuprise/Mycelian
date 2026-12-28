@@ -20,7 +20,7 @@ from modules import database_manager, qa_queue  # noqa: E402
 def qa(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     emitted = []
     q = qa_queue.QaQueue()
     monkeypatch.setattr(q, "_emit", lambda: emitted.append(q.overlay_state()))

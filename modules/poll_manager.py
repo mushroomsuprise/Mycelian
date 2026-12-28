@@ -14,20 +14,12 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+from .broadcast import fire_connector, send_to_overlays
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .twitch_polls import CHOICES_MAX as TWITCH_CHOICES_MAX
 
 logger = logging.getLogger(__name__)
 
-
-def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
-    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
-    try:
-        from .connector_integration import emit_event
-
-        emit_event("chatbot_poll", event_type, fields)
-    except Exception:
-        logger.debug("poll connector event %s skipped", event_type, exc_info=True)
 
 DATA_PATH = "BotData/Polls"
 # Vote bursts coalesce into one background write of the latest state (DBX-05).
@@ -493,7 +485,7 @@ class PollManager:
             cfg.update(raw)
         try:
             duration = int(float(cfg.get("duration_seconds") or 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             duration = 0
         cfg["duration_seconds"] = max(0, min(86400 * 7, duration))
         cfg["one_entry_per_user"] = bool(cfg.get("one_entry_per_user", True))
@@ -995,7 +987,7 @@ class PollManager:
             snapshot = self._snapshot_locked(template, now)
             self._persist()
         self._emit("poll_state", snapshot)
-        _emit_connector("chatbot_poll_started", {
+        fire_connector("chatbot_poll", "chatbot_poll_started", {
             "template": template,
             "options": ", ".join(str(o.get("name") or "") for o in snapshot.get("options") or []),
             "duration_seconds": int(snapshot.get("duration_seconds") or 0),
@@ -1034,7 +1026,7 @@ class PollManager:
         self._emit("poll_state", snapshot)
         self._emit("poll_ended", snapshot)
         top = (snapshot.get("winners") or [{}])[0]
-        _emit_connector("chatbot_poll_ended", {
+        fire_connector("chatbot_poll", "chatbot_poll_ended", {
             "template": template,
             "winner": ", ".join(str(w.get("name") or "") for w in snapshot.get("winners") or []),
             "winner_votes": int(top.get("votes") or 0),
@@ -1384,10 +1376,4 @@ class PollManager:
             logger.debug("poll stats failed: %s", exc)
 
     def _emit(self, event: str, data: Dict[str, Any]) -> None:
-        try:
-            from . import web_engine
-
-            if web_engine.web_engine_instance:
-                web_engine.web_engine_instance.safe_emit(event, data)
-        except Exception as exc:
-            logger.debug("poll emit %s: %s", event, exc)
+        send_to_overlays(event, data)

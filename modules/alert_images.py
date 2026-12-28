@@ -94,7 +94,7 @@ class _Source:
         self.data: Any = None
         self.fetched = 0.0
         self.tried = 0.0
-        self.loading = threading.Lock()
+        self.loading = HubSafeLock()
 
     def due(self, now: float) -> bool:
         """True when a fetch is worthwhile: nothing fresh, and no failed try moments ago."""

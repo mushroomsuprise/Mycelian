@@ -1193,7 +1193,7 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
 def _count(value: Any, default: int) -> int:
     try:
         return max(0, min(50, int(float(value))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 

@@ -31,10 +31,13 @@ import random
 import re
 import threading
 import time
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .broadcast import fire_connector, say_in_chat, send_to_overlays
+from .coerce import dataclass_from
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -45,14 +48,6 @@ GAMES = ("trivia", "marble_race", "bar_race", "plinko")
 GAME_LABELS = {"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race", "plinko": "Plinko"}
 
 
-def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
-    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
-    try:
-        from .connector_integration import emit_event
-
-        emit_event("minigames", event_type, fields)
-    except Exception:
-        logger.debug("mini-game connector event %s skipped", event_type, exc_info=True)
 IDLE, JOINING, QUESTION, REVEAL, RACING, RUNNING, LANDING, RESULTS = (
     "idle", "joining", "question", "reveal", "racing", "running", "landing", "results")
 PLINKO_ROWS = (6, 16)
@@ -155,7 +150,7 @@ def plinko_slots(settings: "PlinkoSettings") -> List[int]:
     rows = max(PLINKO_ROWS[0], min(PLINKO_ROWS[1], int(settings.rows or 10)))
     try:
         values = [int(float(v)) for v in re.split(r"[,\s]+", str(settings.slot_values or "").strip()) if v]
-    except ValueError:
+    except (ValueError, OverflowError):
         values = []
     return values if len(values) == rows + 1 else default_slot_values(rows)
 
@@ -170,26 +165,16 @@ class GameSettings:
     plinko: PlinkoSettings = field(default_factory=PlinkoSettings)
 
 
-def _sub(cls: Any, raw: Any) -> Any:
-    if not isinstance(raw, dict):
-        return cls()
-    known = {f.name for f in fields(cls)}
-    try:
-        return cls(**{k: v for k, v in raw.items() if k in known})
-    except TypeError:
-        return cls()
-
-
 def settings_from_dict(raw: Any) -> GameSettings:
     s = GameSettings()
     if not isinstance(raw, dict):
         return s
     s.announce_chat = bool(raw.get("announce_chat", s.announce_chat))
     s.announce_banner = bool(raw.get("announce_banner", s.announce_banner))
-    s.trivia = _sub(TriviaSettings, raw.get("trivia"))
-    s.marble_race = _sub(MarbleSettings, raw.get("marble_race"))
-    s.bar_race = _sub(BarRaceSettings, raw.get("bar_race"))
-    s.plinko = _sub(PlinkoSettings, raw.get("plinko"))
+    s.trivia = dataclass_from(TriviaSettings, raw.get("trivia"))
+    s.marble_race = dataclass_from(MarbleSettings, raw.get("marble_race"))
+    s.bar_race = dataclass_from(BarRaceSettings, raw.get("bar_race"))
+    s.plinko = dataclass_from(PlinkoSettings, raw.get("plinko"))
     try:
         s.plinko.rows = max(PLINKO_ROWS[0], min(PLINKO_ROWS[1], int(s.plinko.rows or 10)))
     except (TypeError, ValueError):
@@ -254,20 +239,15 @@ def _clean_command(value: Any, default: str) -> str:
     return parts[0].lower() if parts else default
 
 
-def _fmt(template: str, **values: Any) -> str:
-    out = str(template or "")
-    for key, value in values.items():
-        out = out.replace("{" + key + "}", str(value))
-    return out
+class MiniGames(StoredState):
+    stored_name = "Mini-games"
+    stored_paths = (_SETTINGS_PATH, _TRIVIA_PATH)
 
-
-class MiniGames:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._lock = HubSafeRLock()
         self._clock = clock
         self.settings = GameSettings()
         self.trivia_sets: List[Dict[str, Any]] = [dict(DEFAULT_TRIVIA_SET)]
-        self._loaded = False
         self.version = 0
         self._dirty = False
         self._thread: Optional[threading.Thread] = None
@@ -278,24 +258,21 @@ class MiniGames:
     # -- storage ---------------------------------------------------------------
 
     def load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        try:
-            from . import database_manager
+        self._read_stored()
 
-            raw, ok = database_manager.get_data_checked(_SETTINGS_PATH)
-            if ok:
-                self.settings = settings_from_dict(raw)
-            raw, ok = database_manager.get_data_checked(_TRIVIA_PATH)
-            if ok and isinstance(raw, dict) and isinstance(raw.get("sets"), list):
-                sets = [s for s in raw["sets"] if isinstance(s, dict) and s.get("name") and s.get("questions")]
-                if sets:
-                    self.trivia_sets = sets
-        except Exception:
-            logger.debug("Mini-games load failed", exc_info=True)
+    def _apply_stored(self, settings: Any, trivia: Any) -> None:
+        self.settings = settings_from_dict(settings)
+        if isinstance(trivia, dict) and isinstance(trivia.get("sets"), list):
+            sets = [s for s in trivia["sets"] if isinstance(s, dict) and s.get("name") and s.get("questions")]
+            if sets:
+                self.trivia_sets = sets
+
+    def _recovered(self) -> None:
+        self.version += 1  # the Chatbot tab draws itself again
 
     def save_settings(self, settings: GameSettings) -> bool:
+        if not self._may_save():
+            return False
         with self._lock:
             self.settings = settings_from_dict(asdict(settings))
             self.version += 1
@@ -311,6 +288,8 @@ class MiniGames:
         name = str(name or "").strip() or "Untitled"
         with self._lock:
             self.load()
+            if not self._may_save():
+                return False
             sets = [s for s in self.trivia_sets if s.get("name") not in (name, old_name)]
             sets.append({"name": name, "questions": list(questions)})
             self.trivia_sets = sorted(sets, key=lambda s: str(s.get("name")).lower())
@@ -327,6 +306,8 @@ class MiniGames:
     def delete_trivia_set(self, name: str) -> bool:
         with self._lock:
             self.load()
+            if not self._may_save():
+                return False
             sets = [s for s in self.trivia_sets if s.get("name") != name]
             if not sets or len(sets) == len(self.trivia_sets):
                 return False
@@ -390,25 +371,11 @@ class MiniGames:
             self._dirty = True
 
     def _emit(self) -> None:
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("minigame_update", self.overlay_state())
-        except Exception:
-            logger.debug("minigame_update emit failed", exc_info=True)
+        send_to_overlays("minigame_update", self.overlay_state)
 
     def _say(self, text: str) -> None:
-        if not text:
-            return
         if self.settings.announce_chat:
-            try:
-                from .chatbot import send_chatbot_message
-
-                send_chatbot_message(text)
-            except Exception:
-                logger.debug("mini-game chat message failed", exc_info=True)
+            say_in_chat(text, "Mini-game")
 
     def _banner(self, text: str) -> None:
         if text and self.settings.announce_banner:
@@ -474,7 +441,7 @@ class MiniGames:
                     say = "Bits race! Every bit, channel point and sub pushes your bar. Top of the board wins."
             label = self._label()
         self._changed()
-        _emit_connector("minigame_started", {"game": kind, "game_name": label})
+        fire_connector("minigames", "minigame_started", {"game": kind, "game_name": label})
         self._say(say)
         if kind == "trivia" and self.settings.trivia.post_in_chat:
             self._say(self._question_chat_text())
@@ -808,9 +775,9 @@ class MiniGames:
                 recorder(self.kind, winners)
         except Exception:
             logger.debug("mini-game stats skipped", exc_info=True)
-        _emit_connector("minigame_finished", {"game": self.kind, "game_name": label,
-                                              "winner": winners[0] if winners else "",
-                                              "winners": ", ".join(winners), "result": self.message})
+        fire_connector("minigames", "minigame_finished", {"game": self.kind, "game_name": label,
+                                                          "winner": winners[0] if winners else "",
+                                                          "winners": ", ".join(winners), "result": self.message})
         return self.message
 
     # -- chat and events -------------------------------------------------------------

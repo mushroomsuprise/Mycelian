@@ -19,6 +19,7 @@ from ...streamelements import (
 )
 from ...ui_buttons import browser_link, outline_button, primary_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     UsageRow,
@@ -35,7 +36,7 @@ from .integration_ui import (
 logger = logging.getLogger(__name__)
 
 
-class StreamElementsTab:
+class StreamElementsTab(ServicePageTab):
     name = "StreamElements"
 
     def __init__(self) -> None:
@@ -52,17 +53,8 @@ class StreamElementsTab:
         self._disconnect_button: Optional[Any] = None
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def _load(self) -> None:
         settings = get_settings()
@@ -71,17 +63,6 @@ class StreamElementsTab:
         currency = (settings.alert_currency or "USD").upper()
         self._currency = currency if currency in ALERT_CURRENCIES else "USD"
         self.dirty = False
-
-    def _str_from_value_event(self, event: Any) -> str:
-        value = getattr(event, "value", None)
-        if value is not None and not isinstance(value, (list, tuple)):
-            return str(value)
-        args = getattr(event, "args", None)
-        if isinstance(args, str):
-            return args
-        if isinstance(args, (list, tuple)) and args:
-            return str(args[0])
-        return ""
 
     def _set_jwt(self, value: str) -> None:
         text = (value or "").strip()
@@ -96,9 +77,6 @@ class StreamElementsTab:
         if code != self._currency:
             self._currency = code
             self.dirty = True
-
-    def has_unsaved_changes(self) -> bool:
-        return bool(self.dirty)
 
     def save(self, silent: bool = False) -> None:
         try:
@@ -125,13 +103,6 @@ class StreamElementsTab:
                 actions=nav_actions_settings("Database"),
             )
         self._refresh_status()
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._load()

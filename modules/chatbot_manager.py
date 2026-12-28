@@ -47,6 +47,7 @@ from .chatbot_core import (
     render_template,
 )
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .json_file import read_json_file
 from .statistics_manager import get_statistics_manager
 from .notification_engine import nav_chatbot, notify, notify_critical
 from .path_utils import get_data_path
@@ -192,7 +193,7 @@ class GreetingFlagManager:
             if self.file_path.exists():
                 import json
 
-                with open(self.file_path, "r") as f:
+                with open(self.file_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
 
                     # Handle migration from old timestamp format
@@ -244,7 +245,7 @@ class GreetingFlagManager:
 
             with self._file_lock:
                 tmp_path = self.file_path.with_name(self.file_path.name + ".tmp")
-                with open(tmp_path, "w") as f:
+                with open(tmp_path, "w", encoding="utf-8") as f:
                     json.dump(data, f, indent=2)
                 os.replace(tmp_path, self.file_path)
             self._last_save = time.time()
@@ -408,7 +409,6 @@ class ChatbotManager:
     def _migrate_legacy_data(self):
         """Migrate data from legacy JSON files to database manager"""
         try:
-            import json
             import os
 
             from .database_manager import set_data
@@ -425,40 +425,36 @@ class ChatbotManager:
             # Migrate commands
             commands_file = os.path.join(data_dir, "chatbot_commands.json")
             if os.path.exists(commands_file):
-                with open(commands_file, "r") as f:
-                    commands_data = json.load(f)
-                    set_data("BotData/Commands", commands_data)
-                    logger.info(
-                        f"Migrated {len(commands_data)} commands from JSON to database"
-                    )
+                commands_data = read_json_file(commands_file)
+                set_data("BotData/Commands", commands_data)
+                logger.info(
+                    f"Migrated {len(commands_data)} commands from JSON to database"
+                )
 
             # Migrate events
             events_file = os.path.join(data_dir, "chatbot_events.json")
             if os.path.exists(events_file):
-                with open(events_file, "r") as f:
-                    events_data = json.load(f)
-                    set_data("BotData/Events", events_data)
-                    logger.info(
-                        f"Migrated {len(events_data)} events from JSON to database"
-                    )
+                events_data = read_json_file(events_file)
+                set_data("BotData/Events", events_data)
+                logger.info(
+                    f"Migrated {len(events_data)} events from JSON to database"
+                )
 
             # Migrate quotes
             quotes_file = os.path.join(data_dir, "chatbot_quotes.json")
             if os.path.exists(quotes_file):
-                with open(quotes_file, "r") as f:
-                    quotes_data = json.load(f)
-                    set_data("BotData/Quotes", quotes_data)
-                    logger.info(
-                        f"Migrated {len(quotes_data)} quotes from JSON to database"
-                    )
+                quotes_data = read_json_file(quotes_file)
+                set_data("BotData/Quotes", quotes_data)
+                logger.info(
+                    f"Migrated {len(quotes_data)} quotes from JSON to database"
+                )
 
             # Migrate settings
             settings_file = os.path.join(data_dir, "chatbot_settings.json")
             if os.path.exists(settings_file):
-                with open(settings_file, "r") as f:
-                    settings_data = json.load(f)
-                    set_data("BotData/Settings", settings_data)
-                    logger.info("Migrated chatbot settings from JSON to database")
+                settings_data = read_json_file(settings_file)
+                set_data("BotData/Settings", settings_data)
+                logger.info("Migrated chatbot settings from JSON to database")
 
         except Exception as e:
             logger.error(f"Error during migration: {e}")

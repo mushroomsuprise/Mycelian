@@ -19,6 +19,7 @@ from .. import raid_finder, twitch_avatars
 from ..notification_engine import nav_actions_settings, notify
 from ..ui_buttons import outline_button, primary_button
 from ..ui_form_controls import form_select
+from ..ui_kit import gone as _gone
 from ..ui_timer import run_on_ui_loop
 from ..ui_tooltip import icon_label
 from .tabs.integration_ui import field, fields, list_box, list_empty, page_dialog, row_text_html
@@ -26,10 +27,6 @@ from .tabs.integration_ui import field, fields, list_box, list_empty, page_dialo
 logger = logging.getLogger(__name__)
 
 SHOWN = 60  # rows drawn at once; search narrows the rest
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def _avatar(channel: raid_finder.Channel, pictures: Dict[str, str]) -> str:

@@ -18,16 +18,13 @@ from .. import soundboard
 from ..notification_engine import notify
 from ..ui_buttons import outline_button, primary_button
 from ..ui_dialog_layout import confirm_dialog
+from ..ui_kit import gone as _gone
 from ..ui_tooltip import icon_label
 from .tabs.integration_ui import field, field_label, fields, form_panel, list_empty, page_dialog, reveal, row
 
 logger = logging.getLogger(__name__)
 
 COLORS = ("#6750a4", "#1e88e5", "#00897b", "#43a047", "#f4511e", "#d81b60", "#6d4c41", "#546e7a")
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def _sound_folder() -> str:

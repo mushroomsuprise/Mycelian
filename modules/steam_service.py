@@ -20,6 +20,7 @@ import time
 from typing import Optional
 
 from . import api_usage
+from .broadcast import send_to_overlays
 from .dataobjects import state_manager
 from .hub_safe_lock import HubSafeLock
 from .reconnect import StopSignal
@@ -51,14 +52,7 @@ SETTINGS_STATUSES = ("Invalid API Key", "Profile Not Found", "Profile Not Set")
 
 
 def _emit(event: str, payload: dict) -> None:
-    try:
-        from . import web_engine
-
-        instance = getattr(web_engine, "web_engine_instance", None)
-        if instance:
-            instance.safe_emit(event, payload)
-    except Exception as e:
-        logger.debug("Steam broadcast of %s failed: %s", event, e)
+    send_to_overlays(event, payload)
 
 
 # steam_data_update goes out when the payload changes, plus a heartbeat; pages also ask with

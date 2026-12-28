@@ -32,6 +32,7 @@ import subprocess
 from dataclasses import dataclass, field, fields
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
+from .coerce import float_or as _float_or
 from .connector_core import (
     ActionType,
     BaseAction,
@@ -50,6 +51,7 @@ from .connector_placeholders import (
     substitute_url_placeholders,
 )
 from .hub_safe_lock import HubSafeLock
+from .text_safe import safe_console_str as _safe_console_str
 
 logger = logging.getLogger(__name__)
 
@@ -110,20 +112,6 @@ def _notify_bad_json(label: str, details: str) -> None:
         )
     except Exception:
         logger.debug("Could not show the invalid JSON notification", exc_info=True)
-
-
-def _float_or(value: Any, default: float) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _safe_console_str(value: Any) -> str:
-    """Avoid UnicodeEncodeError on Windows consoles (cp1252) when logging user/chat text."""
-    if value is None:
-        return ""
-    return str(value).encode("ascii", "replace").decode("ascii")
 
 
 @dataclass
@@ -2630,7 +2618,7 @@ class GameGoalUpdateAction(BaseAction):
             raw_amount = _render_text(str(self.amount if self.amount not in (None, "") else "1"), trigger_data, event_data)
             try:
                 amount = int(float(str(raw_amount).strip() or 1))
-            except ValueError:
+            except (ValueError, OverflowError):
                 report_action_problem(f"“{raw_amount}” isn't a number for the goal update", _GAMES_HINT)
                 return False
             svc = get_service()
@@ -2975,7 +2963,7 @@ MAX_WAIT_S = 600
 def _int_in(value: Any, low: int, high: int, default: int) -> int:
     try:
         return max(low, min(high, int(float(value))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 

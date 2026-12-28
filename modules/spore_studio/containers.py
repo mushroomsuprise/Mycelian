@@ -129,7 +129,7 @@ def _as_int(value: Any, default: int, lo: int, hi: int, label: str) -> int:
     else:
         try:
             number = int(round(float(value)))
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             raise ContainerError(f"{label} must be a number.") from exc
     if number < lo or number > hi:
         raise ContainerError(f"{label} must be between {lo} and {hi}.")

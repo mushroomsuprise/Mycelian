@@ -324,7 +324,7 @@ def _estimate_design_size(form_data: Dict[str, Any]) -> Tuple[int, int]:
             try:
                 w = int(float(v))
                 break
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 pass
     for key in (
         "DesignHeight",
@@ -339,7 +339,7 @@ def _estimate_design_size(form_data: Dict[str, Any]) -> Tuple[int, int]:
             try:
                 h = int(float(v))
                 break
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 pass
     w = max(PREVIEW_WIDTH_MIN, min(w, PREVIEW_WIDTH_MAX))
     h = max(PREVIEW_HEIGHT_MIN, min(h, PREVIEW_HEIGHT_MAX))
@@ -2850,7 +2850,7 @@ def create_custom_sources_tab():
             try:
                 w = int(float(preview_width_input.value))
                 h = int(float(preview_height_input.value))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return
             w = max(PREVIEW_WIDTH_MIN, min(w, PREVIEW_WIDTH_MAX))
             h = max(PREVIEW_HEIGHT_MIN, min(h, PREVIEW_HEIGHT_MAX))
@@ -3438,7 +3438,7 @@ def _render_control(element, element_type, element_id, element_label, element_va
                 slider_value = int(float(element_value)) if element_value != "" else min_val
             else:
                 slider_value = float(element_value) if element_value != "" else min_val
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             slider_value = min_val
 
         def slider_readout(value, step=step_val):

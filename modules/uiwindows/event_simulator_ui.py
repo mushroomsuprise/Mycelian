@@ -18,14 +18,11 @@ from ..notification_engine import notify
 from ..ui_buttons import outline_button, primary_button
 from ..ui_dialog_layout import confirm_dialog
 from ..ui_form_controls import form_select
+from ..ui_kit import gone as _gone
 from ..ui_tooltip import icon_label
 from .tabs.integration_ui import field, field_label, fields, form_panel, hint, list_box, page_dialog, reveal, row_text_html
 
 PHASES = {"alerts": "Waiting for the last alerts to finish", "reloading": "Reloading overlays with your real numbers"}
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def _icon(icon: str, label: str, on_click: Any) -> Any:

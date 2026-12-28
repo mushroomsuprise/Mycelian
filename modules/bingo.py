@@ -24,6 +24,7 @@ import uuid
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
+from .broadcast import send_to_overlays
 from .events.bus import STAGE_STATS, Sink
 from .events.model import Event
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
@@ -222,14 +223,7 @@ class Bingo:
     def _changed(self) -> None:
         self.version += 1
         self._write(ROUND_PATH, self._round)
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("bingo_update", self.state())
-        except Exception:
-            logger.debug("bingo_update could not be sent", exc_info=True)
+        send_to_overlays("bingo_update", self.state)
 
     def _say(self, text: str, platform: str = "") -> None:
         """Answer in one chat, or tell every chat the stream is live in."""
@@ -408,33 +402,17 @@ class Bingo:
 
 def overlay_model(name: str) -> Dict[str, Any]:
     """A Spore Studio model with one Stream bingo block. The block follows the round without a rule."""
-    from .spore_studio.kit_blocks import KIT_FIELDS
+    from .spore_studio.single_block_overlay import single_block_model
 
-    props = {row[0]: row[2] for row in KIT_FIELDS["bingo_card"]}
-    look = {"color": "#ffffff", "font_family": "Arial", "font_size": 22, "background_color": "rgba(15,15,25,0.86)", "border_radius": 16}
-    return {
-        "template_name": name, "alert_system": "instant", "design": {"width": 660, "height": 660}, "duration_seconds": 5.0,
-        "queued": False, "advanced_js": "", "streamdeck_options": {"description": "", "actions": {}}, "dynamic_controls": {"elements": []},
-        "elements": [{
-            "id": "bingo", "type": "bingo_card", "category": "Stream bingo", "position": {"x": 10, "y": 10}, "size": {"w": 640, "h": 640},
-            "props": {**look, **props}, "source_settings_expose": {key: True for key in (*look, *props)}, "bindings": [], "data_feed": [],
-            "animations": {"anim_delay_ms": 0, "anim_easing": "ease-out", "anim_in": "none", "anim_in_ms": 300, "anim_out": "none", "anim_out_ms": 300},
-        }],
-    }
+    return single_block_model(name, block_id="bingo", block_type="bingo_card", category="Stream bingo",
+                              width=660, height=660, border_radius=16)
 
 
 def create_overlay() -> Tuple[bool, str]:
     """Save a new bingo overlay. (True, its name) or (False, a readable error)."""
-    try:
-        from .spore_studio.save_pipeline import save_template
-        from .twitch_goals import free_template_name
+    from .spore_studio import single_block_overlay
 
-        name = free_template_name("stream_bingo")
-        save_template(overlay_model(name))
-    except Exception as exc:
-        logger.warning("Creating the bingo overlay failed: %s", exc)
-        return False, str(exc) or type(exc).__name__
-    return True, name
+    return single_block_overlay.create_overlay("stream_bingo", overlay_model, "bingo")
 
 
 _bingo: Optional[Bingo] = None

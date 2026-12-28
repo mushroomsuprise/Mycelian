@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-import time
 from typing import Dict, Any, Optional
 
 from nicegui import run, ui
@@ -23,6 +22,7 @@ from ...npsso_authenticator import (
     _run_npsso_capture_subprocess,
     show_npsso_instruction_dialog,
 )
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     AccountCard,
@@ -42,16 +42,9 @@ from .integration_ui import (
 
 logger = logging.getLogger(__name__)
 
-def _npsso_trace(msg: str) -> None:
-    """Stdout trace for NPSSO flow debugging (remove when stable)."""
-    print(
-        f"[NPSSO_TRACE] t={time.monotonic():.3f} "
-        f"thread={threading.current_thread().name!r} {msg}",
-        flush=True,
-    )
 
-
-class PSNTab:
+class PSNTab(ServicePageTab):
+    live_timers = ("_status_timer", "_mismatch_timer")
     name = "PSN"
 
     def __init__(self) -> None:
@@ -70,37 +63,8 @@ class PSNTab:
         self._banner: Any = None
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._mismatch_timer is not None:
-            self._mismatch_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._mismatch_timer is not None:
-            self._mismatch_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
-
-    @staticmethod
-    def _str_from_value_event(e: Any) -> str:
-        """
-        Read full string from input/slider value events. Do not use e.args[0] when
-        args is already a str — that would keep only the first character.
-        """
-        v = getattr(e, "value", None)
-        if v is not None and not isinstance(v, (list, tuple)):
-            return str(v)
-        args = getattr(e, "args", None)
-        if isinstance(args, str):
-            return args
-        if isinstance(args, (list, tuple)) and len(args) > 0:
-            return str(args[0])
-        return ""
 
     def build(self, parent_container) -> None:
         self._load_from_state()
@@ -192,10 +156,8 @@ class PSNTab:
         self._auth_in_progress = True
         self.connect_button.disable()
         self.connect_button.text = "Connecting..."
-        _npsso_trace("_start_npsso_auth: connect UI armed")
 
         def reset_connect_ui() -> None:
-            _npsso_trace("reset_connect_ui: re-enable Connect button")
             self._auth_in_progress = False
             self.connect_button.enable()
             self._sync_connect_button()
@@ -203,19 +165,11 @@ class PSNTab:
 
         def on_auth_complete(result: NpssoResult):
             """Handle authentication result (runs on NiceGUI event loop)."""
-            _npsso_trace(
-                f"on_auth_complete: enter success={result.success} "
-                f"token_len={len(result.npsso_code) if result.npsso_code else 0}"
-            )
             defer_reset = False
             try:
                 if result.success:
                     self.ui_elements["npsso_code"].value = result.npsso_code
                     self._set("npsso_code", result.npsso_code)
-                    _npsso_trace(
-                        "on_auth_complete: set npsso_code input + buffer "
-                        f"(len={len(result.npsso_code)})"
-                    )
                     work = notify_progress(
                         "Connecting to PlayStation",
                         source="psn",
@@ -229,14 +183,8 @@ class PSNTab:
                         update, then persist and run PSN service work off the main
                         thread (join + connect can block ~10s and starve WebSockets).
                         """
-                        _npsso_trace(
-                            "deferred_save: async enter (first await yields loop)"
-                        )
                         try:
                             await asyncio.sleep(0.25)
-                            _npsso_trace(
-                                "deferred_save: after sleep, persist + service (executor)"
-                            )
                             ok = self._persist_psn_settings()
                             if ok is None:
                                 work.close()
@@ -249,9 +197,6 @@ class PSNTab:
                             await loop.run_in_executor(
                                 None, psn_service.handle_psn_settings_change
                             )
-                            _npsso_trace(
-                                "deferred_save: handle_psn_settings_change returned"
-                            )
                             work.done("Signed in to PlayStation", "PSN is reconnecting with the new sign-in.")
                             self.dirty = False
                             self._refresh_status()
@@ -261,20 +206,15 @@ class PSNTab:
                                 save_err,
                                 exc_info=True,
                             )
-                            _npsso_trace(f"deferred_save: raised {save_err!r}")
                             work.fail(
                                 "Signed in, but couldn't connect to PSN",
                                 hint="Press Connect to PSN to try again.",
                                 details=f"{type(save_err).__name__}: {save_err}",
                             )
                         finally:
-                            _npsso_trace("deferred_save: finally -> reset_connect_ui")
                             reset_connect_ui()
 
                     layout_schedule(0.01, deferred_save, once=True)
-                    _npsso_trace(
-                        "on_auth_complete: scheduled async deferred_save via ui.timer"
-                    )
                 else:
                     notify(
                         "",
@@ -296,15 +236,10 @@ class PSNTab:
                 )
             finally:
                 if not defer_reset:
-                    _npsso_trace(
-                        "on_auth_complete: finally immediate reset_connect_ui "
-                        f"(defer_reset={defer_reset})"
-                    )
                     reset_connect_ui()
 
         def begin_capture_after_instructions() -> None:
             """Run webview subprocess in a thread; poll with a tab-anchored timer (see Spotify tab)."""
-            _npsso_trace("begin_capture_after_instructions: enter")
             if getattr(self, "_npsso_capture_timer", None) is not None:
                 try:
                     self._npsso_capture_timer.cancel()
@@ -321,14 +256,9 @@ class PSNTab:
                 on_auth_complete(result)
 
             def worker() -> None:
-                _npsso_trace("worker: subprocess thread started")
                 result: NpssoResult | None = None
                 try:
                     ok, token, err = _run_npsso_capture_subprocess()
-                    _npsso_trace(
-                        f"worker: subprocess returned ok={ok} token_len={len(token) if token else 0} "
-                        f"err_set={bool(err)}"
-                    )
                     if ok:
                         result = NpssoResult(success=True, npsso_code=token)
                     else:
@@ -348,9 +278,6 @@ class PSNTab:
 
                         _sm.update_psn_setting("npsso_code", result.npsso_code)
                         _sm.save_changes()
-                        _npsso_trace(
-                            f"worker: persisted npsso_code (len={len(result.npsso_code)})"
-                        )
                     except Exception as persist_err:
                         logger.error(
                             "NPSSO worker persist failed: %s", persist_err, exc_info=True
@@ -358,7 +285,6 @@ class PSNTab:
 
                 state["result"] = result
                 state["done"] = True
-                _npsso_trace("worker: state['done']=True")
 
                 def _apply_on_ui() -> None:
                     r = state.get("result")
@@ -383,14 +309,7 @@ class PSNTab:
 
             def poll_capture() -> None:
                 checks["n"] += 1
-                if not state["done"] and checks["n"] % 25 == 1:
-                    _npsso_trace(
-                        f"poll_capture: tick n={checks['n']} still waiting worker"
-                    )
                 if checks["n"] >= max_checks:
-                    _npsso_trace(
-                        f"poll_capture: max_checks={max_checks} timeout, failing auth"
-                    )
                     try:
                         if self._npsso_capture_timer is not None:
                             self._npsso_capture_timer.cancel()
@@ -406,10 +325,6 @@ class PSNTab:
                     return
                 if not state["done"]:
                     return
-                _npsso_trace(
-                    f"poll_capture: worker done, cancel timer and on_auth_complete "
-                    f"success={bool(state.get('result') and state['result'].success)}"
-                )
                 try:
                     if self._npsso_capture_timer is not None:
                         self._npsso_capture_timer.cancel()
@@ -428,7 +343,6 @@ class PSNTab:
                     apply_result_once(r)
 
             self._npsso_capture_timer = layout_schedule(0.2, poll_capture)
-            _npsso_trace("begin_capture_after_instructions: poll timer started")
 
         try:
             show_npsso_instruction_dialog(
@@ -554,24 +468,16 @@ class PSNTab:
                     self._set(key, str(v))
         for key in self.buffer.__dataclass_fields__.keys():
             state_manager.update_psn_setting(key, getattr(self.buffer, key))
-        _npsso_trace("save(): calling state_manager.save_changes() …")
         return state_manager.save_changes()
 
     def save(self, *, suppress_saved_notification: bool = False) -> None:
-        _npsso_trace(
-            f"save(): enter suppress_saved_notification={suppress_saved_notification}"
-        )
         ok = self._persist_psn_settings()
         if ok is None:
-            _npsso_trace("save(): no buffer, return")
             return
         if not ok:
-            _npsso_trace("save(): save_changes returned False")
             return  # save_changes() already reported it (changes stay pending)
-        _npsso_trace("save(): save_changes OK, calling handle_psn_settings_change() …")
 
         def _after_service() -> None:
-            _npsso_trace("save(): handle_psn_settings_change() returned")
             if not suppress_saved_notification:
                 notify("", type="success", source="psn", title="PSN settings saved")
             self.dirty = False
@@ -596,13 +502,6 @@ class PSNTab:
         from nicegui import background_tasks
 
         background_tasks.create(_run_service(), name="psn_save_settings_change")
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._suppress_dirty = True
@@ -739,10 +638,6 @@ class PSNTab:
                 "for every PlayStation game there.",
             ):
                 outline_button("Open Games Tracker", _open_games_tracker, icon="arrow_forward")
-
-    def has_unsaved_changes(self) -> bool:
-        return bool(self.dirty)
-
 
 def _open_games_tracker() -> None:
     from ...help_system.contextual_help import navigate_to_main_tab

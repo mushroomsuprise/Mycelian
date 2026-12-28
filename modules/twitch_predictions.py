@@ -14,6 +14,8 @@ import logging
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import twitch_permissions
+from .coerce import count_or_zero as _int
 from .twitch_polls import _broadcaster_and_api, _run, _value, check_scopes_in_background, parse_timestamp
 
 logger = logging.getLogger(__name__)
@@ -40,40 +42,12 @@ OUTCOME_COLORS = ("blue", "pink")
 
 def scope_status() -> str:
     """"ok", "missing" (sign in again), "offline" (Twitch not connected) or "unknown" (not validated yet)."""
-    try:
-        from . import twitch
-        from .twitch_token_auth import token_scopes
-
-        api = twitch.get_twitch_api()
-        if api is None or not getattr(api, "is_connected", False) or not getattr(api, "auth_token", ""):
-            return "offline"
-        granted = token_scopes(api.auth_token)
-    except Exception:
-        logger.debug("Twitch prediction scope check failed", exc_info=True)
-        return "unknown"
-    if granted is None:
-        return "unknown"
-    return "ok" if PREDICTION_SCOPE in granted else "missing"
+    return twitch_permissions.scope_status(PREDICTION_SCOPE, "prediction")
 
 
 def readiness() -> str:
     """scope_status(), plus "not_eligible" when the channel isn't a partner or affiliate."""
-    status = scope_status()
-    if status == "unknown":
-        check_scopes_in_background()
-        return status
-    if status != "ok":
-        return status
-    try:
-        from . import twitch
-
-        user = getattr(twitch.get_twitch_api(), "user", None)
-        kind = getattr(user, "broadcaster_type", None)
-    except Exception:
-        kind = None
-    if kind is not None and str(getattr(kind, "value", kind) or "").strip() == "":
-        return "not_eligible"
-    return "ok"
+    return twitch_permissions.partner_readiness(scope_status(), check_scopes_in_background)
 
 
 def readiness_message(status: str) -> str:
@@ -88,21 +62,9 @@ def readiness_message(status: str) -> str:
 
 def notify_scope_missing() -> None:
     """Ask the user to sign in again (once per session); called after Twitch connects without the scope."""
-    try:
-        from .notification_engine import nav_actions_settings, notify
-
-        notify(
-            "Predictions stay off until you sign in to Twitch again. Everything else works as before.",
-            type="warning",
-            source="twitch",
-            title="Sign in to Twitch again to use predictions",
-            hint="Open Settings → Twitch and click Connect, then approve Mycelian in your browser.",
-            actions=nav_actions_settings("Twitch"),
-            dedupe_key="twitch:prediction_scope_missing",
-            dedupe_cooldown_sec=6 * 3600.0,
-        )
-    except Exception:
-        logger.debug("Could not show the prediction sign-in notice", exc_info=True)
+    twitch_permissions.ask_to_sign_in_again(
+        "Predictions stay off until you sign in to Twitch again. Everything else works as before.",
+        "Sign in to Twitch again to use predictions", "prediction")
 
 
 # ---------------------------------------------------------------------------
@@ -157,15 +119,7 @@ def config_problems(config: Dict[str, Any]) -> List[str]:
 
 
 def _twitch_error_text(exc: BaseException) -> str:
-    text = str(exc) or type(exc).__name__
-    lowered = text.lower()
-    if "partner" in lowered or "affiliate" in lowered:
-        return "Twitch only lets partners and affiliates run predictions."
-    if "active" in lowered and "prediction" in lowered:
-        return "A prediction is already running on your Twitch channel. End it there first."
-    if "401" in lowered or "scope" in lowered:
-        return readiness_message("missing")
-    return f"Twitch said: {text}"
+    return twitch_permissions.partner_error_text(exc, "prediction", readiness_message("missing"))
 
 
 def _first_row(data: Any) -> Optional[Dict[str, Any]]:
@@ -227,13 +181,6 @@ def get_current_prediction() -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 #  Normalising Helix rows and EventSub events
 # ---------------------------------------------------------------------------
-
-
-def _int(value: Any) -> int:
-    try:
-        return max(0, int(value or 0))
-    except (TypeError, ValueError):
-        return 0
 
 
 def _status_text(value: Any) -> str:

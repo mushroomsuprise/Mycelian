@@ -8,6 +8,8 @@ import time
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Dict, List, Optional
 
+from ..coerce import int_or as _int
+
 PSN = "psn"
 STEAM = "steam"
 RETRO = "retro"
@@ -30,13 +32,6 @@ MILESTONE = "milestone"
 GOAL_PROGRESS = "goal_progress"
 GOAL_COMPLETED = "goal_completed"
 EVENT_KINDS = (UNLOCK, COMPLETED, STARTED, MILESTONE, GOAL_PROGRESS, GOAL_COMPLETED)
-
-
-def _int(value: Any) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def grade_counts(raw: Any) -> Dict[str, int]:

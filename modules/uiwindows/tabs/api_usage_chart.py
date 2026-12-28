@@ -202,11 +202,3 @@ def usage_lines(data: Dict[str, Any], platforms: Sequence[str], c: ChartColors) 
         }
     return option
 
-
-def chart_colors() -> ChartColors:
-    try:
-        from ...theme_manager import get_theme_manager
-
-        return ChartColors.from_theme(get_theme_manager().get_theme())
-    except Exception:
-        return ChartColors.from_theme(None)

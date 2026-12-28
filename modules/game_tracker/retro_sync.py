@@ -87,18 +87,6 @@ def name_unlocks(events: List[GameEvent], info: Dict[str, Any]) -> None:
         e.unlock_hardcore = a["hardcore"]
 
 
-def _baseline(store: GameTrackerStore, account: str) -> bool:
-    base = store.baseline(RETRO)
-    if base is None:
-        return False
-    if base.get("account") != account:
-        logger.info("Games Tracker: RetroAchievements player changed; starting a new silent import")
-        store.clear_platform(RETRO)
-        store.delete_meta(f"baseline:{RETRO}")
-        return False
-    return True
-
-
 def _needs_read(old: Optional[TrackedGame], row: Dict[str, Any], now: float) -> bool:
     if old is None:
         return True
@@ -125,7 +113,7 @@ def sync_library(
     except RetroAPIError as e:
         logger.warning("Games Tracker: RetroAchievements library unavailable: %s", e)
         return None
-    baseline_done = _baseline(store, client.account)
+    baseline_done = store.baseline_done(RETRO, client.account, "RetroAchievements player")
     stored = store.games_by_id(RETRO)
     events: List[GameEvent] = []
     pending: List[TrackedGame] = []

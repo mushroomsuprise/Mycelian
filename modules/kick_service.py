@@ -30,16 +30,18 @@ import re
 import secrets
 import threading
 import time
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from . import live_platforms as lp
+from .coerce import dataclass_from
 from .events import Event
 from .events import publish as publish_event
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .reconnect import Backoff, StopSignal, run_websocket
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -96,13 +98,7 @@ class KickSettings:
 
 
 def settings_from_dict(raw: Any) -> KickSettings:
-    if not isinstance(raw, dict):
-        return KickSettings()
-    known = {f.name for f in fields(KickSettings)}
-    try:
-        return KickSettings(**{k: v for k, v in raw.items() if k in known})
-    except TypeError:
-        return KickSettings()
+    return dataclass_from(KickSettings, raw)
 
 
 # ---------------------------------------------------------------------- parsing
@@ -203,13 +199,15 @@ def pkce_pair() -> Tuple[str, str]:
 # ---------------------------------------------------------------------- service
 
 
-class KickService:
+class KickService(StoredState):
+    stored_name = "Kick"
+    stored_paths = (DB_PATH,)
+
     def __init__(self) -> None:
         self._lock = HubSafeRLock()
         # One token refresh at a time: Kick's refresh tokens work once.
         self._token_lock = HubSafeLock()
         self.settings = KickSettings()
-        self._loaded = False
         self.status = "off"            # off | connecting | connected | error
         self.detail = ""
         self.live = False
@@ -227,29 +225,29 @@ class KickService:
     # -- storage -------------------------------------------------------------------
 
     def load(self) -> KickSettings:
-        with self._lock:
-            if self._loaded:
-                return self.settings
-            self._loaded = True
-            try:
-                from . import database_manager
-                from .encryption_utils import ensure_decrypted
+        self._read_stored()
+        return self.settings
 
-                raw, ok = database_manager.get_data_checked(DB_PATH)
-                if ok and isinstance(raw, dict):
-                    raw = dict(raw)
-                    for key in _SECRETS:
-                        if raw.get(key):
-                            try:
-                                raw[key] = ensure_decrypted(raw[key])
-                            except Exception:
-                                raw[key] = ""
-                    self.settings = settings_from_dict(raw)
-            except Exception:
-                logger.debug("Kick settings load failed", exc_info=True)
-            return self.settings
+    def _apply_stored(self, raw: Any) -> None:
+        from .encryption_utils import ensure_decrypted
+
+        if not isinstance(raw, dict):
+            return
+        raw = dict(raw)
+        for key in _SECRETS:
+            if raw.get(key):
+                try:
+                    raw[key] = ensure_decrypted(raw[key])
+                except Exception:
+                    raw[key] = ""
+        self.settings = settings_from_dict(raw)
+
+    def _recovered(self) -> None:
+        self.start()
 
     def save_settings(self, settings: KickSettings, restart: bool = True) -> bool:
+        if not self._may_save():
+            return False
         with self._lock:
             old = self.settings
             self.settings = settings_from_dict(asdict(settings))
@@ -261,6 +259,8 @@ class KickService:
         return ok
 
     def _persist(self) -> bool:
+        if not self._may_save():
+            return False
         try:
             from . import database_manager
             from .encryption_utils import ensure_encrypted

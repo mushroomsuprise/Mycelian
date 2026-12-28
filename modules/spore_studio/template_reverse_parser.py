@@ -198,7 +198,7 @@ def _coerce_int(value: Any) -> Optional[int]:
         if value is None or value == "":
             return None
         return int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -296,11 +296,11 @@ def _decl_pixel_value(decl: Optional[_Decl]) -> Optional[int]:
     if m:
         try:
             return int(round(float(m.group(1))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
     try:
         return int(round(float(text)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

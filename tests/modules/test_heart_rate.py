@@ -32,7 +32,7 @@ class Clock:
 def svc(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     s = hr.HeartRateService(clock=Clock())
     s.store, s.overlay, s.events = store, [], []
     monkeypatch.setattr(s, "_emit_overlay", lambda snap: s.overlay.append(snap))

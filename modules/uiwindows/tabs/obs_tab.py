@@ -13,6 +13,7 @@ from ...notification_engine import notify, notify_progress
 from ...obs_service import obs_service
 from ...ui_buttons import outline_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import (
     AccountCard,
     CopyRow,
@@ -53,7 +54,7 @@ def dock_address(route: str) -> str:
     return f"http://{host}:{port}/{route}"
 
 
-class ObsTab:
+class ObsTab(ServicePageTab):
     name = "OBS"
 
     def __init__(self) -> None:
@@ -69,18 +70,9 @@ class ObsTab:
         self._helper_remove: Optional[Any] = None
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
         layout_schedule(0.05, self._refresh_helper, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     def _status(self) -> tuple:
         """(pill kind, short status, longer line, meta rows)."""
@@ -447,13 +439,6 @@ class ObsTab:
             obs_service.apply_settings()
             self._refresh_status()
         # A failed save_changes() was already reported once (changes stay pending).
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._load_from_state()

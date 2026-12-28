@@ -38,7 +38,7 @@ class FakeSchedule:
 def env(monkeypatch):
     e = SimpleNamespace(store={}, notes=[], shown={})
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: e.store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), path in e.store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), True))
     e.queue, e.mod, e.ads = vq.ViewerQueue(), cm.ChatModeration(), am.AdManager()
     for obj in (e.queue, e.mod, e.ads):
         monkeypatch.setattr(obj, "_say", lambda *a: None)

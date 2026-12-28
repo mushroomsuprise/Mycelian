@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional
 
 from nicegui import context, ui
 
+from ..ui_kit import copy_name
 from ..ui_tooltip import clickable, icon_label, tip
 from ..notification_engine import notify
 from ..ui_buttons import destructive_button, outline_button, primary_button
@@ -1375,14 +1376,8 @@ def get_action_display_name(action) -> str:
 
 
 def _unique_connector_name(base: str, taken: set) -> str:
-    root = (base or "Connector").strip() or "Connector"
-    candidate = f"{root} copy"
-    number = 2
-    taken_lower = {name.lower() for name in taken if name}
-    while candidate.lower() in taken_lower:
-        candidate = f"{root} copy {number}"
-        number += 1
-    return candidate
+    """Return a display name that is not already used, case-insensitively."""
+    return copy_name(base, taken, "Connector")
 
 
 def duplicate_connector(connector_id: str) -> None:

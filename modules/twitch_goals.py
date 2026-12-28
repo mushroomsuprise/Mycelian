@@ -17,6 +17,8 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import twitch_permissions
+from .coerce import count_or_zero as _int
 from .hub_safe_lock import HubSafeRLock
 from .twitch_polls import _broadcaster_and_api, _run, _value, check_scopes_in_background, parse_timestamp
 
@@ -45,51 +47,18 @@ _goals: Dict[str, Dict[str, Any]] = {}
 
 def scope_status(scope: str = GOAL_SCOPE) -> str:
     """Whether the sign-in has *scope*: "ok", "missing" (sign in again), "offline" or "unknown" (not validated yet)."""
-    try:
-        from . import twitch
-        from .twitch_token_auth import token_scopes
-
-        api = twitch.get_twitch_api()
-        if api is None or not getattr(api, "is_connected", False) or not getattr(api, "auth_token", ""):
-            return "offline"
-        granted = token_scopes(api.auth_token)
-    except Exception:
-        logger.debug("Twitch goal scope check failed", exc_info=True)
-        return "unknown"
-    if granted is None:
-        check_scopes_in_background()
-        return "unknown"
-    return "ok" if scope in granted else "missing"
+    return twitch_permissions.scope_status(scope, "goal", on_unvalidated=check_scopes_in_background)
 
 
 def notify_scope_missing() -> None:
-    try:
-        from .notification_engine import nav_actions_settings, notify
-
-        notify(
-            "Goal overlays stay still until you sign in to Twitch again. Everything else works as before.",
-            type="warning",
-            source="twitch",
-            title="Sign in to Twitch again to use Twitch goals",
-            hint="Open Settings → Twitch and click Connect, then approve Mycelian in your browser.",
-            actions=nav_actions_settings("Twitch"),
-            dedupe_key="twitch:goal_scope_missing",
-            dedupe_cooldown_sec=6 * 3600.0,
-        )
-    except Exception:
-        logger.debug("Could not show the goal sign-in notice", exc_info=True)
+    twitch_permissions.ask_to_sign_in_again(
+        "Goal overlays stay still until you sign in to Twitch again. Everything else works as before.",
+        "Sign in to Twitch again to use Twitch goals", "goal")
 
 
 # ---------------------------------------------------------------------------
 #  Goal state
 # ---------------------------------------------------------------------------
-
-
-def _int(value: Any) -> int:
-    try:
-        return max(0, int(value or 0))
-    except (TypeError, ValueError):
-        return 0
 
 
 def normalize(goal: Any, *, ended: bool = False) -> Dict[str, Any]:

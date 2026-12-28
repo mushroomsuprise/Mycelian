@@ -25,6 +25,7 @@ from ...game_tracker.service import get_service
 from ...notification_engine import nav_actions_settings, notify
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import (
     IntegrationPage,
     brand_svg,
@@ -715,7 +716,7 @@ _drawer_width_clients: set = set()
 def clamp_drawer_width(value: Any) -> int:
     try:
         width = int(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return DRAWER_DEFAULT_WIDTH
     return max(DRAWER_MIN_WIDTH, min(DRAWER_MAX_WIDTH, width))
 
@@ -752,7 +753,8 @@ def _install_drawer_resize() -> None:
         logger.debug("Games Tracker: drawer resize unavailable", exc_info=True)
 
 
-class GamesTrackerTab:
+class GamesTrackerTab(ServicePageTab):
+    live_timers = ("_timer",)
     name = "Games Tracker"
 
     def __init__(self) -> None:
@@ -845,16 +847,7 @@ class GamesTrackerTab:
 
     def on_enter(self) -> None:
         self._needs_refresh = True
-        if self._timer is not None:
-            self._timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
-
-    def on_exit(self) -> None:
-        if self._timer is not None:
-            self._timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
+        self._set_live(True)
 
     def _forget_listeners_with_page(self) -> None:
         """Stop listening when this page goes away (tray restore and reloads build a new tab).

@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from . import api_usage
+from .coerce import truncated_int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
@@ -147,13 +148,6 @@ def parse_time(value: Any) -> float:
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
     return max(0.0, when.timestamp())
-
-
-def _int(value: Any) -> int:
-    try:
-        return int(float(value or 0))
-    except (TypeError, ValueError):
-        return 0
 
 
 class RetroClient:

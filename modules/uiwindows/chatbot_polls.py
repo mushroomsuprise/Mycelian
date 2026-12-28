@@ -32,6 +32,7 @@ from ..poll_manager import (
 )
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import card, clock, duration_text, esc, icon, inject_styles, open_in_spore_studio, overlay_rows, plural, seg, toggle
+from .chatbot_panel import ChatbotPanel
 from .editor_variables import VariableKit, raw_html
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 
@@ -146,9 +147,9 @@ def _warn_option(msg: str) -> None:
            hint="Change the value and try again.")
 
 
-class PollsPanel:
+class PollsPanel(ChatbotPanel):
     def __init__(self) -> None:
-        self.root: Optional[ui.element] = None
+        super().__init__()
         self.names: List[str] = []
         self.template = ""
         self.picker: Optional[ui.select] = None
@@ -157,11 +158,9 @@ class PollsPanel:
         self.live_bars: Optional[ui.html] = None
         self.widget: Optional[ui.html] = None
         self.preview: Optional[ui.label] = None
-        self._timer = None
         self._status = ""
         self._twitch_status: Optional[str] = None
         self._live_marks: Dict[str, bool] = {}
-        self._seen: Dict[str, str] = {}
         self._last_timer = DEFAULT_TIMER
         self._style: Dict[str, Any] = {}
         self.timer_row: Optional[ui.element] = None
@@ -173,26 +172,15 @@ class PollsPanel:
     def build(self, container: ui.element) -> None:
         inject_styles()
         self._stop_timer()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._build_root(container)
         self.refresh()
         on_chatbot_subtab_shown("Polls", self._tick)
         self._timer = layout_schedule(1.0, self._tick)
 
-    def _stop_timer(self) -> None:
-        if self._timer is not None:
-            try:
-                self._timer.cancel()
-            except Exception:
-                pass
-            self._timer = None
-
     def refresh(self) -> None:
         """Rescan the overlays and rebuild everything for the selected one."""
         global _selected_template
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         self.names = list_poll_template_names()
         if self.names and _selected_template not in self.names:
@@ -201,7 +189,7 @@ class PollsPanel:
         self._render()
 
     def _render(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         self.root.clear()
         self.hero_text = self.hero_stats = self.live_bars = self.widget = self.preview = None
@@ -321,12 +309,6 @@ class PollsPanel:
         self._set_html(self.hero_text, "hero_text", text)
         self._set_html(self.hero_stats, "hero_stats", stats)
 
-    def _set_html(self, element: Optional[ui.html], key: str, markup: str) -> None:
-        if element is None or element.is_deleted or self._seen.get(key) == markup:
-            return
-        self._seen[key] = markup
-        element.set_content(markup)
-
     def _pick(self, name: Any) -> None:
         global _selected_template
         name = str(name or "")
@@ -339,8 +321,7 @@ class PollsPanel:
     # -- live refresh ---------------------------------------------------------
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            self._stop_timer()
+        if self._closed():
             return
         if not self.template or chatbot_subtab_hidden("Polls"):
             return
@@ -604,14 +585,6 @@ class PollsPanel:
                        details="\n".join(trimmed))
         self._save(twitch_poll=value)
         self._render()
-
-    def _open_twitch_settings(self) -> None:
-        try:
-            from ..help_system.contextual_help import navigate_to_settings_subtab
-
-            navigate_to_settings_subtab("Twitch", main_tab="Settings")
-        except Exception:
-            logger.debug("Could not open Settings → Twitch", exc_info=True)
 
     def _set_mode(self, mode: str) -> None:
         if mode == "open":

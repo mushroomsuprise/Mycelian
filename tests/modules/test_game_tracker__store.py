@@ -107,3 +107,14 @@ def test_shared_store_can_be_swapped(tmp_path):
         store_mod.set_store(None)
     assert store_mod.get_store().path.endswith("game_tracker.db")
     store_mod.set_store(None)
+
+
+def test_baseline_done_only_for_the_same_account(db):
+    assert db.baseline_done(PSN, "ana", "PSN account") is False  # nothing imported yet
+    db.set_baseline(PSN, "ana")
+    db.upsert_games([game()])
+    assert db.baseline_done(PSN, "ana", "PSN account") is True
+    assert len(db.list_games(PSN)) == 1
+
+    assert db.baseline_done(PSN, "ben", "PSN account") is False  # another account: start over
+    assert db.list_games(PSN) == [] and db.baseline(PSN) is None

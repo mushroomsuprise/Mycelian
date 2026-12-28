@@ -22,13 +22,15 @@ import time
 import weakref
 from typing import Any, Optional
 
+from .hub_safe_lock import HubSafeLock
+
 logger = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT_S = 15.0
 STABLE_AFTER_S = 60.0
 JITTER = 0.2
 
-_signals_lock = threading.Lock()
+_signals_lock = HubSafeLock()
 _signals: "weakref.WeakSet[StopSignal]" = weakref.WeakSet()
 _network_generation = 0
 

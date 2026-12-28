@@ -13,6 +13,7 @@ from ... import stream_presets, stream_profiles
 from ...notification_engine import notify
 from ...ui_buttons import outline_button, primary_button
 from ...ui_dialog_layout import confirm_dialog
+from ...ui_kit import gone as _gone
 from ...ui_tooltip import icon_label
 from .integration_ui import (
     IntegrationPage,
@@ -30,10 +31,6 @@ from .integration_ui import (
 logger = logging.getLogger(__name__)
 
 SHOWN_CHANGES = 12
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def _short_list(items: List[str]) -> str:

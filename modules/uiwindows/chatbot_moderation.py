@@ -19,6 +19,7 @@ from ..notification_engine import notify
 from .chatbot_gp_styles import card, esc, inject_styles, toggle
 from .editor_variables import raw_html
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
+from .unread_guard import UnreadGuard
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ ACTION_LABELS = {"delete": "Delete the message", "timeout": "Time out", "ban": "
 FILTER_ICONS = {"links": "link", "caps": "text_fields", "spam": "content_copy", "words": "do_not_disturb_on"}
 
 
-class ModerationPanel:
+class ModerationPanel(UnreadGuard):
     def __init__(self) -> None:
         self.root: Optional[ui.element] = None
         self.recent_box: Optional[ui.element] = None
@@ -47,6 +48,7 @@ class ModerationPanel:
             return
         mod = get_moderation()
         mod.load()
+        self._note_shown(mod.stored_unread)
         s = mod.settings
         self.root.clear()
         with self.root:
@@ -66,6 +68,8 @@ class ModerationPanel:
 
     def _save(self, apply: Callable[[Any], None], rebuild: bool = False) -> None:
         mod = get_moderation()
+        if self._save_blocked(mod.stored_unread, self.refresh):
+            return
         settings = mod.settings
         apply(settings)
         if not mod.save(settings):

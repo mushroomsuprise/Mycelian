@@ -1142,11 +1142,11 @@ def _fmt_audio_data_attrs(vol: Any, fade_in_ms: Any, fade_out_ms: Any) -> str:
         vol_s = "1"
     try:
         fin_i = max(0, int(float(fade_in_ms or 0)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         fin_i = 0
     try:
         fout_i = max(0, int(float(fade_out_ms or 0)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         fout_i = 0
     fin_s = str(fin_i)
     fout_s = str(fout_i)
@@ -1197,15 +1197,15 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
         anim_out = "none"
     try:
         in_ms = max(0, int(float(anims.get("anim_in_ms", 300))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         in_ms = 300
     try:
         out_ms = max(0, int(float(anims.get("anim_out_ms", 300))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         out_ms = 300
     try:
         delay_ms = max(0, int(float(anims.get("anim_delay_ms", 0))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         delay_ms = 0
     easing = str(anims.get("anim_easing") or "ease-out").strip() or "ease-out"
     chain = anim_chain_steps(anims)
@@ -1213,7 +1213,7 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
     if chain:
         try:
             gap_ms = max(0, int(float(anims.get("anim_chain_gap_ms", 2000))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             gap_ms = 2000
         steps = ",".join(f"{s['effect']}:{s['ms']}" for s in chain)
         chain_attrs = (
@@ -1264,7 +1264,7 @@ def _gradient_css(props: Dict[str, Any]) -> str:
         return f"radial-gradient(circle, {joined})"
     try:
         angle = int(float(props.get("angle", 90)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         angle = 90
     return f"linear-gradient({angle}deg, {joined})"
 
@@ -1284,7 +1284,7 @@ def _gradient_stops_css(props: Dict[str, Any]) -> str:
         color = str(stop.get("color") or "#000000")
         try:
             pct = int(float(stop.get("stop", 0)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pct = 0
         parts.append(f"{color} {pct}%")
     return ", ".join(parts)
@@ -1740,7 +1740,7 @@ def _render_widget_element(
         seg_attr = _attr_text(json.dumps(segments))
         try:
             spin_ms = int(float(props.get("spin_ms", 4000)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             spin_ms = 4000
         if _result_font_bound(element, props):
             # Follows Source Settings: the font file's @font-face family, or a system font.
@@ -1864,7 +1864,7 @@ def _render_widget_element(
             scale = 1.0
         try:
             refresh = int(float(props.get("refresh_seconds", 0)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             refresh = 0
         return (
             open_tag
@@ -2156,15 +2156,15 @@ def _render_element(
         max_counter_id = _slugify_id(str(ps.get("max_counter_id") or ""))
         try:
             br = int(float(props.get("border_radius", 8)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             br = 8
         try:
             bw = int(float(props.get("border_width", 0)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             bw = 0
         try:
             fad = int(float(props.get("fill_animation_duration_ms", 500)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             fad = 500
         fe_default = str(props.get("fill_animation_easing") or "ease-out")
         track_default = str(props.get("track_color") or "#1e293b")
@@ -2247,7 +2247,7 @@ def _render_element(
         if props.get("border_radius") not in (None, ""):
             try:
                 br_s = int(float(props.get("border_radius")))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 br_s = None
         if shape_kind == "ellipse":
             shape_extra = "border-radius:50%;"
@@ -2289,7 +2289,7 @@ def _render_element(
             orient = "horizontal"
         try:
             thick = max(1, int(float(props.get("thickness", 2))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             thick = 2
         col = str(props.get("color") or "#64748b")
         line_style = _attr_text(
@@ -2351,7 +2351,7 @@ def _render_element(
             kind = "radial" if kind == "radial" else "linear"
             try:
                 angle = int(float(props.get("angle", 90)))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 angle = 90
             angle_css = (
                 "{{ " + _style_jinja_value(f"{eid}_angle", angle) + " }}"
@@ -2380,14 +2380,14 @@ def _render_element(
         spore_type = etype if etype in ("counter", "data_display", "marquee") else "marquee"
         try:
             spd = max(1, int(float(props.get("speed", 8))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             spd = 8
         direction = str(props.get("direction") or "left").strip().lower()
         if direction not in ("left", "right"):
             direction = "left"
         try:
             gap = max(0, int(float(props.get("gap", 48))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             gap = 48
         speed_css = _bound_value(element, "speed", spd)
         gap_css = _bound_value(element, "gap", gap)
@@ -2416,7 +2416,7 @@ def _render_element(
             tz = "local"
         try:
             off = int(float(props.get("timezone_offset_minutes", 0)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             off = 0
         fmt_var = counter_format_config_id(eid)
         return (
@@ -3013,11 +3013,11 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             continue
                         try:
                             lo = int(float(row.get("min", 0)))
-                        except (TypeError, ValueError):
+                        except (TypeError, ValueError, OverflowError):
                             lo = 0
                         try:
                             hi = int(float(row.get("max", lo)))
-                        except (TypeError, ValueError):
+                        except (TypeError, ValueError, OverflowError):
                             hi = lo
                         src_val = str(row.get("src") or "")
                         elements_out.append(
@@ -3102,7 +3102,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                         continue
                     try:
                         fval = int(float(props.get(fade_key, 0)))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, OverflowError):
                         fval = 0
                     fval = max(0, fval)
                     elements_out.append(
@@ -3199,7 +3199,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                         continue
                     try:
                         fval_v = int(float(props.get(fade_key, 0)))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, OverflowError):
                         fval_v = 0
                     fval_v = max(0, fval_v)
                     elements_out.append(
@@ -3226,7 +3226,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 if _expose_field(element, "max"):
                     try:
                         max_val = int(float(ps.get("max", 100)))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, OverflowError):
                         max_val = 100
                     elements_out.append(
                         {

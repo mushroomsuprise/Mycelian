@@ -48,12 +48,15 @@ class Capture:
         self.raw.setdefault(sink, []).append(payload)
 
     def install(self, monkeypatch) -> "Capture":
-        from modules import (alert_processor, alertutils, chat_moderation, chatbot, chatbot_manager,
+        from modules import (alert_processor, alertutils, chat_moderation, chat_pulse, chatbot, chatbot_manager,
                              connector_integration, connector_manager, live_platforms, notification_engine,
                              statistics_manager, web_engine)
         from modules.uiwindows import activity_feed
 
         cap = self
+        # No chat combo from an earlier test: viewers sending the same text would add one here.
+        monkeypatch.setattr(chat_pulse, "_pulse", None)
+
         class Engine:
             def new_message(self, m):
                 cap.add("new-message", m)

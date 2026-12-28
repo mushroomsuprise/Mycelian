@@ -21,11 +21,13 @@ import logging
 import random
 import threading
 import uuid
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, List, Optional
 
+from .coerce import dataclass_from
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .reconnect import Backoff, StopSignal, run_websocket
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -106,12 +108,14 @@ class _Waiting:
         self.reply: Optional[Dict[str, Any]] = None
 
 
-class VTubeStudioService:
+class VTubeStudioService(StoredState):
+    stored_name = "VTube Studio"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, app_factory: Optional[Callable[..., Any]] = None) -> None:
         self._app_factory = app_factory
         self._lock = HubSafeRLock()
         self.settings = VTubeStudioSettings()
-        self._loaded = False
         self._stop = StopSignal()
         self._thread: Optional[threading.Thread] = None
         self._ws: Any = None
@@ -129,23 +133,19 @@ class VTubeStudioService:
     # -- settings -----------------------------------------------------------------------
 
     def load(self) -> VTubeStudioSettings:
-        with self._lock:
-            if self._loaded:
-                return self.settings
-            try:
-                from . import database_manager
+        self._read_stored()
+        return self.settings
 
-                data, found = database_manager.get_data_checked(DB_PATH)
-            except Exception:
-                logger.debug("VTube Studio settings load failed", exc_info=True)
-                return self.settings
-            self._loaded = True
-            if found and isinstance(data, dict):
-                known = {f.name for f in fields(VTubeStudioSettings)}
-                self.settings = VTubeStudioSettings(**{k: v for k, v in data.items() if k in known})
-            return self.settings
+    def _apply_stored(self, data: Any) -> None:
+        if isinstance(data, dict):
+            self.settings = dataclass_from(VTubeStudioSettings, data)
+
+    def _recovered(self) -> None:
+        self.start()
 
     def save_settings(self, settings: VTubeStudioSettings) -> bool:
+        if not self._may_save():
+            return False
         settings.host = settings.host.strip() or "127.0.0.1"
         try:
             from . import database_manager

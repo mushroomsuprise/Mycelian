@@ -21,6 +21,7 @@ from ..qa_queue import get_qa_queue
 from ..ui_buttons import outline_button, primary_button
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import ago, card, esc, inject_styles, open_in_spore_studio, toggle
+from .chatbot_panel import ChatbotPanel
 from .editor_variables import raw_html
 from .tab_visibility import chatbot_subtab_hidden, on_chatbot_subtab_shown
 
@@ -48,38 +49,27 @@ def _inject_qa_styles() -> None:
     inject_page_stylesheet("mycelian-chatbot-qa", promote_color_importance(scope_selectors(QA_CSS, ".cnx")))
 
 
-class QaPanel:
+class QaPanel(ChatbotPanel):
     def __init__(self) -> None:
-        self.root: Optional[ui.element] = None
+        super().__init__()
         self.live: Optional[ui.element] = None
-        self._timer = None
         self._version = -1
 
     def build(self, container: ui.element) -> None:
         inject_styles()
         _inject_qa_styles()
         self._stop_timer()
-        container.clear()
-        with container:
-            with ui.scroll_area().classes("w-full grow"), ui.element("div").classes("cnx w-full"):
-                self.root = ui.element("div").classes("gp-wrap w-full")
+        self._build_root(container)
         self.refresh()
         on_chatbot_subtab_shown(TAB, self._tick)
         self._timer = layout_schedule(1.0, self._tick)
 
-    def _stop_timer(self) -> None:
-        if self._timer is not None:
-            try:
-                self._timer.cancel()
-            except Exception:
-                pass
-            self._timer = None
-
     def refresh(self) -> None:
-        if self.root is None or self.root.is_deleted:
+        if self._root_gone():
             return
         qa = get_qa_queue()
         qa.load()
+        self._note_shown(qa.stored_unread)
         self.root.clear()
         with self.root:
             with ui.element("div").classes("gp-cols"):
@@ -92,8 +82,7 @@ class QaPanel:
         self._render_live()
 
     def _tick(self) -> None:
-        if self.root is None or self.root.is_deleted:
-            self._stop_timer()
+        if self._closed():
             return
         if chatbot_subtab_hidden(TAB):
             return
@@ -219,6 +208,8 @@ class QaPanel:
             reply.on("blur", lambda: self._save(**{("reply_held" if get_qa_queue().settings.require_approval else "reply_queued"): reply.value or ""}))
 
     def _save(self, **updates: Any) -> None:
+        if self._save_blocked(get_qa_queue().stored_unread, self.refresh):
+            return
         if not get_qa_queue().save_settings(**updates):
             notify("", type="error", source="chatbot", title="Couldn't save the Q&A settings", hint="Try again.")
             return

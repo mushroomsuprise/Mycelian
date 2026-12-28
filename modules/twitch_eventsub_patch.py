@@ -28,7 +28,7 @@ https://dev.twitch.tv/docs/authentication/scopes/
 from __future__ import annotations
 
 import logging
-from typing import Awaitable, Callable, List, Optional
+from typing import Any, Awaitable, Callable, List, Optional
 
 from twitchAPI.eventsub.base import EventSubBase
 from twitchAPI.object.base import TwitchObject
@@ -114,28 +114,27 @@ class CustomPowerUpData(TwitchObject):
 CustomPowerUpData.__annotations__ = {"title": str, "reward_id": str}
 
 
+def _force_annotation(cls: type, field: str, desired: Any, patched_attr: str) -> None:
+    """Make twitchAPI read *field* of *cls* as *desired* (once; *patched_attr* marks the class)."""
+    existing = getattr(cls, "__annotations__", None) or {}
+    if not isinstance(existing, dict):
+        existing = {}
+    if getattr(cls, patched_attr, False) and existing.get(field) is desired:
+        return
+
+    merged = dict(existing)
+    merged[field] = desired
+    cls.__annotations__ = merged
+    setattr(cls, patched_attr, True)
+    logger.debug("Patched %s.%s for EventSub deserialization", cls.__name__, field)
+
+
 def ensure_channel_chat_notification_modiversary_patch() -> None:
     """Force ``modiversary`` onto twitchAPI as ``ModiversaryNoticeData``.
 
     ``months`` is how long the chatter has been a moderator in this channel.
     """
-    existing = getattr(ChannelChatNotificationData, "__annotations__", None) or {}
-    if not isinstance(existing, dict):
-        existing = {}
-    desired = Optional[ModiversaryNoticeData]
-    if (
-        getattr(ChannelChatNotificationData, _MODIVERSARY_PATCH_ATTR, False)
-        and existing.get("modiversary") is desired
-    ):
-        return
-
-    merged = dict(existing)
-    merged["modiversary"] = desired
-    ChannelChatNotificationData.__annotations__ = merged
-    setattr(ChannelChatNotificationData, _MODIVERSARY_PATCH_ATTR, True)
-    logger.debug(
-        "Patched ChannelChatNotificationData.modiversary for EventSub deserialization"
-    )
+    _force_annotation(ChannelChatNotificationData, "modiversary", Optional[ModiversaryNoticeData], _MODIVERSARY_PATCH_ATTR)
 
 
 def ensure_channel_chat_notification_watch_streak_patch() -> None:
@@ -144,23 +143,7 @@ def ensure_channel_chat_notification_watch_streak_patch() -> None:
     Always overwrites a dict/Any/missing annotation so TwitchObject builds a
     real nested object instead of dropping the field or leaving a raw dict.
     """
-    existing = getattr(ChannelChatNotificationData, "__annotations__", None) or {}
-    if not isinstance(existing, dict):
-        existing = {}
-    desired = Optional[WatchStreakNoticeData]
-    if (
-        getattr(ChannelChatNotificationData, _WATCH_STREAK_PATCH_ATTR, False)
-        and existing.get("watch_streak") is desired
-    ):
-        return
-
-    merged = dict(existing)
-    merged["watch_streak"] = desired
-    ChannelChatNotificationData.__annotations__ = merged
-    setattr(ChannelChatNotificationData, _WATCH_STREAK_PATCH_ATTR, True)
-    logger.debug(
-        "Patched ChannelChatNotificationData.watch_streak for EventSub deserialization"
-    )
+    _force_annotation(ChannelChatNotificationData, "watch_streak", Optional[WatchStreakNoticeData], _WATCH_STREAK_PATCH_ATTR)
 
 
 def ensure_channel_chat_message_gif_patch() -> None:
@@ -169,23 +152,7 @@ def ensure_channel_chat_message_gif_patch() -> None:
     twitchAPI 4.5.x has no GIF fragment field, so TwitchObject drops the URL.
     Always overwrites a missing/weak annotation so nested metadata is kept.
     """
-    existing = getattr(ChatMessageFragment, "__annotations__", None) or {}
-    if not isinstance(existing, dict):
-        existing = {}
-    desired = Optional[ChatMessageFragmentGifMetadata]
-    if (
-        getattr(ChatMessageFragment, _CHAT_GIF_PATCH_ATTR, False)
-        and existing.get("gif") is desired
-    ):
-        return
-
-    merged = dict(existing)
-    merged["gif"] = desired
-    ChatMessageFragment.__annotations__ = merged
-    setattr(ChatMessageFragment, _CHAT_GIF_PATCH_ATTR, True)
-    logger.debug(
-        "Patched ChatMessageFragment.gif for EventSub GIF deserialization"
-    )
+    _force_annotation(ChatMessageFragment, "gif", Optional[ChatMessageFragmentGifMetadata], _CHAT_GIF_PATCH_ATTR)
 
 
 def ensure_channel_bits_use_custom_power_up_patch() -> None:
@@ -194,23 +161,7 @@ def ensure_channel_bits_use_custom_power_up_patch() -> None:
     twitchAPI 4.5.x only knows built-in ``power_up``, so a Custom Power-Up's
     title and reward id are dropped. Always overwrites a missing/weak annotation.
     """
-    existing = getattr(ChannelBitsUseData, "__annotations__", None) or {}
-    if not isinstance(existing, dict):
-        existing = {}
-    desired = Optional[CustomPowerUpData]
-    if (
-        getattr(ChannelBitsUseData, _CUSTOM_POWER_UP_PATCH_ATTR, False)
-        and existing.get("custom_power_up") is desired
-    ):
-        return
-
-    merged = dict(existing)
-    merged["custom_power_up"] = desired
-    ChannelBitsUseData.__annotations__ = merged
-    setattr(ChannelBitsUseData, _CUSTOM_POWER_UP_PATCH_ATTR, True)
-    logger.debug(
-        "Patched ChannelBitsUseData.custom_power_up for EventSub deserialization"
-    )
+    _force_annotation(ChannelBitsUseData, "custom_power_up", Optional[CustomPowerUpData], _CUSTOM_POWER_UP_PATCH_ATTR)
 
 
 def ensure_auth_scope(name: str, value: str) -> AuthScope:

@@ -31,6 +31,7 @@ from ..notification_engine import notify
 from .chatbot_cards import event_glyph_key, event_info
 from .chatbot_editor_styles import CHATBOT_EDITOR_CSS
 from .connector_editor_styles import CONNECTOR_EDITOR_CSS, CONNECTOR_EDITOR_MENU_CSS
+from .editor_steps import EditorSteps
 from .editor_variables import DEFAULT_DATE_FORMATS, VariableKit
 from .editor_variables import esc as _esc
 from .editor_variables import icon_html as _ic
@@ -391,7 +392,7 @@ def run_item_test(kind: str, item_id: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-class ChatbotEditor:
+class ChatbotEditor(EditorSteps):
     def __init__(self, kind: str, item_id: Optional[str], on_saved: Callable[[], None]):
         self.kind = kind
         self.on_saved = on_saved
@@ -566,34 +567,6 @@ class ChatbotEditor:
     @staticmethod
     def _count(n: int, word: str) -> str:
         return f"{n} {word}{'s' if n != 1 else ''}" if n else ""
-
-    def _step(self, n: int, key: str, title: str, sub: str, body: Callable[[ui.element], None],
-              tag: Optional[Callable[[], str]] = None) -> ui.element:
-        with ui.element("section").classes("ce-step"):
-            _html(f'<div class="ce-step-rail"><span class="ce-step-n">{n}</span></div>', "contents")
-            with ui.element("div").classes("ce-step-main"):
-                with ui.element("div").classes("ce-step-head"):
-                    ui.label(key).classes("ce-step-key")
-                    ui.label(title).classes("ce-step-title")
-                    ui.label(sub).classes("ce-step-sub")
-                    ui.element("div").classes("ce-spacer")
-                    if tag is not None:
-                        tag_label = ui.label("").classes("ce-tag")
-
-                        def upd() -> bool:
-                            if tag_label.is_deleted:
-                                return False
-                            text = tag()
-                            tag_label.set_text(text)
-                            tag_label.set_visibility(bool(text))
-                            return True
-
-                        upd()
-                        self._live.append(upd)
-                container = ui.element("div").classes("ce-stack")
-                with container:
-                    body(container)
-        return container
 
     def _rerender(self, box: ui.element, builder: Callable[[ui.element], None]) -> None:
         box.clear()

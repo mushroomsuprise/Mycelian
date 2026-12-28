@@ -17,15 +17,11 @@ from ..notification_engine import nav_spore_template, notify
 from ..ui_buttons import outline_button, primary_button
 from ..ui_dialog_layout import confirm_dialog
 from ..ui_form_controls import form_select
-from ..ui_kit import esc
+from ..ui_kit import esc, gone as _gone
 from ..ui_tooltip import icon_label
 from .tabs.integration_ui import (
     CredentialsFold, field, field_label, fields, form_panel, hint, list_box, list_empty, page_dialog, reveal, row_text_html, switch_row,
 )
-
-
-def _gone(element: Any) -> bool:
-    return element is None or bool(getattr(element, "is_deleted", False))
 
 
 def _icon(icon: str, label: str, on_click: Any) -> Any:

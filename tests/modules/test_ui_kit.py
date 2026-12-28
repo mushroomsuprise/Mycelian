@@ -36,3 +36,21 @@ def test_tabs_share_one_escape_helper():
 
     assert chatbot_cards._esc is ui_kit.esc and customsources._esc is ui_kit.esc
     assert editor_variables.esc is ui_kit.esc and integration_ui.esc is ui_kit.esc
+
+
+def test_gone_means_never_built_or_closed():
+    from types import SimpleNamespace
+
+    assert ui_kit.gone(None) and ui_kit.gone(SimpleNamespace(is_deleted=True))
+    assert not ui_kit.gone(SimpleNamespace(is_deleted=False)) and not ui_kit.gone(object())
+
+
+@pytest.mark.parametrize("base, taken, expected", [
+    ("Raid", [], "Raid copy"),
+    ("Raid", ["raid COPY"], "Raid copy 2"),
+    ("Raid", ["Raid copy", "Raid copy 2", "Raid copy 4", None, ""], "Raid copy 3"),
+    ("  Raid ", [], "Raid copy"),
+    ("", [], "Item copy"), ("   ", [], "Item copy"), (None, ["item copy"], "Item copy 2"),
+])
+def test_copy_name_is_free_and_readable(base, taken, expected):
+    assert ui_kit.copy_name(base, taken, "Item") == expected

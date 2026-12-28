@@ -850,7 +850,7 @@ def _compile_action(
             dur_ms_raw = FLASH_CLASS_DEFAULT_MS
         try:
             dur_ms = int(float(dur_ms_raw))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             dur_ms = FLASH_CLASS_DEFAULT_MS
         dur_ms = max(0, min(60000, dur_ms))
         lines = [

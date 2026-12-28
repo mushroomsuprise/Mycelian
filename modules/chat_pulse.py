@@ -25,6 +25,7 @@ import time
 from collections import Counter, deque
 from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
+from .broadcast import send_to_overlays
 from .events.bus import STAGE_STATS, Sink
 from .events.model import Event
 from .hub_safe_lock import HubSafeLock
@@ -198,14 +199,7 @@ class ChatPulse:
 
 def show_combo(fields: Dict[str, Any]) -> None:
     """Tell overlays (the Emote combo block) about a combo."""
-    try:
-        from . import web_engine
-
-        engine = web_engine.web_engine_instance
-        if engine is not None:
-            engine.safe_emit("chat_combo", dict(fields))
-    except Exception:
-        logger.debug("chat_combo could not be sent", exc_info=True)
+    send_to_overlays("chat_combo", lambda: dict(fields))
 
 
 def _emit_connector(platform: str, event_type: str, fields: Dict[str, Any]) -> None:

@@ -38,6 +38,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union, ClassVar
 
 from . import database_manager
+from .coerce import float_or as _replay_float, int_or as _replay_int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
@@ -3351,20 +3352,6 @@ _REPLAY_EVENT_FIELDS = (
     "gigantified_emote_id",
     "gigantified_emote_name",
 )
-
-
-def _replay_int(value: Any, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _replay_float(value: Any, default: float = 0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def fetch_alert_config_for_stored(stored: dict) -> Optional[AlertObj]:

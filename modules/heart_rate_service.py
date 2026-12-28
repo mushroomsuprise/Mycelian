@@ -24,8 +24,10 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Dict, Optional
 from urllib.parse import quote
 
+from .broadcast import send_to_overlays
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .reconnect import Backoff, StopSignal, run_websocket
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +79,7 @@ def parse_hyperate(message: str) -> Optional[int]:
 def _valid_bpm(value: Any) -> Optional[int]:
     try:
         bpm = int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return bpm if MIN_BPM <= bpm <= MAX_BPM else None
 
@@ -90,12 +92,14 @@ def hyperate_heartbeat(ref: int = 0) -> str:
     return json.dumps({"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": ref})
 
 
-class HeartRateService:
+class HeartRateService(StoredState):
+    stored_name = "Heart rate"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
         self._lock = HubSafeRLock()
         self.settings = HeartRateSettings()
-        self._loaded = False
         self._stop = StopSignal()
         self._thread: Optional[threading.Thread] = None
         self._ws: Any = None
@@ -111,33 +115,32 @@ class HeartRateService:
     # -- settings -----------------------------------------------------------------------
 
     def load(self) -> HeartRateSettings:
-        with self._lock:
-            if self._loaded:
-                return self.settings
-            self._loaded = True
-            try:
-                from . import database_manager
-                from .encryption_utils import ensure_decrypted
+        self._read_stored()
+        return self.settings
 
-                data, found = database_manager.get_data_checked(DB_PATH)
-            except Exception:
-                logger.debug("heart rate settings load failed", exc_info=True)
-                return self.settings
-            if found and isinstance(data, dict):
-                known = {f.name for f in fields(HeartRateSettings)}
-                values = {k: v for k, v in data.items() if k in known}
-                for key in _SECRETS:
-                    if values.get(key):
-                        try:
-                            values[key] = ensure_decrypted(values[key])
-                        except Exception:
-                            values[key] = ""
-                self.settings = HeartRateSettings(**values)
-                if self.settings.provider not in PROVIDERS:
-                    self.settings.provider = "pulsoid"
-            return self.settings
+    def _apply_stored(self, data: Any) -> None:
+        from .encryption_utils import ensure_decrypted
+
+        if not isinstance(data, dict):
+            return
+        known = {f.name for f in fields(HeartRateSettings)}
+        values = {k: v for k, v in data.items() if k in known}
+        for key in _SECRETS:
+            if values.get(key):
+                try:
+                    values[key] = ensure_decrypted(values[key])
+                except Exception:
+                    values[key] = ""
+        self.settings = HeartRateSettings(**values)
+        if self.settings.provider not in PROVIDERS:
+            self.settings.provider = "pulsoid"
+
+    def _recovered(self) -> None:
+        self.start()
 
     def save_settings(self, settings: HeartRateSettings) -> bool:
+        if not self._may_save():
+            return False
         if settings.provider not in PROVIDERS:
             settings.provider = "pulsoid"
         with self._lock:
@@ -202,14 +205,7 @@ class HeartRateService:
 
     @staticmethod
     def _emit_overlay(snap: Dict[str, Any]) -> None:
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("heart_rate_update", snap)
-        except Exception:
-            logger.debug("heart_rate_update emit failed", exc_info=True)
+        send_to_overlays("heart_rate_update", snap)
 
     @staticmethod
     def _emit_connector(event: Dict[str, Any]) -> None:

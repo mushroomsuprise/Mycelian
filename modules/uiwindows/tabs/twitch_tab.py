@@ -12,6 +12,7 @@ from ...ui_timer import layout_schedule
 from ... import dataobjects
 from ...api_credentials_manager import api_credentials_manager
 from ...dataobjects import state_manager
+from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
     UsageRow,
@@ -74,7 +75,8 @@ def _is_fallback(prefix: str, status_info: Dict[str, Any]) -> bool:
     return prefix == "chatbot" and "fallback" in str(status_info.get("status", "")).lower()
 
 
-class TwitchTab:
+class TwitchTab(ServicePageTab):
+    live_timers = ("_status_timer", "_token_timer")
     name = "Twitch"
 
     def __init__(self) -> None:
@@ -100,22 +102,9 @@ class TwitchTab:
         self._connecting: Dict[str, bool] = {}
 
     def on_enter(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = True
-        if self._token_timer is not None:
-            self._token_timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
         layout_schedule(0.05, self._refresh_token_countdowns, once=True)
-
-    def on_exit(self) -> None:
-        if self._status_timer is not None:
-            self._status_timer.active = False
-        if self._token_timer is not None:
-            self._token_timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
 
     # ----- status -----
     def _refresh_main_status(self) -> None:
@@ -534,12 +523,6 @@ class TwitchTab:
         self._changed_fields = set()
         self.dirty = False
 
-    def has_unsaved_changes(self) -> bool:
-        """Fields, credentials and app settings use the dirty flag. The page's Save calls
-        save() directly, so the Settings field snapshot (taken when the tab opened) goes
-        stale after a save."""
-        return bool(self.dirty)
-
     def _set(self, field: str, value) -> None:
         if getattr(self.buffer, field) != value:
             setattr(self.buffer, field, value)
@@ -591,13 +574,6 @@ class TwitchTab:
             self.dirty = False
         # A failed save_changes() was already reported once (changes stay pending).
         self._refresh_overview()
-
-    def _after_clear(self) -> None:
-        """Show the cleared credentials: reload the fields from the (now blank) saved settings."""
-        self.discard()
-        refresh = getattr(self, "_refresh_status", None)
-        if callable(refresh):
-            refresh()
 
     def discard(self) -> None:
         self._load_from_state()

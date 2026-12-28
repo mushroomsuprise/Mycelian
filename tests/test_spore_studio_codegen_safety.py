@@ -138,7 +138,7 @@ def test_copy_only_moves_whole_counter_paths():
              "d": ["subs/counters"], "e": "x subs/counters"}
     out = sp._rewrite_copied_strings(model, "subs", "new")
     assert out == {"a": "new/counters/total", "b": "bitsubs/counters/total", "c": "/assets/new/img.png",
-                   "d": ["new/counters"], "e": "x new/counters"}
+                   "d": ["new/counters"], "e": "x subs/counters"}  # "x subs" is another overlay: names can have spaces
 
 
 def test_save_refuses_to_turn_a_handwritten_overlay_into_a_spore_one(tmp_path):

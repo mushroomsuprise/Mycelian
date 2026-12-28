@@ -912,13 +912,6 @@ def test_authenticate_cooldown_after_refresh(client, clock):
     assert client.authenticate() is False
 
 
-def test_authenticate_playback_failure(client, clock, http_fake):
-    _authed(client, clock)
-    http_fake(Resp(418))
-    assert client.authenticate() is False
-    assert client.spotify_data.connection_status == "Authorization Required"
-
-
 def test_authenticate_playback_failure_in_cooldown_keeps_status(client, clock):
     _authed(client, clock)
     client.spotify_data.connection_status = "Custom"

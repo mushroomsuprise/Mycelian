@@ -259,7 +259,7 @@ def coerce_browser_wh(
     try:
         w = int(float(merged.get("width")))
         h = int(float(merged.get("height")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if w <= 0 or h <= 0:
         return None

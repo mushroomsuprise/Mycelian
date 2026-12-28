@@ -639,6 +639,8 @@ def test_card_parts_with_goals_and_achievement_options():
 
 
 def test_backlog_section_splits_the_library(env):
+    from modules.game_tracker import service as svc_mod
+
     env.store.upsert_games([psn_game(), steam_game()])
     env.service.add_goal(PSN, "NPWR00001_00", kind="manual", name="Get all endings", target=3)
     tabs: List[Any] = []
@@ -652,7 +654,9 @@ def test_backlog_section_splits_the_library(env):
         await user.should_see("Get all endings")
         tab._set_filter("backlog", status="complete")
         assert tab.visible_backlog() == [] and tab.ui_elements["bl_none"].visible
-        assert env.store.load_settings().view["backlog"]["status"] == "complete"  # remembered right away
+        assert env.service.settings.view["backlog"]["status"] == "complete"  # applies at once
+        assert svc_mod._view_writer.flush(2.0)  # written off the UI loop
+        assert env.store.load_settings().view["backlog"]["status"] == "complete"
         # Turned off in Settings → Games Tracker: the next refresh puts them back in the library.
         current = env.service.settings
         env.service.save_settings(TrackerSettings.from_dict({**current.to_dict(), "backlog_section": False}))

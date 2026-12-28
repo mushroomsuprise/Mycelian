@@ -37,7 +37,7 @@ class FakeSchedule:
 def env(monkeypatch):
     e = SimpleNamespace(store={}, shown={}, schedules=[])
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: e.store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), path in e.store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (e.store.get(path), True))
     songs = sr.SongRequests(spotify=lambda: None)
     monkeypatch.setattr(songs, "_emit", lambda: None)
     songs.items = [{"id": "a", "track_id": "t", "title": "Dreams", "artist": "Fleetwood Mac", "username": "Ann",

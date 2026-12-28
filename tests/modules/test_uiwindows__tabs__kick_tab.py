@@ -38,7 +38,7 @@ def test_status_parts():
 def svc(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     s = ks.KickService()
     monkeypatch.setattr(s, "restart", lambda: None)
     monkeypatch.setattr(kt, "get_kick_service", lambda: s)

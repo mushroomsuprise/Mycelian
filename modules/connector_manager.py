@@ -179,7 +179,7 @@ def _migrate_condition_value(trigger_type_value: str, field_name: str, value: An
         return value
     try:
         number = int(float(str(value).strip()))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return value
     if number in (1000, 2000, 3000):
         return number // 1000 if isinstance(value, (int, float)) else str(number // 1000)
@@ -1600,7 +1600,7 @@ class ConnectorManager:
             if ttype == TriggerType.TIMER:
                 try:
                     interval = max(1, int(float(getattr(trigger, "interval_seconds", 60))))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     interval = 60
                 seen_timers.add(connector_id)
                 state = timer_next.get(connector_id)

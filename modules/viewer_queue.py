@@ -18,25 +18,18 @@ from __future__ import annotations
 import logging
 import random
 import time
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .broadcast import fire_connector, say_in_chat, send_to_overlays
+from .coerce import dataclass_from, truncated_int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
 DB_PATH = "Chatbot/ViewerQueue"
 OPS = ("next", "random", "open", "close", "clear", "remove", "clear_playing")
-
-
-def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
-    """Fire a connector trigger (never raises; nothing happens while connectors aren't running)."""
-    try:
-        from .connector_integration import emit_event
-
-        emit_event("viewer_queue", event_type, fields)
-    except Exception:
-        logger.debug("viewer queue connector event %s skipped", event_type, exc_info=True)
 
 
 @dataclass
@@ -54,13 +47,7 @@ class QueueSettings:
 
 
 def settings_from_dict(raw: Any) -> QueueSettings:
-    if not isinstance(raw, dict):
-        return QueueSettings()
-    known = {f.name for f in fields(QueueSettings)}
-    try:
-        return QueueSettings(**{k: v for k, v in raw.items() if k in known})
-    except TypeError:
-        return QueueSettings()
+    return dataclass_from(QueueSettings, raw)
 
 
 def _cmd(value: Any, default: str) -> str:
@@ -68,14 +55,10 @@ def _cmd(value: Any, default: str) -> str:
     return parts[0].lower() if parts else default
 
 
-def _int(value: Any, default: int = 0) -> int:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
+class ViewerQueue(StoredState):
+    stored_name = "Viewer queue"
+    stored_paths = (DB_PATH,)
 
-
-class ViewerQueue:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._lock = HubSafeRLock()
         self._clock = clock
@@ -84,28 +67,29 @@ class ViewerQueue:
         self.entries: List[Dict[str, Any]] = []   # {key, name, note, sub, joined_at}
         self.playing: List[Dict[str, Any]] = []
         self.picked_total = 0
-        self._loaded = False
         self.rng = random.Random()
 
     # -- storage -------------------------------------------------------------------
 
     def load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        try:
-            from . import database_manager
+        self._read_stored()
 
-            raw, ok = database_manager.get_data_checked(DB_PATH)
-            if ok and isinstance(raw, dict):
-                self.settings = settings_from_dict(raw.get("settings"))
-                self.is_open = bool(raw.get("open"))
-                self.entries = [e for e in raw.get("entries") or [] if isinstance(e, dict) and e.get("key")]
-                self.playing = [e for e in raw.get("playing") or [] if isinstance(e, dict) and e.get("key")]
-        except Exception:
-            logger.debug("Viewer queue load failed", exc_info=True)
+    def _apply_stored(self, raw: Any) -> None:
+        if not isinstance(raw, dict):
+            return
+        self.settings = settings_from_dict(raw.get("settings"))
+        self.is_open = bool(raw.get("open")) or (self._read_failed and self.is_open)  # opened in the meantime
+        entries = [e for e in raw.get("entries") or [] if isinstance(e, dict) and e.get("key")]
+        playing = [e for e in raw.get("playing") or [] if isinstance(e, dict) and e.get("key")]
+        self.entries = self._with_unsaved(entries, self.entries, "key")
+        self.playing = self._with_unsaved(playing, self.playing, "key")
+
+    def _recovered(self) -> None:
+        self._changed()
 
     def _persist(self) -> bool:
+        if not self._may_save():
+            return False
         try:
             from . import database_manager
 
@@ -119,6 +103,8 @@ class ViewerQueue:
     def save_settings(self, settings: QueueSettings) -> bool:
         with self._lock:
             self.load()
+            if not self._may_save():
+                return False
             self.settings = settings_from_dict(asdict(settings))
             ok = self._persist()
         self._emit()
@@ -129,24 +115,11 @@ class ViewerQueue:
         self._emit()
 
     def _emit(self) -> None:
-        try:
-            from . import web_engine
-
-            engine = web_engine.web_engine_instance
-            if engine is not None:
-                engine.safe_emit("viewer_queue_update", self.state())
-        except Exception:
-            logger.debug("viewer_queue_update emit failed", exc_info=True)
+        send_to_overlays("viewer_queue_update", self.state)
 
     def _say(self, text: str) -> None:
-        if not text or not self.settings.reply_in_chat:
-            return
-        try:
-            from .chatbot import send_chatbot_message
-
-            send_chatbot_message(text)
-        except Exception:
-            logger.debug("Viewer queue chat message failed", exc_info=True)
+        if self.settings.reply_in_chat:
+            say_in_chat(text, "Viewer queue")
 
     # -- views ----------------------------------------------------------------------
 
@@ -193,8 +166,8 @@ class ViewerQueue:
             position = self.position_of(key)
             size = len(self.entries)
         self._changed()
-        _emit_connector("viewer_queue_joined", {"username": name, "note": entry["note"], "position": position,
-                                                "queue_size": size, "is_sub": bool(sub)})
+        fire_connector("viewer_queue", "viewer_queue_joined", {"username": name, "note": entry["note"], "position": position,
+                                                               "queue_size": size, "is_sub": bool(sub)})
         return True, "joined"
 
     def leave(self, key: str) -> bool:
@@ -229,9 +202,9 @@ class ViewerQueue:
             self.picked_total += len(picked)
             left = len(self.entries)
         self._changed()
-        _emit_connector("viewer_queue_picked", {"username": picked[0]["name"],
-                                                "picked": ", ".join(p["name"] for p in picked),
-                                                "count": len(picked), "random": bool(randomly), "queue_size": left})
+        fire_connector("viewer_queue", "viewer_queue_picked", {"username": picked[0]["name"],
+                                                               "picked": ", ".join(p["name"] for p in picked),
+                                                               "count": len(picked), "random": bool(randomly), "queue_size": left})
         names = ", ".join(("@" + p["name"]) + (f" ({p['note']})" if p.get("note") else "") for p in picked)
         self._say(f"You're up: {names}!")
         return picked

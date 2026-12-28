@@ -32,6 +32,7 @@ from typing import Any, Dict, Optional
 from nicegui import ui
 from ..notification_engine import notify
 from ..ui_buttons import tab_tool
+from ..ui_kit import copy_name
 from ..ui_tab_registry import CHATBOT_TAB_LABELS, CHATBOT_TABS
 from ..ui_timer import layout_schedule
 
@@ -575,14 +576,7 @@ def reset_command_counter(command_id: str):
 
 def _unique_copy_label(base: str, taken: set) -> str:
     """Return a display name that is not already used, case-insensitively."""
-    root = (base or "Item").strip() or "Item"
-    candidate = f"{root} copy"
-    number = 2
-    taken_lower = {item.lower() for item in taken if item}
-    while candidate.lower() in taken_lower:
-        candidate = f"{root} copy {number}"
-        number += 1
-    return candidate
+    return copy_name(base, taken, "Item")
 
 
 def _unique_command_token(base: str, taken: set) -> str:

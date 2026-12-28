@@ -665,7 +665,7 @@ class SettingsUI:
                                         published_at.replace("Z", "+00:00")
                                     )
                                     release_date = dt.strftime("%B %d, %Y")
-                                except:
+                                except Exception:
                                     release_date = published_at.split("T")[
                                         0
                                     ]  # Fallback to date part
@@ -757,7 +757,7 @@ class SettingsUI:
                 finally:
                     try:
                         loop.close()
-                    except:
+                    except Exception:
                         pass
 
             # Start the fetch thread

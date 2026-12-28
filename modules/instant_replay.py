@@ -20,6 +20,7 @@ import time
 from collections import OrderedDict
 from typing import Any, Dict, Optional, Tuple
 
+from .broadcast import send_to_overlays
 from .hub_safe_lock import HubSafeLock
 
 logger = logging.getLogger(__name__)
@@ -63,17 +64,7 @@ def mimetype_for(path: str) -> str:
 
 
 def _emit(payload: Dict[str, Any]) -> bool:
-    try:
-        from . import web_engine
-
-        engine = web_engine.web_engine_instance
-        if engine is None:
-            return False
-        engine.safe_emit("instant_replay", payload)
-        return True
-    except Exception:
-        logger.debug("instant_replay emit failed", exc_info=True)
-        return False
+    return send_to_overlays("instant_replay", payload)
 
 
 def play_file(path: str) -> Tuple[bool, str]:

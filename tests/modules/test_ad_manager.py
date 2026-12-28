@@ -25,7 +25,7 @@ class Clock:
 def store(monkeypatch):
     data = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, value: data.update({path: value}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (data.get(path), path in data))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (data.get(path), True))
     return data
 
 

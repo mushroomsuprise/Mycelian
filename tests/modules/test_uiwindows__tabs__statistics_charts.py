@@ -57,6 +57,13 @@ def test_chart_colors_defaults_without_a_theme(colors):
     assert colors.ghost == ch.mix(colors.surface, colors.text_muted, 0.55)
 
 
+def test_chart_colors_fall_back_without_a_theme(monkeypatch):
+    from modules import theme_manager
+
+    monkeypatch.setattr(theme_manager, "get_theme_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")))
+    assert isinstance(ch.chart_colors(), ch.ChartColors)
+
+
 def test_chart_colors_from_a_theme_with_gaps():
     theme = SimpleNamespace(primary="rgb(1,2,3)", bg_surface="rgb(10,10,10)", bg_base="", text_primary="rgb(200,200,200)",
                             text_secondary=None, text_muted="rgb(100,100,100)")

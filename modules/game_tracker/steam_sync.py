@@ -84,18 +84,6 @@ def _with_achievements(game: TrackedGame, ach: Dict[str, Any]) -> TrackedGame:
     return game
 
 
-def _baseline(store: GameTrackerStore, account: str) -> bool:
-    base = store.baseline(STEAM)
-    if base is None:
-        return False
-    if base.get("account") != account:
-        logger.info("Games Tracker: Steam profile changed; starting a new silent import")
-        store.clear_platform(STEAM)
-        store.delete_meta(f"baseline:{STEAM}")
-        return False
-    return True
-
-
 def _needs_achievements(old: Optional[TrackedGame], owned: Dict[str, Any], *, live_appid: Optional[int] = None,
                         now: Optional[float] = None) -> bool:
     now = time.time() if now is None else now
@@ -146,7 +134,7 @@ def sync_library(
     if not steam_id or owned is None:
         return None
 
-    baseline_done = _baseline(store, steam_id)
+    baseline_done = store.baseline_done(STEAM, steam_id, "Steam profile")
     stored = store.games_by_id(STEAM)
     played = sorted((g for g in owned if g["playtime_min"] > 0), key=lambda g: g["last_played"], reverse=True)
     events: List[GameEvent] = []

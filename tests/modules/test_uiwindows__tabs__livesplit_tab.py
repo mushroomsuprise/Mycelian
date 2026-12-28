@@ -34,7 +34,7 @@ def test_status_words():
 
 
 class Service:
-    status, status_detail, compares = "connected", "", False
+    status, status_detail, compares, stored_unread = "connected", "", False, False
 
     def __init__(self):
         self.saved, self.now = ls.LiveSplitSettings(), RUN

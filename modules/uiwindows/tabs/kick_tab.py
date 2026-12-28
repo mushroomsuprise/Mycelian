@@ -14,12 +14,14 @@ from ...kick_service import REDIRECT_URI, SCOPES, KickSettings, get_kick_service
 from ...notification_engine import notify
 from ...ui_buttons import outline_button, primary_button
 from ...ui_timer import layout_schedule
+from .base import ServicePageTab
 from .integration_ui import AccountCard, IntegrationPage, field, fields, hint, section, steps, switch_row
 
 logger = logging.getLogger(__name__)
 
 
-class KickTab:
+class KickTab(ServicePageTab):
+    live_timers = ("_timer",)
     name = "Kick"
 
     def __init__(self) -> None:
@@ -32,23 +34,12 @@ class KickTab:
         self._busy = False
 
     def on_enter(self) -> None:
-        if self._timer is not None:
-            self._timer.active = True
-        if self._page is not None:
-            self._page.set_active(True)
+        self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
-
-    def on_exit(self) -> None:
-        if self._timer is not None:
-            self._timer.active = False
-        if self._page is not None:
-            self._page.set_active(False)
-
-    def has_unsaved_changes(self) -> bool:
-        return self.dirty
 
     def _load(self) -> None:
         self.buffer = copy.deepcopy(get_kick_service().load())
+        self._note_shown(get_kick_service().stored_unread)
         self.dirty = False
 
     def _set(self, key: str, value: Any) -> None:
@@ -174,6 +165,8 @@ class KickTab:
 
     def save(self) -> None:
         svc = get_kick_service()
+        if self._save_blocked(svc.stored_unread, self.discard):
+            return
         current = svc.load()
         merged = copy.deepcopy(self.buffer)
         for key in ("access_token", "refresh_token", "token_expires_at", "account_name", "broadcaster_user_id",

@@ -1848,7 +1848,7 @@ def sample_event(trigger_type: Any, trigger: Any = None) -> Dict[str, Any]:
         if interval not in (None, ""):
             try:
                 data["interval_seconds"] = int(float(interval))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 pass
     elif value == "schedule":
         trigger_id = _trigger_value(trigger, "trigger_id", "") or ""
@@ -1867,7 +1867,7 @@ def sample_event(trigger_type: Any, trigger: Any = None) -> Dict[str, Any]:
         # Cross the connector's own value in its direction so a test run fires.
         try:
             threshold = int(float(_trigger_value(trigger, "threshold", 120) or 120))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             threshold = 120
         if str(_trigger_value(trigger, "direction", "above") or "above") == "below":
             data.update({"previous_bpm": threshold + 6, "bpm": max(1, threshold - 6)})
@@ -1934,7 +1934,7 @@ def sample_event(trigger_type: Any, trigger: Any = None) -> Dict[str, Any]:
         if value == "game_milestone" and milestone:
             try:
                 data["milestone"] = int(float(milestone))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 pass
     return data
 

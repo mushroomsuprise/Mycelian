@@ -37,6 +37,9 @@ class VTubeStudioTab(ServiceTab):
     def write_settings(self, settings: vts.VTubeStudioSettings) -> bool:
         return vts.get_vtube_studio_service().save_settings(settings)
 
+    def settings_unread(self) -> bool:
+        return vts.get_vtube_studio_service().stored_unread
+
     def problem(self, settings: vts.VTubeStudioSettings) -> str:
         return port_problem(settings.port)
 
