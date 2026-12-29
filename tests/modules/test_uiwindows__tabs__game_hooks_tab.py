@@ -54,9 +54,10 @@ class FakeDB:
         self.writes: List = []
         self.ok = True
         self.raise_on_set = None
+        self.readable = True
 
-    def get_data(self, path):
-        return self.store.get(path)
+    def get_data_checked(self, path):
+        return (self.store.get(path), True) if self.readable else ({}, False)
 
     def set_data(self, path, data):
         if self.raise_on_set:
@@ -217,6 +218,24 @@ def test_os_labels():
 
 
 # --------------------------------------------------------------------------- pure methods
+
+
+def test_hooks_are_not_turned_off_by_a_failed_read(env, monkeypatch):
+    from modules.uiwindows import unread_guard
+
+    titles = []
+    monkeypatch.setattr(unread_guard, "notify", lambda message, **kw: titles.append(kw["title"]))
+    env.db.store = {"GameHooks/factorio_enabled": {"enabled": True}}
+    env.db.readable = False
+    tab = _tab_with_fake_elements(env)
+    tab.save()
+    assert titles == ["Settings not saved"] and env.db.writes == [] and env.cached == []
+    env.db.readable = True
+    tab.save()  # the page still shows everything off
+    assert titles[1:] == ["Your saved settings are back"] and env.db.writes == []
+    assert tab.ui_elements["factorio_toggle"].value is True
+    tab.save()
+    assert ("GameHooks/factorio_enabled", {"enabled": True}) in env.db.writes and len(titles) == 2
 
 
 def test_load_from_db(env):

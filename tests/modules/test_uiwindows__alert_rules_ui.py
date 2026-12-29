@@ -83,6 +83,25 @@ def test_bits_rules_have_amount_and_anonymous(store):
     run_ui(build, check)
 
 
+@pytest.mark.parametrize("engine, name", [("browser", "Samantha"), ("edge", "en-US-GuyNeural"), ("edge", "nl-NL-ColetteNeural")])
+def test_voice_settings_open_with_the_saved_voice(store, monkeypatch, engine, name):
+    async def no_voices(select):
+        return None
+
+    monkeypatch.setattr(aui, "_load_all_edge_voices", no_voices)
+    monkeypatch.setattr(aui, "_load_browser_voices", no_voices)
+    store["rules"].tts = alert_rules.TtsRules(engine=engine, voice=name)
+
+    async def check(user):
+        with user.client:
+            aui.open_tts_dialog()
+        assert _field(user, "Voice", ui.select).value == name
+        user.find(kind=ui.button, content="Save").click()
+        assert store["rules"].tts.voice == name and store["saved"] == 1
+
+    run_ui(lambda: ui.label("host"), check)
+
+
 def test_voice_settings_save(store, monkeypatch):
     def build():
         ui.label("host")

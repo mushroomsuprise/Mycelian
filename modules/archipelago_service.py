@@ -31,14 +31,15 @@ import threading
 import time
 import uuid
 from collections import deque
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .broadcast import send_to_overlays
-from .coerce import int_or as _int
+from .coerce import dataclass_from, int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .reconnect import Backoff, StopSignal
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -365,12 +366,14 @@ class _Refused(Exception):
         self.errors = errors
 
 
-class ArchipelagoService:
+class ArchipelagoService(StoredState):
+    stored_name = "Archipelago"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
         self._lock = HubSafeRLock()
         self.settings = ArchipelagoSettings()
-        self._loaded = False
         self._stop = StopSignal()
         self._backoff = Backoff(2.0, 60.0)
         self._thread: Optional[threading.Thread] = None
@@ -387,31 +390,29 @@ class ArchipelagoService:
     # -- settings -----------------------------------------------------------------------
 
     def load(self) -> ArchipelagoSettings:
-        with self._lock:
-            if self._loaded:
-                return self.settings
-            self._loaded = True
-            try:
-                from . import database_manager
-                from .encryption_utils import ensure_decrypted
+        self._read_stored()
+        return self.settings
 
-                data, found = database_manager.get_data_checked(DB_PATH)
-            except Exception:
-                logger.debug("archipelago settings load failed", exc_info=True)
-                return self.settings
-            if found and isinstance(data, dict):
-                known = {f.name for f in fields(ArchipelagoSettings)}
-                values = {k: v for k, v in data.items() if k in known}
-                for key in _SECRETS:
-                    if values.get(key):
-                        try:
-                            values[key] = ensure_decrypted(values[key])
-                        except Exception:
-                            values[key] = ""
-                self.settings = ArchipelagoSettings(**values)
-            return self.settings
+    def _apply_stored(self, data: Any) -> None:
+        from .encryption_utils import ensure_decrypted
+
+        if not isinstance(data, dict):
+            return
+        settings = dataclass_from(ArchipelagoSettings, data)
+        for key in _SECRETS:
+            if getattr(settings, key):
+                try:
+                    setattr(settings, key, ensure_decrypted(getattr(settings, key)))
+                except Exception:
+                    setattr(settings, key, "")
+        self.settings = settings
+
+    def _recovered(self) -> None:
+        self.start()
 
     def save_settings(self, settings: ArchipelagoSettings, restart: bool = True) -> bool:
+        if not self._may_save():
+            return False
         settings.server = settings.server.strip()
         settings.slot = settings.slot.strip()
         with self._lock:

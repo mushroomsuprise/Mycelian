@@ -10,9 +10,10 @@ the listener runs those actions itself (see :mod:`modules.quick_actions`).
 from __future__ import annotations
 
 import logging
-from typing import Dict, List
+from typing import Any, Dict, List
 
-from .hub_safe_lock import HubSafeLock
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -41,30 +42,62 @@ def clean(rows: object) -> List[Dict[str, str]]:
     return out[:MAX_ROWS]
 
 
+def _tidy(rows: object) -> List[Dict[str, str]]:
+    return [{"action": str(r.get("action") or ""), "combo": str(r.get("combo") or "")}
+            for r in (rows if isinstance(rows, list) else []) if isinstance(r, dict)][:MAX_ROWS]
+
+
+class _StoredRows(StoredState):
+    stored_name = "App hotkeys"
+    stored_paths = (DB_PATH,)
+
+    def __init__(self) -> None:
+        self._lock = HubSafeRLock()
+        self.rows: List[Dict[str, str]] = []
+
+    def load(self) -> List[Dict[str, str]]:
+        self._read_stored()
+        return _tidy(self.rows)
+
+    def _apply_stored(self, data: Any) -> None:
+        self.rows = _tidy(data.get("rows") if isinstance(data, dict) else None)
+
+    def _recovered(self) -> None:
+        apply()
+
+    def save(self, rows: List[Dict[str, str]]) -> bool:
+        if not self._may_save():
+            return False
+        rows = _tidy(rows)
+        try:
+            from . import database_manager
+
+            ok = bool(database_manager.set_data(DB_PATH, {"rows": rows}))
+        except Exception:
+            logger.warning("Couldn't save quick-action hotkeys", exc_info=True)
+            ok = False
+        if ok:
+            with self._lock:
+                self.rows, self._loaded = rows, True
+        apply(rows)
+        return ok
+
+
+_stored = _StoredRows()
+
+
 def load() -> List[Dict[str, str]]:
     """Saved rows (unchecked: the settings page shows half-filled rows too)."""
-    try:
-        from . import database_manager
-
-        data, found = database_manager.get_data_checked(DB_PATH)
-    except Exception:
-        return []
-    rows = data.get("rows") if found and isinstance(data, dict) else None
-    return [{"action": str(r.get("action") or ""), "combo": str(r.get("combo") or "")}
-            for r in rows or [] if isinstance(r, dict)][:MAX_ROWS]
+    return _stored.load()
 
 
 def save(rows: List[Dict[str, str]]) -> bool:
-    rows = [{"action": str(r.get("action") or ""), "combo": str(r.get("combo") or "")} for r in rows][:MAX_ROWS]
-    try:
-        from . import database_manager
+    return _stored.save(rows)
 
-        ok = bool(database_manager.set_data(DB_PATH, {"rows": rows}))
-    except Exception:
-        logger.warning("Couldn't save quick-action hotkeys", exc_info=True)
-        ok = False
-    apply(rows)
-    return ok
+
+def unread() -> bool:
+    """True while the saved hotkeys couldn't be read."""
+    return _stored.stored_unread
 
 
 def apply(rows: object = None) -> List[Dict[str, str]]:

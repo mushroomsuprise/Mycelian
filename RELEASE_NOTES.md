@@ -43,4 +43,6 @@ Bugfixes:
 -Clicking Not now on an update stops the reminders until you restart Mycelian, also if you opened the update yourself
 -A dropped connection or busy GitHub no longer cancels an update; the download picks up again
 -Your PSN sign-in code is now stored encrypted, like your other sign-ins
--Fixed losing your settings for the viewer queue, ads, chat moderation, Q&A, song requests, mini-games, Kick or heart rate when your database couldn't be reached for a moment. Mycelian now keeps trying to read them, and tells you if a change can't be saved yet
+-Fixed losing your settings for the viewer queue, ads, chat moderation, Q&A, song requests, mini-games, Kick, heart rate, Archipelago, phone remote, app hotkeys, alert rules or Game Hooks when your database couldn't be reached for a moment. Mycelian now keeps trying to read them, and tells you if a change can't be saved yet
+-Fixed Stream Decks on other PCs needing a new pairing code after your database couldn't be reached for a moment
+-Fixed the alert Voice settings not opening after you picked a voice

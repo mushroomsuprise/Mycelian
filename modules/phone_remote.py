@@ -36,6 +36,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -99,14 +100,15 @@ def lan_address() -> str:
     return address
 
 
-class PhoneRemote:
+class PhoneRemote(StoredState):
+    stored_name = "Phone remote"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
         self._lock = HubSafeRLock()
         self.enabled = False
-        self.pin = ""
-        self.secret = ""
-        self._loaded = False
+        self.pin, self.secret = new_pin(), secrets.token_hex(32)  # until the saved ones are read
         self._fails: Dict[str, List[float]] = {}
         self._locked_until: Dict[str, float] = {}
         self._global_fails: List[float] = []
@@ -117,25 +119,16 @@ class PhoneRemote:
     # -- settings -------------------------------------------------------------------------
 
     def load(self) -> None:
-        with self._lock:
-            if self._loaded:
-                return
-            self._loaded = True
-            try:
-                from . import database_manager
-                from .encryption_utils import ensure_decrypted
+        self._read_stored()
 
-                data, found = database_manager.get_data_checked(DB_PATH)
-                if found and isinstance(data, dict):
-                    self.enabled = bool(data.get("enabled"))
-                    self.pin = ensure_decrypted(data.get("pin") or "") if data.get("pin") else ""
-                    self.secret = ensure_decrypted(data.get("secret") or "") if data.get("secret") else ""
-            except Exception:
-                logger.warning("Couldn't load the phone remote settings; it stays off", exc_info=True)
-                self.enabled = False
-            if not (self.pin.isdigit() and len(self.pin) == PIN_LENGTH) or len(self.secret) < 32:
-                self.enabled = False  # no valid PIN or secret yet: stay off until turned on again
-                self.pin, self.secret = new_pin(), secrets.token_hex(32)
+    def _apply_stored(self, data: Any) -> None:
+        from .encryption_utils import ensure_decrypted
+
+        data = data if isinstance(data, dict) else {}
+        pin = ensure_decrypted(data.get("pin") or "") if data.get("pin") else ""
+        secret = ensure_decrypted(data.get("secret") or "") if data.get("secret") else ""
+        if pin.isdigit() and len(pin) == PIN_LENGTH and len(secret) >= 32:  # else: stay off, with the new PIN and secret
+            self.enabled, self.pin, self.secret = bool(data.get("enabled")), pin, secret
 
     def _save(self) -> bool:
         try:
@@ -151,6 +144,8 @@ class PhoneRemote:
     def set_enabled(self, value: bool) -> bool:
         with self._lock:
             self.load()
+            if not self._may_save():
+                return False
             if value and not self.enabled:
                 self.secret = secrets.token_hex(32)  # tokens from an earlier session stay dead
             self.enabled = bool(value)
@@ -162,6 +157,8 @@ class PhoneRemote:
         """New PIN and a new signing secret: every signed-in phone must sign in again."""
         with self._lock:
             self.load()
+            if not self._may_save():
+                return self.pin
             self.pin, self.secret = new_pin(), secrets.token_hex(32)
             self._fails.clear()
             self._locked_until.clear()

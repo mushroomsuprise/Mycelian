@@ -120,13 +120,18 @@ def _write(name: str, values: Dict[str, Any]) -> bool:
     return bool(config) and get_shared_parser().save_config(name, config)
 
 
-def history() -> List[Dict[str, Any]]:
-    """Looks applied here, latest first: ``{"title", "at", "before": {overlay: {setting: value}}}``."""
+def _read_history() -> Tuple[List[Dict[str, Any]], bool]:
+    """(the looks applied here, whether they could be read)."""
     from .database_manager import get_data_checked
 
-    data, _ok = get_data_checked(HISTORY_PATH)
+    data, ok = get_data_checked(HISTORY_PATH)
     items = data.get("items") if isinstance(data, dict) else None
-    return [x for x in items or [] if isinstance(x, dict) and isinstance(x.get("before"), dict)]
+    return [x for x in items or [] if isinstance(x, dict) and isinstance(x.get("before"), dict)], ok
+
+
+def history() -> List[Dict[str, Any]]:
+    """Looks applied here, latest first: ``{"title", "at", "before": {overlay: {setting: value}}}``."""
+    return _read_history()[0]
 
 
 def _keep(items: List[Dict[str, Any]]) -> bool:
@@ -144,7 +149,9 @@ def apply(looks: Dict[str, Any], title: str) -> List[str]:
     before = {name: {k: v for k, v in current(name).items() if k in values} for name, values in wanted.items()}
     if not wanted:
         return []
-    past = history()
+    past, ok = _read_history()
+    if not ok:
+        raise OSError("Your earlier looks couldn't be read, so nothing was changed. Try again in a minute.")
     if not _keep([{"title": str(title)[:80], "at": time.time(), "before": before}, *past]):
         raise OSError("Your current look couldn't be saved, so nothing was changed.")
     for name, values in wanted.items():
@@ -158,8 +165,13 @@ def apply(looks: Dict[str, Any], title: str) -> List[str]:
 
 
 def undo() -> Optional[Dict[str, Any]]:
-    """Bring back what the latest look replaced. Returns that history entry, or None when there is none."""
-    past = history()
+    """Bring back what the latest look replaced. Returns that history entry, or None when there is none.
+
+    Raises :class:`OSError` when the earlier looks can't be read or a file can't be written.
+    """
+    past, ok = _read_history()
+    if not ok:
+        raise OSError("Your earlier looks couldn't be read, so nothing was changed. Try again in a minute.")
     if not past:
         return None
     for name, values in past[0]["before"].items():

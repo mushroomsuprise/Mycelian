@@ -42,6 +42,9 @@ class RetroTab(ServiceTab):
     def read_settings(self) -> retroapi.RetroSettings:
         return retroapi.load_settings()
 
+    def settings_unread(self) -> bool:
+        return retroapi.settings_unread()
+
     def write_settings(self, settings: retroapi.RetroSettings) -> bool:
         if not retroapi.save_settings(settings):
             return False

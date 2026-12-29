@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for _path in (str(ROOT), str(ROOT / "tests")):
+for _path in (str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
@@ -24,37 +24,8 @@ from modules.hub_safe_lock import HubSafeRLock  # noqa: E402
 from modules.uiwindows import (chatbot_ads, chatbot_games, chatbot_moderation, chatbot_qa, chatbot_queue,  # noqa: E402
                                chatbot_songs, unread_guard)
 from modules.uiwindows.tabs import heart_rate_tab, kick_tab, livesplit_tab, vtube_studio_tab  # noqa: E402
+from _stored_state_env import db  # noqa: E402,F401
 from ui_sim import run_ui  # noqa: E402
-
-
-@pytest.fixture
-def db(monkeypatch):
-    """A database that can be unreadable. ``writes`` lists every path that was written."""
-    fake = SimpleNamespace(store={}, readable=True, writes=[], reads=0, threads=[])
-
-    def get(path):
-        fake.reads += 1
-        return (fake.store.get(path), True) if fake.readable else ({}, False)
-
-    def put(path, data):
-        fake.writes.append(path)
-        fake.store[path] = data
-        return True
-
-    monkeypatch.setattr(database_manager, "get_data_checked", get)
-    monkeypatch.setattr(database_manager, "set_data", put)
-    monkeypatch.setattr(stored_state, "_unread", type(stored_state._unread)())
-    monkeypatch.setattr(stored_state, "_retry_thread", None)
-
-    class NoThread:
-        def __init__(self, **kw):
-            fake.threads.append(kw["target"])
-
-        def start(self):
-            pass
-
-    monkeypatch.setattr(stored_state, "threading", SimpleNamespace(Thread=NoThread))  # tests call retry_unread() themselves
-    return fake
 
 
 class Notes(stored_state.StoredState):

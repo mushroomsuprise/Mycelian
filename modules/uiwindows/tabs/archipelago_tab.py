@@ -40,7 +40,9 @@ class ArchipelagoTab(ServicePageTab):
         layout_schedule(0.05, self._refresh_status, once=True)
 
     def _load(self) -> None:
-        self.buffer = copy.deepcopy(get_archipelago_service().load())
+        service = get_archipelago_service()
+        self.buffer = copy.deepcopy(service.load())
+        self._note_shown(service.stored_unread)
         self.dirty = False
 
     def _set(self, key: str, value: Any) -> None:
@@ -163,6 +165,8 @@ class ArchipelagoTab(ServicePageTab):
     # -- save ----------------------------------------------------------------------------
 
     def save(self) -> None:
+        if self._save_blocked(get_archipelago_service().stored_unread, self.discard):
+            return
         if self.buffer.server.strip():
             try:
                 target = parse_server(self.buffer.server)

@@ -55,7 +55,7 @@ def engine(tmp_path, monkeypatch):
 def client(engine, monkeypatch):
     from modules import streamdeck_pairing
 
-    monkeypatch.setattr(streamdeck_pairing, "_code", "TEST-CODE")
+    monkeypatch.setattr(streamdeck_pairing, "get_code", lambda: "TEST-CODE")
     c = engine.app.test_client()
     # The Stream Deck plugin sends its pairing code on every /api/streamdeck/* call.
     c.environ_base["HTTP_X_MYCELIAN_PAIRING"] = "TEST-CODE"

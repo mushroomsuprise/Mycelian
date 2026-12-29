@@ -103,16 +103,17 @@ class SmartLightsTab:
     def refresh(self) -> None:
         service = sl.get_smart_lights()
         lights = service.lights()
-        shown = ([(x["id"], x["name"]) for x in lights], dict(service.problems), self._renaming)
+        unread = service.stored_unread
+        shown = ([(x["id"], x["name"]) for x in lights], dict(service.problems), self._renaming, unread)
         if shown == self._shown or self._list is None:
             return
         self._shown = shown
         if self._page is not None:
-            self._page.set_status([("ok", f"{len(lights)} light{'' if len(lights) == 1 else 's'}")] if lights else [("off", "No lights yet")])
+            self._page.set_status([("ok", f"{len(lights)} light{'' if len(lights) == 1 else 's'}")] if lights else [("error", "Not read") if unread else ("off", "No lights yet")])
         self._list.clear()
         with self._list, list_box():
             if not lights:
-                list_empty("No lights yet. Add them on the right.")
+                list_empty("Your saved lights couldn't be read. Mycelian keeps trying." if unread else "No lights yet. Add them on the right.")
             for light in lights:
                 self._row(light, service.problems.get(light["id"], ""))
 

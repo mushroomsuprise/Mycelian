@@ -25,7 +25,8 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from .hub_safe_lock import HubSafeLock
+from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,10 @@ def _alerts_muted() -> bool:
     return bool(getattr(web_engine, "ALERTS_MUTED", False))
 
 
-class AudioDucker:
+class AudioDucker(StoredState):
+    stored_name = "Lower music during alerts"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, client: Optional[Callable[[], Any]] = None,
                  waiting: Callable[[], bool] = _alerts_waiting,
                  muted: Callable[[], bool] = _alerts_muted,
@@ -83,10 +87,9 @@ class AudioDucker:
         self._client = client or _spotify_client
         self._waiting = waiting
         self._muted = muted
-        self._lock = HubSafeLock()
+        self._lock = HubSafeRLock()
         self.settings = DuckingSettings()
         self._saved: Dict[str, int] = {}  # {"original": 60, "ducked": 18} while turned down
-        self._loaded = False
         self._queue: "queue.Queue[str]" = queue.Queue()
         self._thread: Optional[threading.Thread] = None
         self._closing = threading.Event()
@@ -94,25 +97,21 @@ class AudioDucker:
     # -- storage --------------------------------------------------------------------------
 
     def load(self) -> DuckingSettings:
-        with self._lock:
-            if self._loaded:
-                return self.settings
-            try:
-                from . import database_manager
+        self._read_stored()
+        return self.settings
 
-                raw, ok = database_manager.get_data_checked(DB_PATH)
-            except Exception:
-                logger.debug("Ducking settings load failed", exc_info=True)
-                return self.settings
-            if ok:
-                self._loaded = True
-                self.settings = DuckingSettings.from_dict(raw)
-                saved = raw.get("restore") if isinstance(raw, dict) else None
-                if isinstance(saved, dict) and {"original", "ducked"} <= set(saved):
-                    self._saved = {k: int(saved[k]) for k in ("original", "ducked")}
-            return self.settings
+    def _apply_stored(self, raw: Any) -> None:
+        self.settings = DuckingSettings.from_dict(raw)
+        saved = raw.get("restore") if isinstance(raw, dict) else None
+        if isinstance(saved, dict) and {"original", "ducked"} <= set(saved):
+            self._saved = {k: int(saved[k]) for k in ("original", "ducked")}
+
+    def _recovered(self) -> None:
+        self.recover()
 
     def _store(self) -> bool:
+        if not self._may_save():
+            return False
         try:
             from . import database_manager
 
@@ -125,9 +124,10 @@ class AudioDucker:
 
     def save_settings(self, settings: DuckingSettings) -> bool:
         self.load()
+        if not self._may_save():
+            return False
         with self._lock:
             self.settings = DuckingSettings.from_dict(asdict(settings))
-            self._loaded = True
         ok = self._store()
         if not self.settings.enabled and self._saved:
             self._send("restore")

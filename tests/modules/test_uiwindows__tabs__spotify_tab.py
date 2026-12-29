@@ -120,6 +120,8 @@ class FakeButton:
 
 
 class FakeDucker:
+    stored_unread = False
+
     def __init__(self):
         self.settings = audio_ducking.DuckingSettings()
         self.save_result = True

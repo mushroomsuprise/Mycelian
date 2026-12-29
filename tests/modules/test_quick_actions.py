@@ -83,7 +83,7 @@ class FakeListener:
 def test_hotkey_store_and_registration(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     listener = FakeListener()
     from modules import hotkey_listener
 

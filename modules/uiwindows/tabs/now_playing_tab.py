@@ -14,6 +14,7 @@ from ...notification_engine import notify
 from ...ui_kit import esc
 from ...ui_timer import layout_schedule
 from ...ui_tooltip import clickable
+from ..unread_guard import tell_not_saved
 from .integration_ui import IntegrationPage, banner, banner_html, hint, icon_html, media_html, section, switch_row
 
 _KEY_JS = "(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); emit(); } }"
@@ -100,7 +101,10 @@ class NowPlayingTab:
         self.refresh()
 
     async def _save(self, **changes: Any) -> None:
-        if not await run.io_bound(lambda: media.get_system_media().save_settings(**changes)):
+        service = media.get_system_media()
+        if service.stored_unread:
+            tell_not_saved()
+        elif not await run.io_bound(lambda: service.save_settings(**changes)):
             notify("Try again.", type="error", source="app", title="Couldn't save the now playing settings")
         self.refresh()
 

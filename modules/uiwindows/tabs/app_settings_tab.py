@@ -15,6 +15,7 @@ from ...font_utils import SYSTEM_DEFAULT_LABEL, get_available_font_families
 from ...ui_buttons import outline_button, primary_button
 from ...ui_font import apply_app_font, apply_ui_scale
 from ...ui_form_controls import form_number, form_select
+from ..unread_guard import UnreadGuard, tell_not_saved
 from .app_settings_styles import APP_SETTINGS_CSS
 from ...notification_engine import FOOTER_FULL_STYLES, FOOTER_MINIMAL_STYLES, notify, refresh_service_status_footer
 from ...notify_settings import DEFAULT_DURATIONS, LEVEL_LABELS, LEVELS, MAX_DURATION_SECONDS, POSITIONS, SOURCES, NotifyPrefs
@@ -35,7 +36,7 @@ from ...dataobjects import state_manager
 logger = logging.getLogger(__name__)
 
 
-class AppSettingsTab:
+class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
     name = "App Settings"
 
     def __init__(self) -> None:
@@ -503,8 +504,8 @@ class AppSettingsTab:
             with self._row("Phone remote", "A control page for your phone on the same Wi-Fi: pause, skip and mute "
                            "alerts, instant replay, Spotify and Stream Deck connectors. It needs the PIN below.",
                            help_topic="phone_remote"):
-                sw = ui.switch(value=remote.is_enabled()).props("dense")
-                sw.on_value_change(lambda e: self._set_remote(bool(e.value)))
+                self._remote_switch = ui.switch(value=remote.is_enabled()).props("dense")
+                self._remote_switch.on_value_change(lambda e: self._set_remote(bool(e.value)))
             self._remote_box = ui.element("div").classes("w-full")
             self._render_remote()
 
@@ -546,7 +547,13 @@ class AppSettingsTab:
     def _set_remote(self, value: bool) -> None:
         from ...phone_remote import get_phone_remote
 
-        if not get_phone_remote().set_enabled(value):
+        remote = get_phone_remote()
+        if remote.stored_unread:
+            if value != remote.is_enabled():
+                tell_not_saved()
+                self._remote_switch.value = remote.is_enabled()
+            return
+        if not remote.set_enabled(value):
             notify("Try again.", type="error", source="app", title="Couldn't save the phone remote setting")
         self._render_remote()
 
@@ -561,14 +568,22 @@ class AppSettingsTab:
     # -- quick-action hotkeys (saved at once, outside Save / Discard) ------------------
 
     def _build_hotkeys(self) -> None:
-        from ...quick_hotkeys import load
-
-        self._hotkey_rows = load()
+        self._load_hotkeys()
         with self._section("keyboard", "Hotkeys"):
             ui.label("Keys that work everywhere, even while a game has focus. They save as you change them.").classes(
                 "aps-foot")
             self._hotkey_box = ui.element("div").classes("w-full").style("display:flex;flex-direction:column;gap:6px")
             self._render_hotkeys()
+
+    def _load_hotkeys(self) -> None:
+        from ...quick_hotkeys import load, unread
+
+        self._hotkey_rows = load()
+        self._note_shown(unread())
+
+    def _reload_hotkeys(self) -> None:
+        self._load_hotkeys()
+        self._render_hotkeys()
 
     def _render_hotkeys(self) -> None:
         from ...hotkey_listener import normalize_hotkey_combo
@@ -592,8 +607,10 @@ class AppSettingsTab:
             ui.button("Add hotkey", icon="add", on_click=self._add_hotkey).props("flat dense no-caps color=primary")
 
     def _save_hotkeys(self) -> None:
-        from ...quick_hotkeys import save
+        from ...quick_hotkeys import save, unread
 
+        if self._save_blocked(unread(), self._reload_hotkeys):
+            return
         if not save(self._hotkey_rows):
             notify("Try again.", type="error", source="app", title="Couldn't save the hotkeys")
 
@@ -798,15 +815,18 @@ class AppSettingsTab:
             self._show_pairing_code()
 
     def _show_pairing_code(self) -> None:
-        from ...streamdeck_pairing import get_code
+        from ...streamdeck_pairing import code_unread, get_code
 
         label = getattr(self, "_pairing_label", None)
         if label is not None:
-            label.set_text(get_code())
+            label.set_text("Can't be read right now" if code_unread() else get_code())
 
     def _new_pairing_code(self) -> None:
-        from ...streamdeck_pairing import regenerate
+        from ...streamdeck_pairing import code_unread, regenerate
 
+        if code_unread():
+            tell_not_saved()
+            return
         regenerate()
         self._show_pairing_code()
         notify("Stream Decks on other PCs need the new code typed in.", type="info", source="app",

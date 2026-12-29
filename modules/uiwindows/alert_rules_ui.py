@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from typing import Any, List
+from typing import Any, Callable, List
 
 from nicegui import background_tasks, run, ui
 
@@ -20,6 +20,7 @@ from .. import alert_rules
 from ..notification_engine import notify
 from ..ui_buttons import outline_button, primary_button
 from ..ui_dialog_layout import dialog_width
+from .unread_guard import UnreadGuard
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,18 @@ def _split(text: Any) -> List[str]:
     return [w.strip() for w in str(text or "").replace("\n", ",").split(",") if w.strip()]
 
 
+def _guard(dialog: Any, reopen: Callable[[], None]) -> Callable[[], bool]:
+    """Whether saving must wait because the saved rules couldn't be read. Call while filling the dialog."""
+    guard = UnreadGuard()
+    guard._note_shown(alert_rules.rules_unread())
+
+    def again() -> None:
+        dialog.close()
+        reopen()
+
+    return lambda: guard._save_blocked(alert_rules.rules_unread(), again)
+
+
 def open_type_rules_dialog(tab_type: str, tab_label: str) -> None:
     """Rules for one alert type (applied to every alert of that type)."""
     runtime_types = alert_rules.TAB_RUNTIME_TYPES.get(tab_type, [tab_type])
@@ -53,6 +66,7 @@ def open_type_rules_dialog(tab_type: str, tab_label: str) -> None:
         current = replace(current, min_months=rules.for_type("resub").min_months)
 
     with ui.dialog().props("persistent") as dialog, ui.card().classes(f"{dialog_width('md')} p-4 gap-3"):
+        blocked_now = _guard(dialog, lambda: open_type_rules_dialog(tab_type, tab_label))
         ui.label(f"Rules for {tab_label}").classes("text-lg font-semibold")
         ui.label("These apply to every alert of this type. Test alerts and replays always play.").classes(
             "secondary-text text-sm")
@@ -82,6 +96,8 @@ def open_type_rules_dialog(tab_type: str, tab_label: str) -> None:
             "outlined dense autogrow").classes("w-full")
 
         def save() -> None:
+            if blocked_now():
+                return
             updated = alert_rules.get_rules()
             for runtime in runtime_types:
                 base = updated.for_type(runtime)
@@ -113,6 +129,7 @@ def open_tts_dialog() -> None:
     t = alert_rules.get_rules().tts
 
     with ui.dialog().props("persistent") as dialog, ui.card().classes(f"{dialog_width('lg')} p-4 gap-3"):
+        blocked_now = _guard(dialog, open_tts_dialog)
         ui.label("Voice settings").classes("text-lg font-semibold")
         ui.label("For every alert that has “Speak this alert” on.").classes("secondary-text text-sm")
         engine = ui.toggle({"browser": "Browser voice", "edge": "Microsoft neural voice"}, value=t.engine).props(
@@ -125,7 +142,8 @@ def open_tts_dialog() -> None:
             "Uses a voice installed where OBS runs. Type part of its name (e.g. “Zira”, “Samantha”); "
             "the list below shows the voices on this computer."
         ).classes("secondary-text text-xs")
-        voice = ui.select(options=[], value=t.voice or None, label="Voice", with_input=True,
+        # The saved voice has to be an option from the start; the full list comes a moment later.
+        voice = ui.select(options=[t.voice] if t.voice else [], value=t.voice or None, label="Voice", with_input=True,
                           new_value_mode="add-unique").props("outlined dense clearable").classes("w-full")
 
         def refresh_voice_options() -> None:
@@ -181,6 +199,8 @@ def open_tts_dialog() -> None:
                     "speechSynthesis.cancel();speechSynthesis.speak(u);})()")
 
         def save() -> None:
+            if blocked_now():
+                return
             updated = alert_rules.get_rules()
             updated.tts = current()
             if alert_rules.save_rules(updated):

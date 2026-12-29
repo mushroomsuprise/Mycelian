@@ -123,10 +123,16 @@ class GameHooksTab(ServicePageTab):
         self._card_state: Dict[str, Tuple[str, str]] = {}
         self._page: Optional[IntegrationPage] = None
 
+    @staticmethod
+    def _stored_readable() -> bool:
+        return all(database_manager.get_data_checked(enabled_db_path(m.hook_id))[1] for m in list_hooks_for_ui())
+
     def _load_from_db(self) -> None:
+        unread = False
         for meta in list_hooks_for_ui():
             hid = meta.hook_id
-            raw = database_manager.get_data(enabled_db_path(hid))
+            raw, ok = database_manager.get_data_checked(enabled_db_path(hid))
+            unread = unread or not ok
             if isinstance(raw, bool):
                 loaded = raw
             elif isinstance(raw, dict) and "enabled" in raw:
@@ -136,6 +142,7 @@ class GameHooksTab(ServicePageTab):
             self._loaded_enabled[hid] = loaded
             self._buffer_enabled[hid] = loaded
             self._hook_supported[hid] = runtime_os_key() in meta.supported_platforms
+        self._note_shown(unread)
         self.dirty = False
 
     @staticmethod
@@ -584,6 +591,8 @@ class GameHooksTab(ServicePageTab):
 
     def save(self) -> None:
         try:
+            if self._save_blocked(self._shown_unread and not self._stored_readable(), self.discard):
+                return
             failed = []
             for meta in list_hooks_for_ui():
                 hid = meta.hook_id

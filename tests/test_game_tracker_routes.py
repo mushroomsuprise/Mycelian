@@ -55,7 +55,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(eng.socketio, "start_background_task", lambda fn, *a, **k: None)
     from modules import streamdeck_pairing
 
-    monkeypatch.setattr(streamdeck_pairing, "_code", "TEST-CODE")
+    monkeypatch.setattr(streamdeck_pairing, "get_code", lambda: "TEST-CODE")
     test_client = eng.app.test_client()
     test_client.environ_base["HTTP_X_MYCELIAN_PAIRING"] = "TEST-CODE"
     yield test_client

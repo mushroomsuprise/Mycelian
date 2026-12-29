@@ -58,7 +58,7 @@ def saved(monkeypatch):
 
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     monkeypatch.setattr(encryption_utils, "ensure_encrypted", lambda v: "enc:" + v)
     monkeypatch.setattr(encryption_utils, "ensure_decrypted", lambda v: v.removeprefix("enc:"))
     monkeypatch.setattr(sl, "FLASH_STEP_S", 0.01)

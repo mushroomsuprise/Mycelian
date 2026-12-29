@@ -5,20 +5,16 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional, Tuple, Type
 
-from ..database_manager import database_manager
 from ..hub_safe_lock import HubSafeRLock
+from ..stored_state import StoredState
 from .base import GameHook, HookUiMetadata
 
 logger = logging.getLogger(__name__)
 
 _GAME_HOOKS_ROOT = "GameHooks"
 _HOOK_TYPES: Dict[str, Type[Any]] = {}
-
-_enabled_cache: Dict[str, bool] = {}
-_enabled_cache_loaded = False
-_enabled_cache_lock = HubSafeRLock()
 
 
 def _register_hook(cls: Type[Any]) -> Type[Any]:
@@ -38,36 +34,54 @@ def _parse_enabled_value(raw: Any) -> bool:
     return False
 
 
+class _StoredSwitches(StoredState):
+    """Which hooks are on. After a failed read they stay as they were, and turn on when it works after all."""
+
+    stored_name = "Game Hooks"
+
+    def __init__(self) -> None:
+        self._lock = HubSafeRLock()
+        self.enabled: Dict[str, bool] = {}
+
+    @property
+    def stored_paths(self) -> Tuple[str, ...]:  # type: ignore[override]
+        return tuple(enabled_db_path(hook_id) for hook_id in _HOOK_TYPES)
+
+    def _apply_stored(self, *documents: Any) -> None:
+        self.enabled = {hook_id: _parse_enabled_value(raw) for hook_id, raw in zip(_HOOK_TYPES, documents)}
+
+    def is_enabled(self, hook_id: str) -> bool:
+        self._read_stored()
+        return bool(self.enabled.get(hook_id, False))
+
+    def set_enabled(self, hook_id: str, enabled: bool) -> None:
+        with self._lock:
+            self.enabled[hook_id] = bool(enabled)
+            self._loaded = True
+
+    def read_again(self) -> None:
+        with self._lock:
+            self._loaded = False
+        self._read_stored()
+
+
+_switches = _StoredSwitches()
+
+
 def refresh_hook_enabled_cache() -> None:
     """Load all hook enabled flags from the database (once per refresh)."""
-    global _enabled_cache_loaded
     _ensure_registered()
-    with _enabled_cache_lock:
-        for hook_id in _HOOK_TYPES:
-            try:
-                raw = database_manager.get_data(enabled_db_path(hook_id))
-                _enabled_cache[hook_id] = _parse_enabled_value(raw)
-            except Exception as e:
-                logger.debug("refresh_hook_enabled_cache(%s): %s", hook_id, e)
-                _enabled_cache[hook_id] = False
-        _enabled_cache_loaded = True
+    _switches.read_again()
 
 
 def set_hook_enabled_cached(hook_id: str, enabled: bool) -> None:
     """Update in-memory enabled flag after a settings save (no RTDB read)."""
-    global _enabled_cache_loaded
-    with _enabled_cache_lock:
-        _enabled_cache[hook_id] = bool(enabled)
-        _enabled_cache_loaded = True
+    _switches.set_enabled(hook_id, enabled)
 
 
 def is_hook_enabled(hook_id: str) -> bool:
-    global _enabled_cache_loaded
     _ensure_registered()
-    with _enabled_cache_lock:
-        if not _enabled_cache_loaded:
-            refresh_hook_enabled_cache()
-        return bool(_enabled_cache.get(hook_id, False))
+    return _switches.is_enabled(hook_id)
 
 
 def list_hooks_for_ui() -> List[HookUiMetadata]:

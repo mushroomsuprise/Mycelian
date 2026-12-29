@@ -41,7 +41,7 @@ def test_status_parts():
 def svc(monkeypatch):
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     s = ap.ArchipelagoService()
     s.restarts = []
     monkeypatch.setattr(s, "restart", lambda: s.restarts.append(1))

@@ -40,7 +40,7 @@ class Site:
 def fresh(monkeypatch):
     monkeypatch.setattr(retroapi, "REQUEST_GAP_S", 0)
     monkeypatch.setattr(retroapi, "rate_limit", api_usage.Backoff(base=60.0, cap=900.0))
-    monkeypatch.setattr(retroapi, "_settings", None)
+    monkeypatch.setattr(retroapi, "_stored", retroapi._StoredSettings())
     monkeypatch.setattr(retroapi, "_client", None)
     monkeypatch.setattr(api_usage, "record", lambda *a, **k: None)
 
@@ -159,7 +159,7 @@ def test_settings_keep_the_key_encrypted(monkeypatch):
 
     saved = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: saved.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (saved.get(path), path in saved))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (saved.get(path), True))
     monkeypatch.setattr(encryption_utils, "ensure_encrypted", lambda v: "enc:" + v)
     monkeypatch.setattr(encryption_utils, "ensure_decrypted", lambda v: v.removeprefix("enc:"))
     assert retroapi.get_client() is None
@@ -167,7 +167,7 @@ def test_settings_keep_the_key_encrypted(monkeypatch):
     assert saved[retroapi.DB_PATH]["api_key"] == "enc:key"
     first = retroapi.get_client()
     assert (first.username, first.api_key) == ("MossyMika", "key") and retroapi.get_client() is first
-    monkeypatch.setattr(retroapi, "_settings", None)
+    monkeypatch.setattr(retroapi, "_stored", retroapi._StoredSettings())
     assert retroapi.load_settings() == RetroSettings(True, "MossyMika", "key", False)
     retroapi.save_settings(RetroSettings(True, "MossyMika", "key", True))
     assert retroapi.get_client() is not first and retroapi.get_client().account != first.account

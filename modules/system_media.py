@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -333,12 +334,15 @@ def _clock(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{rest:02d}" if hours else f"{minutes}:{rest:02d}"
 
 
-class SystemMedia:
+class SystemMedia(StoredState):
+    stored_name = "Now playing"
+    stored_paths = (SETTINGS_PATH,)
+
     def __init__(self, reader: Callable[[], Any] = make_reader, clock: Callable[[], float] = time.monotonic) -> None:
         self._make_reader = reader
         self._clock = clock
         self._lock = HubSafeRLock()
-        self._settings: Optional[Dict[str, Any]] = None
+        self._settings: Dict[str, Any] = clean_settings(None)
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._track: Optional[Track] = None
@@ -352,23 +356,22 @@ class SystemMedia:
     # -- settings ---------------------------------------------------------------------------
 
     def settings(self) -> Dict[str, Any]:
+        self._read_stored()
         with self._lock:
-            if self._settings is None:
-                try:
-                    from . import database_manager
-
-                    data, ok = database_manager.get_data_checked(SETTINGS_PATH)
-                except Exception:
-                    data, ok = None, False
-                if not ok:
-                    return clean_settings(None)
-                self._settings = clean_settings(data)
             return dict(self._settings)
+
+    def _apply_stored(self, data: Any) -> None:
+        self._settings = clean_settings(data)
+
+    def _recovered(self) -> None:
+        self.apply()
 
     def save_settings(self, **changes: Any) -> bool:
         from . import database_manager
 
         clean = clean_settings({**self.settings(), **changes})
+        if not self._may_save():
+            return False
         try:
             if not database_manager.set_data(SETTINGS_PATH, clean):
                 return False

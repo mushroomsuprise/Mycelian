@@ -303,8 +303,22 @@ class SpotifyTab(ServicePageTab):
         self._creds = dict(api_credentials_manager.get_spotify_credentials())
         self._saved_creds = dict(self._creds)
         self._changed_fields = set()
-        self._ducking = replace(audio_ducking.get_audio_ducker().load())
+        self._load_ducking()
         self.dirty = False
+
+    def _load_ducking(self) -> None:
+        ducker = audio_ducking.get_audio_ducker()
+        self._shown_ducking = self._ducking = replace(ducker.load())
+        self._note_shown(ducker.stored_unread)
+
+    def _show_ducking(self) -> None:
+        for key, value in (("ducking_enabled", self._ducking.enabled), ("ducking_level", self._ducking.level)):
+            if key in self.ui_elements:
+                self.ui_elements[key].value = value
+
+    def _reload_ducking(self) -> None:
+        self._load_ducking()
+        self._show_ducking()
 
     def _set_ducking(self, **changes: Any) -> None:
         if changes.get("level", 0) is None:
@@ -348,10 +362,16 @@ class SpotifyTab(ServicePageTab):
         for field in sorted(self._changed_fields):
             state_manager.update_spotify_field(field, getattr(self.buffer, field))
         ducker = audio_ducking.get_audio_ducker()
-        if self._ducking != ducker.load() and not ducker.save_settings(self._ducking):
-            notify("", type="error", source="spotify", title="Couldn't save the music volume settings",
-                   hint="Your changes are still here. Try Save again.")
-            return
+        if self._ducking != self._shown_ducking:
+            if self._save_blocked(ducker.stored_unread, self._reload_ducking):
+                return
+            if not ducker.save_settings(self._ducking):
+                notify("", type="error", source="spotify", title="Couldn't save the music volume settings",
+                       hint="Your changes are still here. Try Save again.")
+                return
+            self._shown_ducking = self._ducking
+        elif self._shown_unread and not ducker.stored_unread:
+            self._reload_ducking()
         if state_manager.save_changes():
             notify("", type="success", source="spotify", title="Spotify settings saved")
             self._changed_fields = set()
@@ -365,9 +385,7 @@ class SpotifyTab(ServicePageTab):
                 element.value = self._creds.get(key, "")
             elif hasattr(self.buffer, key) and hasattr(element, "value"):
                 element.value = getattr(self.buffer, key)
-        for key, value in (("ducking_enabled", self._ducking.enabled), ("ducking_level", self._ducking.level)):
-            if key in self.ui_elements:
-                self.ui_elements[key].value = value
+        self._show_ducking()
         self.dirty = False
         self._refresh_saved_tag()
 

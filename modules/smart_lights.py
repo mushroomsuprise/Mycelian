@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from . import smart_light_drivers as drivers
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .smart_light_drivers import GOVEE, HUE, KIND_LABELS, WLED, Color, LightError
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -70,13 +71,15 @@ class _Job:
         self.thread: Optional[threading.Thread] = None
 
 
-class SmartLights:
+class SmartLights(StoredState):
+    stored_name = "Smart lights"
+    stored_paths = (DB_PATH,)
+
     def __init__(self, light_drivers: Optional[Dict[str, Any]] = None) -> None:
         self.drivers = light_drivers or {HUE: drivers.HueDriver(), GOVEE: drivers.GoveeDriver(), WLED: drivers.WledDriver()}
         self._lock = HubSafeRLock()
         self._lights: List[Dict[str, Any]] = []
         self._bridges: List[Dict[str, Any]] = []
-        self._loaded = False
         self._jobs: Dict[str, _Job] = {}
         self._before: Dict[str, Dict[str, Any]] = {}  # how a light was before its running effect
         self._stuck_at: Dict[str, float] = {}  # light id -> when putting it back failed
@@ -85,29 +88,28 @@ class SmartLights:
     # -- settings -----------------------------------------------------------------------
 
     def load(self) -> None:
-        with self._lock:
-            if self._loaded:
-                return
-            try:
-                from . import database_manager
-                from .encryption_utils import ensure_decrypted
+        self._read_stored()
 
-                data, found = database_manager.get_data_checked(DB_PATH)
-                data = data if found and isinstance(data, dict) else {}
-                self._lights = [x for x in data.get("lights") or [] if isinstance(x, dict) and x.get("id") and x.get("kind") in KIND_LABELS]
-                self._bridges = []
-                for b in data.get("bridges") or []:
-                    if isinstance(b, dict) and b.get("id"):
-                        try:
-                            key = ensure_decrypted(b.get("key") or "") or ""
-                        except Exception:
-                            key = ""
-                        self._bridges.append({**b, "key": key})
-            except Exception:
-                logger.debug("Smart light settings load failed", exc_info=True)
-                return
-            self._loaded = True
-            self._use_bridges()
+    def _apply_stored(self, data: Any) -> None:
+        from .encryption_utils import ensure_decrypted
+
+        data = data if isinstance(data, dict) else {}
+        self._lights = [x for x in data.get("lights") or [] if isinstance(x, dict) and x.get("id") and x.get("kind") in KIND_LABELS]
+        self._bridges = []
+        for b in data.get("bridges") or []:
+            if isinstance(b, dict) and b.get("id"):
+                try:
+                    key = ensure_decrypted(b.get("key") or "") or ""
+                except Exception:
+                    key = ""
+                self._bridges.append({**b, "key": key})
+        self._use_bridges()
+
+    def _need_saved_lights(self) -> None:
+        """Nothing can be added while the saved lights couldn't be read: it would replace them."""
+        self.load()
+        if self.stored_unread:
+            raise LightError("Your saved lights couldn't be read. Mycelian keeps trying, so try again in a minute")
 
     def _use_bridges(self) -> None:
         hue = self.drivers.get(HUE)
@@ -116,6 +118,8 @@ class SmartLights:
 
     def _save(self, lights: List[Dict[str, Any]], bridges: List[Dict[str, Any]]) -> bool:
         """Call with the lock held."""
+        if not self._may_save():
+            return False
         try:
             from . import database_manager
             from .encryption_utils import ensure_encrypted
@@ -144,7 +148,7 @@ class SmartLights:
 
     def add(self, found: Sequence[Dict[str, Any]], bridge: Optional[Dict[str, Any]] = None) -> int:
         """Add lights; ones already there keep their name and get the new address. Returns how many are new."""
-        self.load()
+        self._need_saved_lights()
         with self._lock:
             by_id = {x["id"]: x for x in copy.deepcopy(self._lights)}
             new = 0
@@ -189,6 +193,7 @@ class SmartLights:
         host = drivers.clean_host(host)
         if not host:
             raise LightError("Type the bridge's address, for example 192.168.1.20")
+        self._need_saved_lights()
         bridge = drivers.HueBridge({"host": host, "fingerprint": drivers.certificate_fingerprint(host)})
         saved = bridge.pair()
         return self.add(bridge.lights(), saved), saved["name"]

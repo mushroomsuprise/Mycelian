@@ -25,6 +25,8 @@ DESK = {"id": "wled:1", "name": "Desk", "kind": "wled", "host": "h"}
 
 
 class Service:
+    stored_unread = False
+
     def __init__(self):
         self.saved, self.problems, self.ran, self.presses, self.asked = [], {}, [], 0, 0
 

@@ -191,6 +191,8 @@ def switch(ref: Any, *, auto: bool = False, with_preset: bool = True) -> Tuple[b
     *auto*: switched by the category, so the title preset leaves the category alone.
     """
     global _expected_category
+    from . import alert_rules
+
     with _lock:
         profile = _find(ref)
         if profile is None:
@@ -198,7 +200,10 @@ def switch(ref: Any, *, auto: bool = False, with_preset: bool = True) -> Tuple[b
         active = _read_active()
         if active is None:
             return False, "The database can't be read right now"
-        changes, base = _plan(profile, active, states())
+        now = states()
+        if alert_rules.rules_unread():
+            return False, "The alert settings can't be read right now"
+        changes, base = _plan(profile, active, now)
         try:
             # Everything still to be put back is on record before anything changes.
             if not _write_active(profile["id"], {**active["base"], **base}, auto):

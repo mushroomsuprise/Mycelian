@@ -14,15 +14,16 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import requests
 
 from . import api_usage
-from .coerce import truncated_int_or as _int
+from .coerce import dataclass_from, truncated_int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -71,54 +72,64 @@ class RetroSettings:
         return bool(self.enabled and self.username.strip() and self.api_key.strip())
 
 
-_settings: Optional[RetroSettings] = None
-_settings_lock = HubSafeRLock()
+class _StoredSettings(StoredState):
+    stored_name = "RetroAchievements"
+    stored_paths = (DB_PATH,)
+
+    def __init__(self) -> None:
+        self._lock = HubSafeRLock()
+        self.settings = RetroSettings()
+
+    def load(self) -> RetroSettings:
+        self._read_stored()
+        return self.settings
+
+    def _apply_stored(self, data: Any) -> None:
+        from .encryption_utils import ensure_decrypted
+
+        settings = dataclass_from(RetroSettings, data)
+        if settings.api_key:
+            try:
+                settings.api_key = ensure_decrypted(settings.api_key) or ""
+            except Exception:
+                settings.api_key = ""
+        self.settings = settings
+
+    def save(self, settings: RetroSettings) -> bool:
+        if not self._may_save():
+            return False
+        settings.username, settings.api_key = settings.username.strip(), settings.api_key.strip()
+        data = asdict(settings)
+        try:
+            from . import database_manager
+            from .encryption_utils import ensure_encrypted
+
+            if data["api_key"]:
+                data["api_key"] = ensure_encrypted(data["api_key"])
+            ok = bool(database_manager.set_data(DB_PATH, data))
+        except Exception:
+            logger.warning("Couldn't save the RetroAchievements settings", exc_info=True)
+            ok = False
+        if ok:
+            with self._lock:
+                self.settings, self._loaded = settings, True
+        return ok
+
+
+_stored = _StoredSettings()
 
 
 def load_settings() -> RetroSettings:
-    global _settings
-    with _settings_lock:
-        if _settings is not None:
-            return _settings
-        settings = RetroSettings()
-        try:
-            from . import database_manager
-            from .encryption_utils import ensure_decrypted
-
-            data, found = database_manager.get_data_checked(DB_PATH)
-            if found and isinstance(data, dict):
-                known = {f.name for f in fields(RetroSettings)}
-                settings = RetroSettings(**{k: v for k, v in data.items() if k in known})
-                if settings.api_key:
-                    try:
-                        settings.api_key = ensure_decrypted(settings.api_key) or ""
-                    except Exception:
-                        settings.api_key = ""
-        except Exception:
-            logger.debug("RetroAchievements settings load failed", exc_info=True)
-            return settings  # not remembered: the database may not be open yet
-        _settings = settings
-        return settings
+    return _stored.load()
 
 
 def save_settings(settings: RetroSettings) -> bool:
-    global _settings
-    settings.username, settings.api_key = settings.username.strip(), settings.api_key.strip()
-    data = asdict(settings)
-    try:
-        from . import database_manager
-        from .encryption_utils import ensure_encrypted
+    return _stored.save(settings)
 
-        if data["api_key"]:
-            data["api_key"] = ensure_encrypted(data["api_key"])
-        ok = bool(database_manager.set_data(DB_PATH, data))
-    except Exception:
-        logger.warning("Couldn't save the RetroAchievements settings", exc_info=True)
-        ok = False
-    if ok:
-        with _settings_lock:
-            _settings = settings
-    return ok
+
+def settings_unread() -> bool:
+    """True while the saved settings couldn't be read."""
+    return _stored.stored_unread
 
 
 def media_url(path: Any) -> str:

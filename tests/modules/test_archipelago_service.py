@@ -39,7 +39,7 @@ def svc(monkeypatch, cache):
     monkeypatch.setattr("modules.reconnect.random.uniform", lambda a, b: 0.0)
     store = {}
     monkeypatch.setattr(database_manager, "set_data", lambda path, data: store.update({path: data}) or True)
-    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), path in store))
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     s = ap.ArchipelagoService(clock=Clock())
     s.store, s.emitted = store, []
     monkeypatch.setattr(s, "_emit", lambda event, payload: s.emitted.append((event, payload)))

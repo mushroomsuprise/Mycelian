@@ -12,6 +12,12 @@ from typing import Callable
 from ..notification_engine import notify
 
 
+def tell_not_saved() -> None:
+    notify("Your saved settings couldn't be read, so nothing was changed. Mycelian keeps trying.", type="error",
+           source="database", title="Settings not saved", hint="Try again in a minute.",
+           dedupe_key="stored_state:unread")
+
+
 class UnreadGuard:
     _shown_unread = False
 
@@ -25,9 +31,7 @@ class UnreadGuard:
         *reload* fills the page again, for when the real settings arrived since it was shown.
         """
         if unread:
-            notify("Your saved settings couldn't be read, so nothing was changed. Mycelian keeps trying.", type="error",
-                   source="database", title="Settings not saved", hint="Try again in a minute.",
-                   dedupe_key="stored_state:unread")
+            tell_not_saved()
             return True
         if self._shown_unread:
             reload()

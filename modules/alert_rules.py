@@ -22,7 +22,8 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .hub_safe_lock import HubSafeLock
+from .hub_safe_lock import HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
@@ -93,10 +94,6 @@ class AlertRules:
         return self.types.get(alert_type) or TypeRules()
 
 
-_lock = HubSafeLock()
-_cache: Optional[AlertRules] = None
-
-
 def _from_dict(data: Any) -> AlertRules:
     rules = AlertRules()
     if not isinstance(data, dict):
@@ -120,46 +117,59 @@ def _from_dict(data: Any) -> AlertRules:
     return rules
 
 
-def get_rules() -> AlertRules:
-    """The saved rules (cached; defaults when nothing is saved or the read fails)."""
-    global _cache
-    with _lock:
-        if _cache is not None:
-            return _cache
-    try:
-        from . import database_manager
+class _StoredRules(StoredState):
+    stored_name = "Alert rules"
+    stored_paths = (_DB_PATH,)
 
-        data, ok = database_manager.get_data_checked(_DB_PATH)
-    except Exception:
-        logger.debug("alert rules read failed", exc_info=True)
-        return AlertRules()
-    rules = _from_dict(data if ok else None)
-    if ok:
-        with _lock:
-            _cache = rules
-    return rules
+    def __init__(self) -> None:
+        self._lock = HubSafeRLock()
+        self.rules = AlertRules()
+
+    def load(self) -> AlertRules:
+        self._read_stored()
+        return self.rules
+
+    def _apply_stored(self, data: Any) -> None:
+        self.rules = _from_dict(data)
+
+    def save(self, rules: AlertRules) -> bool:
+        if not self._may_save():
+            return False
+        payload = {"types": {k: asdict(v) for k, v in rules.types.items()}, "tts": asdict(rules.tts)}
+        try:
+            from . import database_manager
+
+            if not database_manager.set_data(_DB_PATH, payload):
+                return False
+        except Exception:
+            logger.error("Could not save alert rules", exc_info=True)
+            return False
+        with self._lock:
+            self.rules, self._loaded = rules, True
+        return True
+
+
+_stored = _StoredRules()
+
+
+def get_rules() -> AlertRules:
+    """The saved rules (defaults when nothing is saved, or until they could be read)."""
+    return _stored.load()
 
 
 def save_rules(rules: AlertRules) -> bool:
-    global _cache
-    payload = {"types": {k: asdict(v) for k, v in rules.types.items()}, "tts": asdict(rules.tts)}
-    try:
-        from . import database_manager
+    return _stored.save(rules)
 
-        if not database_manager.set_data(_DB_PATH, payload):
-            return False
-    except Exception:
-        logger.error("Could not save alert rules", exc_info=True)
-        return False
-    with _lock:
-        _cache = rules
-    return True
+
+def rules_unread() -> bool:
+    """True while the saved rules couldn't be read."""
+    return _stored.stored_unread
 
 
 def clear_cache() -> None:
-    global _cache
-    with _lock:
-        _cache = None
+    """Read the rules again on the next use."""
+    global _stored
+    _stored = _StoredRules()
 
 
 # ----- filters and priority ------------------------------------------------------
