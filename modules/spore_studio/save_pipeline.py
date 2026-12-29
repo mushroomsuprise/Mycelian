@@ -416,6 +416,10 @@ def create_template(
         SporeStudioError: when validation fails or the template already exists.
     """
     template_name = _validate_name(name)
+    from .containers import APP_PAGES
+
+    if template_name.lower() in APP_PAGES:
+        raise SporeStudioError(f"'{template_name}' is a page of Mycelian. Pick another name.")
     if alert_system not in ("queue", "instant"):
         raise SporeStudioError(
             f"alert_system must be 'queue' or 'instant', got '{alert_system}'."

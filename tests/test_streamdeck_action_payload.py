@@ -116,9 +116,6 @@ class TestStreamdeckHttpDispatchEmits(unittest.TestCase):
         w._resolve_streamdeck_options_action = (
             WebEngine._resolve_streamdeck_options_action.__get__(w, WebEngine)
         )
-        w._execute_streamdeck_action = WebEngine._execute_streamdeck_action.__get__(
-            w, WebEngine
-        )
 
         compat_key, resolved = WebEngine._streamdeck_http_dispatch_emits(
             w, "T1", "go", "go", {}
@@ -171,9 +168,6 @@ class TestStreamdeckHttpDispatchEmits(unittest.TestCase):
         }
         w._resolve_streamdeck_options_action = (
             WebEngine._resolve_streamdeck_options_action.__get__(w, WebEngine)
-        )
-        w._execute_streamdeck_action = WebEngine._execute_streamdeck_action.__get__(
-            w, WebEngine
         )
 
         compat_key, resolved = WebEngine._streamdeck_http_dispatch_emits(

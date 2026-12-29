@@ -38,6 +38,10 @@ _RESERVED_ROUTES = frozenset(
     }
 )
 
+# Mycelian's own pages. A scene or overlay with this address would never show; only new ones are
+# refused, so an old one can still be renamed or deleted.
+APP_PAGES = frozenset({"remote"})
+
 _ROUTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
@@ -77,7 +81,7 @@ def suggest_route(name: str) -> str:
     text = re.sub(r"\s+", "_", text)
     text = re.sub(r"[^a-z0-9_-]", "", text)
     text = text.strip("_-")
-    if not text or text in _RESERVED_ROUTES:
+    if not text or text in _RESERVED_ROUTES or text in APP_PAGES:
         text = "scene"
     return text[:48]
 
@@ -395,6 +399,8 @@ def list_containers() -> List[Dict[str, Any]]:
 
 
 def _assert_route_free(route: str) -> None:
+    if route.lower() in APP_PAGES:
+        raise ContainerError(f"'{route}' is a page of Mycelian. Pick another web address.")
     if template_html_exists(route):
         raise ContainerError(f"'{route}' is already a template. Pick another web address.")
     if container_route_exists(route):
@@ -413,6 +419,8 @@ def save_container(
             prev = validate_route_syntax(prev)
         except ContainerError as exc:
             raise ContainerError(f"Previous web address: {exc}") from exc
+    if route.lower() in APP_PAGES and prev != route:
+        raise ContainerError(f"'{route}' is a page of Mycelian. Pick another web address.")
     if template_html_exists(route):
         raise ContainerError(f"'{route}' is already a template. Pick another web address.")
     if container_route_exists(route) and prev != route:

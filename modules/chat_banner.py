@@ -237,7 +237,7 @@ def emit_chat_banner(
     source: str = "",
     style: Optional[Dict[str, Any]] = None,
     fragments: Any = None,
-    action: str = "show",
+    action: Optional[str] = None,
     payload: Optional[Dict[str, Any]] = None,
 ) -> bool:
     """Broadcast ``chat_display_banner``. Empty shows are dropped."""
@@ -256,6 +256,7 @@ def emit_chat_banner(
         raw["fragments"] = fragments
     if action:
         raw["action"] = action
+    raw.setdefault("action", "show")
 
     if raw.get("duration") in (None, ""):
         default_duration = chat_banner_default_duration()

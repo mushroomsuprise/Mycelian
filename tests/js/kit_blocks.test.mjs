@@ -296,6 +296,17 @@ test("avatars: deleting a message takes its bubble away, also after a command", 
     assert.doesNotMatch(b.el.textContent, /bad words/);
 });
 
+test("avatars: a ban on one platform leaves the other platform's viewer alone", () => {
+    const b = block("chat_avatars"), ban = (platform, user_name) =>
+        b.on("message_moderation", { platform, actions: { ban: { user_id: "7", user_name } } });
+    b.on("new-message", { username: "Ann", message: "hi", id: "m1", userid: "7", platform: "twitch" });
+    b.on("new-message", { username: "Bob", message: "hi", id: "m2", userid: "7", platform: "kick" });
+    ban("kick", "Bob");
+    assert.equal(b.made.garden.list.map((a) => a.id + a.platform).join(), "7twitch");
+    ban("twitch", "Ann");
+    assert.equal(b.made.garden.list.length, 0);
+});
+
 test("clip player: a wrong link goes back to the usual clips", () => {
     const b = block("clip_player"), list = () => asked(b, "clip_list_request");
     const c = { id: "C1", title: "One", duration: 5, embed_url: "https://c/e?clip=1", own: false };

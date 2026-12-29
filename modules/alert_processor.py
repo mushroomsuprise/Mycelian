@@ -694,6 +694,19 @@ def _note_queue_ok() -> None:
         state["escalated"] = False
 
 
+def _wait_for_overlay_server() -> bool:
+    """Hold queued alerts while the overlay server is down or just restarted; nothing would show them."""
+    engine = _overlay_engine()
+    ready = getattr(engine, "ready_for_alerts", None)
+    if ready is None or ready():
+        return False
+    with _ALERT_QUEUE_LOCK:
+        if not ALERT_QUEUE:
+            return False
+    time.sleep(0.25)
+    return True
+
+
 def alert_queue():
     global alert_queue_active
     logger.debug("Starting alert queue processor")
@@ -738,9 +751,13 @@ def alert_queue():
             if web_engine.ALERT_PLAYING:
                 wait_for_alert_queue(playing=True, paused=False)
                 continue
+            if _wait_for_overlay_server():
+                continue
 
             queued = snapshot_alert_queue()
             for alert in queued:
+                if web_engine.ALERTS_PAUSED:
+                    break  # paused while the last one played
                 if alert.stackable:
                     logger.debug(f"Processing stackable alert: {alert.alert_type}")
                     if not remove_queued_alert(alert):
@@ -748,6 +765,8 @@ def alert_queue():
                     process_alert(alert)
                     processed_stackable = True
 
+            if web_engine.ALERTS_PAUSED:
+                continue
             with _ALERT_QUEUE_LOCK:
                 alert = _pop_next_locked()
             if alert is not None:

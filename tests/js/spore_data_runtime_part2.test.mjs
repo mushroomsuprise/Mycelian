@@ -1527,11 +1527,12 @@ test("combo train adds per event, levels up and runs out", () => {
 
 /* ------------------------------------------------------------------ leaderboard and credits */
 
-function answerGetData(s, data) {
+function answerGetData(s, data, error) {
     const req = s.socket.emitted.filter((e) => e[0] === "get_data").at(-1);
     assert.ok(req, "get_data requested");
-    s.socket._recv("get_data", { request_id: req[1].request_id, data });
-    return req[1].path;
+    const { path, request_id } = req[1];
+    s.socket._recv("get_data", error ? { path, request_id, error } : { request_id, data });
+    return path;
 }
 
 test("leaderboard asks for its metric and paints rows", () => {
@@ -1599,6 +1600,18 @@ test("subathon hydrates, adds time from rules, saves and follows Start/Stop/Rese
     assert.equal(s.text(), "0:11:58");
     s.socket._recv("tpl_e_reset");
     assert.equal(s.text(), "0:10:00");
+});
+
+test("subathon time added before the saved clock could be read is added to that clock", () => {
+    const s = subathonSetup();
+    s.win.sporeInitWidgets();
+    answerGetData(s, null, "The saved data couldn't be read.");
+    s.win.sporeSubathonAdd("e", 60);
+    assert.deepEqual(s.saved(), [], "the starting time isn't saved over the real one");
+    s.clock.tick(6000);  // it asks again
+    answerGetData(s, { updated_at: 1, running: false, remaining_s: 3600 });
+    assert.equal(s.text(), "1:01:00");
+    assert.equal(s.saved().at(-1).data.remaining_s, 3660);
 });
 
 test("subathon resumes a running timer from the database and ends with a cap", () => {

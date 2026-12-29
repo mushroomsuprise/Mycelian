@@ -184,6 +184,17 @@ def test_notification_without_metadata_is_never_deduped(api, capture):
     assert len(capture.calls["next_alert"]) == 2
 
 
+def test_a_failing_step_still_starts_connectors(api, capture, monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("storage broke")
+
+    monkeypatch.setattr(tw, "_queue_twitch_alert", broken)
+    with pytest.raises(RuntimeError, match="storage broke"):
+        asyncio.run(api.on_follow(SCENARIOS["follow"][1]()))
+    (connector,) = capture.raw["connector"]
+    assert connector["event_type"] == "twitch_follow"
+
+
 def test_moderated_chat_reaches_connectors_marked_blocked(api, capture, monkeypatch):
     monkeypatch.setattr(chat_moderation, "get_moderation",
                         lambda: SimpleNamespace(check=lambda m: "spam", handle=lambda m: "spam"))

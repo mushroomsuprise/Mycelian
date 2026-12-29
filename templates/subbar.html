@@ -388,7 +388,7 @@
             var subAmount = 0;
             var alertText = '';
             var alertType = alert.alerttype || alert.alert_type || alert.type;
-            var quantity = alert.quantity || alert.amount || 1;
+            var quantity = Number(alert.gift_qty || alert.quantity || alert.amount) || 1;
             
             // Calculate sub amount based on alert type
             if (alertType === 'sub') {
@@ -399,7 +399,8 @@
                 alertText = '+' + quantity + ' Gift Sub' + (quantity > 1 ? 's' : '');
             } else if (alertType === 'resub') {
                 subAmount = 1 * settings.resubMultiplier;
-                alertText = '+1 Resub (' + (alert.months || 1) + ' months)';
+                var months = Number(alert.cumulative_months || alert.resub_month || alert.months) || 1;
+                alertText = '+1 Resub (' + months + (months === 1 ? ' month)' : ' months)');
             }
             
             if (subAmount <= 0) {

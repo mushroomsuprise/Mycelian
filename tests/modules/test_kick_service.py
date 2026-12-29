@@ -136,7 +136,7 @@ def test_events_become_alerts_and_connectors(svc):
     svc.handle("follow", {"username": "f"})
     svc.handle("kicks", {"username": "k", "amount": 50, "gift_name": "Hype"})
     got = [(a["obj"].alert_type, a["obj"].username) for a in alerts(svc)]
-    assert got == [("sub", "a"), ("resub", "b"), ("giftsub", "g"), ("raid", "h"), ("follow", "f"), ("bits", "k")]
+    assert got == [("sub", "a"), ("resub", "b"), ("giftsub", "g"), ("raid", "h"), ("follow", "f"), ("bit", "k")]
     gift = alerts(svc)[2]
     assert gift["obj"].amount == 3 and "gifted 3 subs on Kick" in gift["feed"]["message"]
     triggers = [c["event_type"] for c in connectors(svc)]

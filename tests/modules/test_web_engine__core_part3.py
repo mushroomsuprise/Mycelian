@@ -765,7 +765,10 @@ def test_get_health_stopped_restarting_crashed(engine, health, clock):
     _alive(engine)
     engine.is_running = True
     engine._restart_attempts = engine._MAX_RESTART_ATTEMPTS
+    assert engine.get_health()["state"] == we.WEBENGINE_STATE_RUNNING  # the last attempt worked
+    engine._last_gevent_heartbeat = clock.t - 3600
     assert engine.get_health()["state"] == we.WEBENGINE_STATE_CRASHED  # gave up
+    engine._last_gevent_heartbeat = clock.t
     engine._restart_attempts = 0
     engine._restart_giveup_notified = False
     engine.is_running = False

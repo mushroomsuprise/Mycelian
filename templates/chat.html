@@ -2876,6 +2876,7 @@
             messageElement.id = 'msg-' + messageData.id;
             // Store user ID for moderation purposes
             messageElement.setAttribute('data-user-id', messageData.userid || messageData.user_id || '');
+            messageElement.setAttribute('data-platform', messageData.platform || '');
 
             // Check if this is an ACTION message and process it
             var isActionMessage = false;
@@ -4523,7 +4524,7 @@
                     if (moderationData.actions.timeout) {
                         var timeoutAction = moderationData.actions.timeout;
                         // Remove recent messages from timed out user
-                        removeMessagesByUser(timeoutAction.user_id);
+                        removeMessagesByUser(timeoutAction.user_id, moderationData.platform);
                         chatLog('Removed messages from timed out user:', timeoutAction.user_name, timeoutAction.user_id);
                     }
 
@@ -4531,7 +4532,7 @@
                     if (moderationData.actions.ban) {
                         var banAction = moderationData.actions.ban;
                         // Remove all messages from banned user
-                        removeMessagesByUser(banAction.user_id);
+                        removeMessagesByUser(banAction.user_id, moderationData.platform);
                         chatLog('Removed messages from banned user:', banAction.user_name, banAction.user_id);
                     }
 
@@ -4574,13 +4575,16 @@
             }
         }
 
-        // Remove messages by user ID
-        function removeMessagesByUser(userId) {
+        // Remove messages by user ID. Another platform can have a viewer with the same ID.
+        function removeMessagesByUser(userId, platform) {
+            if (!userId) return;
             var chatContainer = document.getElementById('chat');
             var messages = chatContainer.querySelectorAll('.chat-message[data-user-id="' + userId + '"]');
             var removedCount = 0;
 
             messages.forEach(function (message) {
+                var from = message.getAttribute('data-platform');
+                if (platform && from && from !== platform) return;
                 message.remove();
                 removedCount++;
                 chatLog('Removed message from user:', userId, 'Message ID:', message.id);

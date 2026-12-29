@@ -210,7 +210,7 @@ def test_initialize_registry_reset_error_and_epoch_change_after_start(init_env, 
 @pytest.mark.parametrize(
     "topic",
     ["listen_channel_chat_message", "listen_channel_chat_notification", "listen_channel_moderate",
-     "listen_channel_update", "listen_channel_follow_v2", "listen_channel_subscription_message",
+     "listen_channel_update_v2", "listen_channel_follow_v2", "listen_channel_subscription_message",
      "listen_channel_subscribe", "listen_channel_cheer"],
 )
 def test_initialize_required_subscription_failure(init_env, monkeypatch, topic):

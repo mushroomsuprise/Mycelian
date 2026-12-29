@@ -466,8 +466,7 @@ def test_template_configs_for_streamdeck_error(engine, sio):
 
 @pytest.fixture
 def sd(engine, monkeypatch):
-    calls = SimpleNamespace(execute=[], dynamic=[], connector=[], skips=[])
-    monkeypatch.setattr(engine, "_execute_streamdeck_action", lambda *a: calls.execute.append(a))
+    calls = SimpleNamespace(dynamic=[], connector=[], skips=[])
     monkeypatch.setattr(engine, "_execute_dynamic_control_action", lambda *a: calls.dynamic.append(a))
     monkeypatch.setattr(engine, "_execute_connector_action", lambda *a: calls.connector.append(a))
     monkeypatch.setattr(web_engine, "skip_current_alert",
@@ -522,26 +521,40 @@ def test_sd_action_template_missing(engine, sio, sd):
 def test_sd_action_streamdeck_options(engine, sio, sd):
     sio.emit("streamdeck_template_action", {"templateName": "tpl", "actionName": "Go", "actionData": '{"m": 2}',
                                             "eventName": "stale", "requestId": "x"})
+    flush(engine)
+    events = dict(_sd_events(sio))
+    assert events["tpl_fire"] == {"n": 1, "m": 2}
+    assert events["streamdeck_template_action"] == {"templateName": "tpl", "actionName": "go", "eventName": "tpl_fire",
+                                                    "actionData": {"n": 1, "m": 2}}
+    assert events["tpl_go"] == {"n": 1, "m": 2, "also_sent_as": "tpl_fire"}
+    assert events["streamdeck_action_response"]["actionName"] == "go"
+    assert events["response"]["requestId"] == "x"
+
+
+def test_sd_action_from_spore_studio_is_sent_once_with_its_data(engine, sio, sd):
+    sio.emit("streamdeck_template_action", {"templateName": "tpl", "actionName": "same", "data": {"value": 7}})
+    flush(engine)
     events = _sd_events(sio)
-    assert events[0] == ("streamdeck_template_action", {"templateName": "tpl", "actionName": "go",
-                                                        "eventName": "tpl_fire", "actionData": {"n": 1, "m": 2}})
-    assert events[1] == ("tpl_go", {"n": 1, "m": 2})
-    assert events[2] == ("tpl_tpl_fire", {"n": 1, "m": 2})
-    assert events[3][0] == "streamdeck_action_response" and events[3][1]["actionName"] == "go"
-    assert events[4][0] == "response" and events[4][1]["requestId"] == "x"
-    assert sd.execute == [("tpl", "go", {"name": "Go", "event": "tpl_fire", "default_data": {"n": 1}}, {"m": 2})]
+    assert [data for name, data in events if name == "tpl_same"] == [{"value": 7}]
+
+
+def test_sd_action_works_from_another_computer(engine, sio, sd, monkeypatch):
+    monkeypatch.setattr(web_engine, "_reject_non_localhost_socket", lambda: True)
+    sio.emit("streamdeck_template_action", {"templateName": "tpl", "actionName": "go"})
+    flush(engine)
+    assert "streamdeck_template_action" in dict(_sd_events(sio))
 
 
 def test_sd_action_non_string_event_and_default_event(engine, sio, sd):
     sio.emit("streamdeck_template_action", {"templateName": "tpl", "actionName": "num"})
-    events = _sd_events(sio)
-    assert events[0][1]["eventName"] == "7"
-    assert ("tpl_7", {}) in events
+    flush(engine)
+    events = dict(_sd_events(sio))
+    assert events["streamdeck_template_action"]["eventName"] == "7" and events["7"] == {}
     sio.emit("streamdeck_template_action", {"templateName": "tpl", "actionName": "same"})
+    flush(engine)
     events = _sd_events(sio)
-    assert events[0][1]["eventName"] == "tpl_same"
-    assert [e[0] for e in events] == ["streamdeck_template_action", "tpl_same", "tpl_tpl_same",
-                                      "streamdeck_action_response"]
+    assert dict(events)["streamdeck_template_action"]["eventName"] == "tpl_same"
+    assert sorted(e[0] for e in events) == ["streamdeck_action_response", "streamdeck_template_action", "tpl_same"]
 
 
 def test_sd_action_dynamic_control_and_connector(engine, sio, sd):
@@ -612,7 +625,7 @@ def test_emit_streamdeck_template_events(engine, safe):
     assert safe == [("tpl_fire", {"n": 1}),
                     ("streamdeck_template_action", {"templateName": "tpl", "actionName": "go",
                                                     "eventName": "tpl_fire", "actionData": {"n": 1}}),
-                    ("tpl_go", {"n": 1})]
+                    ("tpl_go", {"n": 1, "also_sent_as": "tpl_fire"})]
     safe.clear()
     engine._emit_streamdeck_template_events("tpl", "go", "tpl_go", {})
     assert [e for e, _ in safe] == ["tpl_go", "streamdeck_template_action"]
@@ -637,20 +650,6 @@ def test_streamdeck_http_dispatch_emits(engine, safe, monkeypatch):
 def test_resolve_streamdeck_options_action_delegates(engine):
     spec = {"name": "Go"}
     assert engine._resolve_streamdeck_options_action({"k": spec}, "Go") == (spec, "k")
-
-
-def test_execute_streamdeck_action(engine, safe, monkeypatch):
-    skips = []
-    monkeypatch.setattr(web_engine, "skip_current_alert", lambda aid, source="": skips.append(source))
-    engine._execute_streamdeck_action("tpl", "go", {"event": "ev", "default_data": {"a": 1}}, {"b": 2})
-    engine._execute_streamdeck_action("tpl", "plain", {}, None)
-    assert safe == [("ev", {"a": 1, "b": 2}), ("tpl_plain", {})]
-    engine._execute_streamdeck_action("alerts", "skip_alert", {}, None)
-    assert skips == ["streamdeck"] and len(safe) == 2
-    engine._execute_streamdeck_action("tpl", "bad", "not a dict", None)  # logged
-    monkeypatch.setattr(web_engine.logger, "isEnabledFor", lambda level: True)
-    engine._execute_streamdeck_action("tpl", "dbg", {}, None)
-    assert safe[-1] == ("tpl_dbg", {})
 
 
 def test_execute_dynamic_control_action(engine, safe, monkeypatch):
@@ -794,6 +793,7 @@ def test_get_registered_dynamic_handlers_without_attr(engine):
 ])
 def test_dynamic_handler_dispatch(engine, monkeypatch, element_type, method):
     seen, persisted = [], []
+    monkeypatch.setattr(web_engine, "_reject_non_localhost_socket", lambda: False)
     monkeypatch.setattr(engine, "persist_template_control_change", lambda *a: persisted.append(a))
     monkeypatch.setattr(engine, method, lambda *a: seen.append(a))
     handler = engine._create_dynamic_handler("tpl", "act", element_type, {"cfg": 1})
@@ -804,6 +804,7 @@ def test_dynamic_handler_dispatch(engine, monkeypatch, element_type, method):
 
 
 def test_dynamic_handler_generic_and_errors(engine, emits, monkeypatch):
+    monkeypatch.setattr(web_engine, "_reject_non_localhost_socket", lambda: False)
     monkeypatch.setattr(engine, "persist_template_control_change", lambda *a: None)
     monkeypatch.setattr(web_engine.logger, "isEnabledFor", lambda level: True)
     assert engine._create_dynamic_handler("tpl", "go", "banner_control", {})() is True

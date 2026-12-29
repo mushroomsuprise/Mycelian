@@ -231,14 +231,6 @@ class SkipEntryPointTests(_PipelineCase):
         )
         eng._emit_streamdeck_template_events.assert_not_called()
 
-    def test_streamdeck_options_event(self) -> None:
-        eng = object.__new__(WebEngine)
-        self._double_press(
-            lambda: eng._execute_streamdeck_action(
-                "alerts", "skip", {"event": "alerts_skip_alert"}, {}
-            )
-        )
-
     def test_connector_template_control(self) -> None:
         from modules.connector_actions import TemplateControlAction
 

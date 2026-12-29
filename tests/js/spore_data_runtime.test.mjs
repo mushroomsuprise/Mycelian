@@ -254,14 +254,96 @@ test("sporeDbGet: a missing doc is null and a plain doc loses the reply keys (no
     assert.deepEqual(plain(got), [null, { count: 4 }, { count: 5 }, { count: 6 }]);
 });
 
-test("counter persist writes back only the counter keys", () => {
+test("a counter saves its own key and leaves the rest of the document alone", () => {
     const s = setup({ html: '<div id="c"></div>' });
     s.win.__sporeCounterMeta.c = { elementId: "c", persist: true, database_path: "t/counters", database_key: "c", initial_value: 0 };
     s.win.__sporeCounters.c = 7;
     s.I.sporeCounterPersist("c");
-    const req = s.socket.emitted.at(-1);
-    s.socket._recv("get_data", { request_id: req[1].request_id, path: "t/counters", other: 2 });
-    assert.deepEqual(plain(s.socket.emitted.at(-1)), ["set_data", { path: "t/counters", data: { other: 2, c: 7 } }]);
+    assert.deepEqual(plain(s.socket.emitted.at(-1).slice(0, 2)), ["update_data", { path: "t/counters", data: { c: 7 } }]);
+});
+
+/* Counters a and b of one template, saved in one document. */
+function twoCounters() {
+    const s = setup({ html: '<div id="a"></div><div id="b"></div>' });
+    for (const id of ["a", "b"]) {
+        s.win.__sporeCounterMeta[id] = { elementId: id, format: "{value}", persist: true, database_path: "t/counters", initial_value: 0 };
+    }
+    s.sent = (ev) => s.socket.emitted.filter((e) => e[0] === ev);
+    s.answer = (extra) => s.socket._recv("get_data", Object.assign({ request_id: s.sent("get_data").at(-1)[1].request_id, path: "t/counters" }, extra));
+    s.add = (id, value) => s.I.sporeCounterAdjust(id, "increment", { kind: "fixed", value });
+    return s;
+}
+
+test("two counters that change together are both saved, one save at a time", () => {
+    const s = twoCounters();
+    s.I.sporeCounterHydrate("a"); s.answer({ a: 10, b: 100 });
+    s.I.sporeCounterHydrate("b"); s.answer({ a: 10, b: 100 });
+    s.add("a", 1); s.add("b", 1); s.add("a", 1);
+    assert.deepEqual(plain(s.sent("update_data").map((e) => e[1].data)), [{ a: 11 }], "the others wait for the answer");
+    s.sent("update_data")[0][2](true);
+    assert.deepEqual(plain(s.sent("update_data").at(-1)[1].data), { a: 12, b: 101 });
+    s.sent("update_data").at(-1)[2](true);
+    assert.equal(s.sent("update_data").length, 2);
+    assert.equal(s.sent("set_data").length, 0);
+});
+
+test("a value that couldn't be saved goes along with the next change", () => {
+    const s = twoCounters();
+    s.I.sporeCounterHydrate("a"); s.answer({ data: null });
+    s.I.sporeCounterHydrate("b"); s.answer({ data: null });
+    s.add("a", 1);
+    s.sent("update_data")[0][2](false);
+    assert.equal(s.sent("update_data").length, 1, "no endless retries");
+    s.add("b", 1);
+    assert.deepEqual(plain(s.sent("update_data").at(-1)[1].data), { b: 1, a: 1 });
+    s.clock.tick(8000); /* no answer at all */
+    s.add("a", 1);
+    assert.deepEqual(plain(s.sent("update_data").at(-1)[1].data), { a: 2, b: 1 });
+});
+
+test("a failed read never replaces the saved count", () => {
+    const s = twoCounters();
+    let started = 0;
+    s.I.sporeCounterHydrate("a", () => started++);
+    s.answer({ error: "The data couldn't be read." });
+    assert.equal(started, 1, "the overlay starts anyway");
+    s.add("a", 3);
+    assert.equal(s.win.__sporeCounters.a, 3);
+    assert.equal(s.sent("update_data").length + s.sent("set_data").length, 0);
+    s.clock.tick(5000);
+    s.answer({ error: "still" });
+    s.clock.tick(5000);
+    s.answer({ a: 57 });
+    assert.equal(s.win.__sporeCounters.a, 60);
+    assert.deepEqual(plain(s.sent("update_data").map((e) => e[1].data)), [{ a: 60 }]);
+});
+
+test("a counter that was reset while its value couldn't be read stays reset", () => {
+    const s = twoCounters();
+    s.I.sporeCounterHydrate("a");
+    s.I.sporeCounterAdjust("a", "reset");
+    s.answer({ a: 57 });
+    assert.equal(s.win.__sporeCounters.a, 0);
+    assert.deepEqual(plain(s.sent("update_data").map((e) => e[1].data)), [{ a: 0 }]);
+});
+
+test("sporeDbLoad tries again and holds back saves until a read works", () => {
+    const s = twoCounters();
+    const got = [];
+    s.I.sporeDbLoad("t/counters", (d) => got.push(d));
+    s.answer({ error: "x" });
+    s.I.sporeDbSet("t/counters", { empty: true });
+    assert.equal(s.sent("set_data").length, 0);
+    s.clock.tick(5000);
+    s.answer({ saved: 1 });
+    s.I.sporeDbSet("t/counters", { saved: 2 });
+    assert.deepEqual(plain(got), [{ saved: 1 }]);
+    assert.equal(s.sent("set_data").length, 1);
+    s.I.sporeDbLoad("other", (d) => got.push(d), 1);
+    s.answer({ error: "x" });
+    s.I.sporeDbSet("other", {});
+    assert.equal(got.at(-1), null, "gives up after its tries and goes on without saving");
+    assert.equal(s.sent("set_data").length, 1);
 });
 
 test("sporeDbSet emits set_data", () => {
@@ -610,17 +692,11 @@ test("progressive counters emit goal_reached for each goal crossed and stay abov
     nominal.I.sporeEmitProgressiveGoals({ progressive: false }, "c", 0, 50);
 });
 
-test("persisted counters read-modify-write their database document", () => {
+test("persisted counters save under their key, and only when they have a path", () => {
     const s = counterSetup({ persist: true, database_path: "counters/x", database_key: "deaths" });
     s.win.__sporeCounters.c = 4;
     s.I.sporeCounterPersist("c");
-    const req = s.socket.emitted.at(-1);
-    assert.equal(req[0], "get_data");
-    s.socket._recv("get_data", { request_id: req[1].request_id, data: { other: 1 } });
-    assert.deepEqual(plain(s.socket.emitted.at(-1)), ["set_data", { path: "counters/x", data: { other: 1, deaths: 4 } }]);
-    s.I.sporeCounterPersist("c");
-    s.socket._recv("get_data", { request_id: s.socket.emitted.at(-1)[1].request_id, data: "junk" });
-    assert.deepEqual(plain(s.socket.emitted.at(-1)[1].data), { deaths: 4 });
+    assert.deepEqual(plain(s.socket.emitted.at(-1).slice(0, 2)), ["update_data", { path: "counters/x", data: { deaths: 4 } }]);
     const n = s.socket.emitted.length;
     s.win.__sporeCounterMeta.c.database_path = "";
     s.I.sporeCounterPersist("c");
@@ -631,7 +707,6 @@ test("persisted counters read-modify-write their database document", () => {
     const dflt = counterSetup({ persist: true, database_path: "p" });
     dflt.win.__sporeCounters.c = 1;
     dflt.I.sporeCounterPersist("c");
-    dflt.socket._recv("get_data", { request_id: dflt.socket.emitted.at(-1)[1].request_id, data: {} });
     assert.deepEqual(plain(dflt.socket.emitted.at(-1)[1].data), { c: 1 }, "key defaults to the counter id");
 });
 

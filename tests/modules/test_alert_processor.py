@@ -624,6 +624,24 @@ def test_alert_queue_plays_skips_and_stackables(eng, monkeypatch):
     assert drv.waits == [(False, False)]
 
 
+@pytest.mark.parametrize("stackable", [True, False])
+def test_pausing_during_an_alert_holds_back_everything_after_it(eng, monkeypatch, stackable):
+    played = []
+
+    def play(alert):
+        played.append(alert.alert_id)
+        eng.ALERTS_PAUSED = True
+
+    monkeypatch.setattr(ap, "process_alert", play)
+    second = _alert("SECOND", stackable=stackable)
+    ap.ALERT_QUEUE.extend([_alert("FIRST", stackable=True), second])
+    drv = LoopDriver(monkeypatch, 3)
+    ap.alert_queue()
+    assert played == ["FIRST"]
+    assert list(ap.ALERT_QUEUE) == [second]
+    assert drv.waits == [(False, True), (False, True)]
+
+
 def test_alert_queue_stackable_already_removed(eng, monkeypatch):
     played = []
     monkeypatch.setattr(ap, "process_alert", lambda a: played.append(a.alert_id))

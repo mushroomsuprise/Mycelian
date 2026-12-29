@@ -834,16 +834,20 @@ def test_force_stop_and_aggressive_stop(engine):
 
 
 def test_extract_listening_pid(engine, monkeypatch, warnings_log):
+    import psutil
+
+    def conn(port, pid, status=psutil.CONN_LISTEN):
+        return types.SimpleNamespace(laddr=types.SimpleNamespace(port=port), pid=pid, status=status)
+
     run = mock.Mock()
     monkeypatch.setattr(we, "subprocess", types.SimpleNamespace(run=run))
-    monkeypatch.setattr(we.sys, "platform", "win32")
-    run.return_value = _run("TCP 0.0.0.0:80 x LISTENING 1\nTCP 0.0.0.0:5996 0.0.0.0:0 LISTENING 777\n")
-    assert engine._extract_listening_pid() == 777
-    engine.host = "127.0.0.1"
-    run.return_value = _run("TCP 127.0.0.1:5996 x LISTENING 778\n")
-    assert engine._extract_listening_pid() == 778
-    run.return_value = _run("nothing\n")
-    assert engine._extract_listening_pid() is None
+    for platform in ("win32", "linux"):
+        monkeypatch.setattr(we.sys, "platform", platform)
+        found = [conn(59960, 1), conn(5996, 2, psutil.CONN_ESTABLISHED), conn(5996, None), conn(5996, 777)]
+        monkeypatch.setattr(psutil, "net_connections", lambda kind: found)
+        assert engine._extract_listening_pid() == 777
+        found.pop()
+        assert engine._extract_listening_pid() is None
     monkeypatch.setattr(we.sys, "platform", "darwin")
     run.return_value = _run("\n4321\n")
     assert engine._extract_listening_pid() == 4321
@@ -853,8 +857,6 @@ def test_extract_listening_pid(engine, monkeypatch, warnings_log):
     run.return_value = _run("notapid\n")
     assert engine._extract_listening_pid() is None
     assert "holder PID" in warnings_log[-1]
-    monkeypatch.setattr(we.sys, "platform", "linux")
-    assert engine._extract_listening_pid() is None
 
 
 def test_is_own_overlay_pid(engine, monkeypatch):

@@ -266,12 +266,15 @@
         });
 
         // Handle dynamic control events from source_controls
+        // (also_sent_as: a Stream Deck press that counter_update already brought)
         socket.on('counter_increment', function (data) {
+            if (data && data.also_sent_as) { return; }
             console.log('Counter increment received');
             handleCounterOperation('increment');
         });
 
         socket.on('counter_decrement', function (data) {
+            if (data && data.also_sent_as) { return; }
             console.log('Counter decrement received');
             handleCounterOperation('decrement');
         });

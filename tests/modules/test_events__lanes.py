@@ -86,3 +86,20 @@ def test_no_lane_name_runs_on_the_callers_thread(monkeypatch, name):
     lanes.run_on_lane(name, lambda: ran_on.append(threading.current_thread()))
     assert ran_on == [threading.current_thread()]
     assert lanes._lanes == {}  # no worker was started for it
+
+
+@pytest.mark.parametrize("lane_class", ["OrderedLane", "_ChatbotLane"])
+def test_a_waiter_that_gave_up_does_not_stop_the_lane(lane_class):
+    from modules import twitch
+
+    lane = lanes.OrderedLane("cancel-test") if lane_class == "OrderedLane" else twitch._ChatbotLane()
+    release = threading.Event()
+    ran = []
+    lane.submit(lambda: release.wait(5))
+    given_up = lane.submit(lambda: ran.append("given up"))
+    after = lane.submit(lambda: ran.append("after"))
+    assert given_up.cancel()
+    release.set()
+    after.result(timeout=5)
+    assert ran == ["after"]
+    assert _wait_idle(lane)

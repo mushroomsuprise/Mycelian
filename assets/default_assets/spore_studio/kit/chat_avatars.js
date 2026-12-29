@@ -277,6 +277,7 @@
         var a = this.join(raw.username, raw.color);
         if (!a) { return; }
         a.id = String(raw.userid || raw.user_id || a.id || "");
+        a.platform = String(raw.platform || "");
         if (!raw.simulated) { this.portray(a, raw.platform || raw.source || "twitch", raw.user_login, raw.avatar); }
         var command = text.split(/\s+/)[0].toLowerCase();
         if (cfg.avt_commands && command && command === cfg.avt_jump.trim().toLowerCase()) { this.jump(a, 1); return; }
@@ -296,6 +297,8 @@
         [act.timeout, act.ban].forEach(function (t) {
             if (!t) { return; }
             self.list.slice().forEach(function (a) {
+                /* Another platform can have a viewer with the same name or id. */
+                if (data.platform && a.platform && a.platform !== data.platform) { return; }
                 if ((t.user_id && a.id === String(t.user_id)) || (t.user_name && a.key === keyOf(t.user_name))) { self.remove(a); }
             });
         });

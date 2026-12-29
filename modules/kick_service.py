@@ -13,8 +13,10 @@
 Each event becomes one :class:`modules.events.Event` on the event bus, which sends it to the
 chat overlay (``EnableKickChat`` in the chat template, off by default), the chat moderation
 filters (caught messages are hidden; nothing is enforced on Kick), chatbot commands and
-events, alerts, the Activity Feed, Statistics and the ``kick_*`` connector triggers. Kick sends follows and Kicks gifts to its official webhooks
-only, so those can be missing on the websocket; subs, gifted subs and hosts arrive.
+events, alerts, the Activity Feed, Statistics and the ``kick_*`` connector triggers. Messages
+deleted on Kick, and those of viewers who are timed out or banned there, leave the overlays too.
+Kick sends follows and Kicks gifts to its official webhooks only, so those can be missing on the
+websocket; subs, gifted subs and hosts arrive.
 
 Settings are saved under ``Kick/settings`` (tokens and the client secret encrypted).
 """
@@ -167,6 +169,18 @@ def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
             "slug": str(sender.get("slug") or ""), "color": str(identity.get("color") or ""),
             "badges": badges, "sub_months": months, "message_type": str(d.get("type") or "message"),
         }
+    if name == "MessageDeletedEvent":
+        message_id = str(_loads(d.get("message")).get("id") or "")
+        return ("deleted", {"id": str(d.get("id") or ""), "message_id": message_id}) if message_id else None
+    if name == "UserBannedEvent":
+        # Kick calls a timeout a ban that isn't permanent. Its length is in minutes.
+        user, by = _loads(d.get("user")), _loads(d.get("banned_by"))
+        if not user.get("id"):
+            return None
+        return "banned", {"id": str(d.get("id") or ""), "user_id": str(user["id"]),
+                          "username": str(user.get("username") or ""), "permanent": bool(d.get("permanent")),
+                          "seconds": count_or_zero(d.get("duration")) * 60,
+                          "moderator_id": str(by.get("id") or ""), "moderator": str(by.get("username") or "")}
     if name == "SubscriptionEvent":
         months = int(d.get("months") or 1) if str(d.get("months") or "").isdigit() else 1
         return "sub", {"username": str(d.get("username") or ""), "months": max(1, months)}
@@ -571,6 +585,19 @@ class KickService(StoredState):
                     "message": text, "badges": info.get("badges", ""), "message_id": info["id"]}))
             if s.chat_commands_enabled:
                 payloads["chat_command"] = {"msg": msg, "origin": PLATFORM}
+        elif kind in ("deleted", "banned"):
+            # Overlays take the messages away, as they do for Twitch.
+            ev.source_id, who = info["id"], {}
+            if kind == "deleted":
+                ev.username = ""  # Kick doesn't say whose message it was
+                actions = {"delete": {"user_id": "", "user_name": "", "message_id": info["message_id"]}}
+            else:
+                ev.user_id = info["user_id"]
+                viewer = {"user_id": info["user_id"], "user_name": info["username"], "reason": None}
+                actions = ({"ban": dict(viewer, permanent=True)} if info["permanent"]
+                           else {"timeout": dict(viewer, duration=info["seconds"])})
+                who = {"moderator_id": info["moderator_id"], "moderator_name": info["moderator"]}
+            payloads["socket"] = [("message_moderation", lp.moderation(PLATFORM, actions, **who))]
         elif kind == "sub":
             months = int(info.get("months") or 1)
             resub = months > 1

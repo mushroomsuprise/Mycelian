@@ -244,6 +244,8 @@ def test_is_addr_in_use_winerror_attribute():
     exc = OSError(5, "denied")
     exc.winerror = 10048
     assert we._is_addr_in_use(exc) is True
+    exc.winerror = 10013  # taken exclusively, or reserved by Hyper-V
+    assert we._is_addr_in_use(exc) is True
 
 
 def _completed(stdout):

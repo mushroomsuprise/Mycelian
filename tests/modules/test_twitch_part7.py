@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 
 import asyncio  # noqa: E402
 import concurrent.futures  # noqa: E402
+import time  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 from typing import Any, Dict, List  # noqa: E402
 from unittest.mock import AsyncMock, MagicMock  # noqa: E402
@@ -393,13 +394,15 @@ def test_on_moderate_all_actions(api, pipe):
     ev = SimpleNamespace(
         moderator_user_id="m", moderator_user_name="Mod",
         warn=SimpleNamespace(user_id="1", user_name="a", reason="spam"),
-        timeout=SimpleNamespace(user_id="2", user_name="b", duration_seconds=60, reason="r"),
+        timeout=SimpleNamespace(user_id="2", user_name="b", reason="r",
+                                expires_at=SimpleNamespace(timestamp=lambda: time.time() + 60)),
         delete=SimpleNamespace(user_id="3", user_name="c", message_id="mid"),
         ban=SimpleNamespace(user_id="4", user_name="d", reason="x", ends_at=None),
     )
     run(api.on_moderate(SimpleNamespace(event=ev)))
     data = pipe.engine.message_moderation.call_args.args[0]
     assert set(data["actions"]) == {"warning", "timeout", "delete", "ban"}
+    assert (data["platform"], data["moderator_name"]) == ("twitch", "Mod")
     assert data["actions"]["timeout"]["duration"] == 60 and data["actions"]["ban"]["permanent"] is True
 
 

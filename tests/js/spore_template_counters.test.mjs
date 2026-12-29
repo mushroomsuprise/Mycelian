@@ -16,7 +16,7 @@ function compiled(name) {
     return { feeds, counterId: metaMatch[1], meta: JSON.parse(metaMatch[2]) };
 }
 
-/* One overlay page: the template's feeds and counter, with get_data / set_data answered from
+/* One overlay page: the template's feeds and counter, with get_data / update_data answered from
    `store` (Mycelian's database) so reloads can be simulated with a second page. Replies are
    shaped like web_engine's get_data handler: a stored dict comes back with path added, a
    missing path as {path, data: null}. */
@@ -30,8 +30,9 @@ function page(name, store) {
             const doc = store[data.path];
             const reply = doc ? { ...doc, path: data.path } : { path: data.path, data: null };
             s.socket._recv("get_data", { ...reply, request_id: data.request_id });
-        } else if (ev === "set_data") {
-            store[data.path] = { ...data.data };
+        } else if (ev === "update_data") {
+            store[data.path] = { ...store[data.path], ...data.data };
+            rest[0](true);
         }
         return s.socket;
     };

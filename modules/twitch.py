@@ -64,6 +64,7 @@ from twitchAPI.type import AuthScope, InvalidRefreshTokenException, MissingScope
 from urllib.parse import parse_qs, urlparse
 
 from .events import Event, current_event, event_scope, get_bus, stamp_current
+from .events.lanes import OrderedLane
 from .hub_safe_lock import HubSafeLock
 from .twitch_chat_commands import is_allowed_slash_message
 
@@ -301,8 +302,9 @@ def _bus_handler(kind: str, connector: Optional[str] = None):
     send. Afterwards the event goes through the bus; with *connector* (a key of
     ``connector_integration.TWITCH_CONNECTOR_EVENTS``) it carries the connector event,
     sent once queued chatbot replies have gone out. This replaces the connector
-    integration's handler wrapper. A handler called from inside another (``on_sub`` →
-    ``on_resub``) is part of the outer event.
+    integration's handler wrapper. A handler that fails halfway still gets its connector
+    event out: the notification is claimed, so it won't get a second chance. A handler
+    called from inside another (``on_sub`` → ``on_resub``) is part of the outer event.
     """
 
     def wrap(fn):
@@ -319,7 +321,11 @@ def _bus_handler(kind: str, connector: Optional[str] = None):
                 logger.info("Twitch sent the same %s notification again (%s); ignored", kind, ev.source_id)
                 return None
             with event_scope(ev):
-                result = await fn(self, data, *args, **kwargs)
+                result = failure = None
+                try:
+                    result = await fn(self, data, *args, **kwargs)
+                except Exception as e:
+                    failure = e
                 if connector:
                     event_data = None
                     try:
@@ -331,6 +337,8 @@ def _bus_handler(kind: str, connector: Optional[str] = None):
                     if event_data is not None:
                         ev.payloads["connector"] = {"events": [event_data], "fire_when_blocked": True}
                 await bus.dispatch_async(ev)
+            if failure is not None:
+                raise failure
             return result
 
         return handler
@@ -510,7 +518,7 @@ class _SilentReply(Exception):
     """A matched command that posts nothing."""
 
 
-class _ChatbotLane:
+class _ChatbotLane(OrderedLane):
     """One FIFO worker for chatbot work that would stall the EventSub loop (TH-07).
 
     A chat command with an API call used to block the socket loop for the whole
@@ -523,55 +531,7 @@ class _ChatbotLane:
     """
 
     def __init__(self) -> None:
-        import collections
-
-        self._cond = threading.Condition()
-        self._jobs: "collections.deque" = collections.deque()
-        self._pending = 0
-        self._thread: Optional[threading.Thread] = None
-
-    def busy(self) -> bool:
-        with self._cond:
-            return self._pending > 0
-
-    def on_lane_thread(self) -> bool:
-        return threading.current_thread() is self._thread
-
-    def submit(self, fn):
-        import concurrent.futures
-
-        future: concurrent.futures.Future = concurrent.futures.Future()
-        with self._cond:
-            self._jobs.append((fn, future))
-            self._pending += 1
-            if self._thread is None or not self._thread.is_alive():
-                self._thread = threading.Thread(
-                    target=self._run, name="ChatbotLane", daemon=True
-                )
-                self._thread.start()
-            self._cond.notify()
-        return future
-
-    def _run(self) -> None:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-
-        async def _call(fn):
-            return fn()
-
-        while True:
-            with self._cond:
-                while not self._jobs:
-                    self._cond.wait()
-                fn, future = self._jobs.popleft()
-            try:
-                future.set_result(loop.run_until_complete(_call(fn)))
-            except BaseException as exc:
-                logger.error("Chatbot lane job failed: %s", exc, exc_info=True)
-                future.set_exception(exc)
-            finally:
-                with self._cond:
-                    self._pending -= 1
+        super().__init__("chatbot", thread_name="ChatbotLane")
 
 
 _chatbot_lane = _ChatbotLane()
@@ -3250,24 +3210,18 @@ class Twitch_API:
         ban = data.event.ban
 
         # Format moderation data for WebSocket transmission
-        moderation_data = {
-            "type": "moderation",
-            "timestamp": time.time(),
-            "moderator_id": data.event.moderator_user_id,
-            "moderator_name": data.event.moderator_user_name,
-            "actions": {},
-        }
+        actions: Dict[str, Dict[str, Any]] = {}
 
         # Add specific moderation actions if they exist
         if warning:
-            moderation_data["actions"]["warning"] = {
+            actions["warning"] = {
                 "user_id": warning.user_id,
                 "user_name": warning.user_name,
                 "reason": warning.reason if hasattr(warning, "reason") else None,
             }
 
         if timeout:
-            moderation_data["actions"]["timeout"] = {
+            actions["timeout"] = {
                 "user_id": timeout.user_id,
                 "user_name": timeout.user_name,
                 "duration": _seconds_until(getattr(timeout, "expires_at", None)),
@@ -3275,7 +3229,7 @@ class Twitch_API:
             }
 
         if delete:
-            moderation_data["actions"]["delete"] = {
+            actions["delete"] = {
                 "user_id": delete.user_id,
                 "user_name": delete.user_name,
                 "message_id": delete.message_id
@@ -3284,12 +3238,17 @@ class Twitch_API:
             }
 
         if ban:
-            moderation_data["actions"]["ban"] = {
+            actions["ban"] = {
                 "user_id": ban.user_id,
                 "user_name": ban.user_name,
                 "reason": ban.reason if hasattr(ban, "reason") else None,
                 "permanent": not hasattr(ban, "ends_at") or ban.ends_at is None,
             }
+
+        from .live_platforms import moderation
+
+        moderation_data = moderation("twitch", actions, moderator_id=data.event.moderator_user_id,
+                                     moderator_name=data.event.moderator_user_name)
 
         # Send moderation data to WebSocket clients via web engine
         try:

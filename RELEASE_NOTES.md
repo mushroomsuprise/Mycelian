@@ -59,3 +59,23 @@ Bugfixes:
 -Fixed the Q&A overlay counting the question on screen as waiting
 -Fixed a second ad warning in chat right after you snoozed an ad
 -Fixed the Discord message trigger firing on lines Discord writes itself, like "joined the server", pins and boosts
+-Security: a website you opened in your browser could connect to Mycelian, read your overlay data and control your alerts and overlays. Now only pages from this computer or your home network can connect
+-Fixed saved overlays showing their old version in OBS until you restarted Mycelian
+-Fixed overlays going dead for more than a minute after the overlay server restarted itself, and restarts for no reason after sleep or a clock change
+-Alerts that arrive while the overlay server restarts now wait and play when your overlays are back, instead of being lost
+-Fixed the overlay server showing as crashed after it had recovered
+-Pausing alerts while one plays now also holds back the ones behind it
+-Fixed Kick alerts missing their numbers (gifted subs, raid viewers, months and Kicks)
+-Messages deleted on Kick now also leave your chat overlay, and so do all messages of a viewer who is timed out or banned there
+-Fixed the sub bar counting a gift of several subs as one on some platforms, and showing the wrong months for resubs
+-Fixed counters, subathon clocks and goals in Spore Studio overlays going back to their starting value when your database couldn't be reached for a moment, and two counters in one overlay undoing each other
+-Fixed the counter overlay counting a Stream Deck press twice
+-Fixed changes in the Source Controls dock in OBS going back to their old value after a reload, and its buttons doing nothing for new overlays or when you have many
+-Fixed one of two controls losing its new value when both changed at the same moment
+-Fixed the pause button in Spore Studio overlays doing nothing
+-Fixed buttons in overlays working twice when the overlay is open in two places, for example picking two viewers from the queue
+-Previews in Spore Studio and Source Settings no longer save values, switch your OBS scene or start connectors
+-A Stream Deck button for an overlay you deleted now shows an error instead of looking fine
+-Fixed overlays stopping for a moment when you used the phone remote, uploaded a large file or loaded your channel point rewards
+-Scenes and overlays can no longer be named "remote", because that address belongs to the phone remote
+-Fixed clearing a chat banner from an overlay showing an empty banner instead

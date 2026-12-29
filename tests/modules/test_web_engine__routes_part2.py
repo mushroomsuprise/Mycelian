@@ -119,8 +119,8 @@ def _boom(*a, **k):
 @pytest.fixture
 def db(engine, monkeypatch):
     calls = []
-    monkeypatch.setattr(web_engine.database_manager, "set_data", lambda p, d: calls.append(("set", p, d)))
-    monkeypatch.setattr(web_engine.database_manager, "update_data", lambda p, d: calls.append(("update", p, d)))
+    monkeypatch.setattr(web_engine.database_manager, "set_data", lambda p, d: calls.append(("set", p, d)) or True)
+    monkeypatch.setattr(web_engine.database_manager, "update_data", lambda p, d: calls.append(("update", p, d)) or True)
     monkeypatch.setattr(engine, "_broadcast_source_control_runtime_path_update",
                         lambda p, d: calls.append(("broadcast", p, d)))
     return calls
@@ -130,6 +130,13 @@ def db(engine, monkeypatch):
 def test_write_data(engine, sio, db, event, kind):
     assert call(sio, event, {"path": "a/b", "data": {"x": 1}}) is True
     assert db == [(kind, "a/b", {"x": 1}), ("broadcast", "a/b", {"x": 1})]
+
+
+@pytest.mark.parametrize("event", ["set_data", "update_data"])
+def test_a_save_that_failed_is_answered_as_failed(engine, sio, db, monkeypatch, event):
+    monkeypatch.setattr(web_engine.database_manager, event, lambda p, d: False)
+    assert call(sio, event, {"path": "a/b", "data": {"x": 1}}) is False
+    assert db == []  # Source Controls isn't told about a value that wasn't saved
 
 
 @pytest.mark.parametrize("event", ["set_data", "update_data"])
@@ -182,6 +189,7 @@ def test_get_data_shapes(engine, sio, monkeypatch):
         return results[path]
 
     monkeypatch.setattr(web_engine.database_manager, "get_data", get_data)
+    monkeypatch.setattr(web_engine.database_manager, "get_data_checked", lambda path: (get_data(path, False), True))
     assert call(sio, "get_data", {"path": "plain"}) == {"path": "plain", "data": 5}
     assert received(sio, "get_data") == [{"path": "plain", "data": 5}]
     out = call(sio, "get_data", {"path": "dict", "request_etag": True, "request_id": "r"})
@@ -193,11 +201,22 @@ def test_get_data_shapes(engine, sio, monkeypatch):
 
 
 def test_get_data_error(engine, sio, monkeypatch):
-    monkeypatch.setattr(web_engine.database_manager, "get_data", _boom)
+    monkeypatch.setattr(web_engine.database_manager, "get_data_checked", _boom)
     assert call(sio, "get_data", {"path": "x", "request_id": 9}) is False
-    assert received(sio, "get_data") == [{"error": "boom", "request_id": 9}]
+    assert received(sio, "get_data") == [{"error": "boom", "path": "x", "request_id": 9}]
     assert call(sio, "get_data", {"path": "x"}) is False
-    assert received(sio, "get_data") == [{"error": "boom"}]
+    assert received(sio, "get_data") == [{"error": "boom", "path": "x"}]
+
+
+@pytest.mark.parametrize("etag", [False, True])
+def test_a_failed_read_is_not_answered_as_an_empty_document(engine, sio, monkeypatch, etag):
+    monkeypatch.setattr(web_engine.database_manager, "get_data", lambda p, e: {})
+    monkeypatch.setattr(web_engine.database_manager, "get_data_checked", lambda p: ({}, False))
+    call(sio, "get_data", {"path": "bitcounter/counters", "request_etag": etag})
+    assert received(sio, "get_data") == [{"error": "The saved data couldn't be read.", "path": "bitcounter/counters"}]
+    monkeypatch.setattr(web_engine.database_manager, "get_data_checked", lambda p: ({}, True))
+    call(sio, "get_data", {"path": "bitcounter/counters", "request_etag": etag})
+    assert received(sio, "get_data") == [{"path": "bitcounter/counters"}]
 
 
 def test_get_data_statistics_session(engine, sio, monkeypatch):
@@ -209,7 +228,7 @@ def test_get_data_statistics_session(engine, sio, monkeypatch):
     assert call(sio, "get_data", {"path": "statistics/session"}) == {"data": doc, "path": "statistics/session"}
     # Snapshot failure falls through to the database.
     monkeypatch.setattr(web_engine.statistics_manager, "get_statistics_manager", _boom)
-    monkeypatch.setattr(web_engine.database_manager, "get_data", lambda p, e: {"db": True})
+    monkeypatch.setattr(web_engine.database_manager, "get_data_checked", lambda p: ({"db": True}, True))
     assert call(sio, "get_data", {"path": "statistics/session"}) == {"db": True, "path": "statistics/session"}
 
 
@@ -224,7 +243,7 @@ def test_get_data_statistics_leaderboard_and_credits(engine, sio, monkeypatch):
     assert seen == ["statistics/leaderboard/bits/week/3", "statistics/credits/session"]
     # Paths it doesn't own fall through to the database.
     monkeypatch.setattr(spore_stats, "handle_path", lambda path: None)
-    monkeypatch.setattr(web_engine.database_manager, "get_data", lambda p, e: {"db": True})
+    monkeypatch.setattr(web_engine.database_manager, "get_data_checked", lambda p: ({"db": True}, True))
     assert call(sio, "get_data", {"path": "statistics/leaderboardish"}) == {"db": True, "path": "statistics/leaderboardish"}
 
 

@@ -1279,10 +1279,9 @@ def test_get_template_control_count(engine, dirs, monkeypatch):
 
 def test_get_available_source_urls(engine, dirs, monkeypatch):
     engine._registered_template_routes = {"alpha", "hidden", "ctl"}
-    engine._registered_dynamic_handlers = {"ctl_go", "hidden_go", "gone_go", "nounderscore"}
     hidden = {"hidden"}
     monkeypatch.setattr(engine.template_config_parser, "is_config_hidden", lambda n: n in hidden)
-    monkeypatch.setattr(engine, "_get_template_control_count", lambda n: 4)
+    monkeypatch.setattr(engine, "_get_template_control_count", lambda n: 4 if n == "ctl" else 0)
     monkeypatch.setattr(containers_mod, "list_container_models",
                         lambda: [{"route": "box", "enabled": True}, {"route": "off", "enabled": False}])
     monkeypatch.setattr(containers_mod, "container_source_record",
@@ -1296,14 +1295,13 @@ def test_get_available_source_urls(engine, dirs, monkeypatch):
     assert by_name["box"]["url"] == "http://127.0.0.1:5993/box"
 
 
-def test_get_available_source_urls_without_parser_or_handlers(engine, monkeypatch):
+def test_get_available_source_urls_without_parser_or_controls(engine, monkeypatch):
     engine.template_config_parser = None
     engine.__dict__.pop("_registered_dynamic_handlers", None)
     engine.host = "192.168.1.5"
     monkeypatch.setattr(containers_mod, "list_container_models", _boom)
     assert engine.get_available_source_urls() == [{"name": "alpha", "url": "http://192.168.1.5:5993/alpha",
                                                    "type": "template", "description": "HTML template: alpha.html"}]
-    engine._registered_dynamic_handlers = {"alpha_go"}
     monkeypatch.setattr(engine, "_get_template_control_count", lambda n: 1)
     assert engine.get_available_source_urls()[0]["has_dynamic_controls"] is True
 

@@ -1913,6 +1913,7 @@
         return null;
     }
 
+    /* cb(doc, failed): doc is null for an empty path and for a read that failed. */
     function sporeDbGet(path, cb) {
         if (typeof socket === 'undefined' || !socket || !socket.emit) {
             if (cb) { cb(null); }
@@ -1920,16 +1921,16 @@
         }
         var done = false;
         var requestId = 'spore_get_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
-        function finish(data) {
+        function finish(data, failed) {
             if (done) { return; }
             done = true;
             try { socket.off('get_data', onResp); } catch (e) {}
-            if (cb) { cb(data); }
+            if (cb) { cb(data, !!failed); }
         }
         function onResp(res) {
             if (!res) { return; }
             if (res.request_id !== requestId) { return; }
-            if (res.error) { finish(null); return; }
+            if (res.error) { finish(null, true); return; }
             if (res.data != null) { finish(res.data); return; }
             /* The server sends a plain doc back with path/request_id added; drop those so
                callers that write the doc back (counter persist) don't store them. */
@@ -1944,11 +1945,27 @@
         }
         socket.on('get_data', onResp);
         socket.emit('get_data', { path: path, request_id: requestId });
-        setTimeout(function () { finish(null); }, 8000);
+        setTimeout(function () { finish(null, true); }, 8000);
+    }
+
+    /* Reads a block's saved state. A failed read is tried again, for ever or `tries` times; until
+       one works nothing is saved to that path, or the block's empty start would replace the state. */
+    var sporeUnreadPaths = {};
+    function sporeDbLoad(path, cb, tries) {
+        sporeDbGet(path, function (doc, failed) {
+            if (!failed) {
+                delete sporeUnreadPaths[path];
+                cb(doc);
+                return;
+            }
+            sporeUnreadPaths[path] = true;
+            if (tries === 1) { cb(null); return; }
+            setTimeout(function () { sporeDbLoad(path, cb, tries ? tries - 1 : 0); }, 5000);
+        });
     }
 
     function sporeDbSet(path, data, cb) {
-        if (typeof socket === 'undefined' || !socket || !socket.emit) {
+        if (typeof socket === 'undefined' || !socket || !socket.emit || sporeUnreadPaths[path]) {
             if (cb) { cb(false); }
             return;
         }
@@ -2309,12 +2326,36 @@
         if (!meta || !meta.persist) { return; }
         var path = meta.database_path;
         var key = meta.database_key || counterId;
-        if (!path) { return; }
-        sporeDbGet(path, function (doc) {
-            doc = doc && typeof doc === 'object' ? doc : {};
-            doc[key] = window.__sporeCounters[counterId];
-            sporeDbSet(path, doc);
-        });
+        if (!path || meta.unread) { return; }
+        var save = sporeCounterSaves[path] || (sporeCounterSaves[path] = { values: {}, changed: false, busy: false });
+        save.values[key] = window.__sporeCounters[counterId];
+        save.changed = true;
+        if (!save.busy) { sporeCounterSaveNext(path, save); }
+    }
+
+    /* The counters of a template share one document. Only their own keys are sent, one save at a
+       time, so two counters that change together can't put each other's old value back. */
+    var sporeCounterSaves = {};
+    function sporeCounterSaveNext(path, save) {
+        if (typeof socket === 'undefined' || !socket || !socket.emit) { return; }
+        var values = save.values, answered = false;
+        save.values = {};
+        save.changed = false;
+        save.busy = true;
+        function next(ok) {
+            if (answered) { return; }
+            answered = true;
+            save.busy = false;
+            if (ok === false) {
+                /* Not saved: goes along with the next change. */
+                for (var k in values) {
+                    if (!Object.prototype.hasOwnProperty.call(save.values, k)) { save.values[k] = values[k]; }
+                }
+            }
+            if (save.changed) { sporeCounterSaveNext(path, save); }
+        }
+        socket.emit('update_data', { path: path, data: values }, next);
+        setTimeout(function () { next(false); }, 8000);
     }
 
     function sporeCounterHydrate(counterId, cb) {
@@ -2328,10 +2369,27 @@
         }
         var path = meta.database_path;
         var key = meta.database_key || counterId;
-        sporeDbGet(path, function (doc) {
-            var val = meta.initial_value || 0;
-            if (doc && typeof doc === 'object' && doc[key] != null) {
-                val = sporeCoerceNumber(doc[key], val);
+        /* Until the read works the counter counts on but saves nothing (a failed read looks like
+           an empty document). What it counted meanwhile is added to the saved value. */
+        var from = sporeCoerceNumber(window.__sporeCounters[counterId], meta.initial_value || 0);
+        if (!meta.unread) { meta.unread = { from: from, replaced: false }; }
+        sporeDbGet(path, function (doc, failed) {
+            var val = sporeCoerceNumber(window.__sporeCounters[counterId], from);
+            var wait = meta.unread;
+            if (failed) {
+                setTimeout(function () { sporeCounterHydrate(counterId); }, 5000);
+            } else {
+                var saved = meta.initial_value || 0;
+                if (doc && typeof doc === 'object' && doc[key] != null) {
+                    saved = sporeCoerceNumber(doc[key], saved);
+                }
+                var counted = wait ? val - wait.from : 0;
+                val = wait && wait.replaced ? val : saved + counted;
+                meta.unread = null;
+                if (counted || (wait && wait.replaced)) {
+                    window.__sporeCounters[counterId] = val;
+                    sporeCounterPersist(counterId);
+                }
             }
             window.__sporeCounters[counterId] = val;
             sporeCounterRender(counterId, { skipAnimation: true });
@@ -2440,6 +2498,7 @@
             if (meta.max != null) { val = Math.min(meta.max, val); }
         }
         window.__sporeCounters[counterId] = val;
+        if (meta.unread && (op === 'reset' || op === 'set')) { meta.unread.replaced = true; }
         if (op !== 'reset') { sporeEmitProgressiveGoals(meta, counterId, before, val); }
         sporeCounterRender(counterId);
         sporeCounterPersist(counterId);
@@ -4012,7 +4071,7 @@
                 return { x: x, y: y, w: w, h: h, W: root.offsetWidth || x + w, H: root.offsetHeight || y + h };
             },
             emit: preview ? null : function (event, data) { sporeEmitOutput(event, el.id, data); },
-            load: preview || !cfg.hc_keep ? null : function (cb) { sporeDbGet(path, cb); },
+            load: preview || !cfg.hc_keep ? null : function (cb) { sporeDbLoad(path, cb, 3); },
             save: preview ? null : function (doc) { sporeDbSet(path, doc); }
         });
     }
@@ -4091,7 +4150,7 @@
                 helix: sporeHelix,
                 drives: function (target) { return sporeFeedDrives(el.id, target); },
                 emit: function (event, data) { if (!preview) { sporeEmitOutput(event, el.id, data); } },
-                load: function (cb) { if (preview) { cb(null); } else { sporeDbGet(path, cb); } },
+                load: function (cb) { if (preview) { cb(null); } else { sporeDbLoad(path, cb, 3); } },
                 save: function (doc) { if (!preview) { sporeDbSet(path, doc); } }
             }, done);
         });
@@ -5729,6 +5788,7 @@
         var st = sporeSubathonState(el);
         var add = Number(seconds);
         if (!isFinite(add) || add === 0 || st.ended) { return; }
+        if (!st.ready) { st.early = (st.early || 0) + add; return; } /* added once the saved time is read */
         var left = Math.min(sporeSubathonCapMs(el), Math.max(0, sporeSubathonLeftMs(st) + add * 1000));
         if (st.running) { st.endsAt = Date.now() + left; } else { st.remainingMs = left; }
         sporeSubathonPaint(el);
@@ -5752,7 +5812,7 @@
         var initialMs = Math.max(0, Number(sporeAttr(el, 'data-spore-subathon-initial', 3600)) || 0) * 1000;
         st.remainingMs = initialMs;
         sporeSubathonPaint(el);
-        sporeDbGet(sporeSubathonPath(el), function (doc) {
+        sporeDbLoad(sporeSubathonPath(el), function (doc) {
             if (doc && typeof doc === 'object' && doc.updated_at) {
                 st.ended = !!doc.ended;
                 if (doc.running && doc.ends_at) {
@@ -5769,6 +5829,7 @@
             st.ready = true;
             sporeSubathonPaint(el);
             sporeSubathonTick(el);
+            if (st.early) { sporeSubathonAdd(el, st.early); st.early = 0; }
         });
         if (typeof socket !== 'undefined' && socket && socket.on) {
             var prefix = (window.__sporeTemplateName || '') + '_' + sporeSlugId(el.id) + '_';

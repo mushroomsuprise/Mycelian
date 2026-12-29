@@ -57,9 +57,48 @@ def test_our_own_message_with_an_emote_is_still_recognised(svc):  # noqa: F811
     assert connectors(svc) == []
 
 
-@pytest.mark.parametrize("name", ["message_deleted", "user_banned", "chatroom_updated", "reward_redeemed", "kicks_leaderboard"])
+@pytest.mark.parametrize("name", ["chatroom_updated", "reward_redeemed", "kicks_leaderboard"])
 def test_other_frames_are_ignored(svc, name):  # noqa: F811
     send(svc, name)
+    assert svc.events == []
+
+
+def moderated(svc):  # noqa: F811
+    """What overlays are told; nothing else in the app may hear of it."""
+    out = []
+    for ev in svc.events:
+        assert set(ev.payloads) == {"socket"}
+        ((name, data),) = ev.payloads["socket"]
+        assert (name, data["platform"]) == ("message_moderation", "kick")
+        out.append(data)
+    return out
+
+
+def test_a_deleted_message_names_the_message(svc):  # noqa: F811
+    send(svc, "chat")
+    shown = svc.events.pop().payloads["overlay_chat"]["msg"]
+    send(svc, "message_deleted")
+    (data,) = moderated(svc)
+    assert data["actions"]["delete"]["message_id"] == shown["id"] == "01a2bf3c-0001"
+    assert (data["action"], data["message_id"]) == ("delete", shown["id"])
+
+
+def test_a_kick_timeout_and_ban_look_like_the_ones_from_twitch(svc):  # noqa: F811
+    send(svc, "user_banned")
+    send(svc, "user_banned", id="d8c75a44-0002", permanent=True, duration=None)
+    timeout, ban = moderated(svc)
+    assert timeout["actions"] == {"timeout": {
+        "user_id": "503", "user_name": "PuffballPete", "reason": None, "duration": 300}}  # Kick says 5 minutes
+    assert ban["actions"] == {"ban": {
+        "user_id": "503", "user_name": "PuffballPete", "reason": None, "permanent": True}}
+    assert (ban["action"], ban["user_id"], ban["moderator_name"]) == ("ban", "503", "ModMorel")
+
+
+@pytest.mark.parametrize("name, broken", [
+    ("message_deleted", {"message": None}), ("message_deleted", {"message": {}}),
+    ("user_banned", {"user": None}), ("user_banned", {"user": {"username": "PuffballPete"}})])
+def test_moderation_without_an_id_removes_nothing(svc, name, broken):  # noqa: F811
+    send(svc, name, **broken)
     assert svc.events == []
 
 
@@ -67,7 +106,7 @@ def test_support_frames_become_alerts(svc):  # noqa: F811
     for name in ("subscription", "host", "gifted_subs", "kicks_gifted"):
         send(svc, name)
     assert [(a["obj"].alert_type, a["obj"].username) for a in alerts(svc)] == [
-        ("resub", "ChanterElla"), ("raid", "ButtonBud"), ("giftsub", "MorelSupport"), ("bits", "EnokiEcho")]
+        ("resub", "ChanterElla"), ("raid", "ButtonBud"), ("giftsub", "MorelSupport"), ("bit", "EnokiEcho")]
     sub, host, gift, kicks = connectors(svc)
     assert sub["months"] == 14
     assert host["viewers"] == 12 and host["message"] == ""

@@ -62,6 +62,21 @@ def chat_message(platform: str, *, msg_id: str, username: str, user_id: str, mes
     return msg
 
 
+def moderation(platform: str, actions: Dict[str, Dict[str, Any]], *, moderator_id: str = "",
+               moderator_name: str = "") -> Dict[str, Any]:
+    """The ``message_moderation`` event for overlays: what a moderator did in *platform*'s chat.
+
+    *actions* maps ``delete``, ``timeout``, ``ban`` and ``warning`` to their details. The first one
+    is also there as ``action``, ``user_id`` and ``message_id``, the fields Spore Studio rules offer.
+    """
+    out = {"type": "moderation", "platform": platform, "timestamp": time.time(),
+           "moderator_id": moderator_id, "moderator_name": moderator_name, "actions": actions}
+    for action, details in actions.items():
+        out.update(action=action, user_id=details.get("user_id") or "", message_id=details.get("message_id") or "")
+        break
+    return out
+
+
 def show_chat(msg: Dict[str, Any], flag: str) -> bool:
     if not chat_overlay_enabled(flag):
         return False
@@ -141,7 +156,8 @@ def build_alert(platform: str, alert_type: str, username: str, *, amount: float 
 
     *alert_type* is an existing alert kind (follow, sub, resub, giftsub, bits, raid, donation),
     so the streamer's own alert setup is used. Returns ``(alert_id, payload)``; with alerts off
-    the payload only adds the Activity Feed row.
+    the payload only adds the Activity Feed row. *extra* are the event's own numbers under the
+    names an alert has for them (``gift_qty``, ``raider_count``, ``amt_cheered``).
     """
     au = _alertutils()
     alert_id = au.new_alert_id()
@@ -157,20 +173,24 @@ def build_alert(platform: str, alert_type: str, username: str, *, amount: float 
         if alert is None:
             alert = au.AlertObj()
         alert.username = username
-        alert.alert_type = alert_type
+        # The alert overlay, the alert rules and replays know bits as "bit".
+        alert.alert_type = "bit" if alert_type == "bits" else alert_type
         alert.message = message
         alert.alert_id = alert_id
         alert.timestamp = now
-        for key, value in (("amount", amount), ("quantity", amount), ("months", months)):
-            try:
-                setattr(alert, key, value)
-            except Exception:
-                pass
+        if alert_type == "resub":
+            alert.resub_month = months
+        # The event's own numbers replace the ones the alert was set up with: *extra* names them
+        # like the alert does (gift_qty, raider_count, amt_cheered ...).
+        details = {key: value for key, value in extra.items() if hasattr(alert, key)}
+        for key, value in {"amount": amount, "quantity": amount, "months": months, **details}.items():
+            setattr(alert, key, value)
         stored = dict(alert.__dict__)
         stored["source"] = platform
         payload.update(obj=alert, stored=stored, instant=dict(
             {"type": alert_type, "username": username, "message": message, "amount": amount, "months": months,
-             "alert_id": alert_id, "timestamp": now, "source": platform}, **extra))
+             "alert_id": alert_id, "timestamp": now, "source": platform,
+             **({"cumulative_months": months} if alert_type == "resub" else {})}, **extra))
     payload["feed"] = dict(alert_type=feed_label, message=feed_message, badge_type=badge_type,
                            timestamp=str(int(now)), user_message=message or None, alert_id=alert_id,
                            username=username, source=platform, **extra)

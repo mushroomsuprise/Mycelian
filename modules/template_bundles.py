@@ -281,7 +281,7 @@ def defuse(value: Any) -> Any:
 
 def free_name(wanted: str, also_taken: Iterable[str] = ()) -> str:
     """``wanted`` or ``wanted 2``, ``wanted 3``… with no template HTML and no non-empty assets folder."""
-    from .spore_studio.containers import container_route_exists
+    from .spore_studio.containers import APP_PAGES, container_route_exists
     from .spore_studio.save_pipeline import check_name
 
     base = check_name(wanted)
@@ -289,7 +289,7 @@ def free_name(wanted: str, also_taken: Iterable[str] = ()) -> str:
     promised = {str(n).lower() for n in also_taken}
 
     def taken(candidate: str) -> bool:
-        if candidate.lower() in promised or container_route_exists(candidate):
+        if candidate.lower() in promised or candidate.lower() in APP_PAGES or container_route_exists(candidate):
             return True
         folder = os.path.join(get_assets_path(), candidate)
         return os.path.exists(get_template_path(f"{candidate}.html")) or (os.path.isdir(folder) and bool(os.listdir(folder)))

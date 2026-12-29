@@ -28,6 +28,7 @@ import glob
 import json
 import logging
 import os
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 from .hub_safe_lock import HubSafeLock
@@ -424,7 +425,8 @@ class TemplateConfigParser:
             self.last_error = f"Invalid template name: {config_name!r}"
             return False
 
-        tmp_path = config_path + ".tmp"
+        # A name of its own: two saves at once must not write into one file.
+        tmp_path = f"{config_path}.{os.getpid()}-{threading.get_ident()}.tmp"
         try:
             parent = os.path.dirname(config_path)
             if parent:

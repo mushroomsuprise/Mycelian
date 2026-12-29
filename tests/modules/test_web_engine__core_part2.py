@@ -174,11 +174,33 @@ def test_cors_headers_and_debug_log(engine, client, monkeypatch):
     assert res.headers["Cache-Control"] == "no-store"
 
 
+@pytest.mark.parametrize("method, path", [
+    ("get", "/api/spore-studio/assets/new_folder"), ("post", "/api/spore-studio/save"),
+    ("post", "/api/template-preview-settings/resolution"), ("delete", "/api/game-tracker/games/psn/1"),
+    ("post", "/api/game-tracker/sync")])
+@pytest.mark.parametrize("caller", [
+    {"headers": {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}},  # a website
+    {"headers": {"Host": "evil.example:5000", "Origin": "http://evil.example:5000"}},  # its name points here
+])
+def test_websites_cannot_use_the_editor_or_change_games(client, method, path, caller):
+    assert getattr(client, method)(path, json={}, **caller).status_code == 403
+
+
+@pytest.mark.parametrize("host", ["192.168.1.10:5000", "streampc:5000", "streampc.local:5000", "localhost"])
+@pytest.mark.parametrize("method, path", [
+    ("get", "/api/spore-studio/assets/new_folder"), ("post", "/api/spore-studio/preview/release"),
+    ("get", "/api/game-tracker/summary"), ("post", "/api/game-tracker/no_such_route")])
+def test_the_second_pc_may_use_the_editor_and_change_games(client, method, path, host):
+    res = getattr(client, method)(path, json={}, environ_overrides={"REMOTE_ADDR": "192.168.1.20"}, headers={
+        "Host": host, "Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin"})
+    assert res.status_code != 403
+
+
 def test_cross_site_write_guard_only_applies_to_editor_writes(engine, client):
     evil = {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}
     res = client.post("/api/spore-studio/preview/release", json={}, headers=evil)
     assert res.status_code == 403
-    assert _json(res) == {"error": "Only Spore Studio itself can change templates."}
+    assert _json(res) == {"error": "Only Mycelian's own pages can do that."}
     # Non-editor write routes are not guarded by this check (Stream Deck routes have their own)
     res = client.post("/api/template-log", json={}, headers=evil)
     assert res.status_code != 403
@@ -999,9 +1021,14 @@ def test_toggle_alerts_error(client, monkeypatch, url, method):
     assert res.status_code == 500 and _json(res)["success"] is False
 
 
+def _touch(engine, name):
+    (Path(engine.template_dir) / f"{name}.html").write_text("<html></html>", encoding="utf-8")
+
+
 def test_deeplink_template_action(engine, client):
     dispatch = mock.Mock(return_value=("key", "evt"))
     engine._streamdeck_http_dispatch_emits = dispatch
+    _touch(engine, "t")
     url = "/api/streamdeck/deeplink/template_action"
     body = _json(client.post(url, json={"templateName": "t", "actionName": "a", "actionData": {"v": 1}}))
     assert body == {"success": True, "templateName": "t", "actionName": "key", "eventName": "evt",
@@ -1017,6 +1044,7 @@ def test_deeplink_template_action(engine, client):
 def test_streamdeck_template_action(engine, client):
     dispatch = mock.Mock(return_value=("k", "e"))
     engine._streamdeck_http_dispatch_emits = dispatch
+    _touch(engine, "t")
     url = "/api/streamdeck/template_action"
     res = client.post(url, data="null", content_type="application/json")
     assert res.status_code == 400 and _json(res)["error"] == "No JSON data provided"
@@ -1028,8 +1056,7 @@ def test_streamdeck_template_action(engine, client):
     dispatch.assert_called_with("t", "a", "a", {}, use_client_event_name=False)
     dispatch.side_effect = RuntimeError("x")
     assert client.post(url, json={"templateName": "t", "actionName": "a"}).status_code == 500
-    # Non-JSON body raises inside get_json -> 500
-    assert client.post(url, data="x", content_type="text/plain").status_code in (400, 415, 500)
+    assert client.post(url, data="x", content_type="text/plain").status_code == 400
 
 
 ACTION_CONFIGS = {
@@ -1212,13 +1239,13 @@ def test_constructor_state_and_wiring(engine, tmp_path):
     assert {"/api/health", "/api/streamdeck/check_connection", "/api/connectors/webhook/<connector_id>"} <= rules
 
 
-def test_constructor_default_template_dir_and_frozen_reload(monkeypatch, tmp_path):
+def test_constructor_default_template_dir_and_reload_in_the_packaged_app(monkeypatch, tmp_path):
     monkeypatch.setattr(we, "get_template_path", lambda: str(tmp_path))
     monkeypatch.delenv("MYCELIAN_DEV", raising=False)
     monkeypatch.setattr(we.sys, "frozen", True, raising=False)
     eng = we.WebEngine(port=5998)
     assert eng.template_dir == str(tmp_path)
-    assert eng.app.config["TEMPLATES_AUTO_RELOAD"] is False
+    assert eng.app.config["TEMPLATES_AUTO_RELOAD"] is True and eng.app.jinja_env.auto_reload is True
 
 
 # --------------------------------------------------------------------------- Advanced JS editor

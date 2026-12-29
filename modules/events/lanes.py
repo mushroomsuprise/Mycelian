@@ -27,10 +27,11 @@ INLINE = "inline"
 
 
 class OrderedLane:
-    """One FIFO worker thread (same design as the Twitch chatbot lane)."""
+    """One FIFO worker thread. A job whose future was cancelled before its turn is left out."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, thread_name: Optional[str] = None) -> None:
         self.name = name
+        self._thread_name = thread_name or f"EventLane-{name}"
         self._cond = threading.Condition()
         self._jobs: "collections.deque" = collections.deque()
         self._pending = 0
@@ -50,7 +51,7 @@ class OrderedLane:
             self._pending += 1
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(
-                    target=self._run, name=f"EventLane-{self.name}", daemon=True
+                    target=self._run, name=self._thread_name, daemon=True
                 )
                 self._thread.start()
             self._cond.notify()
@@ -75,8 +76,11 @@ class OrderedLane:
                 while not self._jobs:
                     self._cond.wait()
                 fn, future = self._jobs.popleft()
+            # A cancelled future can't take a result: trying would end this thread.
+            wanted = future.set_running_or_notify_cancel()
             try:
-                future.set_result(loop.run_until_complete(_call(fn)))
+                if wanted:
+                    future.set_result(loop.run_until_complete(_call(fn)))
             except BaseException as exc:  # noqa: BLE001 - a lane job must never kill the lane
                 logger.error("Event lane %s job failed: %s", self.name, exc, exc_info=True)
                 future.set_exception(exc)

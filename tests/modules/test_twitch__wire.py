@@ -315,6 +315,9 @@ def test_ban_has_its_length_in_seconds(wire):
 def _action(wire, variant):
     wire.notify("channel.moderate@2", variant)
     ((data,),) = wire.got("engine:message_moderation")
+    # The fields Spore Studio rules offer say the same as the details.
+    for name, details in data["actions"].items():
+        assert (data["action"], data["user_id"]) == (name, details["user_id"])
     return data["actions"]
 
 

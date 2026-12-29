@@ -140,18 +140,24 @@ def _theme_dock_html(template: str, html: str) -> str:
 
 
 def _embed_cache_variant() -> tuple:
-    """Part of the served-HTML cache key: what _finalize_served_overlay_html adds.
+    """Part of the served-HTML cache key: what the page's address changes.
 
     A page inside a container gets the mute/volume script, a plain OBS source
-    doesn't, so the two (and each volume) must not share one cached copy.
+    doesn't, so the two (and each volume) must not share one cached copy. Overlays
+    can also read their address (``request.args``), so other values count too.
     """
     try:
-        if request is None or request.args.get("mycelian_embed") != "1":
+        if request is None:
             return ()
+        own = ("mycelian_embed", "mycelian_volume", "mycelian_muted")
+        rest = tuple(sorted((k, v) for k, v in request.args.to_dict().items() if k not in own))
+        if request.args.get("mycelian_embed") != "1":
+            return rest
         return (
             "embed",
             request.args.get("mycelian_volume", "100"),
             request.args.get("mycelian_muted", "0"),
+            *rest,
         )
     except Exception:
         return ()
@@ -287,6 +293,10 @@ class _LazyTwitch:
 
 twitch = _LazyTwitch()
 
+# How long overlays get to connect again after the server (re)started, before alerts go on without them.
+_OVERLAY_RETURN_SEC = 6.0
+# Windows refuses a port another program took for itself, or that Hyper-V reserved, with "access denied".
+_WIN_EACCES = 10013
 # Windows WSAEADDRINUSE (not always exposed as errno.EADDRINUSE on all builds).
 _WIN_EADDRINUSE = 10048
 _FOREIGN_PORT_WAIT_POLL_SEC = 5.0
@@ -297,6 +307,8 @@ def _is_addr_in_use(exc: BaseException) -> bool:
     """True for bind failures: macOS errno 48, Linux 98, Windows 10048, EADDRINUSE text."""
     if isinstance(exc, OSError):
         if exc.errno in (errno.EADDRINUSE, _WIN_EADDRINUSE):
+            return True
+        if _WIN_EACCES in (exc.errno, getattr(exc, "winerror", None)):
             return True
         if getattr(exc, "winerror", None) == _WIN_EADDRINUSE:
             return True
@@ -462,9 +474,52 @@ def _is_localhost_remote_addr(addr: Optional[str]) -> bool:
     return (addr or "").strip().lower() in _LOCALHOST_REMOTE_ADDRS
 
 
-# Write endpoints that only Spore Studio's own page may call. Browsers send cross-site
-# form/fetch POSTs even when CORS blocks the reply, so these check where the request came from.
-_EDITOR_WRITE_PREFIXES = ("/api/spore-studio/", "/api/template-preview-settings/")
+# Routes only Mycelian's own pages call, from this computer or another one in the home network.
+# Browsers send cross-site form/fetch POSTs even when CORS blocks the reply, so these check which
+# page the request came from.
+_EDITOR_PREFIXES = ("/api/spore-studio/", "/api/template-preview-settings/")
+# Any overlay may read these; only Mycelian's own pages may change something.
+_OWN_PAGE_WRITE_PREFIXES = ("/api/game-tracker/",)
+# Endings that only exist inside a home network, so a website can't have such a name.
+_HOME_NETWORK_SUFFIXES = (".local", ".lan", ".home", ".localdomain", ".internal", ".home.arpa", ".fritz.box")
+
+
+def socket_origin_allowed(origin: Optional[str], environ: Any = None) -> bool:
+    """Whether a page of *origin* may connect to the overlay server's Socket.IO.
+
+    A browser lets any website connect to a server on this computer, and such a connection
+    looks local. So only pages from this computer or the home network may: overlays, docks and
+    the app window. OBS gives a browser source with a local file the origin ``http://absolute``.
+    Programs that aren't browsers send no origin.
+    """
+    text = str(origin or "").strip().lower()
+    if not text or text.startswith("file:"):
+        return True
+    try:
+        host = urlparse(text).hostname or ""
+    except ValueError:
+        return False
+    if not host:
+        return False  # "null": a sandboxed frame on any website sends this
+    try:
+        ipaddress.ip_address(host)
+        return is_local_client_addr(host)
+    except ValueError:
+        pass
+    return _is_home_network_name(host)
+
+
+def _is_home_network_name(host: str) -> bool:
+    """Whether *host* (a name or address, a port is fine) is this computer or one in the home network.
+
+    A website can point its own name at this computer, so a name has to be one no website can have.
+    """
+    from .phone_remote import host_ok
+
+    if host_ok(host):
+        return True
+    name = str(host or "").strip().lower().partition(":")[0].strip(".")
+    return bool(name) and ("." not in name or name.endswith(_HOME_NETWORK_SUFFIXES))
 
 
 def spore_studio_point_rewards() -> Dict[str, Any]:
@@ -487,6 +542,17 @@ def spore_studio_point_rewards() -> Dict[str, Any]:
             rewards.append({"id": str(r["id"]), "title": str(r.get("title") or ""), "cost": _int_or(r.get("cost"), 0)})
     rewards.sort(key=lambda r: (r["cost"], r["title"].lower()))
     return {"status": status, "rewards": rewards}
+
+
+def _no_such_overlay(template_name: Any) -> Tuple[Dict[str, Any], int]:
+    return {"success": False, "error": "not_found",
+            "message": f"The overlay “{template_name}” is no longer there. Pick another one for this button."}, 404
+
+
+def _json_object(force: bool = False) -> Dict[str, Any]:
+    """The JSON object a request carries; empty for none, broken JSON or another kind of value."""
+    body = request.get_json(silent=True, force=force)
+    return body if isinstance(body, dict) else {}
 
 
 def _int_or(value: Any, default: int) -> int:
@@ -656,6 +722,8 @@ def _template_control_should_coalesce(event_name: str, event_data: Any) -> bool:
     if any(marker in name for marker in _TC_NO_COALESCE_MARKERS):
         return False
     if isinstance(event_data, dict):
+        if "control_id" in event_data:
+            return False  # several buttons share one event; each press counts
         action = str(event_data.get("action") or "").lower()
         if action in ("increment", "decrement"):
             return False
@@ -1150,6 +1218,8 @@ ALERT_QUEUE_STATE_EVENT = "alert_queue_state"
 _queue_state_lock = HubSafeLock()
 _queue_state_revision = 0
 _queue_state_last_sig: Any = None
+_queue_state_ticket = 0  # numbers each reading of the state, so an older one is never sent last
+_queue_state_sent_ticket = 0
 
 # An id-less skip this soon after a skip is a double press (or a second open
 # copy of a Spore skip control), not a request to skip the next alert too.
@@ -1233,7 +1303,7 @@ def broadcast_alert_queue_state(force: bool = False) -> Optional[Dict[str, Any]]
 
     Safe from any thread. Returns the payload that was sent, else None.
     """
-    global _queue_state_revision, _queue_state_last_sig
+    global _queue_state_revision, _queue_state_last_sig, _queue_state_ticket, _queue_state_sent_ticket
     tray = sys.modules.get("modules.tray_controller")
     if tray is not None:
         try:
@@ -1241,15 +1311,25 @@ def broadcast_alert_queue_state(force: bool = False) -> Optional[Dict[str, Any]]
         except Exception:
             pass
     try:
-        body = _alert_queue_state_body()
-        sig = repr(body)
-        with _queue_state_lock:
-            if not force and sig == _queue_state_last_sig:
-                return None
-            if sig != _queue_state_last_sig:
-                _queue_state_revision += 1
-            _queue_state_last_sig = sig
-            body["revision"] = _queue_state_revision
+        while True:
+            with _queue_state_lock:
+                _queue_state_ticket += 1
+                ticket = _queue_state_ticket
+            body = _alert_queue_state_body()
+            sig = repr(body)
+            with _queue_state_lock:
+                outdated = ticket < _queue_state_sent_ticket
+                if not outdated:
+                    _queue_state_sent_ticket = ticket
+                    if not force and sig == _queue_state_last_sig:
+                        return None
+                    if sig != _queue_state_last_sig:
+                        _queue_state_revision += 1
+                    _queue_state_last_sig = sig
+                    body["revision"] = _queue_state_revision
+                    break
+            if not force:
+                return None  # another thread read the state after us and already sent it
         body["server_now_ms"] = int(time.time() * 1000)
         engine = web_engine_instance
         if engine is not None:
@@ -1647,6 +1727,8 @@ class WebEngine(OverlaySyncMixin):
         # O(1) without scanning the dict.
         self._preview_iframe_sids: Dict[str, Set[str]] = {}
         self._preview_iframe_tokens: Dict[str, str] = {}
+        # (control event, op) -> (page, when), see _is_second_copy_press
+        self._control_presses: Dict[tuple, Tuple[str, float]] = {}
         # template_name -> {mtime, cfg} for Stream Deck hot-path config resolution
         self._streamdeck_config_cache: Dict[str, Dict[str, Any]] = {}
         self._template_log_rate_limiter = TemplateLogRateLimiter()
@@ -1667,16 +1749,14 @@ class WebEngine(OverlaySyncMixin):
         # orjson for JSON responses (same sorted keys and conversions, faster) (WE-51)
         fast_json.install_flask_provider(self.app)
 
-        # Template auto-reload: dev / unfrozen builds only (OBS sources stat every HTML file otherwise)
-        _jinja_auto_reload = bool(
-            os.environ.get("MYCELIAN_DEV") or not getattr(sys, "frozen", False)
-        )
-        self.app.config["TEMPLATES_AUTO_RELOAD"] = _jinja_auto_reload
+        # In every build: overlays change while the app runs (Spore Studio, packs, updates). Without
+        # this Jinja serves the first version until a restart. _overlay_html_cache keeps it cheap.
+        self.app.config["TEMPLATES_AUTO_RELOAD"] = True
         # Overlay assets: ``no-cache`` plus ETag / Last-Modified in every build,
         # so OBS revalidates with a cheap bodyless 304 and a replaced file
         # (same name) shows up immediately instead of up to a day later (WE-29).
         self.app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
-        self.app.jinja_env.auto_reload = _jinja_auto_reload
+        self.app.jinja_env.auto_reload = True
 
         # Configure SocketIO with increased limits to prevent "Too many packets in payload" errors
         # This can happen during startup when there are rapid bursts of Socket.IO events
@@ -1686,6 +1766,7 @@ class WebEngine(OverlaySyncMixin):
         )
         self._template_control_emit_worker_started = False
         self._template_control_emit_worker_lock = HubSafeLock()
+        self._persist_lock = HubSafeLock()
 
         # Generic outbound emit queue for cross-thread Socket.IO emits (alerts,
         # PSN/YouTube updates, theme broadcasts, ...). Emitting on the gevent
@@ -1747,7 +1828,7 @@ class WebEngine(OverlaySyncMixin):
 
         self.socketio = SocketIO(
             self.app,
-            cors_allowed_origins="*",
+            cors_allowed_origins=socket_origin_allowed,
             async_mode="gevent",
             # Socket.IO packets encoded with orjson (game hooks, chat, feed payloads)
             json=fast_json,
@@ -1817,7 +1898,7 @@ class WebEngine(OverlaySyncMixin):
         # so OBS browser sources, Stream Deck, and alerts come back without the
         # user having to restart the whole app.
         self._restart_lock = HubSafeLock()
-        self._last_restart_ts = 0.0
+        self._last_restart_ts = float("-inf")  # monotonic, like the other lifecycle times
         self._restart_attempts = 0
         # When the last restart "succeeded". A server that freezes again soon
         # after a successful restart keeps its attempt count, so a hub that
@@ -1891,23 +1972,24 @@ class WebEngine(OverlaySyncMixin):
             g._bottleneck_req_start = time.perf_counter()
 
         @self.app.before_request
-        def _editor_writes_same_origin_only():
-            if request.method in ("GET", "HEAD", "OPTIONS"):
+        def _editor_routes_own_pages_only():
+            if request.method == "OPTIONS":
                 return None
             path = request.path or ""
-            if not path.startswith(_EDITOR_WRITE_PREFIXES):
+            reads = request.method in ("GET", "HEAD")
+            if not path.startswith(_EDITOR_PREFIXES) and (reads or not path.startswith(_OWN_PAGE_WRITE_PREFIXES)):
                 return None
-            if _is_cross_site_request(
+            if not _is_home_network_name(request.host) or _is_cross_site_request(
                 request.headers.get("Origin"),
                 request.headers.get("Sec-Fetch-Site"),
                 request.host,
             ):
                 logger.warning(
-                    "Blocked a cross-site %s %s (Origin %s)",
-                    request.method, path, request.headers.get("Origin") or "-",
+                    "Blocked %s %s from %s (Origin %s)",
+                    request.method, path, request.remote_addr, request.headers.get("Origin") or "-",
                 )
                 return (
-                    {"error": "Only Spore Studio itself can change templates."},
+                    {"error": "Only Mycelian's own pages can do that."},
                     403,
                     {"Content-Type": "application/json"},
                 )
@@ -2086,9 +2168,9 @@ class WebEngine(OverlaySyncMixin):
             data = data if isinstance(data, dict) else {}
             remote = get_phone_remote()
             if data.get("connector"):
-                ok, message = remote.run_connector(str(data.get("connector")))
+                ok, message = self._run_off_hub(remote.run_connector, str(data.get("connector")))
             else:
-                ok, message = remote.run_action(str(data.get("action") or ""))
+                ok, message = self._run_off_hub(remote.run_action, str(data.get("action") or ""))
             return _remote_json({"ok": ok, "message": message})
 
     def _register_asset_and_config_routes(self) -> None:
@@ -2448,7 +2530,7 @@ class WebEngine(OverlaySyncMixin):
             if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
                 return ({"error": "Only this computer can open the editor window."}, 403,
                         {"Content-Type": "application/json"})
-            payload = request.get_json(silent=True) or {}
+            payload = _json_object()
             channel = payload.get("channel")
             template = payload.get("template")
             if not valid_channel(channel) or not isinstance(template, str) or len(template) > 200:
@@ -2477,7 +2559,7 @@ class WebEngine(OverlaySyncMixin):
                 from .spore_studio import save_pipeline as _sp
                 from .spore_studio.js_context import template_scripts
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 model = payload.get("model")
                 if not isinstance(model, dict):
                     return (
@@ -2641,7 +2723,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio.containers import ContainerError, create_container
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 try:
                     model = create_container(
                         payload.get("name") or "",
@@ -2649,7 +2731,7 @@ class WebEngine(OverlaySyncMixin):
                         width=int(payload.get("width") or 1920),
                         height=int(payload.get("height") or 1080),
                     )
-                except (ContainerError, TypeError, ValueError) as exc:
+                except (ContainerError, TypeError, ValueError, OverflowError) as exc:
                     return (
                         {"error": str(exc)},
                         400,
@@ -2670,7 +2752,7 @@ class WebEngine(OverlaySyncMixin):
 
                 from .spore_studio.containers import ContainerError, render_shell
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 model = payload.get("container")
                 if not isinstance(model, dict):
                     return (
@@ -2717,7 +2799,7 @@ class WebEngine(OverlaySyncMixin):
             if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
                 return ({"error": "Only this computer can open the preview."}, 403,
                         {"Content-Type": "application/json"})
-            payload = request.get_json(silent=True) or {}
+            payload = _json_object()
             token = payload.get("token")
             if (not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", token)
                     or token not in self._container_drafts):
@@ -2741,7 +2823,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio.containers import ContainerError, save_container
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 model = payload.get("container")
                 if not isinstance(model, dict):
                     return (
@@ -2771,7 +2853,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio.containers import ContainerError, delete_container
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 try:
                     delete_container(payload.get("route") or "")
                 except ContainerError as exc:
@@ -2793,7 +2875,7 @@ class WebEngine(OverlaySyncMixin):
                     duplicate_container,
                 )
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 try:
                     model = duplicate_container(
                         payload.get("route") or "",
@@ -2853,6 +2935,9 @@ class WebEngine(OverlaySyncMixin):
                     model = dict(model)
                     model["preview_mocks"] = _pm.derive_preview_mocks(model)
                 return model, 200, {"Content-Type": "application/json"}
+            except FileNotFoundError:  # renamed or deleted meanwhile
+                return ({"error": f"There is no overlay named “{template_name}” anymore."}, 404,
+                        {"Content-Type": "application/json"})
             except Exception as e:
                 logger.error("Spore Studio model endpoint error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
@@ -2864,7 +2949,7 @@ class WebEngine(OverlaySyncMixin):
                 from .spore_studio import ui_prefs as _up
 
                 if request.method == "POST":
-                    payload = request.get_json(silent=True) or {}
+                    payload = _json_object()
                     prefs = _up.update_prefs(payload)
                 else:
                     prefs = _up.load_prefs()
@@ -2932,10 +3017,9 @@ class WebEngine(OverlaySyncMixin):
                         400,
                         {"Content-Type": "application/json"},
                     )
-                snapshot = _aw.save_uploaded_asset(
-                    template_name,
-                    uploaded.filename,
-                    uploaded.read(),
+                filename, stream = uploaded.filename, uploaded.stream
+                snapshot = self._run_off_hub(  # a video can be hundreds of megabytes
+                    lambda: _aw.save_uploaded_asset(template_name, filename, stream.read())
                 )
                 return snapshot, 200, {"Content-Type": "application/json"}
             except ValueError as e:
@@ -2951,7 +3035,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio import assets_watcher as _aw
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 snapshot = _aw.delete_asset(
                     template_name, str(payload.get("rel_path") or "")
                 )
@@ -3004,7 +3088,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio import save_pipeline as _sp
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 model = payload.get("model")
                 if not isinstance(model, dict):
                     return (
@@ -3046,7 +3130,7 @@ class WebEngine(OverlaySyncMixin):
             (:meth:`_register_spore_preview_session_keep_draft`).
             """
             try:
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 token = payload.get("token")
                 template = payload.get("template")
                 if not token or not template:
@@ -3082,7 +3166,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio import save_pipeline as _sp
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 token = payload.get("token")
                 model = payload.get("model")
                 if not token or not isinstance(model, dict):
@@ -3141,8 +3225,7 @@ class WebEngine(OverlaySyncMixin):
             editor page goes away, hence ``force=True``.
             """
             try:
-                payload = request.get_json(silent=True, force=True) or {}
-                token = payload.get("token") if isinstance(payload, dict) else None
+                token = _json_object(force=True).get("token")
                 if not token:
                     return (
                         {"ok": True},
@@ -3252,7 +3335,7 @@ class WebEngine(OverlaySyncMixin):
                         {"Content-Type": "application/json"},
                     )
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 key = str(payload.get("key") or "").strip()
                 if not key:
                     return (
@@ -3303,7 +3386,7 @@ class WebEngine(OverlaySyncMixin):
             """The channel's point rewards for the Hype Cup's Channel point actions: [{id, title, cost}]."""
             if not _is_localhost_remote_addr(getattr(request, "remote_addr", None)):
                 return ({"error": "forbidden"}, 403, {"Content-Type": "application/json"})
-            return spore_studio_point_rewards(), 200, {"Content-Type": "application/json"}
+            return self._run_off_hub(spore_studio_point_rewards), 200, {"Content-Type": "application/json"}
 
         @self.app.route("/api/spore-studio/notify", methods=["POST"])
         def proxy_spore_studio_notify():
@@ -3323,7 +3406,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from . import notification_engine as _ne
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 message = payload.get("message")
                 title = payload.get("title")
                 if not (isinstance(message, str) and message.strip()) and not (isinstance(title, str) and title.strip()):
@@ -3395,7 +3478,7 @@ class WebEngine(OverlaySyncMixin):
             as-is (for Stream Deck actions and custom events).
             """
             try:
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 token = payload.get("token")
                 event_name = payload.get("event")
                 if not token or not event_name:
@@ -3444,7 +3527,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio import preview_mocks as _pm
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 model = payload.get("model")
                 if not isinstance(model, dict):
                     return (
@@ -3476,7 +3559,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio import save_pipeline as _sp
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 try:
                     model = self._run_off_hub(
                         self._spore_write,
@@ -3514,7 +3597,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from .spore_studio import save_pipeline as _sp
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 try:
                     self._run_off_hub(
                         self._spore_write, _sp.delete_template, str(payload.get("name") or "")
@@ -3550,7 +3633,7 @@ class WebEngine(OverlaySyncMixin):
             try:
                 from . import template_exporter as _te
 
-                payload = request.get_json(silent=True) or {}
+                payload = _json_object()
                 # Under the write lock, so a save that is still running finishes first.
                 result = self._run_off_hub(
                     self._spore_write,
@@ -3669,11 +3752,7 @@ class WebEngine(OverlaySyncMixin):
                 elif action == "template_action":
                     # Handle template action execution
                     try:
-                        data = (
-                            request.get_json()
-                            if request.is_json
-                            else request.args.to_dict()
-                        )
+                        data = _json_object() if request.is_json else request.args.to_dict()
 
                         template_name = data.get("templateName", "")
                         action_name = data.get("actionName", "")
@@ -3699,6 +3778,8 @@ class WebEngine(OverlaySyncMixin):
                                 400,
                                 {"Content-Type": "application/json"},
                             )
+                        if not self._template_exists(template_name):
+                            return _no_such_overlay(template_name)
 
                         compat_key, resolved_event = (
                             self._streamdeck_http_dispatch_emits(
@@ -4006,7 +4087,7 @@ class WebEngine(OverlaySyncMixin):
         def streamdeck_template_action():
             """Stream Deck endpoint to execute template actions"""
             try:
-                data = request.get_json()
+                data = _json_object()
                 if not data:
                     return (
                         {
@@ -4039,6 +4120,8 @@ class WebEngine(OverlaySyncMixin):
                         400,
                         {"Content-Type": "application/json"},
                     )
+                if not self._template_exists(template_name):
+                    return _no_such_overlay(template_name)
 
                 compat_key, resolved_event = self._streamdeck_http_dispatch_emits(
                     template_name,
@@ -4331,7 +4414,7 @@ class WebEngine(OverlaySyncMixin):
                 from .game_tracker.goals import goal_public
                 from .game_tracker.service import get_service
 
-                data = request.get_json(silent=True) or {}
+                data = _json_object()
                 goal_id = str(data.get("goalId") or data.get("goal_id") or "").strip()
                 operation = str(data.get("operation") or "add").strip().lower()
                 if not goal_id:
@@ -4365,7 +4448,7 @@ class WebEngine(OverlaySyncMixin):
                 from .connector_core import TriggerType
                 from .connector_manager import get_manager
 
-                data = request.get_json(silent=True) or {}
+                data = _json_object()
                 connector_id = data.get("connectorId") or data.get("connector_id")
                 if not connector_id:
                     return (
@@ -4685,13 +4768,15 @@ class WebEngine(OverlaySyncMixin):
                 return payload, True
 
         try:
+            generation = getattr(self, "_template_config_generation", 0)
             metadata = build_template_queue_metadata()
             payload_bytes = json.dumps(metadata, separators=(",", ":")).encode("utf-8")
             with self._template_queue_metadata_cache_lock:
-                self._template_queue_metadata_cache = (
-                    time.time() + self._TEMPLATE_QUEUE_METADATA_CACHE_TTL,
-                    payload_bytes,
-                )
+                if generation == getattr(self, "_template_config_generation", 0):
+                    self._template_queue_metadata_cache = (
+                        time.time() + self._TEMPLATE_QUEUE_METADATA_CACHE_TTL,
+                        payload_bytes,
+                    )
             return payload_bytes, False
         finally:
             with self._template_queue_metadata_cache_lock:
@@ -4794,13 +4879,14 @@ class WebEngine(OverlaySyncMixin):
             self._template_queue_metadata_cache = None
 
     def invalidate_all_template_configs_cache(self) -> None:
+        # First: a build that is running now must see that its result is out of date.
+        self._template_config_generation = getattr(self, "_template_config_generation", 0) + 1
         with self._all_template_configs_cache_lock:
             self._all_template_configs_cache = None
             self._all_template_configs_preview_cache = None
         with self._dynamic_controls_cache_lock:
             self._dynamic_controls_cache = None
         self.invalidate_template_queue_metadata_cache()
-        self._template_config_generation = getattr(self, "_template_config_generation", 0) + 1
         self._persist_absence_cache = {}
         self._runtime_path_index_cache = None
         overlay_cache = getattr(self, "_overlay_html_cache", None)
@@ -5013,6 +5099,10 @@ class WebEngine(OverlaySyncMixin):
                 pass
             with self._twitch_api_worker_lock:
                 self._twitch_api_worker_started = False
+            from .shutdown import is_shutdown_in_progress
+
+            if self._twitch_api_queue.qsize() and not is_shutdown_in_progress():
+                self.ensure_twitch_api_worker()  # requests that came in while this one stopped
 
     def _log_socket_lifecycle(self, action: str, sid: Any, connected: int) -> None:
         """Rate-limit OBS reconnect INFO logs; always keep debug."""
@@ -5419,7 +5509,7 @@ class WebEngine(OverlaySyncMixin):
         last = self._last_gevent_heartbeat
         if last is None:
             return None
-        return time.time() - last
+        return time.monotonic() - last
 
     def _is_heartbeat_stale(self) -> bool:
         stale = self._heartbeat_stale_seconds()
@@ -5468,6 +5558,9 @@ class WebEngine(OverlaySyncMixin):
         if overloaded:
             detail_parts.extend(bottleneck_diag["reasons"])
 
+        if self.is_running and thread_alive and not self._is_heartbeat_stale():
+            gave_up = False  # the last attempt worked
+
         state = WEBENGINE_STATE_RUNNING
         if is_shutdown_in_progress() and not self.is_running and not thread_alive:
             state = WEBENGINE_STATE_STOPPED
@@ -5490,7 +5583,7 @@ class WebEngine(OverlaySyncMixin):
             state = WEBENGINE_STATE_STARTING
         elif thread_alive and self._last_gevent_heartbeat is None:
             started = self._server_started_at or 0.0
-            if time.time() - started < self._STARTING_GRACE_SEC:
+            if time.monotonic() - started < self._STARTING_GRACE_SEC:
                 state = WEBENGINE_STATE_STARTING
             else:
                 state = WEBENGINE_STATE_CRASHED
@@ -5724,7 +5817,7 @@ class WebEngine(OverlaySyncMixin):
                 return
             self._heartbeat_task_started = True
             # Seed the heartbeat now so the watchdog has a baseline.
-            self._last_gevent_heartbeat = time.time()
+            self._last_gevent_heartbeat = time.monotonic()
         try:
             self.socketio.start_background_task(self._web_engine_heartbeat_loop)
         except Exception as exc:
@@ -5921,7 +6014,7 @@ class WebEngine(OverlaySyncMixin):
                 try:
                     self._web_engine_heartbeat_tick()
                 except Exception as exc:
-                    self._last_gevent_heartbeat = time.time()
+                    self._last_gevent_heartbeat = time.monotonic()
                     logger.debug("WebEngine heartbeat tick failed: %s", exc, exc_info=True)
         finally:
             if gen == self._run_generation:
@@ -5944,7 +6037,7 @@ class WebEngine(OverlaySyncMixin):
             drift_ms = 0.0
         self._last_heartbeat_mono = now_mono
         # Mark the gevent hub as alive for the watchdog.
-        self._last_gevent_heartbeat = time.time()
+        self._last_gevent_heartbeat = now_mono
         try:
             self._sweep_preview_sessions()
         except Exception as exc:
@@ -6037,7 +6130,7 @@ class WebEngine(OverlaySyncMixin):
             last = self._last_gevent_heartbeat
             if last is None:
                 continue
-            stalled_for = time.time() - last
+            stalled_for = time.monotonic() - last
             if stalled_for > stall_threshold:
                 if not dumped:
                     self._dump_all_thread_stacks(
@@ -6111,9 +6204,17 @@ class WebEngine(OverlaySyncMixin):
         # Give the server a moment to bind before judging its health.
         time.sleep(self._SUPERVISOR_POLL_SEC)
         consecutive_probe_failures = 0
+        last_round = time.monotonic()
         while True:
             if is_shutdown_in_progress():
                 return
+            asleep = time.monotonic() - last_round > self._SUPERVISOR_POLL_SEC + self._FREEZE_HEALTH_SEC
+            last_round = time.monotonic()
+            if asleep:
+                # The computer slept: every heartbeat looks old now. Let the server tick first.
+                consecutive_probe_failures = 0
+                time.sleep(self._SUPERVISOR_POLL_SEC)
+                continue
             try:
                 if self._foreign_port_wait_active:
                     time.sleep(self._SUPERVISOR_POLL_SEC)
@@ -6130,11 +6231,11 @@ class WebEngine(OverlaySyncMixin):
                     if (
                         self.is_running
                         and last is not None
-                        and (time.time() - last) > self._FREEZE_RESTART_THRESHOLD_SEC
+                        and (time.monotonic() - last) > self._FREEZE_RESTART_THRESHOLD_SEC
                     ):
                         self.request_restart(
                             "WebEngine gevent hub stopped responding "
-                            f"({time.time() - last:.0f}s without heartbeat)"
+                            f"({time.monotonic() - last:.0f}s without heartbeat)"
                         )
 
                 # Liveness probe over real HTTP: catches freezes the heartbeat
@@ -6148,11 +6249,12 @@ class WebEngine(OverlaySyncMixin):
                     started_at = self._server_started_at
                     in_grace = (
                         started_at is not None
-                        and (time.time() - started_at) < self._STARTING_GRACE_SEC
+                        and (time.monotonic() - started_at) < self._STARTING_GRACE_SEC
                     )
                     if not in_grace:
                         if self._probe_health_endpoint():
                             consecutive_probe_failures = 0
+                            self._forgive_old_restarts()
                         else:
                             consecutive_probe_failures += 1
                             if consecutive_probe_failures >= 2:
@@ -6166,6 +6268,17 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.debug("WebEngine supervisor check failed: %s", e)
             time.sleep(self._SUPERVISOR_POLL_SEC)
+
+    def _forgive_old_restarts(self) -> None:
+        """A server that has been fine for a while gets all its restart attempts back."""
+        with self._restart_lock:
+            if (
+                self._restart_attempts
+                and not self._restart_in_progress
+                and time.monotonic() - self._last_restart_ts > self._RESTART_FLAP_WINDOW_SEC
+            ):
+                self._restart_attempts = 0
+                self._restart_giveup_notified = False
 
     def _extract_listener_from_wsgi(self, wsgi_server: Any) -> Any:
         if wsgi_server is None:
@@ -6275,6 +6388,66 @@ class WebEngine(OverlaySyncMixin):
         except Exception as e:
             logger.debug("WebEngine client tracking reset failed: %s", e)
 
+    def _remember_connections(self) -> Dict[str, Any]:
+        """Server options that keep track of open connections, for ``_drop_old_connections``."""
+        self._open_connections = connections = set()
+        try:
+            import geventwebsocket  # noqa: F401  (brings its own handler)
+
+            return {}
+        except ImportError:
+            pass
+        from gevent.pywsgi import WSGIHandler
+
+        class TrackedHandler(WSGIHandler):
+            def handle(self) -> None:
+                sock = self.socket
+                connections.add(sock)
+                try:
+                    super().handle()
+                finally:
+                    connections.discard(sock)
+
+        return {"handler_class": TrackedHandler}
+
+    def _drop_old_connections(self) -> None:
+        """Hang up on the clients of an earlier run, so they connect to this one.
+
+        Their greenlets died with the old thread but the sockets stay open: an overlay would wait
+        for its ping to time out (85 s) before it connects again, and Socket.IO would go on
+        queueing every event for it.
+        """
+        frozen = self._has_live_abandoned_thread()
+        for sock in list(getattr(self, "_open_connections", ()) or ()):
+            raw = getattr(sock, "_sock", sock)  # the plain socket: gevent's belongs to the old hub
+            try:
+                raw.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already gone
+            if not frozen:
+                try:
+                    raw.close()
+                except OSError:
+                    pass
+        server = self.socketio.server
+        server.eio.sockets = {}
+        server.eio.start_service_task = True  # its ping check ended with the old hub
+        server.environ.clear()
+        server._binary_packet.clear()
+        manager = server.manager
+        manager.rooms, manager.eio_to_sid, manager.callbacks, manager.pending_disconnect = {}, {}, {}, {}
+        with self._preview_sessions_lock:
+            self._preview_iframe_sids.clear()
+            self._preview_iframe_tokens.clear()
+        self._reset_client_tracking()
+
+    def ready_for_alerts(self) -> bool:
+        """False while the overlay server is down or its overlays haven't had time to come back."""
+        started = self._server_started_at
+        if not self.is_running or started is None:
+            return False
+        return self._get_socket_connected_count() > 0 or time.monotonic() - started > _OVERLAY_RETURN_SEC
+
     def _port_held_by_this_process(self) -> bool:
         """True when netstat/lsof says this very process owns the port listener."""
         try:
@@ -6283,8 +6456,8 @@ class WebEngine(OverlaySyncMixin):
             return False
 
     def _wait_for_port_free(self, timeout: float = 20.0) -> bool:
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             if not self._port_is_open():
                 return True
             time.sleep(0.25)
@@ -6322,27 +6495,15 @@ class WebEngine(OverlaySyncMixin):
             self._log_port_holder_hint()
 
     def _extract_listening_pid(self) -> Optional[int]:
-        """Best-effort PID listening on our overlay port (netstat / lsof)."""
+        """Best-effort PID listening on our overlay port (lsof on macOS, which needs root for psutil)."""
         try:
-            if sys.platform == "win32":
-                out = subprocess.run(
-                    ["netstat", "-ano", "-p", "TCP"],
-                    capture_output=True,
-                    text=True,
-                    timeout=3.0,
-                    check=False,
-                )
-                needle = (
-                    f"{self.host}:{self.port}"
-                    if self.host not in ("0.0.0.0", "")
-                    else f":{self.port}"
-                )
-                for line in out.stdout.splitlines():
-                    if needle in line and "LISTENING" in line.upper():
-                        parts = line.split()
-                        if parts:
-                            return int(parts[-1])
-            elif sys.platform == "darwin":
+            if sys.platform != "darwin":
+                import psutil
+
+                for conn in psutil.net_connections(kind="tcp"):
+                    if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == self.port and conn.pid:
+                        return conn.pid
+            else:
                 out = subprocess.run(
                     ["lsof", "-nP", "-t", f"-iTCP:{self.port}", "-sTCP:LISTEN"],
                     capture_output=True,
@@ -6603,8 +6764,8 @@ class WebEngine(OverlaySyncMixin):
                         )
                         time.sleep(_FOREIGN_PORT_WAIT_POLL_SEC)
                         continue
-                    recovery_deadline = time.time() + _FOREIGN_PORT_RECOVERY_SEC
-                    while time.time() < recovery_deadline:
+                    recovery_deadline = time.monotonic() + _FOREIGN_PORT_RECOVERY_SEC
+                    while time.monotonic() < recovery_deadline:
                         if is_shutdown_in_progress():
                             return
                         time.sleep(1.0)
@@ -6744,8 +6905,8 @@ class WebEngine(OverlaySyncMixin):
             # false "did not recover" both notifies the user needlessly and
             # misreads our own new listener as a port conflict.
             recovered = False
-            recovery_deadline = time.time() + 15.0
-            while time.time() < recovery_deadline:
+            recovery_deadline = time.monotonic() + 15.0
+            while time.monotonic() < recovery_deadline:
                 time.sleep(1.0)
                 if self._is_healthy():
                     recovered = True
@@ -6753,7 +6914,7 @@ class WebEngine(OverlaySyncMixin):
             if recovered:
                 logger.warning("WebEngine auto-restart succeeded (attempt %s)", attempt)
                 with self._restart_lock:
-                    now = time.time()
+                    now = time.monotonic()
                     flapping = (
                         self._last_restart_success_ts > 0
                         and now - self._last_restart_success_ts
@@ -6804,7 +6965,7 @@ class WebEngine(OverlaySyncMixin):
         with self._restart_lock:
             if self._restart_in_progress:
                 return
-            now = time.time()
+            now = time.monotonic()
             if now - self._last_restart_ts < self._RESTART_COOLDOWN_SEC:
                 return
             if self._restart_attempts >= self._MAX_RESTART_ATTEMPTS:
@@ -7020,7 +7181,7 @@ class WebEngine(OverlaySyncMixin):
 
         @self.app.route("/api/game-tracker/sync", methods=["POST"])
         def game_tracker_sync():
-            payload = request.get_json(silent=True) or {}
+            payload = _json_object()
             platform = str(payload.get("platform") or "").strip().lower() if isinstance(payload, dict) else ""
             if platform and platform not in platforms:
                 return _bad("platform must be psn, steam or retro")
@@ -7322,133 +7483,7 @@ class WebEngine(OverlaySyncMixin):
                         fallback = getattr(engine_self, "_template_fallback", None)
                         if fallback is not None:
                             return fallback(template)
-                    try:
-                        preview_token = request.args.get("__preview_token")
-                        mycelian_preview_mode = False
-                        overrides: Dict[str, Any] = {}
-                        sess: Optional[Dict[str, Any]] = None
-                        if preview_token:
-                            with engine_self._preview_sessions_lock:
-                                sess = engine_self._preview_sessions.get(preview_token)
-                            if (
-                                isinstance(sess, dict)
-                                and sess.get("template") == template
-                            ):
-                                ov = sess.get("overrides")
-                                if isinstance(ov, dict):
-                                    overrides = ov
-                                mycelian_preview_mode = True
-
-                        draft_html: Optional[str] = None
-                        draft_config: Optional[Dict[str, Any]] = None
-                        if isinstance(sess, dict):
-                            dh = sess.get("draft_html")
-                            dc = sess.get("draft_config")
-                            if (
-                                isinstance(dh, str)
-                                and dh.strip()
-                                and isinstance(dc, dict)
-                            ):
-                                draft_html = dh
-                                draft_config = dc
-
-                        html_cache_key = None
-                        page_revs = None
-                        if (
-                            draft_html is None
-                            and not mycelian_preview_mode
-                            and not overrides
-                        ):
-                            # Key from the files as they are before rendering, so
-                            # a save mid-render is not cached as current (WE-28).
-                            html_cache_key = engine_self._overlay_html_cache_key(
-                                template
-                            )
-                            cached_html = engine_self._cached_overlay_html(
-                                template, html_cache_key
-                            )
-                            if cached_html is not None:
-                                return _theme_dock_html(template, cached_html)
-                            # Read before rendering too: a save mid-render then looks
-                            # newer than this page, which reloads it.
-                            page_revs = engine_self.overlay_revisions(template)
-
-                        if draft_html is not None and draft_config is not None:
-                            template_config = copy.deepcopy(draft_config)
-                        elif overrides or mycelian_preview_mode:
-                            template_config = copy.deepcopy(
-                                engine_self.template_config_parser.load_config(template)
-                            )
-                        else:
-                            template_config = (
-                                engine_self.template_config_parser.load_config(template)
-                            )
-
-                        engine_self._apply_preview_config_layers(
-                            template_config,
-                            overrides,
-                            preview_mode=mycelian_preview_mode,
-                        )
-
-                        template_vars = WebEngine._template_variable_map(
-                            template_config
-                        )
-
-                        logger.debug(
-                            "Template %s variables: %s", template, list(template_vars.keys())
-                        )
-                        if draft_html is not None:
-                            html = render_template(
-                                engine_self._compiled_draft_template(draft_html),
-                                **template_vars,
-                                mycelian_html_stem=str(template),
-                                mycelian_preview_mode=mycelian_preview_mode,
-                            )
-                        else:
-                            html = render_template(
-                                f"{template}.html",
-                                **template_vars,
-                                mycelian_html_stem=str(template),
-                                mycelian_preview_mode=mycelian_preview_mode,
-                            )
-                        html = _finalize_served_overlay_html(html, page_revs)
-                        if html_cache_key is not None:
-                            engine_self._store_overlay_html(
-                                template, html, html_cache_key
-                            )
-                        html = _theme_dock_html(template, html)
-                        if mycelian_preview_mode and preview_token:
-                            # Inject preview helper (force-show + mock-data
-                            # MutationObserver). Try </body> first, then
-                            # fall back to appending so malformed templates
-                            # still get the helper.
-                            if "</body>" in html:
-                                html = html.replace(
-                                    "</body>",
-                                    MYCELIAN_PREVIEW_HELPER_HTML + "</body>",
-                                    1,
-                                )
-                            else:
-                                html = html + MYCELIAN_PREVIEW_HELPER_HTML
-                            resp = make_response(html)
-                            resp.set_cookie(
-                                "mycelian_preview_token",
-                                preview_token,
-                                path="/",
-                                samesite="Lax",
-                                httponly=False,
-                            )
-                            return resp
-                        return html
-                    except Exception as e:
-                        logger.error(
-                            f"Error rendering template {template}: {str(e)}",
-                            exc_info=True,
-                        )
-                        engine_self._notify_template_render_failed(
-                            template, e, preview=bool(request.args.get("__preview_token"))
-                        )
-                        return f"Error loading template {template}: {str(e)}", 500
+                    return engine_self._serve_overlay_page(template)
 
                 return route_handler
 
@@ -7493,6 +7528,135 @@ class WebEngine(OverlaySyncMixin):
             except Exception:
                 logger.debug("Route registration notice failed", exc_info=True)
 
+    def _serve_overlay_page(self, template: str):
+        """One overlay's page: rendered with its saved settings, or with a preview's unsaved ones."""
+        try:
+            preview_token = request.args.get("__preview_token")
+            mycelian_preview_mode = False
+            overrides: Dict[str, Any] = {}
+            sess: Optional[Dict[str, Any]] = None
+            if preview_token:
+                with self._preview_sessions_lock:
+                    sess = self._preview_sessions.get(preview_token)
+                if isinstance(sess, dict) and sess.get("template") != template:
+                    sess = None  # the preview of another overlay
+                if isinstance(sess, dict):
+                    ov = sess.get("overrides")
+                    if isinstance(ov, dict):
+                        overrides = ov
+                    mycelian_preview_mode = True
+
+            draft_html: Optional[str] = None
+            draft_config: Optional[Dict[str, Any]] = None
+            if isinstance(sess, dict):
+                dh = sess.get("draft_html")
+                dc = sess.get("draft_config")
+                if (
+                    isinstance(dh, str)
+                    and dh.strip()
+                    and isinstance(dc, dict)
+                ):
+                    draft_html = dh
+                    draft_config = dc
+
+            html_cache_key = None
+            page_revs = None
+            if (
+                draft_html is None
+                and not mycelian_preview_mode
+                and not overrides
+            ):
+                # Key from the files as they are before rendering, so
+                # a save mid-render is not cached as current (WE-28).
+                html_cache_key = self._overlay_html_cache_key(
+                    template
+                )
+                cached_html = self._cached_overlay_html(
+                    template, html_cache_key
+                )
+                if cached_html is not None:
+                    return _theme_dock_html(template, cached_html)
+                # Read before rendering too: a save mid-render then looks
+                # newer than this page, which reloads it.
+                page_revs = self.overlay_revisions(template)
+
+            if draft_html is not None and draft_config is not None:
+                template_config = copy.deepcopy(draft_config)
+            elif overrides or mycelian_preview_mode:
+                template_config = copy.deepcopy(
+                    self.template_config_parser.load_config(template)
+                )
+            else:
+                template_config = (
+                    self.template_config_parser.load_config(template)
+                )
+
+            self._apply_preview_config_layers(
+                template_config,
+                overrides,
+                preview_mode=mycelian_preview_mode,
+            )
+
+            template_vars = WebEngine._template_variable_map(
+                template_config
+            )
+
+            logger.debug(
+                "Template %s variables: %s", template, list(template_vars.keys())
+            )
+            if draft_html is not None:
+                html = render_template(
+                    self._compiled_draft_template(draft_html),
+                    **template_vars,
+                    mycelian_html_stem=str(template),
+                    mycelian_preview_mode=mycelian_preview_mode,
+                )
+            else:
+                html = render_template(
+                    f"{template}.html",
+                    **template_vars,
+                    mycelian_html_stem=str(template),
+                    mycelian_preview_mode=mycelian_preview_mode,
+                )
+            html = _finalize_served_overlay_html(html, page_revs)
+            if html_cache_key is not None:
+                self._store_overlay_html(
+                    template, html, html_cache_key
+                )
+            html = _theme_dock_html(template, html)
+            if mycelian_preview_mode and preview_token:
+                # Inject preview helper (force-show + mock-data
+                # MutationObserver). Try </body> first, then
+                # fall back to appending so malformed templates
+                # still get the helper.
+                if "</body>" in html:
+                    html = html.replace(
+                        "</body>",
+                        MYCELIAN_PREVIEW_HELPER_HTML + "</body>",
+                        1,
+                    )
+                else:
+                    html = html + MYCELIAN_PREVIEW_HELPER_HTML
+                resp = make_response(html)
+                resp.set_cookie(
+                    "mycelian_preview_token",
+                    preview_token,
+                    path="/",
+                    samesite="Lax",
+                    httponly=False,
+                )
+                return resp
+            return html
+        except Exception as e:
+            logger.error(
+                f"Error rendering template {template}: {str(e)}",
+                exc_info=True,
+            )
+            self._notify_template_render_failed(
+                template, e, preview=bool(request.args.get("__preview_token"))
+            )
+            return f"Error loading template {template}: {str(e)}", 500
+
     def _register_template_fallback_route(self):
         """Register a one-time catch-all route for runtime-created templates.
 
@@ -7522,99 +7686,7 @@ class WebEngine(OverlaySyncMixin):
                 if container_response is not None:
                     return container_response
                 return ("Not found", 404)
-            try:
-                preview_token = request.args.get("__preview_token")
-                mycelian_preview_mode = False
-                overrides: Dict[str, Any] = {}
-                sess: Optional[Dict[str, Any]] = None
-                if preview_token:
-                    with engine_self._preview_sessions_lock:
-                        sess = engine_self._preview_sessions.get(preview_token)
-                    if isinstance(sess, dict) and sess.get("template") == template_name:
-                        ov = sess.get("overrides")
-                        if isinstance(ov, dict):
-                            overrides = ov
-                        mycelian_preview_mode = True
-
-                draft_html: Optional[str] = None
-                draft_config: Optional[Dict[str, Any]] = None
-                if isinstance(sess, dict):
-                    dh = sess.get("draft_html")
-                    dc = sess.get("draft_config")
-                    if isinstance(dh, str) and dh.strip() and isinstance(dc, dict):
-                        draft_html = dh
-                        draft_config = dc
-
-                if draft_html is not None and draft_config is not None:
-                    template_config = copy.deepcopy(draft_config)
-                elif overrides or mycelian_preview_mode:
-                    template_config = copy.deepcopy(
-                        engine_self.template_config_parser.load_config(template_name)
-                    )
-                else:
-                    template_config = engine_self.template_config_parser.load_config(
-                        template_name
-                    )
-
-                engine_self._apply_preview_config_layers(
-                    template_config,
-                    overrides,
-                    preview_mode=mycelian_preview_mode,
-                )
-
-                template_vars = WebEngine._template_variable_map(template_config)
-                page_revs = (
-                    None
-                    if draft_html is not None or mycelian_preview_mode or overrides
-                    else engine_self.overlay_revisions(template_name)
-                )
-
-                if draft_html is not None:
-                    html = render_template(
-                        engine_self._compiled_draft_template(draft_html),
-                        **template_vars,
-                        mycelian_html_stem=str(template_name),
-                        mycelian_preview_mode=mycelian_preview_mode,
-                    )
-                else:
-                    html = render_template(
-                        f"{template_name}.html",
-                        **template_vars,
-                        mycelian_html_stem=str(template_name),
-                        mycelian_preview_mode=mycelian_preview_mode,
-                    )
-                html = _finalize_served_overlay_html(html, page_revs)
-                html = _theme_dock_html(template_name, html)
-                if mycelian_preview_mode and preview_token:
-                    if "</body>" in html:
-                        html = html.replace(
-                            "</body>",
-                            MYCELIAN_PREVIEW_HELPER_HTML + "</body>",
-                            1,
-                        )
-                    else:
-                        html = html + MYCELIAN_PREVIEW_HELPER_HTML
-                    resp = make_response(html)
-                    resp.set_cookie(
-                        "mycelian_preview_token",
-                        preview_token,
-                        path="/",
-                        samesite="Lax",
-                        httponly=False,
-                    )
-                    return resp
-                return html
-            except Exception as e:
-                logger.error(
-                    "Template fallback render error for %s: %s",
-                    template_name,
-                    e,
-                    exc_info=True,
-                )
-                engine_self._notify_template_render_failed(
-                    template_name, e, preview=bool(request.args.get("__preview_token"))
-                )
-                return (f"Error loading template {template_name}: {e}", 500)
+            return engine_self._serve_overlay_page(template_name)
 
         # Explicit routes registered at startup hand off here when their file is gone.
         self._template_fallback = template_fallback
@@ -7695,6 +7767,26 @@ class WebEngine(OverlaySyncMixin):
     def _preview_iframe_has_sid(self, sid: str) -> bool:
         with self._preview_sessions_lock:
             return sid in self._preview_iframe_tokens
+
+    def _is_pretend_page(self, sid: str) -> bool:
+        """A preview, or an overlay during a simulation: what it counts must not leave the overlays."""
+        return self._preview_iframe_has_sid(sid) or event_simulator.ignores_save(sid)
+
+    def _is_second_copy_press(self, event: str, *what: Any) -> bool:
+        """True when another open copy of the overlay just sent the same command.
+
+        A control press reaches every open copy of an overlay (two scenes, a preview), and each
+        copy sends the command. The same page may send it as often as it likes.
+        """
+        now, sid = time.monotonic(), request.sid
+        key = (event, *(str(w) for w in what))
+        last_sid, last_at = self._control_presses.get(key, ("", 0.0))
+        if last_sid and last_sid != sid and now - last_at < SKIP_DOUBLE_PRESS_GUARD_SEC:
+            return True
+        self._control_presses = {k: v for k, v in self._control_presses.items()
+                                 if now - v[1] < SKIP_DOUBLE_PRESS_GUARD_SEC}
+        self._control_presses[key] = (sid, now)
+        return False
 
     def _preview_token_for_sid(self, sid: str) -> Optional[str]:
         with self._preview_sessions_lock:
@@ -7987,7 +8079,10 @@ class WebEngine(OverlaySyncMixin):
 
             # Add back the original system routes (unbound copies; a rule can only belong to one map)
             for rule in original_rules:
-                new_url_map.add(rule.empty())
+                fresh = rule.empty()
+                # Flask's own mark; without it OPTIONS runs the route instead of listing its methods.
+                fresh.provide_automatic_options = getattr(rule, "provide_automatic_options", False)
+                new_url_map.add(fresh)
 
             # Replace the app's URL map
             self.app.url_map = new_url_map
@@ -8590,14 +8685,12 @@ class WebEngine(OverlaySyncMixin):
             _apply_playback_session_finished(newly_finished)
 
         @self.socketio.on("pause_alerts")
-        def handle_pause_alerts():
-            global ALERTS_PAUSED
+        def handle_pause_alerts(data=None):
             if not ALERTS_PAUSED:
                 self.toggle_alerts()
 
         @self.socketio.on("resume_alerts")
-        def handle_resume_alerts():
-            global ALERTS_PAUSED
+        def handle_resume_alerts(data=None):
             if ALERTS_PAUSED:
                 self.toggle_alerts()
 
@@ -8611,9 +8704,14 @@ class WebEngine(OverlaySyncMixin):
             return {"ok": True, "removed": clear_alert_queue()}
 
         @self.socketio.on("toggle_alerts")
-        def handle_toggle_alerts():
-            # Handle the legacy toggle_alerts event for backward compatibility
-            self.toggle_alerts()
+        def handle_toggle_alerts(data=None):
+            if not self._is_second_copy_press("toggle_alerts"):
+                self.toggle_alerts()
+
+        @self.socketio.on("refresh-alerts")
+        def handle_refresh_alerts(data=None):
+            """Spore Studio's "Refresh alerts" control: the alerts overlay loads again."""
+            self.safe_emit("refresh-alerts", {})
 
     def _register_database_events(self) -> None:
         """Overlays reading and writing database paths."""
@@ -8641,11 +8739,13 @@ class WebEngine(OverlaySyncMixin):
 
                 path = data["path"]
                 data_to_set = data["data"]
-                if event_simulator.ignores_save(request.sid):
-                    logger.debug("Not saved during a simulation: %s", path)
+                if self._is_pretend_page(request.sid):
+                    logger.debug("Not saved from a preview or during a simulation: %s", path)
                     return True
 
-                database_manager.set_data(path, data_to_set)
+                if not database_manager.set_data(path, data_to_set):
+                    logger.error("Could not save data at path: %s", path)
+                    return False
                 self._broadcast_source_control_runtime_path_update(path, data_to_set)
                 logger.debug("Successfully set data at path: %s", path)
                 return True
@@ -8676,11 +8776,13 @@ class WebEngine(OverlaySyncMixin):
 
                 path = data["path"]
                 data_to_update = data["data"]
-                if event_simulator.ignores_save(request.sid):
-                    logger.debug("Not saved during a simulation: %s", path)
+                if self._is_pretend_page(request.sid):
+                    logger.debug("Not saved from a preview or during a simulation: %s", path)
                     return True
 
-                database_manager.update_data(path, data_to_update)
+                if not database_manager.update_data(path, data_to_update):
+                    logger.error("Could not update data at path: %s", path)
+                    return False
                 self._broadcast_source_control_runtime_path_update(path, data_to_update)
                 logger.debug("Successfully updated data at path: %s", path)
                 return True
@@ -8743,7 +8845,16 @@ class WebEngine(OverlaySyncMixin):
                     except Exception as exc:
                         logger.debug("statistics/session snapshot failed: %s", exc)
 
-                result = database_manager.get_data(path, request_etag)
+                if request_etag:
+                    result = database_manager.get_data(path, True)
+                    ok = bool(result) or database_manager.get_data_checked(path)[1]
+                else:
+                    result, ok = database_manager.get_data_checked(path)
+                if not ok:
+                    # Never answer with an empty document: an overlay would start from
+                    # zero and save that over what is stored.
+                    _emit_get_data({"error": "The saved data couldn't be read.", "path": path})
+                    return False
                 logger.debug("Successfully retrieved data from path: %s", path)
 
                 if isinstance(result, dict):
@@ -8760,6 +8871,8 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.error(f"Error getting data: {str(e)}", exc_info=True)
                 err_payload = {"error": str(e)}
+                if isinstance(data, dict) and data.get("path"):
+                    err_payload["path"] = data["path"]
                 if isinstance(data, dict) and data.get("request_id") is not None:
                     err_payload["request_id"] = data.get("request_id")
                 self.socketio.emit("get_data", err_payload, to=request.sid)
@@ -8980,7 +9093,7 @@ class WebEngine(OverlaySyncMixin):
                         to=client_sid,
                     )
                     return
-                method = data.get("method", "GET").upper()
+                method = str(data.get("method") or "GET").upper()
                 params = data.get("params")
                 json_payload = data.get(
                     "json_data"
@@ -9909,6 +10022,8 @@ class WebEngine(OverlaySyncMixin):
             if _reject_non_localhost_socket():
                 return {"ok": False, "reason": "forbidden"}
             op = (data or {}).get("op") if isinstance(data, dict) else data
+            if self._is_second_copy_press("qa_control", op):
+                return {"ok": False, "reason": "double_press"}
             try:
                 from .qa_queue import get_qa_queue
 
@@ -9925,6 +10040,8 @@ class WebEngine(OverlaySyncMixin):
             scene = str((data or {}).get("scene") or "").strip() if isinstance(data, dict) else ""
             if not scene or len(scene) > 256:
                 return {"ok": False, "reason": "no scene"}
+            if self._preview_iframe_has_sid(request.sid):
+                return {"ok": False, "reason": "preview"}
             try:
                 from .obs_service import obs_service
 
@@ -10098,6 +10215,8 @@ class WebEngine(OverlaySyncMixin):
             if _reject_non_localhost_socket():
                 return {"ok": False, "reason": "forbidden"}
             op = (data or {}).get("op") if isinstance(data, dict) else data
+            if self._is_second_copy_press("minigame_control", op):
+                return {"ok": False, "reason": "double_press"}
             try:
                 from .minigames import get_minigames
 
@@ -10125,6 +10244,8 @@ class WebEngine(OverlaySyncMixin):
             if _reject_non_localhost_socket():
                 return {"ok": False, "reason": "forbidden"}
             data = data if isinstance(data, dict) else {"op": data}
+            if self._is_second_copy_press("viewer_queue_control", data.get("op"), data.get("name")):
+                return {"ok": False, "reason": "double_press"}
             try:
                 from .viewer_queue import get_viewer_queue
 
@@ -10152,6 +10273,8 @@ class WebEngine(OverlaySyncMixin):
             if _reject_non_localhost_socket():
                 return {"ok": False, "reason": "forbidden"}
             data = data if isinstance(data, dict) else {"op": data}
+            if self._is_second_copy_press("ad_manager_control", data.get("op")):
+                return {"ok": False, "reason": "double_press"}
             try:
                 from .ad_manager import get_ad_manager
 
@@ -10384,7 +10507,7 @@ class WebEngine(OverlaySyncMixin):
 
                 request_id = data["requestId"]
                 endpoint = str(data["endpoint"]).strip()
-                method = data.get("method", "GET").upper()
+                method = str(data.get("method") or "GET").upper()
 
                 if not _is_twitch_helix_url(endpoint):
                     self.safe_emit(
@@ -10695,7 +10818,7 @@ class WebEngine(OverlaySyncMixin):
                 increment = data.get("increment", False)
 
                 # Get the statistics manager and submit the stat
-                if event_simulator.ignores_save(client_sid):
+                if self._is_pretend_page(client_sid):
                     success = True
                 else:
                     stats_manager = statistics_manager.get_statistics_manager()
@@ -10864,7 +10987,8 @@ class WebEngine(OverlaySyncMixin):
 
                 template_name = data.get("templateName")
                 action_name = data.get("actionName")
-                coerced = _coerce_streamdeck_action_data(data.get("actionData", {}))
+                # Spore Studio's "Forward Stream Deck action" names it "data".
+                coerced = _coerce_streamdeck_action_data(data.get("actionData", data.get("data", {})))
 
                 if not template_name or not action_name:
                     logger.error(
@@ -10935,7 +11059,7 @@ class WebEngine(OverlaySyncMixin):
                     return
 
                 # Try to find the action in streamdeck_options first
-                action_found = False
+                action_found = from_options = False
                 if (
                     "streamdeck_options" in template_config
                     and "actions" in template_config["streamdeck_options"]
@@ -10965,13 +11089,7 @@ class WebEngine(OverlaySyncMixin):
                         if not isinstance(final_broadcast_event, str):
                             final_broadcast_event = str(final_broadcast_event)
 
-                        # Execute the Stream Deck specific action
-                        self._execute_streamdeck_action(
-                            template_name,
-                            compat_action_key,
-                            action_config,
-                            coerced,
-                        )
+                        from_options = True
 
                 # Fallback to dynamic_controls or connector_actions
                 if not action_found:
@@ -11033,23 +11151,22 @@ class WebEngine(OverlaySyncMixin):
                         )
                     return
 
-                # Backward-compatible broadcasts (Stream Deck clients / older overlays)
-                self.socketio.emit(
-                    "streamdeck_template_action",
-                    {
-                        "templateName": template_name,
-                        "actionName": compat_action_key,
-                        "eventName": final_broadcast_event,
-                        "actionData": final_broadcast_ad,
-                    },
-                )
-                self.socketio.emit(
-                    f"{template_name}_{compat_action_key}", final_broadcast_ad
-                )
-                if final_broadcast_event != compat_action_key:
-                    self.socketio.emit(
-                        f"{template_name}_{final_broadcast_event}",
-                        final_broadcast_ad,
+                if not from_options:
+                    # Sent above; older clients listen for this one.
+                    self.safe_emit(
+                        "streamdeck_template_action",
+                        {
+                            "templateName": template_name,
+                            "actionName": compat_action_key,
+                            "eventName": final_broadcast_event,
+                            "actionData": final_broadcast_ad,
+                        },
+                    )
+                elif is_alert_skip_template_action(template_name, compat_action_key, final_broadcast_event):
+                    skip_current_alert(None, source="streamdeck")
+                else:
+                    self._emit_streamdeck_template_events(
+                        template_name, compat_action_key, final_broadcast_event, final_broadcast_ad
                     )
 
                 # Send success response
@@ -11088,6 +11205,13 @@ class WebEngine(OverlaySyncMixin):
                         {**error_response, "requestId": data["requestId"]},
                         to=client_sid,
                     )
+
+    def _template_exists(self, template_name: Any) -> bool:
+        """True when the overlay's page or its settings are there."""
+        if not isinstance(template_name, str) or not re.fullmatch(r"[^/\\\0]{1,200}", template_name):
+            return False
+        return (os.path.isfile(os.path.join(self.template_dir, f"{template_name}.html"))
+                or os.path.isfile(self.template_config_parser.get_config_path(template_name)))
 
     def _load_streamdeck_template_config(self, template_name: str) -> Dict[str, Any]:
         """Load template config with mtime-keyed cache for Stream Deck presses."""
@@ -11134,7 +11258,9 @@ class WebEngine(OverlaySyncMixin):
         )
         compat_emit = f"{template_name}_{compat_key}"
         if compat_emit != resolved_event:
-            self.safe_emit(compat_emit, merged_ad)
+            # Overlays that listen to both names can tell that this is the same press.
+            again = {**merged_ad, "also_sent_as": resolved_event} if isinstance(merged_ad, dict) else merged_ad
+            self.safe_emit(compat_emit, again)
 
     def _streamdeck_http_dispatch_emits(
         self,
@@ -11186,34 +11312,6 @@ class WebEngine(OverlaySyncMixin):
     ) -> tuple:
         """Delegate to :func:`streamdeck_template_dispatch.resolve_streamdeck_options_action`."""
         return _resolve_streamdeck_options_action_fn(streamdeck_actions, action_name)
-
-    def _execute_streamdeck_action(
-        self,
-        template_name: str,
-        action_name: str,
-        action_config: dict,
-        action_data: Any,
-    ):
-        """Execute a Stream Deck specific action"""
-        try:
-            event_name = action_config.get("event", f"{template_name}_{action_name}")
-            event_data = _merged_streamdeck_options_payload(action_config, action_data)
-            if is_alert_skip_template_action(template_name, action_name, event_name):
-                skip_current_alert(None, source="streamdeck")
-                return
-
-            # Emit the event to all clients
-            self.safe_emit(event_name, event_data)
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    "Emitted Stream Deck event: %s with data: %s", event_name, event_data
-                )
-
-        except Exception as e:
-            logger.error(
-                f"Error executing Stream Deck action {template_name}.{action_name}: {str(e)}",
-                exc_info=True,
-            )
 
     def _execute_dynamic_control_action(
         self, template_name: str, element_config: dict, action_data: dict
@@ -11366,6 +11464,17 @@ class WebEngine(OverlaySyncMixin):
         except Exception as e:
             logger.warning(f"Error in register_additional_control_handlers: {str(e)}")
             # Don't log full traceback to avoid spam during startup
+
+    def _register_controls_of(self, template_name: Any) -> None:
+        """Register the control events of one overlay (its settings file has to exist)."""
+        parser = self.template_config_parser
+        if not isinstance(template_name, str) or template_name not in parser.get_config_files():
+            return
+        config = parser.load_config(template_name, include_dynamic_controls=True, copy_result=False)
+        controls = config.get("dynamic_controls") if isinstance(config, dict) else None
+        for element in (controls or {}).get("elements") or []:
+            if isinstance(element, dict):
+                self._register_element_handler(template_name, element)
 
     def _register_element_handler(self, template_name, element):
         """Register a websocket handler for a specific element"""
@@ -11659,6 +11768,10 @@ class WebEngine(OverlaySyncMixin):
             return False
         ident = self._server_thread_ident
         if ident is not None and threading.get_ident() == ident:
+            if to is None and event not in _SAFE_EMIT_PRIORITY_EVENTS and self._safe_emit_queue.qsize():
+                # What other threads sent earlier goes first: a chat message must not
+                # show up after the "clear chat" that was meant to remove it.
+                self._drain_safe_emit_queue()
             try:
                 if data is None:
                     self.socketio.emit(event, to=to)
@@ -12020,15 +12133,23 @@ class WebEngine(OverlaySyncMixin):
                 f"oldest_age={oldest_ms:.0f}ms"
             )
         except queue.Full:
+            # The newest value is the one that counts (a slider's last position): drop the oldest.
+            dropped = event_name
+            try:
+                dropped = self._template_control_queue.get_nowait()[1]
+                self._template_control_queue.put_nowait((enqueued_at, event_name, event_data))
+            except (queue.Empty, queue.Full):
+                pass
             with self._queue_metrics_lock:
-                if self._tc_enqueue_times:
-                    self._tc_enqueue_times.pop()
+                while len(self._tc_enqueue_times) > self._template_control_queue.qsize():
+                    self._tc_enqueue_times.popleft()
             self._record_event_timestamp(self._tc_drop_times)
             logger.warning(
                 "Template control queue full (%s); dropping %s",
                 self._template_control_queue.qsize(),
-                event_name,
+                dropped,
             )
+            self._signal_emit_wake()
             _bottleneck_print(
                 f"tc_drop event={event_name} depth={self._template_control_queue.qsize()}"
             )
@@ -12056,9 +12177,12 @@ class WebEngine(OverlaySyncMixin):
         Controls values from ``database_manager.get_data`` when that document contains
         the key (e.g. templates that ``set_data`` live state).
         """
-        data = data or {}
         if not template_name or not action:
             return
+        with self._persist_lock:  # read, change, write: two controls at once would undo each other
+            self._persist_template_control_change(template_name, action, data or {})
+
+    def _persist_template_control_change(self, template_name: str, action: str, data: Dict[str, Any]) -> None:
         try:
             parser = self.template_config_parser
             config_path = parser.get_config_path(template_name)
@@ -12207,7 +12331,8 @@ class WebEngine(OverlaySyncMixin):
             return None
         if cached[0] != key:
             return None
-        cache[slot] = cache.pop(slot)  # most recently used
+        if cache.pop(slot, None) is not None:  # another thread may have cleared it
+            cache[slot] = cached  # most recently used
         return cached[1]
 
     def _store_overlay_html(self, template: str, html: str, key=None) -> None:
@@ -12391,6 +12516,9 @@ class WebEngine(OverlaySyncMixin):
                         return {"success": False, "error": "Invalid event_name"}
                     catalog = getattr(self, "_registered_dynamic_handlers", None)
                     if catalog and event_name not in catalog:
+                        # An overlay made since the last scan, or one past the scan's limit.
+                        self._register_controls_of(target_template)
+                    if catalog and event_name not in catalog:
                         logger.warning(
                             "Rejected source_controls_relay unknown event %s",
                             event_name,
@@ -12402,14 +12530,22 @@ class WebEngine(OverlaySyncMixin):
                         "Source controls relay: %s -> %s with data: %s", event_name, target_template, event_data
                     )
 
+                    prefix = f"{target_template}_"
+                    if event_name.startswith(prefix):
+                        action = event_name[len(prefix):]
+                        # Controls that are saved with the overlay, as in the app's own tab.
+                        self.persist_template_control_change(
+                            target_template, action, event_data if isinstance(event_data, dict) else {}
+                        )
+                    else:
+                        action = event_name.split("_", 1)[1] if "_" in event_name else None
+
                     # Emit the event to all connected clients
                     self.socketio.emit(event_name, event_data)
                     self._emit_source_controls_state_update(
                         reason="relay_event",
                         template_names=[target_template] if target_template else [],
-                        action=event_name.split("_", 1)[1]
-                        if "_" in event_name
-                        else None,
+                        action=action,
                         event_name=event_name,
                         data=event_data if isinstance(event_data, dict) else {},
                     )
@@ -12476,7 +12612,7 @@ class WebEngine(OverlaySyncMixin):
                     envelope = {"template": template, "event": event, "data": payload}
                     self.socketio.emit("template_output", envelope)
                     self.socketio.emit(event, payload, skip_sid=request.sid)
-                    if event_simulator.ignores_save(request.sid):
+                    if self._is_pretend_page(request.sid):
                         return  # other overlays may react, connectors don't
                     try:
                         from .connector_integration import emit_template_output
@@ -13217,7 +13353,7 @@ class WebEngine(OverlaySyncMixin):
             self._run_generation = gen
             gens = self.__dict__.setdefault("_run_thread_generations", {})
             gens[threading.get_ident()] = gen
-        self._server_started_at = time.time()
+        self._server_started_at = time.monotonic()
         try:
             logger.info("Starting WebEngine server on %s:%s", self.host, self.port)
             self.is_running = True
@@ -13236,6 +13372,10 @@ class WebEngine(OverlaySyncMixin):
                 self._template_control_emit_worker_started = False
             self._template_control_worker_alive = False
             if gen > 1:
+                try:
+                    self._drop_old_connections()
+                except Exception as exc:
+                    logger.warning("Old overlay connections could not be closed: %s", exc, exc_info=True)
                 # The Spore assets poller greenlet lived on the previous hub.
                 try:
                     from .spore_studio import assets_watcher as _aw
@@ -13264,6 +13404,7 @@ class WebEngine(OverlaySyncMixin):
                 port=self.port,
                 debug=False,
                 use_reloader=False,
+                **self._remember_connections(),
             )
         except Exception as e:
             run_error = e
@@ -13485,46 +13626,13 @@ class WebEngine(OverlaySyncMixin):
                     }
                 )
 
-            # Get templates with dynamic control handlers
-            if hasattr(self, "_registered_dynamic_handlers"):
-                dynamic_templates = set()
-                for handler in self._registered_dynamic_handlers:
-                    if "_" in handler:
-                        template_name = handler.split("_")[0]
-                        dynamic_templates.add(template_name)
-
-                # Add dynamic indicator to existing templates or create new entries
-                for template_name in dynamic_templates:
-                    # Check if the template is hidden
-                    if (
-                        hasattr(self, "template_config_parser")
-                        and self.template_config_parser
-                    ):
-                        if self.template_config_parser.is_config_hidden(template_name):
-                            logger.debug(
-                                "Skipping dynamic handler for hidden template: %s", template_name
-                            )
-                            continue
-
-                    # Find existing template entry and update it
-                    existing_template = next(
-                        (url for url in urls if url["name"] == template_name), None
-                    )
-                    if existing_template:
-                        existing_template["type"] = "template_with_controls"
-                        existing_template["description"] = (
-                            f"HTML template with controls: {template_name}.html"
-                        )
-                        existing_template["has_dynamic_controls"] = True
-                        existing_template["control_count"] = (
-                            self._get_template_control_count(template_name)
-                        )
-                    else:
-                        # Template not in registered routes but has dynamic controls
-                        # This might happen if the template file was deleted but handlers remain
-                        logger.debug(
-                            "Found dynamic handlers for template not in routes: %s", template_name
-                        )
+            for entry in urls:
+                count = self._get_template_control_count(entry["name"])
+                if count:
+                    entry["type"] = "template_with_controls"
+                    entry["description"] = f"HTML template with controls: {entry['name']}.html"
+                    entry["has_dynamic_controls"] = True
+                    entry["control_count"] = count
 
             try:
                 from .spore_studio.containers import (

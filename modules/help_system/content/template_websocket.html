@@ -98,7 +98,7 @@ socket.on('connect', () =&gt; {
     <tr><td><code>new-message</code></td><td>A chat message (used by the Chat template)</td></tr>
     <tr><td><code>streamer-info</code></td><td>Reply to <code>get-streamer-info</code>: <code>streamer_name</code>, <code>user_id</code>, <code>current_category</code></td></tr>
     <tr><td><code>twitch-api-response</code></td><td>Reply to <code>twitch-api-request</code>: <code>{ requestId, success, data }</code></td></tr>
-    <tr><td><code>get_data</code></td><td>Reply to <code>get_data</code>: <code>{ path, data, request_id }</code></td></tr>
+    <tr><td><code>get_data</code></td><td>Reply to <code>get_data</code>: <code>{ path, data, request_id }</code>, or <code>{ path, error, request_id }</code> when the value couldn't be read. Don't save anything then: ask again after a few seconds</td></tr>
     </tbody>
     </table></div>
   </div>
@@ -254,7 +254,8 @@ socket.on('connect', () =&gt; {
 
 <details class="hx-details">
   <summary>set_data does nothing</summary>
-  <p><code>set_data</code>, <code>update_data</code> and the Source Controls relay are only accepted from this computer. An overlay opened from another PC can read but not write.</p>
+  <p><code>set_data</code>, <code>update_data</code> and the Source Controls relay are only accepted from this computer. An overlay opened from another PC in your network can't save values this way. Its other controls work, for example pausing alerts, and so do Twitch requests.</p>
+  <p>Saving also does nothing in a preview and while a simulation plays, so tests never change your real values.</p>
 </details>
 
 <details class="hx-details">
