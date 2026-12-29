@@ -11,6 +11,7 @@ Infinity counts as "not a number" where a whole number is wanted.
 
 from __future__ import annotations
 
+import re
 from dataclasses import fields
 from typing import Any, Mapping, Type, TypeVar
 
@@ -80,6 +81,8 @@ def dataclass_from(cls: Type[T], raw: Any) -> T:
 def fill_placeholders(template: Any, values: Mapping[str, Any]) -> str:
     """*template* with each ``{key}`` replaced by its value. Unknown placeholders stay as they are."""
     out = str(template or "")
-    for key, value in values.items():
-        out = out.replace("{" + key + "}", str(value))
-    return out
+    if not values:
+        return out
+    # One pass, so a viewer's text that happens to hold a placeholder isn't filled in again.
+    pattern = "|".join(re.escape("{" + key + "}") for key in values)
+    return re.sub(pattern, lambda m: str(values[m.group(0)[1:-1]]), out)

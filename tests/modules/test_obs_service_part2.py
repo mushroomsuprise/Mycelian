@@ -750,29 +750,26 @@ def test_dispatch_toggle_source():
     assert calls[-1] == ("set_scene_item_enabled", ("S", 7, True), {})
 
 
-def test_dispatch_set_source_transform_merge():
-    client = DispatchOBS(transform={"sceneItemTransform": {"positionX": 0, "rotation": 5}})
-    calls = dispatch("set_source_transform",
-                     {"scene_name": "S", "source_name": "cam", "position_x": "10", "search_offset": None}, client)
-    assert calls[1] == ("send", ("GetSceneItemTransform", {"sceneName": "S", "sceneItemId": 7}), {"raw": True})
-    assert calls[2] == ("set_scene_item_transform", ("S", 7, {"positionX": 10, "rotation": 5}), {})
-
-
-def test_dispatch_set_source_transform_merge_without_current():
-    for transform in (None, {"sceneItemTransform": "junk"}):
-        calls = dispatch("set_source_transform", {"scene_name": "S", "source_name": "cam", "scale_x": 2},
-                         DispatchOBS(transform=transform))
-        assert calls[-1] == ("set_scene_item_transform", ("S", 7, {"scaleX": 2}), {})
-
-
-def test_dispatch_set_source_transform_replace():
-    calls = dispatch("set_source_transform", {"scene_name": "S", "source_name": "cam",
-                                              "merge_with_current_transform": "no", "rotation": "90"})
+@pytest.mark.parametrize("merge", [None, "1", "0", "no"])  # saved connectors have either; both keep the rest
+def test_dispatch_set_source_transform_sends_only_the_wanted_fields(merge):
+    cam = {"scene_name": "S", "source_name": "cam", "merge_with_current_transform": merge}
+    calls = dispatch("set_source_transform", {**cam, "position_x": "10", "rotation": "90", "search_offset": None})
     assert [c[0] for c in calls] == ["get_scene_item_id", "set_scene_item_transform"]
-    assert calls[-1][1] == ("S", 7, {"rotation": 90})
+    assert calls[-1][1] == ("S", 7, {"positionX": 10, "rotation": 90})
     with pytest.raises(ValueError, match="No transform fields supplied"):
-        dispatch("set_source_transform", {"scene_name": "S", "source_name": "cam",
-                                          "merge_with_current_transform": "0"})
+        dispatch("set_source_transform", cam)
+
+
+def test_dispatch_set_source_transform_size_needs_the_source_size():
+    cam = {"scene_name": "S", "source_name": "cam", "height": "50"}
+    calls = dispatch("set_source_transform", cam, DispatchOBS(transform={"sceneItemTransform": {"sourceHeight": 200.0}}))
+    assert calls[1] == ("send", ("GetSceneItemTransform", {"sceneName": "S", "sceneItemId": 7}), {"raw": True})
+    assert calls[2] == ("set_scene_item_transform", ("S", 7, {"scaleY": 0.25}), {})
+    for transform in (None, {"sceneItemTransform": "junk"}):
+        with pytest.raises(RuntimeError, match="no size yet"):
+            dispatch("set_source_transform", cam, DispatchOBS(transform=transform))
+    with pytest.raises(ValueError, match="height must be a number"):
+        dispatch("set_source_transform", {**cam, "height": "tall"})
 
 
 def test_dispatch_input_mute_ops():

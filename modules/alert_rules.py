@@ -278,7 +278,8 @@ def _mask_words(text: str, words: List[str]) -> str:
         word = str(word or "").strip()
         if not word:
             continue
-        text = re.sub(rf"\b{re.escape(word)}\b", "beep", text, flags=re.IGNORECASE)
+        # Not \b: that never matches next to a symbol, so "a$$" would be read out.
+        text = re.sub(rf"(?<!\w){re.escape(word)}(?!\w)", "beep", text, flags=re.IGNORECASE)
     return text
 
 

@@ -36,7 +36,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from . import live_platforms as lp
-from .coerce import dataclass_from
+from .coerce import count_or_zero, dataclass_from
 from .events import Event
 from .events import publish as publish_event
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
@@ -115,6 +115,12 @@ def _loads(value: Any) -> Dict[str, Any]:
     return out if isinstance(out, dict) else {}
 
 
+def readable_text(text: Any) -> str:
+    """Chat text as people read it: Kick writes an emote as ``[emote:37226:KEKW]``, this gives ``KEKW``."""
+    text = re.sub(r"(?<=\])(?=\[emote:)", " ", str(text or ""))  # emotes in a row have no space between them
+    return re.sub(r"\[emote:\d+:([^\]\s]+)\]", r"\1", text)
+
+
 def badges_text(identity: Dict[str, Any]) -> Tuple[str, int]:
     """Twitch-style badge text (``broadcaster/1,moderator/1,subscriber/6``) and sub months."""
     out: List[str] = []
@@ -156,7 +162,7 @@ def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
         identity = sender.get("identity") or {}
         badges, months = badges_text(identity)
         return "chat", {
-            "id": str(d.get("id") or ""), "message": str(d.get("content") or ""),
+            "id": str(d.get("id") or ""), "message": readable_text(d.get("content")),
             "username": str(sender.get("username") or ""), "user_id": str(sender.get("id") or ""),
             "slug": str(sender.get("slug") or ""), "color": str(identity.get("color") or ""),
             "badges": badges, "sub_months": months, "message_type": str(d.get("type") or "message"),
@@ -165,21 +171,24 @@ def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
         months = int(d.get("months") or 1) if str(d.get("months") or "").isdigit() else 1
         return "sub", {"username": str(d.get("username") or ""), "months": max(1, months)}
     if name == "GiftedSubscriptionsEvent":
+        # A big gift arrives in parts. Each one repeats the total, so only the first counts.
+        if count_or_zero(_loads(d.get("chunk_details")).get("chunk_index")) > 0:
+            return None
         gifted = [str(u) for u in d.get("gifted_usernames") or [] if u]
         return "gift", {"username": str(d.get("gifter_username") or "Anonymous"), "gifted": gifted,
-                        "count": max(1, len(gifted))}
+                        "count": max(1, len(gifted), count_or_zero(d.get("gifted_total")))}
     if name == "StreamHostEvent":
         return "host", {"username": str(d.get("host_username") or ""),
-                        "viewers": int(d.get("number_viewers") or 0), "message": str(d.get("optional_message") or "")}
+                        "viewers": count_or_zero(d.get("number_viewers")), "message": str(d.get("optional_message") or "")}
     if name == "FollowersUpdated":
         if d.get("followed") is False or not d.get("username"):
             return None
-        return "follow", {"username": str(d.get("username")), "followers": int(d.get("followersCount") or 0)}
+        return "follow", {"username": str(d.get("username")), "followers": count_or_zero(d.get("followersCount"))}
     if name in ("KicksGifted", "KicksGiftedEvent"):
         sender = d.get("sender") or d.get("gifter") or {}
         gift = d.get("gift") or {}
         return "kicks", {"username": str(sender.get("username") or d.get("username") or ""),
-                         "amount": int(gift.get("amount") or d.get("amount") or 0),
+                         "amount": count_or_zero(gift.get("amount") or d.get("amount")),
                          "gift_name": str(gift.get("name") or ""), "message": str(d.get("message") or ""),
                          **_gift_images(sender, gift)}
     if name == "StreamerIsLive":
@@ -188,6 +197,24 @@ def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
     if name == "StopStreamBroadcast":
         return "offline", {}
     return None
+
+
+def realtime_key(answer: Any) -> Tuple[str, str]:
+    """(key, cluster) from Kick's answer about its realtime connection, ("", "") without a Pusher one.
+
+    Kick lists the connections it offers under ``data.connections``, each with its provider and
+    credentials.
+    """
+    body = _loads(answer)
+    nodes = [body, _loads(body.get("pusher"))]
+    offered = _loads(body.get("data")).get("connections")
+    for item in offered if isinstance(offered, list) else []:
+        if isinstance(item, dict) and str(item.get("provider") or "").lower() == "pusher":
+            nodes.append(_loads(item.get("credentials")))
+    for node in nodes:
+        if node.get("app_key"):
+            return str(node["app_key"]), str(node.get("cluster") or "us2")
+    return "", ""
 
 
 def pkce_pair() -> Tuple[str, str]:
@@ -216,6 +243,7 @@ class KickService(StoredState):
         self._stop = StopSignal()
         self._backoff = Backoff(2.0, 60.0)
         self._seen: Dict[str, float] = {}  # chat ids (both chatroom channels repeat some messages)
+        self._mirrored: Dict[str, Tuple[str, float]] = {}  # other events: the channel that brought them, and when
         # Text this app just posted (time sent). Kick echoes our own messages
         # back as chat; connectors skip them so a Kick chat connector that
         # replies in Kick chat can't trigger itself.
@@ -309,12 +337,20 @@ class KickService(StoredState):
             s.channel_id = str(data.get("id") or s.channel_id or "")
             s.broadcaster_user_id = str(data.get("user_id") or s.broadcaster_user_id or "")
         self._persist()
-        self._note_running_stream(data.get("livestream"))
+        if "livestream" in data:
+            self._note_running_stream(data["livestream"])
         return bool(s.chatroom_id)
 
     def _note_running_stream(self, stream: Any) -> None:
-        """Kick only tells the moment a stream starts, so one that already runs is found here."""
+        """Kick only tells the moment a stream starts or ends, so what happened while we weren't
+        connected is found here."""
+        from .stream_sessions import get_stream_sessions
+
         if not isinstance(stream, dict) or not stream.get("is_live"):
+            if self.live:
+                self.handle("offline", {})
+            else:
+                get_stream_sessions().platform_offline(PLATFORM)  # it ended while Mycelian was closed
             return
         self.live = True
         started = 0.0
@@ -324,8 +360,6 @@ class KickService(StoredState):
             started = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
         except ValueError:
             pass
-        from .stream_sessions import get_stream_sessions
-
         get_stream_sessions().platform_live(PLATFORM, started)
 
     def pusher_key(self) -> Tuple[str, str]:
@@ -336,10 +370,9 @@ class KickService(StoredState):
                 "capabilities": {"accepted_providers": [{"provider": "pusher"}]}},
                 headers=BROWSER_HEADERS, timeout=10)
             data = resp.json() if resp.status_code == 200 else {}
-            node = data.get("pusher") if isinstance(data.get("pusher"), dict) else data
-            key, cluster = str(node.get("app_key") or ""), str(node.get("cluster") or "")
+            key, cluster = realtime_key(data)
             if key:
-                return key, cluster or "us2"
+                return key, cluster
         except Exception:
             logger.debug("Kick realtime key lookup failed", exc_info=True)
         return FALLBACK_PUSHER
@@ -448,6 +481,8 @@ class KickService(StoredState):
                 return  # the same messages as chatrooms.{id}.v2, with a different shape
             if not self._first_time(info["id"]):
                 return
+        elif self._is_mirror(event, frame):
+            return
         try:
             self.handle(kind, info)
         except Exception:
@@ -472,6 +507,21 @@ class KickService(StoredState):
             return False
         self._seen[msg_id] = now
         return True
+
+    _MIRROR_WINDOW_S = 10.0
+
+    def _is_mirror(self, event: str, frame: Dict[str, Any]) -> bool:
+        """True when another of our channels just brought this same event.
+
+        Kick sends some events on more than one channel. The same event on the same channel is a
+        real second one (two follows, two equal gifts).
+        """
+        now = time.time()
+        channel = str(frame.get("channel") or "")
+        key = event + json.dumps(_loads(frame.get("data")), sort_keys=True)
+        self._mirrored = {k: v for k, v in self._mirrored.items() if now - v[1] < self._MIRROR_WINDOW_S}
+        first = self._mirrored.setdefault(key, (channel, now))
+        return first[0] != channel
 
     # -- events -> Mycelian ------------------------------------------------------------
 
@@ -718,7 +768,7 @@ class KickService(StoredState):
         now = time.time()
         with self._lock:
             self._sent = {t: at for t, at in self._sent.items() if now - at < self._ECHO_WINDOW_S}
-            self._sent[text.strip()] = now
+            self._sent[readable_text(text).strip()] = now
 
     def is_own_echo(self, text: str) -> bool:
         """True when *text* is a message this app posted in Kick chat moments ago (used once)."""

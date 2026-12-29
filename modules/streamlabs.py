@@ -172,25 +172,30 @@ class DonationDeduper:
     def __init__(self, window_sec: float = FINGERPRINT_SEC) -> None:
         self.window_sec = window_sec
         self._ids: set[str] = set()
-        self._fingerprints: dict[tuple, float] = {}
+        self._fingerprints: dict[tuple, tuple] = {}  # fingerprint -> (when, feed, donation number)
         self._high_water = 0
         self._primed = False
         self._primed_at = 0.0
         self._lock = HubSafeLock()
 
-    def _seen(self, donation: dict, now: float) -> bool:
+    def _seen(self, donation: dict, now: float, feed: str) -> bool:
         if any(item and item in self._ids for item in donation.get("ids") or []):
             return True
-        seen_at = self._fingerprints.get(donation.get("fingerprint"))
-        return seen_at is not None and now - seen_at < self.window_sec
+        seen = self._fingerprints.get(donation.get("fingerprint"))
+        if seen is None or now - seen[0] >= self.window_sec:
+            return False
+        # The socket and the poll can number one tip differently, so there the content decides.
+        # Two numbers on the same feed are two tips, even with the same donor, amount and text.
+        numeric = int(donation.get("numeric_id") or 0)
+        return not (seen[1] == feed and numeric and seen[2] and numeric != seen[2])
 
-    def _remember(self, donation: dict, now: float) -> None:
+    def _remember(self, donation: dict, now: float, feed: str) -> None:
         for item in donation.get("ids") or []:
             if item:
                 self._ids.add(item)
         fingerprint = donation.get("fingerprint")
         if fingerprint:
-            self._fingerprints[fingerprint] = now
+            self._fingerprints[fingerprint] = (now, feed, int(donation.get("numeric_id") or 0))
         numeric = int(donation.get("numeric_id") or 0)
         if numeric > self._high_water:
             self._high_water = numeric
@@ -198,9 +203,9 @@ class DonationDeduper:
     def accept_live(self, donation: dict, now: Optional[float] = None) -> bool:
         moment = time.monotonic() if now is None else now
         with self._lock:
-            if self._seen(donation, moment):
+            if self._seen(donation, moment, "socket"):
                 return False
-            self._remember(donation, moment)
+            self._remember(donation, moment, "socket")
             return True
 
     def accept_poll_batch(self, donations: list[dict], now: Optional[float] = None) -> list[dict]:
@@ -209,22 +214,22 @@ class DonationDeduper:
         with self._lock:
             if not self._primed:
                 for donation in donations:
-                    self._remember(donation, moment)
+                    self._remember(donation, moment, "poll")
                 self._primed = True
                 self._primed_at = time.time()
                 return []
             for donation in donations:
-                if self._seen(donation, moment):
+                if self._seen(donation, moment, "poll"):
                     continue
                 numeric = int(donation.get("numeric_id") or 0)
                 created = int(donation.get("created_at") or 0)
                 if numeric and self._high_water and numeric <= self._high_water:
-                    self._remember(donation, moment)
+                    self._remember(donation, moment, "poll")
                     continue
                 if created and self._primed_at and created < self._primed_at - 15:
-                    self._remember(donation, moment)
+                    self._remember(donation, moment, "poll")
                     continue
-                self._remember(donation, moment)
+                self._remember(donation, moment, "poll")
                 fresh.append(donation)
         return fresh
 

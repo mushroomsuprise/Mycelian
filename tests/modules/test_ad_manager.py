@@ -65,6 +65,35 @@ def test_warning_once_per_ad_then_break_and_end(ads):
     assert ads.state == am.IDLE and ads.said[-1] == "Ads are over, welcome back!"
 
 
+def test_a_schedule_read_before_the_snooze_doesnt_warn_again(ads, monkeypatch):
+    t = ads._clock
+    t.t = 1_798_500_000.0
+    old, new = t.t + 40, t.t + 340
+
+    async def helix(method, url, params=None, **kw):
+        from datetime import datetime, timezone
+
+        return 200, {"data": [{"snooze_count": 1, "snooze_refresh_at": "2026-12-29T08:32:18Z",
+                               "next_ad_at": datetime.fromtimestamp(new, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}]}
+
+    monkeypatch.setattr(cl, "helix_request", helix)
+    monkeypatch.setattr(cl, "broadcaster_id", lambda: "1")
+    ads.update_schedule(True, old, 90, 2)
+    ads.tick()
+    assert ads.state == am.WARNING and len(ads.said) == 1
+    asyncio.run(ads._snooze())
+    ads.update_schedule(True, old, 90, 2)  # stream health still has the answer from before
+    ads.tick()
+    assert ads.state == am.IDLE and len(ads.said) == 1
+    assert (ads.next_ad_at, ads.snoozes) == (new, 1)
+    t.t += 290
+    ads.update_schedule(True, new, 90, 1)
+    ads.tick()
+    assert ads.state == am.WARNING and len(ads.said) == 2  # the snoozed ad gets its own warning
+    ads.update_schedule(True, new - 5, 90, 1)  # long after the snooze an earlier ad is real
+    assert ads.next_ad_at == new - 5
+
+
 def test_no_warning_offline_banner_and_disabled(ads):
     t = ads._clock
     ads.update_schedule(False, t.t + 30, 60, 1)

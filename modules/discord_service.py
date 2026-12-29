@@ -880,12 +880,14 @@ class DiscordService:
 
 
 def discord_message_fields(message: Any, own_id: Any = None) -> Optional[Dict[str, Any]]:
-    """Connector fields for a Discord message, or None for bots (and this bot) and DMs."""
+    """Connector fields for a Discord message, or None for bots (and this bot), DMs and the
+    lines Discord writes itself ("Mika joined the server", pins, boosts)."""
     author = getattr(message, "author", None)
     if author is None or getattr(author, "bot", False) or (own_id is not None and getattr(author, "id", None) == own_id):
         return None
     guild = getattr(message, "guild", None)
-    if guild is None:
+    is_system = getattr(message, "is_system", None)
+    if guild is None or (callable(is_system) and is_system()):
         return None
     channel = getattr(message, "channel", None)
     text = str(getattr(message, "content", "") or "")

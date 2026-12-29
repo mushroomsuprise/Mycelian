@@ -96,6 +96,23 @@ def test_track_changes_and_skip_votes(songs, monkeypatch):
     assert songs.vote_skip("Cy", "3", False) == ""
 
 
+def test_votes_that_come_late_dont_skip_the_next_song(songs, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(sr.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(spotify, "spotify_client", SimpleNamespace(spotify_data=SimpleNamespace(track_id="t1")))
+    songs.save_settings(skip_votes=2)
+    assert songs.vote_skip("Ann", "1", False) == "@Ann skip vote 1/2"
+    assert songs.vote_skip("Bo", "2", False) == "Skipped."
+    # Spotify still reports the old song for a moment while more votes arrive.
+    assert songs.vote_skip("Cy", "3", False) == "" and songs.vote_skip("Di", "4", False) == ""
+    assert songs.fake.controls == ["next"]
+    spotify.spotify_client.spotify_data.track_id = "t2"
+    assert songs.vote_skip("Cy", "3", False) == "@Cy skip vote 1/2"  # the next song starts at zero
+    now[0] += 60
+    spotify.spotify_client.spotify_data.track_id = "t1"  # the first song comes back later
+    assert songs.vote_skip("Ann", "1", False) == "@Ann skip vote 1/2"
+
+
 def test_chat_routing_settings_and_controls(songs):
     assert songs.handles("sr") and songs.handles("skip") and not songs.handles("ask")
     songs.save_settings(command="!Song", skip_command="song")

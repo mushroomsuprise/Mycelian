@@ -1146,7 +1146,8 @@ def test_register_callbacks_handlers(monkeypatch):
                      "on_virtualcam_state_changed", "on_replay_buffer_state_changed", "on_studio_mode_state_changed"]
     scene, stream, record, mute, replay = registered[:5]
 
-    scene(SimpleNamespace(scene_name="Main", previous_scene_name="Intro"))
+    svc._snapshot["current_program_scene_name"] = "Intro"
+    scene(SimpleNamespace(scene_name="Main"))
     scene({"sceneName": None})
     stream({"outputActive": True, "outputState": "OBS_WEBSOCKET_OUTPUT_STARTED"})
     assert svc._snapshot["stream_output_active"] is True
@@ -1161,7 +1162,7 @@ def test_register_callbacks_handlers(monkeypatch):
 
     assert events[0] == {"event_type": "obs_scene_changed", "source": "obs", "timestamp": 123.0,
                          "scene_name": "Main", "previous_scene_name": "Intro", "username": ""}
-    assert events[1]["scene_name"] == "" and events[1]["previous_scene_name"] == ""
+    assert events[1]["scene_name"] == "" and events[1]["previous_scene_name"] == "Main"
     assert events[2] == {"event_type": "obs_stream_state", "source": "obs", "timestamp": 123.0,
                          "output_active": True, "output_state": "OBS_WEBSOCKET_OUTPUT_STARTED", "state": "started",
                          "username": ""}

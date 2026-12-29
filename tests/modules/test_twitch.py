@@ -929,16 +929,16 @@ def test_record_known_subscriber_swallows_errors(registry):
 
 
 def test_emit_connector_new_sub_and_resub(monkeypatch):
-    mgr = MagicMock()
-    mgr.add_event = AsyncMock()
+    mgr = MagicMock(is_running=True)
     monkeypatch.setattr(connector_manager, "get_manager", lambda: mgr)
     asyncio.run(tw._emit_connector_new_sub(tier=1, username="u", message=None, user_id="1", is_gift=1))
-    ev = mgr.add_event.await_args.args[0]
+    sent = mgr._schedule_event_on_connector_loop
+    ev = sent.call_args.args[0]
     assert ev["event_type"] == "twitch_sub" and ev["username"] == "u" and ev["message"] == ""
     asyncio.run(tw._emit_connector_resub(tier=2, username="u", months=5, streak_months=None, user_id="1"))
-    assert mgr.add_event.await_count == 2
-    resub = mgr.add_event.await_args.args[0]
-    assert resub["username"] == "u" and resub["tier"] == 2
+    assert sent.call_count == 2
+    resub = sent.call_args.args[0]
+    assert resub["username"] == "u" and resub["tier"] == 2 and resub["event_id"]
 
 
 def test_emit_connector_errors_are_logged(monkeypatch):

@@ -29,6 +29,12 @@ from modules import api_credentials_manager, donation_alerts  # noqa: E402
 from modules import reconnect  # noqa: E402
 from modules import streamlabs as sl  # noqa: E402
 
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from _service_payloads import payloads  # noqa: E402
+
 
 # --------------------------------------------------------------------------- fakes
 
@@ -276,9 +282,9 @@ def test_deduper_live_ids_and_fingerprint_window():
 
 def test_deduper_remember_skips_empty_and_tracks_high_water():
     d = sl.DonationDeduper()
-    d._remember({"ids": ["", "x"], "fingerprint": None, "numeric_id": 5}, 0)
+    d._remember({"ids": ["", "x"], "fingerprint": None, "numeric_id": 5}, 0, "poll")
     assert d._ids == {"x"} and d._fingerprints == {} and d._high_water == 5
-    d._remember({"ids": None, "numeric_id": 3}, 0)
+    d._remember({"ids": None, "numeric_id": 3}, 0, "poll")
     assert d._high_water == 5
 
 
@@ -1047,3 +1053,40 @@ def test_stop_and_disconnect_streamlabs(env, monkeypatch):
     monkeypatch.setattr(client, "disconnect", lambda: seen.append("d"))
     sl.disconnect_streamlabs()
     assert seen == ["d"]
+
+
+# --------------------------------------------------------------------------- documented payloads
+
+
+def _socket(fake_ws, client, *events):
+    fake_ws.script = [lambda app, e=e: app.msg("42" + json.dumps(["event", e])) for e in events]
+    client._connect_socket("token")
+
+
+def test_only_the_documented_donation_event_is_a_tip(env, fake_ws):
+    events = payloads("donations")["streamlabs"]
+    assert {e["type"] for e in events} >= {"donation", "subscription", "follow", "bits", "raid", "superchat"}
+    _socket(fake_ws, sl.StreamlabsClient(), *events)
+    assert env.alerts == [{"username": "test", "amount": 13.37, "currency": "USD", "message": "test donation",
+                           "source": "streamlabs", "event_id": "96164121"}]
+
+
+def _tip(number, **changes):
+    event = payloads("donations")["streamlabs"][0]
+    event["message"][0].update({"id": number, "_id": f"random-{number}"}, **changes)
+    return event
+
+
+def test_two_equal_tips_right_after_each_other_both_show(env, fake_ws):
+    _socket(fake_ws, sl.StreamlabsClient(), _tip(1), _tip(2), _tip(2))
+    assert [a["event_id"] for a in env.alerts] == ["1", "2"]
+
+
+def test_a_tip_the_poll_numbers_differently_still_shows_once(env, fake_ws):
+    client = sl.StreamlabsClient()
+    client._deduper.accept_poll_batch([])
+    _socket(fake_ws, client, _tip(1))
+    row = {"donation_id": 900, "name": "test", "amount": "13.3700000000", "message": "test donation", "currency": "USD"}
+    client._api_get = lambda *a: {"data": [row]}
+    client._poll_once()
+    assert len(env.alerts) == 1

@@ -101,6 +101,9 @@ def test_tts_text_filters():
     assert ar.tts_text(dict(base, tts_enabled=False), rules) == ""
     custom = dict(base, tts_source="custom_message", tts_custom_message="Darned good")
     assert ar.tts_text(custom, rules) == "Darned good"  # whole words only
+    signs = ar.AlertRules(tts=ar.TtsRules(blocked_words=["a$$", "@home", "w.t.f"]))
+    assert ar.tts_text(dict(base, message="what an A$$ at @home, w.t.f! bra$$ stays"), signs) == (
+        "what an beep at beep, beep! bra$$ stays")
 
 
 def test_prepare_tts_edge_and_fallback(monkeypatch):

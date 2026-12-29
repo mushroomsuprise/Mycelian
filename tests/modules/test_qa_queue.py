@@ -40,8 +40,9 @@ def test_ask_waits_for_approval_then_shows_in_order(qa):
         qa.approve(item["id"])
     assert qa.next()["username"] == "Ann"
     state = qa.overlay_state()
-    assert state["showing"] and state["question"] == "what game is next?" and state["queued"] == 2
-    assert state["upcoming"][1] == {"username": "Bo", "question": "favourite snack?"}
+    assert state["showing"] and state["question"] == "what game is next?"
+    # The question on screen isn't waiting any more.
+    assert state["queued"] == 1 and state["upcoming"] == [{"username": "Bo", "question": "favourite snack?"}]
     assert qa.emitted[-1] == state  # overlays heard about it
     qa.next()
     assert qa.overlay_state()["username"] == "Bo"

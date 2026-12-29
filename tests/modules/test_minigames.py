@@ -322,3 +322,57 @@ def test_start_and_finish_fire_connector_triggers(game, monkeypatch):
     et, fields = seen[-1]
     assert et == "minigame_finished"
     assert fields["winner"] == "Ann" and fields["winners"] == "Ann" and "Ann" in fields["result"]
+
+
+# --------------------------------------------------------------------------- what people really type
+
+
+def _question(game, choices, answer=0):
+    game.settings.trivia.set_name = "Mine"
+    game.trivia_sets = [{"name": "Mine", "questions": [{"q": "?", "choices": choices, "answer": answer}]}]
+    assert game.start("trivia")[0]
+
+
+@pytest.mark.parametrize("text,right", [
+    ("St. Louis Inc.", True), ("st. louis inc", True), ("St.  Louis Inc.!", True), ("a", True), ("A)", True), ("a!", True),
+    ("Who?", False), ("b.", False),
+])
+def test_answers_that_end_in_a_sign_count(game, text, right):
+    _question(game, ["St. Louis Inc.", "Who?"])
+    chat(game, "Ann", text)
+    assert game.answered and bool(game.correct_names) is right
+
+
+def test_teams_with_spaces_can_be_joined(game):
+    tug(game, teams=["Dark Side", "Light  Side"], win_lead=0)
+    chat(game, "Ann", "!pull dark side")
+    chat(game, "Bob", "!pull Light Side please")
+    assert game.players["ann"]["team"] == "dark side" and game.players["bob"]["team"] == "light side"
+    game.stop()
+    game.settings.bar_race.mode = "teams"
+    game.start("bar_race")
+    chat(game, "Ann", "!team Dark  Side")
+    chat(game, "Cy", "!team dark")  # no such team
+    assert game.players["ann"]["team"] == "dark side" and "cy" not in game.players
+
+
+def test_the_same_team_twice_is_one_team():
+    settings = mg.settings_from_dict({"bar_race": {"teams": ["Red", "red ", "Blue", ""]}})
+    assert settings.bar_race.teams == ["Red", "Blue"]
+    assert mg.settings_from_dict({"bar_race": {"teams": ["Red", "RED"]}}).bar_race.teams == ["Red", "Blue"]
+
+
+def test_a_game_that_starts_while_the_last_one_ends_still_runs(monkeypatch):
+    """The clock thread of the last game must not look alive to a new game and then stop."""
+    g = mg.MiniGames(clock=Clock())
+    monkeypatch.setattr(g, "_emit", lambda: None)
+    waits = []
+
+    def wait(_seconds):
+        waits.append(1)
+        return False
+
+    monkeypatch.setattr(g._stop, "wait", wait)
+    g._thread = mg.threading.current_thread()
+    g._run()  # no game is on, so the thread says goodbye
+    assert waits == [1] and g._thread is None

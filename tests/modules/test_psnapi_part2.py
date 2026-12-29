@@ -759,95 +759,13 @@ def test_resolve_comm_id(monkeypatch, result, exc, expected):
 # --------------------------------------------------------------------------- get_all_games
 
 
-class Page(list):
-    """trophy_titles result: an iterable with optional _total_item_count."""
-
-
-def _title(cid, name="G", earned=True, defined=True):
-    return SimpleNamespace(
-        np_communication_id=cid, title_name=name, title_platform="PS5", title_icon_url="i.png",
-        earned_trophies=SimpleNamespace(bronze=1, silver=2, gold=3, platinum=0) if earned else None,
-        defined_trophies=SimpleNamespace(bronze=10, silver=5, gold=2, platinum=1) if defined else None,
-        progress=42,
-    )
+# The lists themselves are in test_psnapi__wire.py, read through the real psnawp.
 
 
 def test_all_games_no_account(monkeypatch):
     c = make_client()
     monkeypatch.setattr(c, "get_trophy_target_account_id", lambda: None)
     assert c.get_all_games() is None
-
-
-def test_all_games_single_page():
-    api = FakeAPI()
-    api.title_pages = [Page([_title("A"), _title("B", earned=False, defined=False),
-                             SimpleNamespace(np_communication_id=None)])]
-    c = make_client(api, username=None)
-    out = c.get_all_games()
-    assert set(out) == {"A", "B"}
-    assert out["A"]["earned_trophies"] == {"bronze": 1, "silver": 2, "gold": 3, "platinum": 0}
-    assert out["A"]["defined_trophies"]["platinum"] == 1 and out["A"]["progress"] == 42
-    assert out["B"]["earned_trophies"] == {} and out["B"]["defined_trophies"] == {}
-    assert c.psn_data.all_games_data == {}  # not carried on the live state
-    assert api.user_calls == []  # the User is built locally
-
-
-def test_all_games_paginates():
-    api = FakeAPI()
-    api.target_account_ids["pal"] = "acc-pal"
-    api.title_pages = [Page([_title(f"G{i}") for i in range(800)]), Page([_title("LAST")])]
-    c = make_client(api, username="pal")
-    out = c.get_all_games()
-    assert api.title_calls == [(0, 800), (800, 800)]
-    assert len(out) == 801 and "LAST" in out
-    assert api.user_calls == [{"online_id": "pal"}]  # the account ID lookup, once
-
-
-@pytest.mark.parametrize("page", [Page(), None])
-def test_all_games_empty_responses(page):
-    api = FakeAPI()
-    api.title_pages = [page]
-    c = make_client(api)
-    assert c.get_all_games() == {}
-
-
-def test_all_games_total_item_count_zero():
-    api = FakeAPI()
-    p = Page([_title("A")])
-    p._total_item_count = 0
-    api.title_pages = [p]
-    assert make_client(api).get_all_games() == {}
-
-
-def test_all_games_iteration_failure():
-    class BadIter:
-        def __init__(self):
-            self.x = 1
-
-        def __bool__(self):
-            return True
-
-        def __iter__(self):
-            raise RuntimeError("cannot iterate")
-
-    api = FakeAPI()
-    api.title_pages = [BadIter()]
-    assert make_client(api).get_all_games() == {}
-
-
-def test_all_games_iteration_failure_without_dict():
-    class Slotted:
-        __slots__ = ()
-
-        def __bool__(self):
-            return True
-
-        def __iter__(self):
-            raise RuntimeError("cannot iterate")
-
-    api = FakeAPI()
-    api.title_pages = [Slotted()]
-    assert make_client(api).get_all_games() == {}
 
 
 @pytest.mark.parametrize("username", [None, "pal"])
@@ -1212,20 +1130,6 @@ def test_game_trophies_unexpected():
     api.raises["trophy_groups_summary"] = ValueError("x")
     c = make_client(api)
     assert c.get_game_trophies("N", "PS5") is None and c.authenticated
-
-
-def test_all_games_truthy_response_that_yields_nothing():
-    class TruthyEmpty:
-        def __bool__(self):
-            return True
-
-        def __iter__(self):
-            return iter(())
-
-    api = FakeAPI()
-    api.title_pages = [TruthyEmpty()]
-    assert make_client(api).get_all_games() == {}
-    assert api.title_calls == [(0, 800)]
 
 
 # --------------------------------------------------------------------------- profile pictures

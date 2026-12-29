@@ -1,0 +1,950 @@
+{
+ "_about": "Twitch EventSub websocket messages, copied from Twitch's documentation in December 2026: https://dev.twitch.tv/docs/eventsub/reference/ (events) and https://dev.twitch.tv/docs/eventsub/handling-websocket-events/ (messages). 'variants' holds the part that differs for other kinds of the same event, written after the field tables on those pages; tests merge it into the sample.",
+ "session": {
+  "id": "AQoQILE98gtqShGmLD7AM6yJThAB",
+  "status": "connected",
+  "connected_at": "2023-07-19T14:56:51.616329898Z",
+  "keepalive_timeout_seconds": 10,
+  "reconnect_url": null
+ },
+ "events": {
+  "channel.chat.message@1": {
+   "broadcaster_user_id": "1971641",
+   "broadcaster_user_login": "streamer",
+   "broadcaster_user_name": "streamer",
+   "chatter_user_id": "4145994",
+   "chatter_user_login": "viewer32",
+   "chatter_user_name": "viewer32",
+   "message_id": "cc106a89-1814-919d-454c-f4f2f970aae7",
+   "message": {
+    "text": "Hi chat",
+    "fragments": [
+     {
+      "type": "text",
+      "text": "Hi chat",
+      "cheermote": null,
+      "emote": null,
+      "mention": null,
+      "gif": null
+     }
+    ]
+   },
+   "color": "#00FF7F",
+   "badges": [
+    {
+     "set_id": "moderator",
+     "id": "1",
+     "info": ""
+    },
+    {
+     "set_id": "subscriber",
+     "id": "12",
+     "info": "16"
+    },
+    {
+     "set_id": "sub-gifter",
+     "id": "1",
+     "info": ""
+    }
+   ],
+   "message_type": "text",
+   "cheer": null,
+   "reply": null,
+   "channel_points_custom_reward_id": null,
+   "channel_points_animation_id": null,
+   "source_broadcaster_user_id": null,
+   "source_broadcaster_user_login": null,
+   "source_broadcaster_user_name": null,
+   "source_message_id": null,
+   "source_badges": null,
+   "is_source_only": null
+  },
+  "channel.chat.notification@1": {
+   "broadcaster_user_id": "1971641",
+   "broadcaster_user_login": "streamer",
+   "broadcaster_user_name": "streamer",
+   "chatter_user_id": "49912639",
+   "chatter_user_login": "viewer23",
+   "chatter_user_name": "viewer23",
+   "chatter_is_anonymous": false,
+   "color": "",
+   "badges": [],
+   "system_message": "viewer23 subscribed at Tier 1. They've subscribed for 10 months!",
+   "message_id": "d62235c8-47ff-a4f4-84e8-5a29a65a9c03",
+   "message": {
+    "text": "",
+    "fragments": []
+   },
+   "notice_type": "resub",
+   "sub": null,
+   "resub": {
+    "cumulative_months": 10,
+    "duration_months": 0,
+    "streak_months": null,
+    "sub_tier": "1000",
+    "is_prime": false,
+    "is_gift": false,
+    "gifter_is_anonymous": null,
+    "gifter_user_id": null,
+    "gifter_user_name": null,
+    "gifter_user_login": null,
+    "is_free_trial": false
+   },
+   "sub_gift": null,
+   "community_sub_gift": null,
+   "gift_paid_upgrade": null,
+   "prime_paid_upgrade": null,
+   "pay_it_forward": null,
+   "raid": null,
+   "unraid": null,
+   "announcement": null,
+   "bits_badge_tier": null,
+   "charity_donation": null,
+   "watch_streak": null,
+   "modiversary": null,
+   "gifted_drops_summary": null,
+   "shared_chat_sub": null,
+   "shared_chat_resub": null,
+   "shared_chat_sub_gift": null,
+   "shared_chat_community_sub_gift": null,
+   "shared_chat_gift_paid_upgrade": null,
+   "shared_chat_prime_paid_upgrade": null,
+   "shared_chat_pay_it_forward": null,
+   "shared_chat_raid": null,
+   "shared_chat_announcement": null,
+   "shared_chat_modiversary": null,
+   "shared_chat_gifted_drops_summary": null,
+   "source_broadcaster_user_id": null,
+   "source_broadcaster_user_login": null,
+   "source_broadcaster_user_name": null,
+   "source_message_id": null,
+   "source_badges": null,
+   "is_source_only": null
+  },
+  "channel.moderate@2": {
+   "broadcaster_user_id": "423374343",
+   "broadcaster_user_login": "glowillig",
+   "broadcaster_user_name": "glowillig",
+   "source_broadcaster_user_id": null,
+   "source_broadcaster_user_login": null,
+   "source_broadcaster_user_name": null,
+   "moderator_user_id": "424596340",
+   "moderator_user_login": "quotrok",
+   "moderator_user_name": "quotrok",
+   "action": "warn",
+   "followers": null,
+   "slow": null,
+   "vip": null,
+   "unvip": null,
+   "warn": {
+    "user_id": "141981764",
+    "user_login": "twitchdev",
+    "user_name": "TwitchDev",
+    "reason": "cut it out",
+    "chat_rules_cited": null
+   },
+   "mod": null,
+   "unmod": null,
+   "ban": null,
+   "unban": null,
+   "timeout": null,
+   "untimeout": null,
+   "raid": null,
+   "unraid": null,
+   "delete": null,
+   "automod_terms": null,
+   "unban_request": null,
+   "shared_chat_ban": null,
+   "shared_chat_unban": null,
+   "shared_chat_timeout": null,
+   "shared_chat_untimeout": null,
+   "shared_chat_delete": null
+  },
+  "channel.update@2": {
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Best Stream Ever",
+   "language": "en",
+   "category_id": "12453",
+   "category_name": "Grand Theft Auto",
+   "content_classification_labels": [
+    "MatureGame"
+   ]
+  },
+  "channel.follow@2": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "followed_at": "2020-07-15T18:16:11.17106713Z"
+  },
+  "channel.subscription.message@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "tier": "1000",
+   "message": {
+    "text": "Love the stream! FevziGG",
+    "emotes": [
+     {
+      "begin": 17,
+      "end": 23,
+      "id": "302976485"
+     }
+    ]
+   },
+   "cumulative_months": 15,
+   "streak_months": 1,
+   "duration_months": 6
+  },
+  "channel.subscribe@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "tier": "1000",
+   "is_gift": false,
+   "is_free_trial": false
+  },
+  "channel.subscription.end@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "tier": "1000",
+   "is_gift": false,
+   "is_free_trial": false
+  },
+  "channel.subscription.gift@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "total": 2,
+   "tier": "1000",
+   "cumulative_total": 284,
+   "is_anonymous": false
+  },
+  "channel.cheer@1": {
+   "is_anonymous": false,
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "message": "Cheer1000 pogchamp",
+   "bits": 1000
+  },
+  "channel.bits.use@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "bits": 2,
+   "type": "cheer",
+   "power_up": null,
+   "custom_power_up": null,
+   "message": {
+    "text": "cheer1 hi cheer1",
+    "fragments": [
+     {
+      "type": "cheermote",
+      "text": "cheer1",
+      "cheermote": {
+       "prefix": "cheer",
+       "bits": 1,
+       "tier": 1
+      },
+      "emote": null
+     },
+     {
+      "type": "text",
+      "text": " hi ",
+      "cheermote": null,
+      "emote": null
+     },
+     {
+      "type": "cheermote",
+      "text": "cheer1",
+      "cheermote": {
+       "prefix": "cheer",
+       "bits": 1,
+       "tier": 1
+      },
+      "emote": null
+     }
+    ]
+   }
+  },
+  "channel.raid@1": {
+   "from_broadcaster_user_id": "1234",
+   "from_broadcaster_user_login": "cool_user",
+   "from_broadcaster_user_name": "Cool_User",
+   "to_broadcaster_user_id": "1337",
+   "to_broadcaster_user_login": "cooler_user",
+   "to_broadcaster_user_name": "Cooler_User",
+   "viewers": 9001
+  },
+  "channel.channel_points_custom_reward_redemption.add@1": {
+   "id": "17fa2df1-ad76-4804-bfa5-a40ef63efe63",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "user_id": "9001",
+   "user_login": "cooler_user",
+   "user_name": "Cooler_User",
+   "user_input": "pogchamp",
+   "status": "unfulfilled",
+   "reward": {
+    "id": "92af127c-7326-4483-a52b-b0da0be61c01",
+    "title": "title",
+    "cost": 100,
+    "prompt": "reward prompt"
+   },
+   "redeemed_at": "2020-07-15T17:16:03.17106713Z"
+  },
+  "channel.hype_train.begin@2": {
+   "id": "1b0f8c2e-3d4a-4f6b-9c7d-2e5a8b1c4d3f",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "total": 137,
+   "progress": 137,
+   "goal": 500,
+   "top_contributions": [
+    {
+     "user_id": "123",
+     "user_login": "pogchamp",
+     "user_name": "PogChamp",
+     "type": "bits",
+     "total": 50
+    }
+   ],
+   "shared_train_participants": null,
+   "level": 1,
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "expires_at": "2020-07-15T17:21:03.17106713Z",
+   "is_shared_train": false,
+   "type": "regular",
+   "all_time_high_level": 4,
+   "all_time_high_total": 2845
+  },
+  "channel.hype_train.progress@2": {
+   "id": "1b0f8c2e-3d4a-4f6b-9c7d-2e5a8b1c4d3f",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "total": 137,
+   "progress": 137,
+   "goal": 500,
+   "top_contributions": [
+    {
+     "user_id": "123",
+     "user_login": "pogchamp",
+     "user_name": "PogChamp",
+     "type": "bits",
+     "total": 50
+    }
+   ],
+   "shared_train_participants": null,
+   "level": 1,
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "expires_at": "2020-07-15T17:16:11.17106713Z",
+   "is_shared_train": false,
+   "type": "regular"
+  },
+  "channel.hype_train.end@2": {
+   "id": "1b0f8c2e-3d4a-4f6b-9c7d-2e5a8b1c4d3f",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "total": 137,
+   "top_contributions": [
+    {
+     "user_id": "123",
+     "user_login": "pogchamp",
+     "user_name": "PogChamp",
+     "type": "bits",
+     "total": 50
+    }
+   ],
+   "shared_train_participants": null,
+   "level": 1,
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "ended_at": "2020-07-15T17:21:03.17106713Z",
+   "cooldown_ends_at": "2020-07-15T19:21:03.17106713Z",
+   "is_shared_train": false,
+   "type": "regular"
+  },
+  "channel.poll.begin@1": {
+   "id": "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "choices": [
+    {
+     "id": "4c123012-1351-4f33-84b7-43856e7a0f47",
+     "title": "Yeah!"
+    },
+    {
+     "id": "279087e3-54a7-467e-bcd0-c1393fcea4f0",
+     "title": "No!"
+    },
+    {
+     "id": "6b3f3b44-2c4f-4f4e-9f63-1d0a4f6c2b9e",
+     "title": "Maybe!"
+    }
+   ],
+   "bits_voting": {
+    "is_enabled": false,
+    "amount_per_vote": 0
+   },
+   "channel_points_voting": {
+    "is_enabled": true,
+    "amount_per_vote": 10
+   },
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "ends_at": "2020-07-15T17:21:03.17106713Z"
+  },
+  "channel.poll.progress@1": {
+   "id": "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "choices": [
+    {
+     "id": "4c123012-1351-4f33-84b7-43856e7a0f47",
+     "title": "Yeah!",
+     "bits_votes": 0,
+     "channel_points_votes": 7,
+     "votes": 12
+    },
+    {
+     "id": "279087e3-54a7-467e-bcd0-c1393fcea4f0",
+     "title": "No!",
+     "bits_votes": 0,
+     "channel_points_votes": 4,
+     "votes": 14
+    },
+    {
+     "id": "6b3f3b44-2c4f-4f4e-9f63-1d0a4f6c2b9e",
+     "title": "Maybe!",
+     "bits_votes": 0,
+     "channel_points_votes": 7,
+     "votes": 9
+    }
+   ],
+   "bits_voting": {
+    "is_enabled": false,
+    "amount_per_vote": 0
+   },
+   "channel_points_voting": {
+    "is_enabled": true,
+    "amount_per_vote": 10
+   },
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "ends_at": "2020-07-15T17:21:03.17106713Z"
+  },
+  "channel.poll.end@1": {
+   "id": "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "choices": [
+    {
+     "id": "4c123012-1351-4f33-84b7-43856e7a0f47",
+     "title": "Blue",
+     "bits_votes": 0,
+     "channel_points_votes": 70,
+     "votes": 120
+    },
+    {
+     "id": "279087e3-54a7-467e-bcd0-c1393fcea4f0",
+     "title": "Yellow",
+     "bits_votes": 0,
+     "channel_points_votes": 40,
+     "votes": 140
+    },
+    {
+     "id": "6b3f3b44-2c4f-4f4e-9f63-1d0a4f6c2b9e",
+     "title": "Green",
+     "bits_votes": 0,
+     "channel_points_votes": 70,
+     "votes": 80
+    }
+   ],
+   "bits_voting": {
+    "is_enabled": false,
+    "amount_per_vote": 0
+   },
+   "channel_points_voting": {
+    "is_enabled": true,
+    "amount_per_vote": 10
+   },
+   "status": "completed",
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "ended_at": "2020-07-15T17:21:03.17106713Z"
+  },
+  "channel.prediction.begin@1": {
+   "id": "bc637af0-7766-4525-9308-4112f4cbf178",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "outcomes": [
+    {
+     "id": "73085848-a94d-4040-9d21-2cb7a89374b7",
+     "title": "Yeah!",
+     "color": "blue"
+    },
+    {
+     "id": "906b70ba-1f12-47ea-9e95-e5f93d20e9cc",
+     "title": "No!",
+     "color": "pink"
+    }
+   ],
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "locks_at": "2020-07-15T17:21:03.17106713Z"
+  },
+  "channel.prediction.progress@1": {
+   "id": "bc637af0-7766-4525-9308-4112f4cbf178",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "outcomes": [
+    {
+     "id": "73085848-a94d-4040-9d21-2cb7a89374b7",
+     "title": "Yeah!",
+     "color": "blue",
+     "users": 2,
+     "channel_points": 700,
+     "top_predictors": [
+      {
+       "user_name": "Cool_Viewer",
+       "user_login": "cool_viewer",
+       "user_id": "1234",
+       "channel_points_won": null,
+       "channel_points_used": 500
+      },
+      {
+       "user_name": "Coolest_User",
+       "user_login": "coolest_user",
+       "user_id": "1236",
+       "channel_points_won": null,
+       "channel_points_used": 200
+      }
+     ]
+    },
+    {
+     "id": "906b70ba-1f12-47ea-9e95-e5f93d20e9cc",
+     "title": "No!",
+     "color": "pink",
+     "users": 1,
+     "channel_points": 5000,
+     "top_predictors": [
+      {
+       "user_name": "Cooler_User",
+       "user_login": "cooler_user",
+       "user_id": "12345",
+       "channel_points_won": null,
+       "channel_points_used": 5000
+      }
+     ]
+    }
+   ],
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "locks_at": "2020-07-15T17:21:03.17106713Z"
+  },
+  "channel.prediction.lock@1": {
+   "id": "bc637af0-7766-4525-9308-4112f4cbf178",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "outcomes": [
+    {
+     "id": "73085848-a94d-4040-9d21-2cb7a89374b7",
+     "title": "Yeah!",
+     "color": "blue",
+     "users": 2,
+     "channel_points": 700,
+     "top_predictors": [
+      {
+       "user_name": "Cool_Viewer",
+       "user_login": "cool_viewer",
+       "user_id": "1234",
+       "channel_points_won": null,
+       "channel_points_used": 500
+      },
+      {
+       "user_name": "Coolest_User",
+       "user_login": "coolest_user",
+       "user_id": "1236",
+       "channel_points_won": null,
+       "channel_points_used": 200
+      }
+     ]
+    },
+    {
+     "id": "906b70ba-1f12-47ea-9e95-e5f93d20e9cc",
+     "title": "No!",
+     "color": "pink",
+     "users": 1,
+     "channel_points": 5000,
+     "top_predictors": [
+      {
+       "user_name": "Cooler_User",
+       "user_login": "cooler_user",
+       "user_id": "12345",
+       "channel_points_won": null,
+       "channel_points_used": 5000
+      }
+     ]
+    }
+   ],
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "locked_at": "2020-07-15T17:21:03.17106713Z"
+  },
+  "channel.prediction.end@1": {
+   "id": "1243456",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "title": "Aren't shoes just really hard socks?",
+   "winning_outcome_id": "12345",
+   "outcomes": [
+    {
+     "id": "12345",
+     "title": "Yeah!",
+     "color": "blue",
+     "users": 2,
+     "channel_points": 600,
+     "top_predictors": [
+      {
+       "user_name": "Cool_User",
+       "user_login": "cool_user",
+       "user_id": "1234",
+       "channel_points_won": 667,
+       "channel_points_used": 500
+      },
+      {
+       "user_name": "Coolest_User",
+       "user_login": "coolest_user",
+       "user_id": "1236",
+       "channel_points_won": 133,
+       "channel_points_used": 100
+      }
+     ]
+    },
+    {
+     "id": "22435",
+     "title": "No!",
+     "users": 2,
+     "channel_points": 200,
+     "color": "pink",
+     "top_predictors": [
+      {
+       "user_name": "Cooler_User",
+       "user_login": "cooler_user",
+       "user_id": "12345",
+       "channel_points_won": 0,
+       "channel_points_used": 100
+      },
+      {
+       "user_name": "Elite_User",
+       "user_login": "elite_user",
+       "user_id": "1337",
+       "channel_points_won": 0,
+       "channel_points_used": 100
+      }
+     ]
+    }
+   ],
+   "status": "resolved",
+   "started_at": "2020-07-15T17:16:03.17106713Z",
+   "ended_at": "2020-07-15T17:16:11.17106713Z"
+  },
+  "channel.goal.begin@1": {
+   "id": "1woowvbkiNv8BRxEWSqmQz6Zk92",
+   "broadcaster_user_id": "141981764",
+   "broadcaster_user_name": "TwitchDev",
+   "broadcaster_user_login": "twitchdev",
+   "type": "subscription",
+   "description": "Help me get partner!",
+   "current_amount": 100,
+   "target_amount": 220,
+   "started_at": "2021-07-15T17:16:03.17106713Z"
+  },
+  "channel.goal.progress@1": {
+   "id": "1woowvbkiNv8BRxEWSqmQz6Zk92",
+   "broadcaster_user_id": "141981764",
+   "broadcaster_user_name": "TwitchDev",
+   "broadcaster_user_login": "twitchdev",
+   "type": "subscription",
+   "description": "Help me get partner!",
+   "current_amount": 120,
+   "target_amount": 220,
+   "started_at": "2021-07-15T17:16:03.17106713Z"
+  },
+  "channel.goal.end@1": {
+   "id": "1woowvbkiNv8BRxEWSqmQz6Zk92",
+   "broadcaster_user_id": "141981764",
+   "broadcaster_user_name": "TwitchDev",
+   "broadcaster_user_login": "twitchdev",
+   "type": "subscription",
+   "description": "Help me get partner!",
+   "is_achieved": false,
+   "current_amount": 180,
+   "target_amount": 220,
+   "started_at": "2021-07-15T17:16:03.17106713Z",
+   "ended_at": "2021-07-16T17:16:03.17106713Z"
+  },
+  "channel.ad_break.begin@1": {
+   "duration_seconds": 60,
+   "started_at": "2019-11-16T10:11:12.634234626Z",
+   "is_automatic": false,
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "requester_user_id": "1337",
+   "requester_user_login": "cool_user",
+   "requester_user_name": "Cool_User"
+  },
+  "channel.shoutout.receive@1": {
+   "broadcaster_user_id": "626262",
+   "broadcaster_user_name": "SandySanderman",
+   "broadcaster_user_login": "sandysanderman",
+   "from_broadcaster_user_id": "12345",
+   "from_broadcaster_user_name": "SimplySimple",
+   "from_broadcaster_user_login": "simplysimple",
+   "viewer_count": 860,
+   "started_at": "2022-07-26T17:00:03Z"
+  },
+  "channel.charity_campaign.donate@1": {
+   "id": "2DQ5PyjPHh28hVu4jvFq8gIsPqL-654321-2022-07-25T10:11:12Z",
+   "campaign_id": "2DQ5PyjPHh28hVu4jvFq8gIsPqL",
+   "broadcaster_user_id": "123456",
+   "broadcaster_user_name": "SunnySideUp",
+   "broadcaster_user_login": "sunnysideup",
+   "user_id": "654321",
+   "user_login": "generoususer1",
+   "user_name": "GenerousUser1",
+   "charity_name": "Example name",
+   "charity_description": "Example description",
+   "charity_logo": "https://abc.cloudfront.net/ppgf/1000/100.png",
+   "charity_website": "https://www.example.com",
+   "amount": {
+    "value": 10000,
+    "decimal_places": 2,
+    "currency": "USD"
+   }
+  },
+  "channel.charity_campaign.progress@1": {
+   "id": "2DQ5PyjPHh28hVu4jvFq8gIsPqL",
+   "broadcaster_user_id": "123456",
+   "broadcaster_user_name": "SunnySideUp",
+   "broadcaster_user_login": "sunnysideup",
+   "charity_name": "Example name",
+   "charity_description": "Example description",
+   "charity_logo": "https://abc.cloudfront.net/ppgf/1000/100.png",
+   "charity_website": "https://www.example.com",
+   "current_amount": {
+    "value": 260000,
+    "decimal_places": 2,
+    "currency": "USD"
+   },
+   "target_amount": {
+    "value": 1500000,
+    "decimal_places": 2,
+    "currency": "USD"
+   }
+  },
+  "channel.shield_mode.begin@1": {
+   "broadcaster_user_id": "12345",
+   "broadcaster_user_name": "SimplySimple",
+   "broadcaster_user_login": "simplysimple",
+   "moderator_user_id": "98765",
+   "moderator_user_name": "ParticularlyParticular123",
+   "moderator_user_login": "particularlyparticular123",
+   "started_at": "2022-07-26T17:00:03.17106713Z"
+  },
+  "channel.shield_mode.end@1": {
+   "broadcaster_user_id": "12345",
+   "broadcaster_user_name": "SimplySimple",
+   "broadcaster_user_login": "simplysimple",
+   "moderator_user_id": "98765",
+   "moderator_user_name": "ParticularlyParticular123",
+   "moderator_user_login": "particularlyparticular123",
+   "ended_at": "2022-07-27T01:30:23.17106713Z"
+  },
+  "channel.ban@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "moderator_user_id": "1339",
+   "moderator_user_login": "mod_user",
+   "moderator_user_name": "Mod_User",
+   "reason": "Offensive language",
+   "banned_at": "2020-07-15T18:15:11.17106713Z",
+   "ends_at": "2020-07-15T18:16:11.17106713Z",
+   "is_permanent": false
+  },
+  "channel.unban@1": {
+   "user_id": "1234",
+   "user_login": "cool_user",
+   "user_name": "Cool_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User",
+   "moderator_user_id": "1339",
+   "moderator_user_login": "mod_user",
+   "moderator_user_name": "Mod_User"
+  },
+  "channel.vip.add@1": {
+   "user_id": "1234",
+   "user_login": "mod_user",
+   "user_name": "Mod_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User"
+  },
+  "channel.vip.remove@1": {
+   "user_id": "1234",
+   "user_login": "mod_user",
+   "user_name": "Mod_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User"
+  },
+  "channel.moderator.add@1": {
+   "user_id": "1234",
+   "user_login": "mod_user",
+   "user_name": "Mod_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User"
+  },
+  "channel.moderator.remove@1": {
+   "user_id": "1234",
+   "user_login": "not_mod_user",
+   "user_name": "Not_Mod_User",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cooler_user",
+   "broadcaster_user_name": "Cooler_User"
+  },
+  "stream.online@1": {
+   "id": "9001",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User",
+   "type": "live",
+   "started_at": "2020-10-11T10:11:12Z"
+  },
+  "stream.offline@1": {
+   "id": "9001",
+   "broadcaster_user_id": "1337",
+   "broadcaster_user_login": "cool_user",
+   "broadcaster_user_name": "Cool_User"
+  }
+ },
+ "variants": {
+  "moderate_timeout": {
+   "action": "timeout",
+   "warn": null,
+   "timeout": {
+    "user_id": "141981764",
+    "user_login": "twitchdev",
+    "user_name": "TwitchDev",
+    "reason": "calm down",
+    "expires_at": "2024-11-26T23:02:15.1Z"
+   }
+  },
+  "moderate_ban": {
+   "action": "ban",
+   "warn": null,
+   "ban": {
+    "user_id": "141981764",
+    "user_login": "twitchdev",
+    "user_name": "TwitchDev",
+    "reason": "spam"
+   }
+  },
+  "moderate_delete": {
+   "action": "delete",
+   "warn": null,
+   "delete": {
+    "user_id": "141981764",
+    "user_login": "twitchdev",
+    "user_name": "TwitchDev",
+    "message_id": "ab24e0b0-2260-4bac-94e4-05eedd4ecd0e",
+    "message_body": "bad words"
+   }
+  },
+  "moderate_raid": {
+   "action": "raid",
+   "warn": null,
+   "raid": {
+    "user_id": "141981764",
+    "user_login": "twitchdev",
+    "user_name": "TwitchDev",
+    "viewer_count": 15
+   }
+  },
+  "notice_sub": {
+   "notice_type": "sub",
+   "system_message": "viewer23 subscribed at Tier 1.",
+   "resub": null,
+   "sub": {
+    "sub_tier": "1000",
+    "is_prime": false,
+    "duration_months": 1,
+    "is_free_trial": false
+   }
+  },
+  "notice_watch_streak": {
+   "notice_type": "watch_streak",
+   "system_message": "viewer23 watched 5 consecutive streams this month and sparked a watch streak!",
+   "resub": null,
+   "watch_streak": {
+    "streak_count": 5,
+    "channel_points_awarded": 450
+   }
+  },
+  "notice_sub_gift": {
+   "notice_type": "sub_gift",
+   "system_message": "viewer23 gifted a Tier 1 sub to viewer24!",
+   "resub": null,
+   "sub_gift": {
+    "duration_months": 1,
+    "cumulative_total": null,
+    "recipient_user_id": "1337",
+    "recipient_user_name": "viewer24",
+    "recipient_user_login": "viewer24",
+    "sub_tier": "1000",
+    "community_gift_id": null
+   }
+  }
+ }
+}

@@ -46,3 +46,16 @@ Bugfixes:
 -Fixed losing your settings for the viewer queue, ads, chat moderation, Q&A, song requests, mini-games, Kick, heart rate, Archipelago, phone remote, app hotkeys, alert rules or Game Hooks when your database couldn't be reached for a moment. Mycelian now keeps trying to read them, and tells you if a change can't be saved yet
 -Fixed Stream Decks on other PCs needing a new pairing code after your database couldn't be reached for a moment
 -Fixed the alert Voice settings not opening after you picked a voice
+-Fixed several Kick problems: chat and events could stop working when Kick changed its connection key, gifted subs could be counted wrong, some events showed twice, a missed stream end kept you live, and emotes showed as codes instead of their names
+-Fixed the months in a row missing from Twitch resub alerts and connectors
+-Fixed the OBS connector action Set scene item transform failing on most sources. Width and height in pixels work now too, and fields you leave empty stay as they are
+-Fixed the previous scene always being empty in the OBS Scene changed trigger
+-Fixed PlayStation trophies not showing for some games: the search by name in your trophy list never found anything
+-Fixed the link filter in chat moderation missing some disguised links, and blocking allowed sites when you typed them as a full link. A banned words line with only * no longer matches every message
+-Fixed two equal Streamlabs tips from the same person right after each other counting as one
+-Fixed blocked words with symbols (like @ or $) still being read out in alerts
+-Fixed trivia not accepting right answers typed with punctuation, and race teams with more than one word in their name
+-Fixed late !skip votes counting for the next song
+-Fixed the Q&A overlay counting the question on screen as waiting
+-Fixed a second ad warning in chat right after you snoozed an ad
+-Fixed the Discord message trigger firing on lines Discord writes itself, like "joined the server", pins and boosts

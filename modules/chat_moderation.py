@@ -26,7 +26,7 @@ import re
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
 from .broadcast import say_in_chat
 from .coerce import dataclass_from, truncated_int_or as _int
@@ -48,7 +48,7 @@ _URL_RE = re.compile(
     r"gl|sh|dev)\b(?:/\S*)?",
     re.IGNORECASE,
 )
-_HOST_RE = re.compile(r"^(?:https?://)?(?:www\.)?([^/:?#\s]+)", re.IGNORECASE)
+_SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
 
 
 @dataclass
@@ -134,14 +134,35 @@ def find_links(text: str) -> List[str]:
     return [m.group(0) for m in _URL_RE.finditer(text or "")]
 
 
+def _split_host(link: str) -> Tuple[str, str]:
+    """(site a browser would open, text that only sticks to the link and isn't part of it)."""
+    rest = _SCHEME_RE.sub("", link)
+    authority = re.split(r"[/\\?#]", rest, maxsplit=1)[0]  # browsers read a backslash as a slash
+    # Everything before an @ is a user name: https://twitch.tv@evil.example opens evil.example.
+    site = authority.rsplit("@", 1)[-1]
+    host = re.match(r"[^\s,;:!|*'\"()<>\[\]{}]*", site).group(0)
+    after = re.sub(r"^:\d+", "", site[len(host):])
+    host = host.lower().rstrip(".")
+    return host.removeprefix("www."), after + rest[len(authority):] if after else ""
+
+
+def _allowed_sites(allowed_csv: str) -> List[str]:
+    """Site names from the setting, which people also fill with whole links."""
+    sites = (_split_host(a.lstrip("*."))[0] for a in re.split(r"[,\s]+", allowed_csv or ""))
+    return [s for s in sites if s]
+
+
 def disallowed_links(text: str, allowed_csv: str) -> List[str]:
-    allowed = [a.strip().lower().lstrip(".") for a in re.split(r"[,\s]+", allowed_csv or "") if a.strip()]
+    allowed = _allowed_sites(allowed_csv)
     out = []
-    for link in find_links(text):
-        m = _HOST_RE.match(link)
-        host = m.group(1) if m else link
+    todo = find_links(text)
+    while todo:
+        link = todo.pop(0)
+        host, stuck = _split_host(link)
         if not _host_allowed(host, allowed):
             out.append(link)
+        elif stuck:
+            todo[:0] = find_links(stuck)
     return out
 
 
@@ -158,8 +179,8 @@ def word_patterns(words_text: str) -> List[re.Pattern]:
     pats = []
     for line in str(words_text or "").splitlines():
         word = line.strip()
-        if not word:
-            continue
+        if not word.strip("* "):
+            continue  # only * would match every message
         body = r"\w*".join(re.escape(part) for part in word.split("*"))
         pats.append(re.compile(r"(?<!\w)" + body + r"(?!\w)", re.IGNORECASE))
     return pats
@@ -211,6 +232,7 @@ class ChatModeration(StoredState):
         self._warned: Dict[Tuple[str, str], float] = {}      # (user, filter) -> time
         self.recent: Deque[Dict[str, Any]] = deque(maxlen=RECENT_LIMIT)
         self._compiled_words: Tuple[str, List[re.Pattern]] = ("", [])
+        self._tasks: Set["asyncio.Task[Any]"] = set()  # actions on their way to Twitch
 
     # -- storage -----------------------------------------------------------------
 
@@ -326,6 +348,9 @@ class ChatModeration(StoredState):
                 return "spam", "too many symbols"
             if sp.repeat_count and sp.repeat_window_s:
                 folded = " ".join(text.casefold().split())
+                if len(self._history) > 1000:
+                    self._history = {u: h for u, h in self._history.items()
+                                     if h and now - h[-1][0] <= _int(sp.repeat_window_s)}
                 hist = self._history.setdefault(user, deque(maxlen=20))
                 while hist and now - hist[0][0] > _int(sp.repeat_window_s):
                     hist.popleft()
@@ -382,7 +407,10 @@ class ChatModeration(StoredState):
             return None
         try:
             loop = asyncio.get_running_loop()
-            loop.create_task(self.enforce(verdict, dict(message_data)))
+            task = loop.create_task(self.enforce(verdict, dict(message_data)))
+            # The loop only keeps a weak reference: without this one the action could vanish half-way.
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
         except RuntimeError:
             logger.debug("No running loop for moderation; action skipped")
         return verdict

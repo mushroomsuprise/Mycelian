@@ -12,13 +12,6 @@ from typing import Any, Dict, List
 # OBS scene item transform — snake_case kwargs map to OBS camelCase in obs_service.
 
 _TRANSFORM_FIELDS: List[Dict[str, Any]] = [
-    {
-        "name": "merge_with_current_transform",
-        "type": "text",
-        "label": "Merge with current transform",
-        "control": "select",
-        "options": {"1": "Yes (recommended)", "0": "No — only supplied fields"},
-    },
     {"name": "position_x", "type": "text", "label": "positionX"},
     {"name": "position_y", "type": "text", "label": "positionY"},
     {"name": "rotation", "type": "text", "label": "rotation"},
@@ -145,7 +138,7 @@ OBS_CONNECTOR_CATALOG: List[Dict[str, Any]] = [
     {
         "id": "set_source_transform",
         "label": "OBS — Set scene item transform",
-        "description": "Updates transform/crop fields. Uses merge unless merge_with_current=no.",
+        "description": "Moves, sizes, turns or crops a source. Fields you leave empty stay as they are.",
         "args": [
             {
                 "name": "scene_name",

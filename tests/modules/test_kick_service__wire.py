@@ -1,0 +1,160 @@
+# Copyright (c) 2024-2026 Mycelian
+# SPDX-License-Identifier: MIT
+"""Kick: frames as Kick's websocket sends them, from the socket callback to the published events."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from modules import kick_service as ks  # noqa: E402
+from modules import stream_sessions  # noqa: E402
+
+from _service_payloads import payloads  # noqa: E402
+from test_kick_service import Resp, alerts, connectors, svc  # noqa: E402,F401
+
+FRAMES = payloads("kick")["frames"]
+
+
+def send(svc, name, channel=None, **data):  # noqa: F811
+    frame = dict(FRAMES[name])
+    if channel:
+        frame["channel"] = channel
+    if data:
+        frame["data"] = json.dumps(dict(json.loads(frame["data"]), **data))
+    svc.on_frame(json.dumps(frame))
+
+
+def test_a_chat_message_keeps_its_name_badges_color_and_months(svc):  # noqa: F811
+    send(svc, "chat")
+    (ev,) = svc.events
+    msg = ev.payloads["overlay_chat"]["msg"]
+    assert (msg["username"], msg["user_id"], msg["message"]) == ("Mossy_Cap", "501", "hello chat")
+    assert (msg["badges"], msg["color"], msg["twmsgid"]) == ("subscriber/3", "#31D6C2", "01a2bf3c-0001")
+    assert connectors(svc)[0]["message"] == "hello chat"
+
+
+def test_emotes_show_as_their_names(svc):  # noqa: F811
+    send(svc, "chat_emotes")
+    (ev,) = svc.events
+    assert ev.payloads["overlay_chat"]["msg"]["message"] == "so good KEKW KEKW POLICE"
+    assert ev.message == "so good KEKW KEKW POLICE" and connectors(svc)[0]["message"] == ev.message
+    assert ks.readable_text("[emote:x:y] [link] [emote:1:]") == "[emote:x:y] [link] [emote:1:]"
+    assert ks.readable_text(None) == ""
+
+
+def test_our_own_message_with_an_emote_is_still_recognised(svc):  # noqa: F811
+    svc._note_sent("thanks [emote:37226:KEKW]")
+    send(svc, "chat", content="thanks [emote:37226:KEKW]")
+    assert connectors(svc) == []
+
+
+@pytest.mark.parametrize("name", ["message_deleted", "user_banned", "chatroom_updated", "reward_redeemed", "kicks_leaderboard"])
+def test_other_frames_are_ignored(svc, name):  # noqa: F811
+    send(svc, name)
+    assert svc.events == []
+
+
+def test_support_frames_become_alerts(svc):  # noqa: F811
+    for name in ("subscription", "host", "gifted_subs", "kicks_gifted"):
+        send(svc, name)
+    assert [(a["obj"].alert_type, a["obj"].username) for a in alerts(svc)] == [
+        ("resub", "ChanterElla"), ("raid", "ButtonBud"), ("giftsub", "MorelSupport"), ("bits", "EnokiEcho")]
+    sub, host, gift, kicks = connectors(svc)
+    assert sub["months"] == 14
+    assert host["viewers"] == 12 and host["message"] == ""
+    assert (kicks["amount"], kicks["gift_name"], kicks["message"]) == (500, "Rage Quit", "take this")
+    assert gift["recipients"] == "a_viewer, b_viewer, c_viewer"
+    assert alerts(svc)[3]["instant"]["images"]["gift"].endswith("/rage-quit.webp")
+
+
+def test_a_gift_counts_every_sub_and_not_only_the_named_viewers(svc):  # noqa: F811
+    send(svc, "gifted_subs")
+    assert connectors(svc)[0]["count"] == 50 and alerts(svc)[0]["obj"].amount == 50
+    assert "gifted 50 subs" in alerts(svc)[0]["feed"]["message"]
+    assert svc.events[0].payloads["stats"] == [
+        ("record_event", ["giftsub"], {"username": "MorelSupport", "amount": 50})]
+
+
+def test_a_big_gift_in_two_parts_is_one_alert(svc):  # noqa: F811
+    send(svc, "gifted_subs_first_part")
+    send(svc, "gifted_subs_second_part")
+    assert [c["count"] for c in connectors(svc)] == [150]
+
+
+@pytest.mark.parametrize("name", ["subscription", "host", "gifted_subs", "kicks_gifted"])
+def test_the_same_event_on_two_channels_counts_once(svc, name):  # noqa: F811
+    send(svc, name, channel="chatrooms.1001.v2")
+    send(svc, name, channel="chatroom_1001")
+    send(svc, name, channel="channel_2002")
+    assert len(svc.events) == 1
+
+
+def test_two_real_events_with_the_same_content_both_count(svc, monkeypatch):  # noqa: F811
+    send(svc, "gifted_subs", correlation_id="one")
+    send(svc, "gifted_subs", correlation_id="two")
+    send(svc, "host")
+    send(svc, "host")  # same channel: it really happened twice
+    assert len(svc.events) == 4
+    later = ks.time.time() + 11
+    monkeypatch.setattr(ks, "time", SimpleNamespace(time=lambda: later))
+    send(svc, "host", channel="chatroom_1001")
+    assert len(svc.events) == 5
+
+
+def test_broken_numbers_dont_lose_the_event(svc):  # noqa: F811
+    send(svc, "host", number_viewers="many")
+    send(svc, "gifted_subs", gifted_total="lots")
+    send(svc, "kicks_gifted", gift={"amount": None, "name": None})
+    assert [c.get("viewers", c.get("count", c.get("amount"))) for c in connectors(svc)] == [0, 3, 0]
+
+
+def test_the_realtime_key_comes_from_kicks_answer(svc):  # noqa: F811
+    svc.http.routes = [("POST", "realtime/connection", Resp(200, payloads("kick")["realtime_connection"]))]
+    assert svc.pusher_key() == ("0123456789abcdef0123", "us3")
+
+
+@pytest.mark.parametrize("answer", [
+    payloads("kick")["realtime_connection_centrifugo"], {}, {"data": None}, {"data": {"connections": None}},
+    {"data": {"connections": ["x", {"provider": "pusher"}, {"provider": "pusher", "credentials": {}}]}}, [], "text"])
+def test_an_answer_without_a_pusher_key_uses_the_last_known_one(svc, answer):  # noqa: F811
+    svc.http.routes = [("POST", "realtime/connection", Resp(200, answer))]
+    assert svc.pusher_key() == ks.FALLBACK_PUSHER
+
+
+@pytest.fixture
+def sessions(monkeypatch):
+    calls = []
+    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(
+        platform_live=lambda *a: calls.append(("live", *a)), platform_offline=lambda *a: calls.append(("offline", *a))))
+    return calls
+
+
+def lookup(svc, **answer):  # noqa: F811
+    svc.settings.channel_slug = "mika"
+    svc.http.routes = [("GET", "/api/v2/channels/mika", Resp(200, {"id": 9, "chatroom": {"id": 1}, **answer}))]
+    assert svc.resolve_channel()
+
+
+def test_a_stream_that_ended_while_disconnected_is_ended_on_reconnect(svc, sessions):  # noqa: F811
+    lookup(svc, livestream={"is_live": True})
+    assert svc.live and svc.events == []
+    lookup(svc)  # Kick's answer says nothing about the stream: nothing changes
+    assert svc.live and svc.events == []
+    lookup(svc, livestream=None)
+    assert not svc.live and [ev.kind for ev in svc.events] == ["stream_offline"]
+    lookup(svc, livestream=None)
+    assert len(svc.events) == 1  # said once
+
+
+def test_a_stream_that_ended_while_mycelian_was_closed_ends_its_report_quietly(svc, sessions):  # noqa: F811
+    lookup(svc, livestream=None)
+    assert sessions == [("offline", "kick")] and svc.events == []

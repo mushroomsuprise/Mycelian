@@ -1,0 +1,290 @@
+{
+ "_about": "Copied from the services' documentation in December 2026, with the e-mail address and one name changed. StreamElements: https://docs.streamelements.com/websockets/topics/channel-tips (and channel-tips-moderation, channel-activities). Streamlabs: https://dev.streamlabs.com/docs/socket-api, one entry per platform and type; the socket sends each as 42[\"event\", {...}].",
+ "streamelements": {
+  "tip": {
+   "id": "01JMFBZF7KSRDDXXV0EH7G8X6G",
+   "ts": "2025-02-19T15:07:17Z",
+   "type": "message",
+   "topic": "channel.tips",
+   "room": "5ad23dcc18fff500d78c5348",
+   "data": {
+    "donation": {
+     "user": {
+      "username": "Styler",
+      "geo": "ZZ",
+      "email": "styler@example.com",
+      "channel": "5ad23dcc18fff500d78c5348"
+     },
+     "message": "",
+     "amount": 4.2,
+     "currency": "USD",
+     "paymentMethod": "scheme"
+    },
+    "_id": "67b5f39d07ecd4c594e60f73",
+    "channel": "5ad23dcc18fff500d78c5348",
+    "provider": "paypal",
+    "approved": "allowed",
+    "status": "success",
+    "createdAt": "2025-02-19T15:07:09.302Z",
+    "updatedAt": "2025-02-19T15:07:17.099Z",
+    "transactionId": "2YH79902JR1691017"
+   }
+  },
+  "tip_pending": {
+   "id": "01JMFBZF7KSRDDXXV0EH7G8X6G",
+   "ts": "2025-02-19T15:07:17Z",
+   "type": "message",
+   "topic": "channel.tips.moderation",
+   "room": "5ad23dcc18fff500d78c5348",
+   "data": {
+    "donation": {
+     "user": {
+      "username": "Styler",
+      "geo": "ZZ",
+      "email": "styler@example.com",
+      "channel": "5ad23dcc18fff500d78c5348"
+     },
+     "message": "",
+     "amount": 4.2,
+     "currency": "USD",
+     "paymentMethod": "scheme"
+    },
+    "_id": "67b5f39d07ecd4c594e60f73",
+    "channel": "5ad23dcc18fff500d78c5348",
+    "provider": "paypal",
+    "approved": "pending",
+    "status": "success",
+    "createdAt": "2025-02-19T15:07:09.302Z",
+    "updatedAt": "2025-02-19T15:07:17.099Z",
+    "transactionId": "2YH79902JR1691017"
+   }
+  },
+  "tip_allowed": {
+   "id": "01JMFBZQVK8VCR34VDR5S29368",
+   "ts": "2025-02-19T15:07:25Z",
+   "type": "message",
+   "topic": "channel.tips.moderation",
+   "room": "5ad23dcc18fff500d78c5348",
+   "data": {
+    "donation": {
+     "user": {
+      "username": "Styler",
+      "geo": "ZZ",
+      "email": "styler@example.com",
+      "channel": "5ad23dcc18fff500d78c5348"
+     },
+     "message": "",
+     "amount": 4.2,
+     "currency": "USD",
+     "paymentMethod": "scheme"
+    },
+    "_id": "67b5f39d07ecd4c594e60f73",
+    "channel": "5ad23dcc18fff500d78c5348",
+    "provider": "paypal",
+    "approved": "allowed",
+    "status": "success",
+    "createdAt": "2025-02-19T15:07:09.302Z",
+    "updatedAt": "2025-02-19T15:07:25.924Z",
+    "transactionId": "2YH79902JR1691017",
+    "approvedBy": "styler"
+   }
+  },
+  "activity_follow": {
+   "id": "01HPPM2TQ6CCMFQGHEN8MM1NN0",
+   "ts": "2024-02-15T14:52:42Z",
+   "type": "message",
+   "topic": "channel.activities",
+   "data": {
+    "type": "follow",
+    "provider": "twitch",
+    "channel": "6183c7d4ebc632abbf809890",
+    "data": {
+     "username": "jtv",
+     "displayName": "jtv",
+     "providerId": "14027",
+     "avatar": "https://static-cdn.jtvnw.net/user-default-pictures-uv/13e5fa74-defa-11e9-809c-784f43822e80-profile_image-300x300.png"
+    },
+    "_id": "65ce2539b1585c5f909a91e1",
+    "createdAt": "2024-02-15T14:52:41.608Z",
+    "updatedAt": "2024-02-15T14:52:41.608Z",
+    "activityId": "65ce2539b1585c5f909a91e1",
+    "sessionEventsCount": 6
+   }
+  }
+ },
+ "streamlabs": [
+  {
+   "type": "donation",
+   "message": [
+    {
+     "id": 96164121,
+     "name": "test",
+     "amount": "13.37",
+     "formatted_amount": "$13.37",
+     "formattedAmount": "$13.37",
+     "message": "test donation",
+     "currency": "USD",
+     "emotes": null,
+     "iconClassName": "user",
+     "to": {
+      "name": "Example Streamer"
+     },
+     "from": "test",
+     "from_user_id": null,
+     "_id": "0820c9d5bafd768c9843f5e35c885e71"
+    }
+   ],
+   "event_id": "evt_17e5f4dc6888767ed9799f78dfa2cabc"
+  },
+  {
+   "type": "subscription",
+   "message": [
+    {
+     "name": "kevin",
+     "months": 7,
+     "message": "sub message",
+     "emotes": null,
+     "sub_plan": "1000",
+     "sub_plan_name": "Sample Plan name",
+     "sub_type": "resub",
+     "_id": "a226a8c223634afdc368439c1da7aaba"
+    }
+   ],
+   "for": "twitch_account"
+  },
+  {
+   "type": "follow",
+   "message": [
+    {
+     "created_at": "2017-08-22 00:14:35",
+     "id": "170884026",
+     "name": "h4r5h48002",
+     "_id": "74a0b93e736f1f14762111f8ae34bf42"
+    }
+   ],
+   "for": "twitch_account"
+  },
+  {
+   "type": "host",
+   "message": [
+    {
+     "name": "h4r5h48002",
+     "viewers": "1",
+     "type": "manual",
+     "_id": "74a0b93e736f1f14762111f8ae34bf42"
+    }
+   ],
+   "for": "twitch_account"
+  },
+  {
+   "type": "bits",
+   "message": [
+    {
+     "id": "fc546f7d-aab8-42b2-9933-8681e9fb5eb0",
+     "name": "h4r5h48002",
+     "amount": "1",
+     "emotes": null,
+     "message": "streamlabs1",
+     "_id": "74a0b93e736f1f14762111f8ae34bf42"
+    }
+   ],
+   "for": "twitch_account"
+  },
+  {
+   "type": "raid",
+   "message": [
+    {
+     "name": "sunnyding602",
+     "raiders": 138,
+     "_id": "6f306e1fadf37130b5d5445b95b22436"
+    }
+   ],
+   "for": "twitch_account",
+   "event_id": "evt_a6737f6334591943e5a04b0d792000d6"
+  },
+  {
+   "type": "follow",
+   "message": [
+    {
+     "publishedAt": "2017-08-22 00:25:57",
+     "id": "UCec4hVEu3ZXE8qlRtUeK0DA",
+     "name": "Kappa Lord",
+     "_id": "6af0964e548a6d93c192c9e31e0959cc"
+    }
+   ],
+   "for": "youtube_account"
+  },
+  {
+   "type": "subscription",
+   "message": [
+    {
+     "sponsorSince": "2017-08-22 00:45:48",
+     "id": "UCec4hVEu3ZXE8qlRtUeK0DA",
+     "name": "Kappa Lord",
+     "channelUrl": "http://www.youtube.com/channel/UCec4hVEu3ZXE8qlRtUeK0DA",
+     "months": 3,
+     "_id": "33d396edab6e2e2e8b37a7b6f1b60b82"
+    }
+   ],
+   "for": "youtube_account"
+  },
+  {
+   "type": "superchat",
+   "message": [
+    {
+     "id": "LCC.Cg8KDQoLWmpUemdzdU1vM2sSHAoaQ05PcW01UzJ3dElDRll2WkhBb2RLd0lBOWc0.028141892513880107",
+     "channelId": "UCec4hVEu3ZXE8qlRtUeK0DA",
+     "channelUrl": "http://www.youtube.com/channel/UCec4hVEu3ZXE8qlRtUeK0DA",
+     "name": "Kappa Lord",
+     "comment": "love the stream",
+     "amount": "2000000",
+     "currency": "USD",
+     "displayString": "$2.00",
+     "messageType": 2,
+     "createdAt": "2017-08-22 00:51:57",
+     "_id": "ad46c7e468331c5e39373e05876fa17e"
+    }
+   ],
+   "for": "youtube_account"
+  },
+  {
+   "type": "subscription",
+   "message": [
+    {
+     "id": "123456",
+     "name": "h4r5h4",
+     "months": 2,
+     "message": null,
+     "emotes": null,
+     "since": "2017-08-22 00:36:59",
+     "_id": "68f034214d68dce22431801b940d2b90"
+    }
+   ],
+   "for": "mixer_account"
+  },
+  {
+   "type": "follow",
+   "message": [
+    {
+     "id": 1816,
+     "name": "Jamacanbacn",
+     "created_at": "2017-08-22 00:30:25",
+     "_id": "4fbcdd82bc9fd39467572b24ee20a766"
+    }
+   ],
+   "for": "mixer_account"
+  },
+  {
+   "type": "host",
+   "message": [
+    {
+     "name": "h4r5h47",
+     "viewers": "5",
+     "type": "manual",
+     "_id": "4ee5fcf7e34128f4f07bb978c9e35fd4"
+    }
+   ],
+   "for": "mixer_account"
+  }
+ ]
+}

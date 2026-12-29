@@ -168,3 +168,69 @@ def test_handle_schedules_on_the_running_loop(mod, monkeypatch):
     assert asyncio.run(run()).filter == "caps"
     assert seen == ["caps"]
     assert mod.handle(msg("quiet")) is None
+
+
+# --------------------------------------------------------------------------- links people try
+
+
+ALLOWED = "clips.twitch.tv, twitch.tv, youtube.com"
+
+
+@pytest.mark.parametrize("text", [
+    "https://twitch.tv:x@evil.com/free", "https://twitch.tv@evil.com", "http://www.twitch.tv:80@evil.com",
+    "https://evil.com\\.twitch.tv", "https://evil.com/https://twitch.tv", "https://evil.com?x=.twitch.tv",
+    "https://evil.com#.twitch.tv", "https://twitch.tv,https://evil.com", "https://twitch.tv)evil.com",
+    "https://twitch.tv.evil.com", "nottwitch.tv", "https:///evil.com", "https://eviI.com/twitch.tv",
+])
+def test_a_link_cant_pretend_to_be_an_allowed_site(text):
+    assert cm.disallowed_links(text, ALLOWED)
+
+
+@pytest.mark.parametrize("text", [
+    "https://twitch.tv,", "(https://twitch.tv)", "look: https://twitch.tv!", "\"https://twitch.tv/name\"",
+    "https://www.twitch.tv/name?x=1", "https://m.youtube.com:443/watch?v=1", "TWITCH.TV/Name", "https://twitch.tv.",
+    "https://twitch.tv,https://youtube.com/x",
+])
+def test_an_allowed_site_passes_with_punctuation_around_it(text):
+    assert cm.disallowed_links(text, ALLOWED) == []
+
+
+@pytest.mark.parametrize("entry", ["https://twitch.tv/", "www.twitch.tv", "http://www.twitch.tv/name", "*.twitch.tv", ".Twitch.TV"])
+def test_allowed_sites_can_be_typed_as_links(entry):
+    assert cm.disallowed_links("https://clips.twitch.tv/abc", f"example.com, {entry}") == []
+    assert cm.disallowed_links("https://evil.com", entry) == ["https://evil.com"]
+
+
+def test_a_line_with_only_a_star_bans_nothing(mod):
+    mod.settings.words.enabled = True
+    mod.settings.words.words = "*\n* *\nbad*"
+    assert mod.check(msg("hello there")) is None
+    assert mod.check(msg("so badly")).filter == "words"
+
+
+def test_old_viewers_are_forgotten(mod):
+    mod.settings.spam.enabled = True
+    for i in range(1100):
+        mod.check(msg(f"hello {i}", user=f"viewer{i}", user_id=str(i)))
+    mod._clock.t += 3600
+    mod.check(msg("later", user="new", user_id="new"))
+    assert set(mod._history) == {"new"}
+
+
+def test_a_running_action_is_held_until_it_is_done(mod, monkeypatch):
+    async def run():
+        go = asyncio.Event()
+
+        async def enforce(verdict, data):
+            await go.wait()
+
+        monkeypatch.setattr(mod, "enforce", enforce)
+        mod.settings.links.enabled = True
+        assert mod.handle(msg("https://evil.com")) is not None
+        assert len(mod._tasks) == 1
+        go.set()
+        await asyncio.gather(*mod._tasks)
+        await asyncio.sleep(0)
+        assert mod._tasks == set()
+
+    asyncio.run(run())

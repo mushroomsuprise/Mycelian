@@ -246,6 +246,23 @@ def test_resolve_is_moderator_async_paths(cache, monkeypatch):
     assert asyncio.run(tm.resolve_is_moderator_async("8")) is False
 
 
+def test_a_background_refresh_is_held_until_it_is_done(cache, monkeypatch):
+    done = []
+
+    async def ensure_fresh():
+        await asyncio.sleep(0)
+        done.append(1)
+
+    async def run():
+        monkeypatch.setattr(cache, "_is_stale", lambda: True)
+        monkeypatch.setattr(cache, "ensure_fresh", ensure_fresh)
+        cache.ensure_fresh_sync()
+        await cache._refresh_task
+
+    asyncio.run(run())
+    assert done == [1]
+
+
 def test_get_moderator_cache_returns_singleton(cache):
     assert tm.get_moderator_cache() is cache
 

@@ -181,7 +181,7 @@ def settings_from_dict(raw: Any) -> GameSettings:
         s.plinko.rows = 10
     if s.bar_race.mode not in ("teams", "viewers", "tug"):
         s.bar_race.mode = "teams"
-    teams = [str(t).strip() for t in (s.bar_race.teams or []) if str(t).strip()][:6]
+    teams = _team_names(s.bar_race.teams)[:6]
     s.bar_race.teams = teams if len(teams) >= 2 else ["Red", "Blue"]
     return s
 
@@ -232,6 +232,25 @@ def trivia_to_text(questions: List[Dict[str, Any]]) -> str:
             lines.append(("* " if i == item.get("answer") else "- ") + str(choice))
         out.append("\n".join(lines))
     return "\n\n".join(out)
+
+
+def _team_key(name: Any) -> str:
+    """A team's name the way chat may type it: any capitals, any spaces."""
+    return " ".join(str(name or "").split()).lower()
+
+
+def _team_names(names: Any) -> List[str]:
+    """The names without empty ones and repeats ("Red" and "red" are one team)."""
+    unique: Dict[str, str] = {}
+    for name in names or []:
+        if _team_key(name):
+            unique.setdefault(_team_key(name), " ".join(str(name).split()))
+    return list(unique.values())
+
+
+def _bare(text: Any) -> str:
+    """An answer without capitals and the punctuation around it, so "42." and "42!" are the same."""
+    return " ".join(str(text or "").casefold().split()).strip(" .,!?()'\"")
 
 
 def _clean_command(value: Any, default: str) -> str:
@@ -427,7 +446,7 @@ class MiniGames(StoredState):
                 self.phase, self.ends_at = RUNNING, now + max(10, int(br.duration_seconds or 180))
                 if self._by_team():
                     names_used = br.teams[:2] if br.mode == "tug" else br.teams
-                    self.teams = {t.lower(): {"name": t, "color": COLOR_NAMES.get(t.lower(), COLORS[i % len(COLORS)]), "value": 0.0, "members": 0}
+                    self.teams = {_team_key(t): {"name": t, "color": COLOR_NAMES.get(t.lower(), COLORS[i % len(COLORS)]), "value": 0.0, "members": 0}
                                   for i, t in enumerate(names_used)}
                     names = " or ".join(names_used)
                     if br.mode == "tug":
@@ -476,11 +495,12 @@ class MiniGames(StoredState):
     # -- ticking ---------------------------------------------------------------
 
     def _ensure_thread(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
-            return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="minigames", daemon=True)
-        self._thread.start()
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, name="minigames", daemon=True)
+            self._thread.start()
 
     def _run(self) -> None:
         while not self._stop.wait(0.25):
@@ -488,8 +508,12 @@ class MiniGames(StoredState):
                 self.tick()
             except Exception:
                 logger.error("Mini-game tick failed", exc_info=True)
-            if not self.active:
-                return
+            with self._lock:
+                if not self.active:
+                    # Said under the lock: a game that starts right now must see it needs a new thread.
+                    if self._thread is threading.current_thread():
+                        self._thread = None
+                    return
 
     def tick(self, now: Optional[float] = None) -> None:
         now = self._clock() if now is None else now
@@ -575,8 +599,11 @@ class MiniGames(StoredState):
         if len(t) == 1 and t.upper() in LETTERS[: len(choices)]:
             pick = LETTERS.index(t.upper())
         else:
-            folded = t.casefold().rstrip("!?.")
-            pick = next((i for i, c in enumerate(choices) if c.casefold() == folded), -1)
+            folded = _bare(t)
+            if len(folded) == 1 and folded.upper() in LETTERS[: len(choices)]:
+                pick = LETTERS.index(folded.upper())  # "b)" or "B!"
+            else:
+                pick = next((i for i, c in enumerate(choices) if _bare(c) == folded), -1)
         if pick < 0:
             return
         self.answered[key] = pick
@@ -631,8 +658,10 @@ class MiniGames(StoredState):
     # -- bar race --------------------------------------------------------------------
 
     def _team_pick(self, key: str, name: str, team: str) -> bool:
-        wanted = team.strip().lower()
-        if wanted not in self.teams:
+        # Team names can have spaces, and people add words ("!team red please"): longest match wins.
+        words = _team_key(team).split()
+        wanted = next((name for n in range(len(words), 0, -1) if (name := " ".join(words[:n])) in self.teams), "")
+        if not wanted:
             return False
         previous = self.players.get(key, {}).get("team")
         if previous == wanted:
@@ -808,11 +837,11 @@ class MiniGames(StoredState):
                 return None
             if self._tug() and self.phase == RUNNING \
                     and cmd == _clean_command(self.settings.bar_race.pull_command, "pull"):
-                self._pull(key, name, parts[1] if len(parts) > 1 else "", self._clock())
+                self._pull(key, name, " ".join(parts[1:]), self._clock())
                 return None
             if self.phase == RUNNING and self._by_team() and len(parts) > 1 \
                     and cmd == _clean_command(self.settings.bar_race.team_command, "team"):
-                self._team_pick(key, name, parts[1])
+                self._team_pick(key, name, " ".join(parts[1:]))
         return None
 
     def on_event(self, event_type: str, data: Dict[str, Any]) -> None:

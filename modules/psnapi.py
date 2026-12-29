@@ -342,6 +342,14 @@ def cached_game_docs_by_comm_id() -> dict[str, dict]:
         return dict(_game_cache_by_comm_id)
 
 
+def _title_platforms(value: Any) -> str:
+    """psnawp's ``title_platform`` (a frozenset of PlatformType) as plain text: "PS4,PSVITA"."""
+    if value is None or isinstance(value, str):
+        return value or ""
+    names = {str(getattr(item, "value", item)) for item in value}
+    return ",".join(sorted(names - {"UNKNOWN"}, reverse=True))
+
+
 def _trophy_set_to_counts(trophy_set: Any) -> dict[str, int]:
     """Normalize TrophySet / dict into bronze/silver/gold/platinum/total counts."""
     counts = {"bronze": 0, "silver": 0, "gold": 0, "platinum": 0, "total": 0}
@@ -1407,174 +1415,41 @@ class PSNClient:
             return None
 
     def get_all_games(self) -> dict | None:
-        """
-        Fetches all game titles and their trophy summaries for the user or specified PSN username.
-        Handles pagination to retrieve more than 800 games if needed.
-        """
+        """Every trophy list of the tracked account by np_communication_id, or None when PSN can't be read."""
         target_account_id = self.get_trophy_target_account_id()
         if not target_account_id:
             return None
-
-        logger.debug(f"Fetching all games for account_id: {target_account_id}")
-
+        target_desc = self.psn_username or "authenticated user"
+        games_data: dict[str, dict] = {}
         try:
-            # The API requires account_id for trophy operations
-            user = self.user_for(target_account_id)
-            logger.debug("Created user object for trophy titles fetch")
-
-            games_data = {}
-            offset = 0
-            page_size = 800
-            total_fetched = 0
-
-            # Pagination loop - continue until we get fewer results than the limit
-            while True:
-                logger.debug(
-                    f"Fetching trophy titles with offset={offset}, page_size={page_size}"
-                )
-                titles_response = user.trophy_titles(
-                    limit=None, offset=offset, page_size=page_size
-                )  # type: ignore
-                logger.debug(f"Trophy titles response type: {type(titles_response)}")
-
-                # Check if the PaginationIterator has any items
-                if (
-                    hasattr(titles_response, "_total_item_count")
-                    and titles_response._total_item_count == 0
-                ):
-                    logger.warning(
-                        "No trophy titles available from API (empty response)"
-                    )
-                    logger.debug(
-                        f"PaginationIterator details: {titles_response.__dict__}"
-                    )
-                    logger.info(
-                        f"Check if NPSSO code is valid and user {target_account_id} has trophy data accessible"
-                    )
-                    break
-
-                if not titles_response:
-                    logger.warning("No response from trophy_titles API")
-                    break
-
-                # Convert TrophyTitleIterator to list of TrophyTitle objects
-                try:
-                    trophy_titles = list(titles_response)
-                    logger.debug(
-                        f"Successfully converted TrophyTitleIterator to list with {len(trophy_titles)} items"
-                    )
-                except Exception as e:
-                    logger.error(f"Could not convert TrophyTitleIterator to list: {e}")
-                    logger.debug(f"TrophyTitleIterator object: {titles_response}")
-                    if hasattr(titles_response, "__dict__"):
-                        logger.debug(
-                            f"TrophyTitleIterator attributes: {titles_response.__dict__}"
-                        )
-                    break
-
-                if not trophy_titles:
-                    logger.debug("No more trophy titles found")
-                    break
-
-                batch_count = len(trophy_titles)
-                logger.info(f"Fetched {batch_count} trophy titles (offset: {offset})")
-
-                # Log first 5 titles for debugging on first batch
-                if offset == 0:
-                    for i, title in enumerate(trophy_titles[:5]):
-                        logger.debug(
-                            f"Title {i}: {getattr(title, 'title_name', 'Unknown')} - {getattr(title, 'np_communication_id', 'Unknown')}"
-                        )
-
-                # Process TrophyTitle objects
-                for title in trophy_titles:
-                    game_id = getattr(title, "np_communication_id", None)
-                    if game_id:
-                        earned = getattr(title, "earned_trophies", None)
-                        defined = getattr(title, "defined_trophies", None)
-                        games_data[game_id] = {
-                            "name": getattr(title, "title_name", None),
-                            "platform": getattr(title, "title_platform", None),
-                            "icon_url": getattr(title, "title_icon_url", None),
-                            "earned_trophies": {
-                                "bronze": getattr(earned, "bronze", 0) if earned else 0,
-                                "silver": getattr(earned, "silver", 0) if earned else 0,
-                                "gold": getattr(earned, "gold", 0) if earned else 0,
-                                "platinum": getattr(earned, "platinum", 0)
-                                if earned
-                                else 0,
-                            }
-                            if earned
-                            else {},
-                            "defined_trophies": {
-                                "bronze": getattr(defined, "bronze", 0)
-                                if defined
-                                else 0,
-                                "silver": getattr(defined, "silver", 0)
-                                if defined
-                                else 0,
-                                "gold": getattr(defined, "gold", 0) if defined else 0,
-                                "platinum": getattr(defined, "platinum", 0)
-                                if defined
-                                else 0,
-                            }
-                            if defined
-                            else {},
-                            "progress": getattr(title, "progress", None),
-                        }
-
-                total_fetched += batch_count
-
-                # Check if we need to fetch more
-                if batch_count < page_size:
-                    logger.debug(
-                        f"Received {batch_count} titles (less than page_size {page_size}), pagination complete"
-                    )
-                    break
-
-                # Move to next page
-                offset += page_size
-                logger.debug(f"Fetched {page_size} titles, checking for more...")
-
-            # Not kept on psn_data: it would ride every psn_data_update and state copy.
-            target_desc = (
-                self.psn_username if self.psn_username else "authenticated user"
-            )
-            logger.info(
-                f"Successfully fetched {len(games_data)} games for {target_desc} (total API calls: {(offset // page_size) + 1})"
-            )
+            # psnawp asks for the first page when reading starts, and for the next ones by itself.
+            # Its item count is 0 until then, so an error or an empty list only shows here.
+            for title in self.user_for(target_account_id).trophy_titles(limit=None, page_size=800):
+                game_id = getattr(title, "np_communication_id", None)
+                if not game_id:
+                    continue
+                games_data[game_id] = {
+                    "name": getattr(title, "title_name", None),
+                    "platform": _title_platforms(getattr(title, "title_platform", None)),
+                    "icon_url": getattr(title, "title_icon_url", None),
+                    "earned_trophies": _trophy_set_to_counts(getattr(title, "earned_trophies", None)),
+                    "defined_trophies": _trophy_set_to_counts(getattr(title, "defined_trophies", None)),
+                    "progress": getattr(title, "progress", None),
+                }
+            logger.info("Fetched %d games for %s", len(games_data), target_desc)
             return games_data
-
         except PSNAWPForbiddenError as e:
-            target_desc = (
-                self.psn_username if self.psn_username else "authenticated user"
-            )
-            logger.error(f"PSN API access forbidden for {target_desc}: {e}")
-            logger.info(
-                "This may indicate authentication issues or the target user has private trophy data"
-            )
+            logger.error("PSN trophy list is private or forbidden for %s: %s", target_desc, e)
             _notify_psn_forbidden(self.psn_username or "", e)
-        except PSNAWPNotFoundError as e:
-            target_desc = (
-                self.psn_username if self.psn_username else "authenticated user"
-            )
-            logger.error(f"PSN API endpoint not found for {target_desc}: {e}")
-            logger.info(
-                "The trophy API endpoint may have changed or be temporarily unavailable"
-            )
-        except PSNAWPBadRequestError as e:
-            target_desc = (
-                self.psn_username if self.psn_username else "authenticated user"
-            )
-            logger.error(f"PSN API bad request for {target_desc}: {e}")
-            logger.info("Check that the account_id and authentication are valid")
+        except (PSNAWPNotFoundError, PSNAWPBadRequestError) as e:
+            logger.error("PSN trophy list unavailable for %s: %s", target_desc, e)
         except Exception as e:
-            target_desc = (
-                self.psn_username if self.psn_username else "authenticated user"
-            )
-            logger.exception(
-                f"Unexpected error fetching all games for {target_desc}: {e}"
-            )
+            if _is_psn_auth_expired_error(e):
+                self._on_psn_auth_expired("get_all_games", e)
+            elif _is_psn_rate_limited(e):
+                logger.debug("PSN request paused (rate limit): %s", e)
+            else:
+                logger.exception("Unexpected error fetching all games for %s: %s", target_desc, e)
         return None
 
     def get_overall_trophy_summary(self, _allow_retry: bool = True) -> dict | None:

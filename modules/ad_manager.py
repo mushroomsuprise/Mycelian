@@ -41,6 +41,7 @@ def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
 DB_PATH = "Chatbot/AdManager"
 IDLE, WARNING, BREAK = "idle", "warning", "break"
 RUN_LENGTHS = (30, 60, 90, 120, 150, 180)
+SNOOZE_SETTLES_S = 45.0  # the schedule is read every 30 s, so an older answer can still come in
 
 
 @dataclass
@@ -79,6 +80,7 @@ class AdManager(StoredState):
         self.break_ends_at = 0.0
         self._break_started_at = 0.0
         self._warned_for: Optional[float] = None
+        self._snoozed_at = 0.0
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._last_emit = 0.0
@@ -152,8 +154,12 @@ class AdManager(StoredState):
     def update_schedule(self, live: bool, next_ad_at: Any, ad_seconds: int, snoozes: Any) -> None:
         with self._lock:
             self.live = live
-            self.next_ad_at = float(next_ad_at) if next_ad_at else None
+            next_at = float(next_ad_at) if next_ad_at else None
             self.ad_seconds = int(ad_seconds or 0)
+            if (next_at and self.next_ad_at and next_at < self.next_ad_at
+                    and self._clock() - self._snoozed_at < SNOOZE_SETTLES_S):
+                return  # read before the snooze: that ad isn't coming any more
+            self.next_ad_at = next_at
             self.snoozes = int(snoozes) if snoozes is not None else None
 
     def tick(self, now: Optional[float] = None) -> None:
@@ -278,7 +284,7 @@ class AdManager(StoredState):
                 with self._lock:
                     self.next_ad_at = _timestamp(rows[0].get("next_ad_at")) or self.next_ad_at
                     self.snoozes = int(rows[0].get("snooze_count") or 0)
-                    self._warned_for = None
+                    self._snoozed_at = self._clock()
                     self.state = IDLE
                     self.message = "Snoozed the next ad by 5 minutes."
         except Exception as exc:

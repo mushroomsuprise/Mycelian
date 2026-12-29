@@ -83,6 +83,7 @@ from .twitch_eventsub_patch import (
     ensure_channel_chat_message_gif_patch,
     ensure_channel_chat_notification_modiversary_patch,
     ensure_channel_chat_notification_watch_streak_patch,
+    ensure_channel_subscription_message_streak_patch,
     ensure_hype_train_v2_patch,
 )
 from .twitch_oauth import run_user_authentication, stop_active_oauth
@@ -106,6 +107,7 @@ ensure_channel_chat_notification_watch_streak_patch()
 ensure_channel_chat_notification_modiversary_patch()
 ensure_channel_chat_message_gif_patch()
 ensure_channel_bits_use_custom_power_up_patch()
+ensure_channel_subscription_message_streak_patch()
 ensure_hype_train_v2_patch()
 
 logger = logging.getLogger(__name__)
@@ -280,6 +282,14 @@ def _twitch_event_user(data) -> str:
     except Exception:
         pass
     return ""
+
+
+def _seconds_until(when: Any) -> Optional[int]:
+    """Whole seconds from now until *when* (a datetime with a time zone), or None without one."""
+    try:
+        return max(0, round(when.timestamp() - time.time()))
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return None
 
 
 def _bus_handler(kind: str, connector: Optional[str] = None):
@@ -1452,7 +1462,7 @@ async def _emit_connector_new_sub(
     """Emit connector event for a confirmed new sub (on_new_sub is not wrapped)."""
     try:
         from .connector_core import EventData
-        from .connector_manager import get_manager
+        from .connector_integration import publish_connector_event
 
         event_data = EventData.from_twitch_sub(
             tier=tier,
@@ -1462,7 +1472,7 @@ async def _emit_connector_new_sub(
             user_id=user_id,
             is_gift=bool(is_gift),
         )
-        await get_manager().add_event(event_data)
+        publish_connector_event("twitch", event_data)
     except Exception as e:
         logger.error("Error emitting connector new-sub event: %s", e, exc_info=True)
 
@@ -1479,7 +1489,7 @@ async def _emit_connector_resub(
     """Emit connector event for a resub that passed on_sub's de-duplication."""
     try:
         from .connector_core import EventData
-        from .connector_manager import get_manager
+        from .connector_integration import publish_connector_event
 
         event_data = EventData.from_twitch_resub(
             tier=tier,
@@ -1489,7 +1499,7 @@ async def _emit_connector_resub(
             streak_months=streak_months or 0,
             user_id=user_id,
         )
-        await get_manager().add_event(event_data)
+        publish_connector_event("twitch", event_data)
     except Exception as e:
         logger.error("Error emitting connector resub event: %s", e, exc_info=True)
 
@@ -3260,9 +3270,7 @@ class Twitch_API:
             moderation_data["actions"]["timeout"] = {
                 "user_id": timeout.user_id,
                 "user_name": timeout.user_name,
-                "duration": timeout.duration_seconds
-                if hasattr(timeout, "duration_seconds")
-                else None,
+                "duration": _seconds_until(getattr(timeout, "expires_at", None)),
                 "reason": timeout.reason if hasattr(timeout, "reason") else None,
             }
 
@@ -6294,7 +6302,7 @@ class Twitch_API:
 
                 # Subscribe to channel update events (critical for category updates)
                 try:
-                    await eventsub.listen_channel_update(self.user.id, self.on_update)
+                    await eventsub.listen_channel_update_v2(self.user.id, self.on_update)
                     logger.info(
                         "Successfully subscribed to channel update events - category changes will be detected"
                     )

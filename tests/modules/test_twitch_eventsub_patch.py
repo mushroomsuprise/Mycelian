@@ -20,6 +20,7 @@ from twitchAPI.object.eventsub import (  # noqa: E402
     ChannelBitsUseData,
     ChannelBitsUseEvent,
     ChannelChatNotificationData,
+    ChannelSubscriptionMessageData,
     ChatMessageFragment,
     HypeTrainData,
     HypeTrainEndData,
@@ -33,7 +34,8 @@ from modules import twitch_eventsub_patch as tp  # noqa: E402
 @pytest.fixture
 def saved(monkeypatch):
     """Snapshot every class attribute the patches touch so monkeypatch restores them."""
-    classes = (ChannelBitsUseData, ChannelChatNotificationData, ChatMessageFragment, HypeTrainData, HypeTrainEndData)
+    classes = (ChannelBitsUseData, ChannelChatNotificationData, ChannelSubscriptionMessageData, ChatMessageFragment,
+               HypeTrainData, HypeTrainEndData)
     originals = {cls: dict(getattr(cls, "__annotations__", {}) or {}) for cls in classes}
     for attr in (tp._WATCH_STREAK_PATCH_ATTR, tp._MODIVERSARY_PATCH_ATTR):
         monkeypatch.setattr(ChannelChatNotificationData, attr, getattr(ChannelChatNotificationData, attr, False),
@@ -42,6 +44,8 @@ def saved(monkeypatch):
                         getattr(ChatMessageFragment, tp._CHAT_GIF_PATCH_ATTR, False), raising=False)
     monkeypatch.setattr(ChannelBitsUseData, tp._CUSTOM_POWER_UP_PATCH_ATTR,
                         getattr(ChannelBitsUseData, tp._CUSTOM_POWER_UP_PATCH_ATTR, False), raising=False)
+    monkeypatch.setattr(ChannelSubscriptionMessageData, tp._STREAK_MONTHS_PATCH_ATTR,
+                        getattr(ChannelSubscriptionMessageData, tp._STREAK_MONTHS_PATCH_ATTR, False), raising=False)
     for name in ("listen_hype_train_begin", "listen_hype_train_progress", "listen_hype_train_end"):
         monkeypatch.setattr(EventSubBase, name, getattr(EventSubBase, name))
     monkeypatch.setattr(EventSubBase, tp._HYPE_TRAIN_V2_PATCH_ATTR,
@@ -56,6 +60,8 @@ def saved(monkeypatch):
     [
         (tp.ensure_channel_chat_notification_modiversary_patch, ChannelChatNotificationData,
          tp._MODIVERSARY_PATCH_ATTR, "modiversary", Optional[tp.ModiversaryNoticeData]),
+        (tp.ensure_channel_subscription_message_streak_patch, ChannelSubscriptionMessageData,
+         tp._STREAK_MONTHS_PATCH_ATTR, "streak_months", Optional[int]),
         (tp.ensure_channel_chat_notification_watch_streak_patch, ChannelChatNotificationData,
          tp._WATCH_STREAK_PATCH_ATTR, "watch_streak", Optional[tp.WatchStreakNoticeData]),
         (tp.ensure_channel_chat_message_gif_patch, ChatMessageFragment,

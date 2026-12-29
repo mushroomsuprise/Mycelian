@@ -69,11 +69,28 @@ def _js_files() -> List[Path]:
     return sorted(set(out))
 
 
+def _somebodys_own() -> set:
+    """Overlays git ignores: they belong to whoever works in this folder and never ship."""
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "templates"],
+                             cwd=ROOT, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return {ROOT / name for name in out.decode("utf-8").split("\0") if name}
+
+
+OWN = _somebodys_own()
+
+
+def _ours(folder: Path, pattern: str) -> List[Path]:
+    return sorted(p for p in folder.glob(pattern) if p not in OWN)
+
+
 JS_FILES = _js_files()
-TEMPLATE_STEMS = sorted(p.stem for p in TEMPLATES.glob("*.html"))
-CONFIG_FILES = sorted(CONFIG_DIR.glob("*.json"))
-BOILERPLATE_CONFIGS = sorted(BOILERPLATES.glob("*.json"))
-SPORE_SIDECARS = sorted(SPORE_DIR.glob("*.spore.json"))
+TEMPLATE_STEMS = [p.stem for p in _ours(TEMPLATES, "*.html")]
+CONFIG_FILES = _ours(CONFIG_DIR, "*.json")
+BOILERPLATE_CONFIGS = _ours(BOILERPLATES, "*.json")
+SPORE_SIDECARS = _ours(SPORE_DIR, "*.spore.json")
 
 _SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
 _TYPE_RE = re.compile(r"""\btype\s*=\s*["']?([^"'\s>]+)""", re.I)
@@ -359,7 +376,8 @@ def test_parser_loads_config_exactly_as_written(path):
 
 
 def test_parser_lists_every_config_file():
-    assert sorted(repo_parser().get_config_files()) == sorted(p.stem for p in CONFIG_FILES)
+    # The parser reads the real folder, so here somebody's own overlays belong in the list.
+    assert sorted(repo_parser().get_config_files()) == sorted(p.stem for p in CONFIG_DIR.glob("*.json"))
 
 
 def _element_problems(data: Dict[str, Any], *, check_ranges: bool = True) -> List[str]:

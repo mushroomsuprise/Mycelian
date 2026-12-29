@@ -36,6 +36,7 @@ _SETTINGS_PATH = "Chatbot/SongRequests/settings"
 _QUEUE_PATH = "Chatbot/SongRequests/queue"
 _HISTORY_KEEP = 50
 _UPCOMING_SHOWN = 5
+_SKIP_SETTLES_S = 15.0  # Spotify can take this long to report the song after a skip
 
 QUEUED, PLAYING, PLAYED, SKIPPED, REMOVED = "queued", "playing", "played", "skipped", "removed"
 
@@ -89,6 +90,7 @@ class SongRequests(StoredState):
         self.items: List[Dict[str, Any]] = []
         self._last_request: Dict[str, float] = {}
         self._skip_votes: Dict[str, set] = {}  # track id -> voter keys
+        self._voted_out: Tuple[str, float] = ("", 0.0)  # the song chat skipped last, and when
         self._listeners: List[Callable[[], None]] = []
         self.version = 0
         self._spotify = spotify
@@ -298,12 +300,19 @@ class SongRequests(StoredState):
             if need <= 0:
                 return ""
             with self._lock:
+                gone, at = self._voted_out
+                if at and track_id == gone and time.monotonic() - at < _SKIP_SETTLES_S:
+                    return ""  # late votes for the song that was just skipped, not for the next one
                 voters = self._skip_votes.setdefault(track_id, set())
                 voters.add((user_id or username).lower())
                 have = len(voters)
             if have < need:
                 return f"@{username} skip vote {have}/{need}"
         ok, message = self.skip()
+        if ok:
+            with self._lock:
+                self._skip_votes.pop(track_id, None)
+                self._voted_out = (track_id, time.monotonic())
         return "Skipped." if ok else f"@{username} {message}"
 
     # -- playback ------------------------------------------------------------------------------

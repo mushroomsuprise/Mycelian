@@ -106,3 +106,7 @@ def test_placeholders():
     assert fill("{later} stays", {"user": "Ana"}) == "{later} stays"
     assert fill(None, {"user": "Ana"}) == "" and fill("", {}) == ""
     assert fill("100% {a} {", {"a": None}) == "100% None {"  # stray braces are no error
+    # What a viewer typed is never filled in, whichever order the values come in.
+    assert fill("{user}: {question} (#{position})",
+                {"user": "{question}", "question": "what is {position}?", "position": 3}) == "{question}: what is {position}? (#3)"
+    assert fill("{a}", {"a": r"\1 \g<0>"}) == r"\1 \g<0>"

@@ -418,9 +418,11 @@ def test_gate_treats_end_of_input_as_no(gate, monkeypatch):
 def test_build_main_runs_the_gate_first(monkeypatch):
     order = []
     monkeypatch.setattr(build, "_parse_args", lambda: SimpleNamespace(
-        skip_installer=True, skip_tests=False, ignore_test_failures=False))
+        skip_installer=True, skip_tests=False, ignore_test_failures=False, ci_job=False, draft_only=False, local=True))
     monkeypatch.setattr(build, "run_test_gate", lambda args, root: order.append("tests"))
     monkeypatch.setattr(build, "CURRENT_OS", "linux")
+    for name in ("draft_only", "build_ci_job", "build_all_platforms"):  # these talk to GitHub
+        monkeypatch.setattr(build, name, lambda *a, name=name: order.append(name))
 
     def stop():
         order.append("dependencies")

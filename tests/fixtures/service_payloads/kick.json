@@ -1,0 +1,99 @@
+{
+ "_about": "Kick realtime frames as the websocket sends them (data is JSON inside JSON), December 2026. Names, ids and texts are invented. chat, message_deleted, user_banned, chatroom_updated, reward_redeemed, kicks_* and realtime_connection were captured from Kick; subscription, host and gifted_subs* follow the frames in https://github.com/caesarakalaeii/all-chat/pull/1272.",
+ "realtime_connection": {
+  "data": {
+   "connections": [
+    {
+     "credentials": {
+      "app_key": "0123456789abcdef0123",
+      "cluster": "us3"
+     },
+     "provider": "pusher"
+    }
+   ],
+   "mode": "websocket"
+  },
+  "message": "success"
+ },
+ "realtime_connection_centrifugo": {
+  "data": {
+   "connections": [
+    {
+     "credentials": {
+      "url": "wss://realtime.example.kick.com/connection/websocket"
+     },
+     "provider": "centrifugo"
+    }
+   ],
+   "mode": "websocket"
+  },
+  "message": "success"
+ },
+ "frames": {
+  "chat": {
+   "event": "App\\Events\\ChatMessageEvent",
+   "data": "{\"id\":\"01a2bf3c-0001\",\"chatroom_id\":1001,\"content\":\"hello chat\",\"type\":\"message\",\"created_at\":\"2026-12-28T18:38:53+00:00\",\"sender\":{\"id\":501,\"username\":\"Mossy_Cap\",\"slug\":\"mossy-cap\",\"identity\":{\"color\":\"#31D6C2\",\"badges\":[{\"type\":\"subscriber\",\"text\":\"Subscriber\",\"count\":3,\"sort_order\":9}],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/45_example.png\",\"metadata\":{\"level\":45},\"selected\":true,\"sort_order\":1}]}},\"metadata\":{\"message_ref\":\"1798504732477\"}}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "chat_emotes": {
+   "event": "App\\Events\\ChatMessageEvent",
+   "data": "{\"id\":\"01a2bf3c-0002\",\"chatroom_id\":1001,\"content\":\"so good [emote:37226:KEKW][emote:37226:KEKW] [emote:37230:POLICE]\",\"type\":\"message\",\"created_at\":\"2026-12-28T18:38:53+00:00\",\"sender\":{\"id\":502,\"username\":\"SporeSprout\",\"slug\":\"sporesprout\",\"identity\":{\"color\":\"#31D6C2\",\"badges\":[],\"badges_v2\":[]}},\"metadata\":{\"message_ref\":\"1798504732477\"}}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "message_deleted": {
+   "event": "App\\Events\\MessageDeletedEvent",
+   "data": "{\"id\":\"f8491c4a-0001\",\"message\":{\"id\":\"01a2bf3c-0001\"},\"aiModerated\":false,\"violatedRules\":[]}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "user_banned": {
+   "event": "App\\Events\\UserBannedEvent",
+   "data": "{\"id\":\"d8c75a44-0001\",\"user\":{\"id\":503,\"username\":\"PuffballPete\",\"slug\":\"puffballpete\"},\"banned_by\":{\"id\":0,\"username\":\"ModMorel\",\"slug\":\"modmorel\"},\"permanent\":false,\"duration\":5,\"expires_at\":\"2026-12-28T18:46:19+00:00\"}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "chatroom_updated": {
+   "event": "App\\Events\\ChatroomUpdatedEvent",
+   "data": "{\"id\":1001,\"slow_mode\":{\"enabled\":false,\"message_interval\":0},\"subscribers_mode\":{\"enabled\":true},\"followers_mode\":{\"enabled\":false,\"min_duration\":1},\"emotes_mode\":{\"enabled\":false},\"advanced_bot_protection\":{\"enabled\":false,\"remaining_time\":0},\"account_age\":{\"enabled\":false,\"min_duration\":0}}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "reward_redeemed": {
+   "event": "RewardRedeemedEvent",
+   "data": "{\"reward_title\":\"Hydrate\",\"user_id\":504,\"channel_id\":2002,\"username\":\"LilTruffle\",\"user_input\":\"\",\"reward_background_color\":\"#00a3ff\"}",
+   "channel": "chatroom_1001"
+  },
+  "kicks_gifted": {
+   "event": "KicksGifted",
+   "data": "{\"gift_transaction_id\":\"4cf57737-0001\",\"message\":\"take this\",\"sender\":{\"id\":505,\"username\":\"EnokiEcho\",\"username_color\":\"#FF2C56\",\"profile_picture\":\"https://files.kick.com/images/user/505/profile_image/conversion/example-fullsize.webp\"},\"gift\":{\"gift_id\":\"rage_quit\",\"name\":\"Rage Quit\",\"amount\":500,\"type\":\"LEVEL_UP\",\"tier\":\"MID\",\"character_limit\":150,\"pinned_time\":600000000000},\"created_at\":\"2026-12-28T18:40:09.133259512Z\",\"expires_at\":\"2026-12-28T18:50:09.133259512Z\"}",
+   "channel": "channel_2002"
+  },
+  "kicks_leaderboard": {
+   "event": "KicksLeaderboardUpdated",
+   "data": "{\"gifts_lifetime\":[{\"user_id\":505,\"username\":\"EnokiEcho\",\"quantity\":3677000}],\"gifts_lifetime_enabled\":true,\"gifts_week\":[],\"gifts_week_enabled\":true,\"gifts_month\":[],\"gifts_month_enabled\":true}",
+   "channel": "channel_2002"
+  },
+  "subscription": {
+   "event": "App\\Events\\SubscriptionEvent",
+   "data": "{\"chatroom_id\":1001,\"username\":\"ChanterElla\",\"months\":14}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "host": {
+   "event": "App\\Events\\StreamHostEvent",
+   "data": "{\"chatroom_id\":1001,\"optional_message\":null,\"number_viewers\":12,\"host_username\":\"ButtonBud\"}",
+   "channel": "chatrooms.1001.v2"
+  },
+  "gifted_subs": {
+   "event": "App\\Events\\GiftedSubscriptionsEvent",
+   "data": "{\"chatroom_id\":1001,\"correlation_id\":\"pi_example\",\"gifted_usernames\":[\"a_viewer\",\"b_viewer\",\"c_viewer\"],\"gifter_username\":\"MorelSupport\",\"gifted_total\":50,\"gifter_total\":651,\"chunk_details\":null}",
+   "channel": "chatroom_1001"
+  },
+  "gifted_subs_first_part": {
+   "event": "App\\Events\\GiftedSubscriptionsEvent",
+   "data": "{\"chatroom_id\":1001,\"correlation_id\":\"pi_big\",\"gifted_usernames\":[\"d_viewer\"],\"gifter_username\":\"MorelSupport\",\"gifted_total\":150,\"chunk_details\":{\"correlation_id\":\"pi_big\",\"chunk_index\":0,\"total_chunks\":2}}",
+   "channel": "chatroom_1001"
+  },
+  "gifted_subs_second_part": {
+   "event": "App\\Events\\GiftedSubscriptionsEvent",
+   "data": "{\"chatroom_id\":1001,\"correlation_id\":\"pi_big\",\"gifted_usernames\":[\"e_viewer\"],\"gifter_username\":\"MorelSupport\",\"gifted_total\":150,\"chunk_details\":{\"correlation_id\":\"pi_big\",\"chunk_index\":1,\"total_chunks\":2}}",
+   "channel": "chatroom_1001"
+  }
+ }
+}

@@ -1,0 +1,215 @@
+{
+ "_about": [
+  "What Discord sends to a bot, for tests that go through the real discord.py.",
+  "Shapes and values: the examples in https://github.com/discord/discord-api-docs (resources/message.mdx, guild.mdx, events/gateway-events.mdx). Names are invented.",
+  "Fields that Discord's tables call always present are there even where its examples leave them out."
+ ],
+ "user": {
+  "id": "80351110224678912",
+  "username": "mycelian_bot",
+  "global_name": null,
+  "discriminator": "0",
+  "avatar": null,
+  "bot": true
+ },
+ "application": {
+  "id": "100000000000000000",
+  "name": "Mycelian test",
+  "icon": null,
+  "description": "",
+  "bot_public": true,
+  "bot_require_code_grant": false,
+  "verify_key": "0000000000000000000000000000000000000000000000000000000000000000",
+  "owner": {
+   "id": "53908099506183680",
+   "username": "mason",
+   "global_name": "Mason",
+   "discriminator": "0",
+   "avatar": null
+  },
+  "team": null,
+  "flags": 0,
+  "summary": ""
+ },
+ "guild": {
+  "id": "197038439483310086",
+  "name": "Discord Testers",
+  "icon": null,
+  "description": null,
+  "splash": null,
+  "discovery_splash": null,
+  "features": [],
+  "emojis": [],
+  "stickers": [],
+  "banner": null,
+  "owner_id": "53908099506183680",
+  "application_id": null,
+  "region": null,
+  "afk_channel_id": null,
+  "afk_timeout": 300,
+  "system_channel_id": "290926798999357250",
+  "widget_enabled": false,
+  "widget_channel_id": null,
+  "verification_level": 0,
+  "default_message_notifications": 1,
+  "mfa_level": 0,
+  "explicit_content_filter": 0,
+  "max_presences": null,
+  "max_members": 250000,
+  "vanity_url_code": null,
+  "premium_tier": 0,
+  "premium_subscription_count": 0,
+  "system_channel_flags": 0,
+  "preferred_locale": "en-US",
+  "rules_channel_id": null,
+  "public_updates_channel_id": null,
+  "safety_alerts_channel_id": null,
+  "premium_progress_bar_enabled": false,
+  "nsfw_level": 0,
+  "roles": [
+   {
+    "id": "197038439483310086",
+    "name": "@everyone",
+    "color": 0,
+    "colors": {
+     "primary_color": 0,
+     "secondary_color": null,
+     "tertiary_color": null
+    },
+    "hoist": false,
+    "icon": null,
+    "unicode_emoji": null,
+    "position": 0,
+    "permissions": "2248473465835073",
+    "managed": false,
+    "mentionable": false,
+    "flags": 0
+   }
+  ],
+  "joined_at": "2020-04-26T06:26:56.936000+00:00",
+  "large": false,
+  "unavailable": false,
+  "member_count": 42,
+  "voice_states": [],
+  "members": [
+   {
+    "nick": null,
+    "avatar": null,
+    "roles": [],
+    "joined_at": "2015-04-26T06:26:56.936000+00:00",
+    "deaf": false,
+    "mute": false,
+    "flags": 0,
+    "user": {
+     "id": "80351110224678912",
+     "username": "mycelian_bot",
+     "global_name": null,
+     "discriminator": "0",
+     "avatar": null,
+     "bot": true
+    }
+   }
+  ],
+  "channels": [
+   {
+    "id": "290926798999357250",
+    "type": 0,
+    "name": "stream-chat",
+    "position": 1,
+    "permission_overwrites": [],
+    "nsfw": false,
+    "parent_id": null,
+    "topic": null,
+    "rate_limit_per_user": 0,
+    "last_message_id": null,
+    "flags": 0
+   },
+   {
+    "id": "290926798999357251",
+    "type": 0,
+    "name": "announcements",
+    "position": 0,
+    "permission_overwrites": [],
+    "nsfw": false,
+    "parent_id": null,
+    "topic": null,
+    "rate_limit_per_user": 0,
+    "last_message_id": null,
+    "flags": 0
+   },
+   {
+    "id": "290926798999357252",
+    "type": 2,
+    "name": "Lounge",
+    "position": 2,
+    "permission_overwrites": [],
+    "nsfw": false,
+    "parent_id": null,
+    "topic": null,
+    "rate_limit_per_user": 0,
+    "last_message_id": null,
+    "flags": 0,
+    "bitrate": 64000,
+    "user_limit": 0,
+    "rtc_region": null
+   }
+  ],
+  "threads": [],
+  "presences": [],
+  "stage_instances": [],
+  "guild_scheduled_events": [],
+  "soundboard_sounds": []
+ },
+ "message": {
+  "attachments": [],
+  "tts": false,
+  "embeds": [],
+  "timestamp": "2017-07-11T17:27:07.299000+00:00",
+  "mention_everyone": false,
+  "id": "334385199974967042",
+  "pinned": false,
+  "edited_timestamp": null,
+  "author": {
+   "id": "53908099506183680",
+   "username": "mason",
+   "global_name": "Mason",
+   "discriminator": "0",
+   "avatar": null
+  },
+  "mention_roles": [],
+  "mention_channels": [],
+  "content": "Supa Hot",
+  "channel_id": "290926798999357250",
+  "mentions": [],
+  "type": 0,
+  "components": [],
+  "flags": 0,
+  "guild_id": "197038439483310086",
+  "member": {
+   "nick": "NOT API SUPPORT",
+   "avatar": null,
+   "roles": [],
+   "joined_at": "2015-04-26T06:26:56.936000+00:00",
+   "deaf": false,
+   "mute": false,
+   "flags": 0
+  }
+ },
+ "member_add": {
+  "nick": null,
+  "avatar": null,
+  "roles": [],
+  "joined_at": "2015-04-26T06:26:56.936000+00:00",
+  "deaf": false,
+  "mute": false,
+  "flags": 0,
+  "user": {
+   "id": "53908099506183681",
+   "username": "new_viewer",
+   "global_name": "New Viewer",
+   "discriminator": "0",
+   "avatar": null
+  },
+  "guild_id": "197038439483310086"
+ }
+}

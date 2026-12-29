@@ -40,7 +40,7 @@ def platform_label(value: Any) -> str:
     """PS5 / PS4 / ... from psnawp's ``title_platform`` (a frozenset of PlatformType), a string or a list."""
     if value is None:
         return ""
-    items = value if isinstance(value, (set, frozenset, list, tuple)) else [value]
+    items = value if isinstance(value, (set, frozenset, list, tuple)) else str(getattr(value, "value", value)).split(",")
     names = set()
     for item in items:
         name = getattr(item, "value", item)

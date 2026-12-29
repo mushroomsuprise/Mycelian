@@ -1,0 +1,471 @@
+{
+ "_about": [
+  "What OBS sends over its WebSocket server (obs-websocket 5, built into OBS 28 and newer).",
+  "'requests' and 'events' are taken from OBS's own protocol file: https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.json",
+  "The rows inside the answers have the fields that OBS's source writes: src/utils/Obs_ArrayHelper.cpp and Obs_ObjectHelper.cpp. Names are invented.",
+  "'transform_limits' are the checks in SetSceneItemTransform, src/requesthandler/RequestHandler_SceneItems.cpp."
+ ],
+ "hello": {
+  "obsStudioVersion": "31.0.0",
+  "obsWebSocketVersion": "5.5.4",
+  "rpcVersion": 1,
+  "authentication": {
+   "challenge": "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY=",
+   "salt": "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI="
+  }
+ },
+ "state": {
+  "GetVersion": {
+   "obsVersion": "31.0.0",
+   "obsWebSocketVersion": "5.5.4",
+   "rpcVersion": 1,
+   "availableRequests": [
+    "GetVersion",
+    "GetStats"
+   ],
+   "supportedImageFormats": [
+    "bmp",
+    "jpg",
+    "png",
+    "webp"
+   ],
+   "platform": "windows",
+   "platformDescription": "Windows 11 Version 24H2"
+  },
+  "GetStats": {
+   "cpuUsage": 2.41,
+   "memoryUsage": 412.5,
+   "availableDiskSpace": 812345.75,
+   "activeFps": 60.0,
+   "averageFrameRenderTime": 0.62,
+   "renderSkippedFrames": 3,
+   "renderTotalFrames": 90211,
+   "outputSkippedFrames": 0,
+   "outputTotalFrames": 0,
+   "webSocketSessionIncomingMessages": 4,
+   "webSocketSessionOutgoingMessages": 5
+  },
+  "GetStreamStatus": {
+   "outputActive": false,
+   "outputReconnecting": false,
+   "outputTimecode": "00:00:00.000",
+   "outputDuration": 0,
+   "outputCongestion": 0.0,
+   "outputBytes": 0,
+   "outputSkippedFrames": 0,
+   "outputTotalFrames": 0
+  },
+  "GetRecordStatus": {
+   "outputActive": false,
+   "outputPaused": false,
+   "outputTimecode": "00:00:00.000",
+   "outputDuration": 0,
+   "outputBytes": 0
+  },
+  "GetVirtualCamStatus": {
+   "outputActive": false
+  }
+ },
+ "scenes": [
+  {
+   "sceneIndex": 0,
+   "sceneName": "Starting soon",
+   "sceneUuid": "00000000-0000-4000-8000-000000000001"
+  },
+  {
+   "sceneIndex": 1,
+   "sceneName": "Gameplay",
+   "sceneUuid": "00000000-0000-4000-8000-000000000002"
+  }
+ ],
+ "inputs": [
+  {
+   "inputKind": "wasapi_input_capture",
+   "inputKindCaps": 2,
+   "inputName": "Mic/Aux",
+   "inputUuid": "00000000-0000-4000-8000-000000000011",
+   "unversionedInputKind": "wasapi_input_capture"
+  },
+  {
+   "inputKind": "dshow_input",
+   "inputKindCaps": 7,
+   "inputName": "Webcam",
+   "inputUuid": "00000000-0000-4000-8000-000000000012",
+   "unversionedInputKind": "dshow_input"
+  },
+  {
+   "inputKind": "browser_source",
+   "inputKindCaps": 35,
+   "inputName": "Alerts",
+   "inputUuid": "00000000-0000-4000-8000-000000000013",
+   "unversionedInputKind": "browser_source"
+  },
+  {
+   "inputKind": "text_gdiplus_v3",
+   "inputKindCaps": 5,
+   "inputName": "Title",
+   "inputUuid": "00000000-0000-4000-8000-000000000014",
+   "unversionedInputKind": "text_gdiplus"
+  }
+ ],
+ "input_settings": {
+  "Alerts": {
+   "url": "http://127.0.0.1:5000/alerts",
+   "width": 1920,
+   "height": 1080,
+   "shutdown": true
+  },
+  "Title": {
+   "text": "Hello"
+  },
+  "Webcam": {},
+  "Mic/Aux": {}
+ },
+ "filters": {
+  "Webcam": [
+   {
+    "filterEnabled": true,
+    "filterIndex": 0,
+    "filterKind": "color_filter_v2",
+    "filterName": "Color",
+    "filterSettings": {
+     "opacity": 1.0
+    }
+   }
+  ]
+ },
+ "items": {
+  "Starting soon": [],
+  "Gameplay": [
+   {
+    "inputKind": "dshow_input",
+    "isGroup": null,
+    "sceneItemBlendMethod": "OBS_BLEND_METHOD_DEFAULT",
+    "sceneItemBlendMode": "OBS_BLEND_NORMAL",
+    "sceneItemEnabled": true,
+    "sceneItemId": 1,
+    "sceneItemIndex": 0,
+    "sceneItemLocked": false,
+    "sceneItemTransform": {
+     "sourceWidth": 640.0,
+     "sourceHeight": 480.0,
+     "positionX": 100.0,
+     "positionY": 50.0,
+     "rotation": 0.0,
+     "scaleX": 1.0,
+     "scaleY": 1.0,
+     "width": 640.0,
+     "height": 480.0,
+     "alignment": 5,
+     "boundsType": "OBS_BOUNDS_NONE",
+     "boundsAlignment": 0,
+     "boundsWidth": 0.0,
+     "boundsHeight": 0.0,
+     "cropLeft": 0,
+     "cropRight": 0,
+     "cropTop": 0,
+     "cropBottom": 0,
+     "cropToBounds": false
+    },
+    "sourceName": "Webcam",
+    "sourceType": "OBS_SOURCE_TYPE_INPUT",
+    "sourceUuid": "00000000-0000-4000-8000-000000000012"
+   },
+   {
+    "inputKind": "browser_source",
+    "isGroup": null,
+    "sceneItemBlendMethod": "OBS_BLEND_METHOD_DEFAULT",
+    "sceneItemBlendMode": "OBS_BLEND_NORMAL",
+    "sceneItemEnabled": true,
+    "sceneItemId": 2,
+    "sceneItemIndex": 1,
+    "sceneItemLocked": false,
+    "sceneItemTransform": {
+     "sourceWidth": 1920.0,
+     "sourceHeight": 1080.0,
+     "positionX": 0.0,
+     "positionY": 0.0,
+     "rotation": 0.0,
+     "scaleX": 1.0,
+     "scaleY": 1.0,
+     "width": 1920.0,
+     "height": 1080.0,
+     "alignment": 5,
+     "boundsType": "OBS_BOUNDS_NONE",
+     "boundsAlignment": 0,
+     "boundsWidth": 0.0,
+     "boundsHeight": 0.0,
+     "cropLeft": 0,
+     "cropRight": 0,
+     "cropTop": 0,
+     "cropBottom": 0,
+     "cropToBounds": false
+    },
+    "sourceName": "Alerts",
+    "sourceType": "OBS_SOURCE_TYPE_INPUT",
+    "sourceUuid": "00000000-0000-4000-8000-000000000013"
+   }
+  ]
+ },
+ "transform_limits": {
+  "positionX": [
+   -90001,
+   90001
+  ],
+  "positionY": [
+   -90001,
+   90001
+  ],
+  "rotation": [
+   -360,
+   360
+  ],
+  "alignment": [
+   0,
+   4294967295
+  ],
+  "boundsAlignment": [
+   0,
+   4294967295
+  ],
+  "boundsWidth": [
+   1,
+   90001
+  ],
+  "boundsHeight": [
+   1,
+   90001
+  ],
+  "cropLeft": [
+   0,
+   100000
+  ],
+  "cropRight": [
+   0,
+   100000
+  ],
+  "cropTop": [
+   0,
+   100000
+  ],
+  "cropBottom": [
+   0,
+   100000
+  ]
+ },
+ "requests": {
+  "GetCanvasList": {"takes": [], "answers": ["canvases"]},
+  "GetPersistentData": {"takes": [["realm", "String", "required"], ["slotName", "String", "required"]], "answers": ["slotValue"]},
+  "SetPersistentData": {"takes": [["realm", "String", "required"], ["slotName", "String", "required"], ["slotValue", "Any", "required"]], "answers": []},
+  "GetSceneCollectionList": {"takes": [], "answers": ["currentSceneCollectionName", "sceneCollections"]},
+  "SetCurrentSceneCollection": {"takes": [["sceneCollectionName", "String", "required"]], "answers": []},
+  "CreateSceneCollection": {"takes": [["sceneCollectionName", "String", "required"]], "answers": []},
+  "GetProfileList": {"takes": [], "answers": ["currentProfileName", "profiles"]},
+  "SetCurrentProfile": {"takes": [["profileName", "String", "required"]], "answers": []},
+  "CreateProfile": {"takes": [["profileName", "String", "required"]], "answers": []},
+  "RemoveProfile": {"takes": [["profileName", "String", "required"]], "answers": []},
+  "GetProfileParameter": {"takes": [["parameterCategory", "String", "required"], ["parameterName", "String", "required"]], "answers": ["parameterValue", "defaultParameterValue"]},
+  "SetProfileParameter": {"takes": [["parameterCategory", "String", "required"], ["parameterName", "String", "required"], ["parameterValue", "String", "required"]], "answers": []},
+  "GetVideoSettings": {"takes": [], "answers": ["fpsNumerator", "fpsDenominator", "baseWidth", "baseHeight", "outputWidth", "outputHeight"]},
+  "SetVideoSettings": {"takes": [["fpsNumerator", "Number", "optional", 1.0, null], ["fpsDenominator", "Number", "optional", 1.0, null], ["baseWidth", "Number", "optional", 1.0, 4096.0], ["baseHeight", "Number", "optional", 1.0, 4096.0], ["outputWidth", "Number", "optional", 1.0, 4096.0], ["outputHeight", "Number", "optional", 1.0, 4096.0]], "answers": []},
+  "GetStreamServiceSettings": {"takes": [], "answers": ["streamServiceType", "streamServiceSettings"]},
+  "SetStreamServiceSettings": {"takes": [["streamServiceType", "String", "required"], ["streamServiceSettings", "Object", "required"]], "answers": []},
+  "GetRecordDirectory": {"takes": [], "answers": ["recordDirectory"]},
+  "SetRecordDirectory": {"takes": [["recordDirectory", "String", "required"]], "answers": []},
+  "GetSourceFilterKindList": {"takes": [], "answers": ["sourceFilterKinds"]},
+  "GetSourceFilterList": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"]], "answers": ["filters"]},
+  "GetSourceFilterDefaultSettings": {"takes": [["filterKind", "String", "required"]], "answers": ["defaultFilterSettings"]},
+  "CreateSourceFilter": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"], ["filterKind", "String", "required"], ["filterSettings", "Object", "optional"]], "answers": []},
+  "RemoveSourceFilter": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"]], "answers": []},
+  "SetSourceFilterName": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"], ["newFilterName", "String", "required"]], "answers": []},
+  "GetSourceFilter": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"]], "answers": ["filterEnabled", "filterIndex", "filterKind", "filterSettings"]},
+  "SetSourceFilterIndex": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"], ["filterIndex", "Number", "required", 0.0, null]], "answers": []},
+  "SetSourceFilterSettings": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"], ["filterSettings", "Object", "required"], ["overlay", "Boolean", "optional"]], "answers": []},
+  "SetSourceFilterEnabled": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["filterName", "String", "required"], ["filterEnabled", "Boolean", "required"]], "answers": []},
+  "GetVersion": {"takes": [], "answers": ["obsVersion", "obsWebSocketVersion", "rpcVersion", "availableRequests", "supportedImageFormats", "platform", "platformDescription"]},
+  "GetStats": {"takes": [], "answers": ["cpuUsage", "memoryUsage", "availableDiskSpace", "activeFps", "averageFrameRenderTime", "renderSkippedFrames", "renderTotalFrames", "outputSkippedFrames", "outputTotalFrames", "webSocketSessionIncomingMessages", "webSocketSessionOutgoingMessages"]},
+  "BroadcastCustomEvent": {"takes": [["eventData", "Object", "required"]], "answers": []},
+  "CallVendorRequest": {"takes": [["vendorName", "String", "required"], ["requestType", "String", "required"], ["requestData", "Object", "optional"]], "answers": ["vendorName", "requestType", "responseData"]},
+  "GetHotkeyList": {"takes": [], "answers": ["hotkeys"]},
+  "TriggerHotkeyByName": {"takes": [["hotkeyName", "String", "required"], ["contextName", "String", "optional"]], "answers": []},
+  "TriggerHotkeyByKeySequence": {"takes": [["keyId", "String", "optional"], ["keyModifiers", "Object", "optional"]], "answers": []},
+  "Sleep": {"takes": [["sleepMillis", "Number", "optional", 0.0, 50000.0], ["sleepFrames", "Number", "optional", 0.0, 10000.0]], "answers": []},
+  "GetInputList": {"takes": [["inputKind", "String", "optional"]], "answers": ["inputs"]},
+  "GetInputKindList": {"takes": [["unversioned", "Boolean", "optional"]], "answers": ["inputKinds"]},
+  "GetSpecialInputs": {"takes": [], "answers": ["desktop1", "desktop2", "mic1", "mic2", "mic3", "mic4"]},
+  "CreateInput": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["inputName", "String", "required"], ["inputKind", "String", "required"], ["inputSettings", "Object", "optional"], ["sceneItemEnabled", "Boolean", "optional"]], "answers": ["inputUuid", "sceneItemId"]},
+  "RemoveInput": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": []},
+  "SetInputName": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["newInputName", "String", "required"]], "answers": []},
+  "GetInputDefaultSettings": {"takes": [["inputKind", "String", "required"]], "answers": ["defaultInputSettings"]},
+  "GetInputSettings": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputSettings", "inputKind"]},
+  "SetInputSettings": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputSettings", "Object", "required"], ["overlay", "Boolean", "optional"]], "answers": []},
+  "GetInputMute": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputMuted"]},
+  "SetInputMute": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputMuted", "Boolean", "required"]], "answers": []},
+  "ToggleInputMute": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputMuted"]},
+  "GetInputVolume": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputVolumeMul", "inputVolumeDb"]},
+  "SetInputVolume": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputVolumeMul", "Number", "optional", 0.0, 20.0], ["inputVolumeDb", "Number", "optional", -100.0, 26.0]], "answers": []},
+  "GetInputAudioBalance": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputAudioBalance"]},
+  "SetInputAudioBalance": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputAudioBalance", "Number", "required", 0.0, 1.0]], "answers": []},
+  "GetInputAudioSyncOffset": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputAudioSyncOffset"]},
+  "SetInputAudioSyncOffset": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputAudioSyncOffset", "Number", "required", -950.0, 20000.0]], "answers": []},
+  "GetInputAudioMonitorType": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["monitorType"]},
+  "SetInputAudioMonitorType": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["monitorType", "String", "required"]], "answers": []},
+  "GetInputAudioMonitorEnabled": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["monitorEnabled"]},
+  "SetInputAudioMonitorEnabled": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["monitorEnabled", "Boolean", "required"]], "answers": []},
+  "GetInputAudioTracks": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputAudioTracks"]},
+  "SetInputAudioTracks": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputAudioTracks", "Object", "required"]], "answers": []},
+  "GetInputDeinterlaceMode": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputDeinterlaceMode"]},
+  "SetInputDeinterlaceMode": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputDeinterlaceMode", "String", "required"]], "answers": []},
+  "GetInputDeinterlaceFieldOrder": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["inputDeinterlaceFieldOrder"]},
+  "SetInputDeinterlaceFieldOrder": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["inputDeinterlaceFieldOrder", "String", "required"]], "answers": []},
+  "GetInputPropertiesListPropertyItems": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["propertyName", "String", "required"]], "answers": ["propertyItems"]},
+  "PressInputPropertiesButton": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["propertyName", "String", "required"]], "answers": []},
+  "GetMediaInputStatus": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": ["mediaState", "mediaDuration", "mediaCursor"]},
+  "SetMediaInputCursor": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["mediaCursor", "Number", "required", 0.0, null]], "answers": []},
+  "OffsetMediaInputCursor": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["mediaCursorOffset", "Number", "required"]], "answers": []},
+  "TriggerMediaInputAction": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"], ["mediaAction", "String", "required"]], "answers": []},
+  "GetVirtualCamStatus": {"takes": [], "answers": ["outputActive"]},
+  "ToggleVirtualCam": {"takes": [], "answers": ["outputActive"]},
+  "StartVirtualCam": {"takes": [], "answers": []},
+  "StopVirtualCam": {"takes": [], "answers": []},
+  "GetReplayBufferStatus": {"takes": [], "answers": ["outputActive"]},
+  "ToggleReplayBuffer": {"takes": [], "answers": ["outputActive"]},
+  "StartReplayBuffer": {"takes": [], "answers": []},
+  "StopReplayBuffer": {"takes": [], "answers": []},
+  "SaveReplayBuffer": {"takes": [], "answers": []},
+  "GetLastReplayBufferReplay": {"takes": [], "answers": ["savedReplayPath"]},
+  "GetOutputList": {"takes": [], "answers": ["outputs"]},
+  "GetOutputStatus": {"takes": [["outputName", "String", "required"]], "answers": ["outputActive", "outputReconnecting", "outputTimecode", "outputDuration", "outputCongestion", "outputBytes", "outputSkippedFrames", "outputTotalFrames"]},
+  "ToggleOutput": {"takes": [["outputName", "String", "required"]], "answers": ["outputActive"]},
+  "StartOutput": {"takes": [["outputName", "String", "required"]], "answers": []},
+  "StopOutput": {"takes": [["outputName", "String", "required"]], "answers": []},
+  "GetOutputSettings": {"takes": [["outputName", "String", "required"]], "answers": ["outputSettings"]},
+  "SetOutputSettings": {"takes": [["outputName", "String", "required"], ["outputSettings", "Object", "required"]], "answers": []},
+  "GetRecordStatus": {"takes": [], "answers": ["outputActive", "outputPaused", "outputTimecode", "outputDuration", "outputBytes"]},
+  "ToggleRecord": {"takes": [], "answers": ["outputActive"]},
+  "StartRecord": {"takes": [], "answers": []},
+  "StopRecord": {"takes": [], "answers": ["outputPath"]},
+  "ToggleRecordPause": {"takes": [], "answers": []},
+  "PauseRecord": {"takes": [], "answers": []},
+  "ResumeRecord": {"takes": [], "answers": []},
+  "SplitRecordFile": {"takes": [], "answers": []},
+  "CreateRecordChapter": {"takes": [["chapterName", "String", "optional"]], "answers": []},
+  "GetSceneItemList": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"]], "answers": ["sceneItems"]},
+  "GetGroupSceneItemList": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"]], "answers": ["sceneItems"]},
+  "GetSceneItemId": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sourceName", "String", "required"], ["searchOffset", "Number", "optional", -1.0, null]], "answers": ["sceneItemId"]},
+  "GetSceneItemSource": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sourceName", "sourceUuid"]},
+  "CreateSceneItem": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["sceneItemEnabled", "Boolean", "optional"]], "answers": ["sceneItemId"]},
+  "RemoveSceneItem": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": []},
+  "DuplicateSceneItem": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["destinationSceneName", "String", "optional"], ["destinationSceneUuid", "String", "optional"]], "answers": ["sceneItemId"]},
+  "GetSceneItemTransform": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sceneItemTransform"]},
+  "SetSceneItemTransform": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["sceneItemTransform", "Object", "required"]], "answers": []},
+  "GetSceneItemEnabled": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sceneItemEnabled"]},
+  "SetSceneItemEnabled": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["sceneItemEnabled", "Boolean", "required"]], "answers": []},
+  "GetSceneItemLocked": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sceneItemLocked"]},
+  "SetSceneItemLocked": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["sceneItemLocked", "Boolean", "required"]], "answers": []},
+  "GetSceneItemIndex": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sceneItemIndex"]},
+  "SetSceneItemIndex": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["sceneItemIndex", "Number", "required", 0.0, null]], "answers": []},
+  "GetSceneItemBlendMode": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sceneItemBlendMode"]},
+  "SetSceneItemBlendMode": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["sceneItemBlendMode", "String", "required"]], "answers": []},
+  "GetSceneItemBlendMethod": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null]], "answers": ["sceneItemBlendMethod"]},
+  "SetSceneItemBlendMethod": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["sceneItemId", "Number", "required", 0.0, null], ["sceneItemBlendMethod", "String", "required"]], "answers": []},
+  "GetSceneList": {"takes": [["canvasUuid", "String", "optional"]], "answers": ["currentProgramSceneName", "currentProgramSceneUuid", "currentPreviewSceneName", "currentPreviewSceneUuid", "scenes"]},
+  "GetGroupList": {"takes": [], "answers": ["groups"]},
+  "GetCurrentProgramScene": {"takes": [], "answers": ["sceneName", "sceneUuid", "currentProgramSceneName", "currentProgramSceneUuid"]},
+  "SetCurrentProgramScene": {"takes": [["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"]], "answers": []},
+  "GetCurrentPreviewScene": {"takes": [], "answers": ["sceneName", "sceneUuid", "currentPreviewSceneName", "currentPreviewSceneUuid"]},
+  "SetCurrentPreviewScene": {"takes": [["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"]], "answers": []},
+  "CreateScene": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "required"]], "answers": ["sceneUuid"]},
+  "RemoveScene": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"]], "answers": []},
+  "SetSceneName": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["newSceneName", "String", "required"]], "answers": []},
+  "GetSceneSceneTransitionOverride": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"]], "answers": ["transitionName", "transitionDuration"]},
+  "SetSceneSceneTransitionOverride": {"takes": [["canvasUuid", "String", "optional"], ["sceneName", "String", "optional"], ["sceneUuid", "String", "optional"], ["transitionName", "String", "optional"], ["transitionDuration", "Number", "optional", 50.0, 20000.0]], "answers": []},
+  "GetSourceActive": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"]], "answers": ["videoActive", "videoShowing"]},
+  "GetSourceScreenshot": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["imageFormat", "String", "required"], ["imageWidth", "Number", "optional", 8.0, 4096.0], ["imageHeight", "Number", "optional", 8.0, 4096.0], ["imageCompressionQuality", "Number", "optional", -1.0, 100.0]], "answers": ["imageData"]},
+  "SaveSourceScreenshot": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["imageFormat", "String", "required"], ["imageFilePath", "String", "required"], ["imageWidth", "Number", "optional", 8.0, 4096.0], ["imageHeight", "Number", "optional", 8.0, 4096.0], ["imageCompressionQuality", "Number", "optional", -1.0, 100.0]], "answers": []},
+  "GetStreamStatus": {"takes": [], "answers": ["outputActive", "outputReconnecting", "outputTimecode", "outputDuration", "outputCongestion", "outputBytes", "outputSkippedFrames", "outputTotalFrames"]},
+  "ToggleStream": {"takes": [], "answers": ["outputActive"]},
+  "StartStream": {"takes": [], "answers": []},
+  "StopStream": {"takes": [], "answers": []},
+  "SendStreamCaption": {"takes": [["captionText", "String", "required"]], "answers": []},
+  "GetTransitionKindList": {"takes": [], "answers": ["transitionKinds"]},
+  "GetSceneTransitionList": {"takes": [], "answers": ["currentSceneTransitionName", "currentSceneTransitionUuid", "currentSceneTransitionKind", "transitions"]},
+  "GetCurrentSceneTransition": {"takes": [], "answers": ["transitionName", "transitionUuid", "transitionKind", "transitionFixed", "transitionDuration", "transitionConfigurable", "transitionSettings"]},
+  "SetCurrentSceneTransition": {"takes": [["transitionName", "String", "required"]], "answers": []},
+  "SetCurrentSceneTransitionDuration": {"takes": [["transitionDuration", "Number", "required", 50.0, 20000.0]], "answers": []},
+  "SetCurrentSceneTransitionSettings": {"takes": [["transitionSettings", "Object", "required"], ["overlay", "Boolean", "optional"]], "answers": []},
+  "GetCurrentSceneTransitionCursor": {"takes": [], "answers": ["transitionCursor"]},
+  "TriggerStudioModeTransition": {"takes": [], "answers": []},
+  "SetTBarPosition": {"takes": [["position", "Number", "required", 0.0, 1.0], ["release", "Boolean", "optional"]], "answers": []},
+  "GetStudioModeEnabled": {"takes": [], "answers": ["studioModeEnabled"]},
+  "SetStudioModeEnabled": {"takes": [["studioModeEnabled", "Boolean", "required"]], "answers": []},
+  "OpenInputPropertiesDialog": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": []},
+  "OpenInputFiltersDialog": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": []},
+  "OpenInputInteractDialog": {"takes": [["inputName", "String", "optional"], ["inputUuid", "String", "optional"]], "answers": []},
+  "GetMonitorList": {"takes": [], "answers": ["monitors"]},
+  "OpenVideoMixProjector": {"takes": [["videoMixType", "String", "required"], ["monitorIndex", "Number", "optional"], ["projectorGeometry", "String", "optional"]], "answers": []},
+  "OpenSourceProjector": {"takes": [["canvasUuid", "String", "optional"], ["sourceName", "String", "optional"], ["sourceUuid", "String", "optional"], ["monitorIndex", "Number", "optional"], ["projectorGeometry", "String", "optional"]], "answers": []}
+ },
+ "events": {
+  "CanvasCreated": {"needs": "Canvases", "fields": ["canvasName", "canvasUuid"]},
+  "CanvasRemoved": {"needs": "Canvases", "fields": ["canvasName", "canvasUuid"]},
+  "CanvasNameChanged": {"needs": "Canvases", "fields": ["canvasUuid", "oldCanvasName", "canvasName"]},
+  "CurrentSceneCollectionChanging": {"needs": "Config", "fields": ["sceneCollectionName"]},
+  "CurrentSceneCollectionChanged": {"needs": "Config", "fields": ["sceneCollectionName"]},
+  "SceneCollectionListChanged": {"needs": "Config", "fields": ["sceneCollections"]},
+  "CurrentProfileChanging": {"needs": "Config", "fields": ["profileName"]},
+  "CurrentProfileChanged": {"needs": "Config", "fields": ["profileName"]},
+  "ProfileListChanged": {"needs": "Config", "fields": ["profiles"]},
+  "SourceFilterListReindexed": {"needs": "Filters", "fields": ["sourceName", "filters"]},
+  "SourceFilterCreated": {"needs": "Filters", "fields": ["sourceName", "filterName", "filterKind", "filterIndex", "filterSettings", "defaultFilterSettings"]},
+  "SourceFilterRemoved": {"needs": "Filters", "fields": ["sourceName", "filterName"]},
+  "SourceFilterNameChanged": {"needs": "Filters", "fields": ["sourceName", "oldFilterName", "filterName"]},
+  "SourceFilterSettingsChanged": {"needs": "Filters", "fields": ["sourceName", "filterName", "filterSettings"]},
+  "SourceFilterEnableStateChanged": {"needs": "Filters", "fields": ["sourceName", "filterName", "filterEnabled"]},
+  "ExitStarted": {"needs": "General", "fields": []},
+  "InputCreated": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputKind", "unversionedInputKind", "inputKindCaps", "inputSettings", "defaultInputSettings"]},
+  "InputRemoved": {"needs": "Inputs", "fields": ["inputName", "inputUuid"]},
+  "InputNameChanged": {"needs": "Inputs", "fields": ["inputUuid", "oldInputName", "inputName"]},
+  "InputSettingsChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputSettings"]},
+  "InputActiveStateChanged": {"needs": "InputActiveStateChanged", "fields": ["inputName", "inputUuid", "videoActive"]},
+  "InputShowStateChanged": {"needs": "InputShowStateChanged", "fields": ["inputName", "inputUuid", "videoShowing"]},
+  "InputMuteStateChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputMuted"]},
+  "InputVolumeChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputVolumeMul", "inputVolumeDb"]},
+  "InputAudioBalanceChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputAudioBalance"]},
+  "InputAudioSyncOffsetChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputAudioSyncOffset"]},
+  "InputAudioTracksChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "inputAudioTracks"]},
+  "InputAudioMonitorTypeChanged": {"needs": "Inputs", "fields": ["inputName", "inputUuid", "monitorType"]},
+  "InputVolumeMeters": {"needs": "InputVolumeMeters", "fields": ["inputs"]},
+  "MediaInputPlaybackStarted": {"needs": "MediaInputs", "fields": ["inputName", "inputUuid"]},
+  "MediaInputPlaybackEnded": {"needs": "MediaInputs", "fields": ["inputName", "inputUuid"]},
+  "MediaInputActionTriggered": {"needs": "MediaInputs", "fields": ["inputName", "inputUuid", "mediaAction"]},
+  "StreamStateChanged": {"needs": "Outputs", "fields": ["outputActive", "outputState"]},
+  "RecordStateChanged": {"needs": "Outputs", "fields": ["outputActive", "outputState", "outputPath"]},
+  "RecordFileChanged": {"needs": "Outputs", "fields": ["newOutputPath"]},
+  "ReplayBufferStateChanged": {"needs": "Outputs", "fields": ["outputActive", "outputState"]},
+  "VirtualcamStateChanged": {"needs": "Outputs", "fields": ["outputActive", "outputState"]},
+  "ReplayBufferSaved": {"needs": "Outputs", "fields": ["savedReplayPath"]},
+  "SceneItemCreated": {"needs": "SceneItems", "fields": ["sceneName", "sceneUuid", "sourceName", "sourceUuid", "sceneItemId", "sceneItemIndex"]},
+  "SceneItemRemoved": {"needs": "SceneItems", "fields": ["sceneName", "sceneUuid", "sourceName", "sourceUuid", "sceneItemId"]},
+  "SceneItemListReindexed": {"needs": "SceneItems", "fields": ["sceneName", "sceneUuid", "sceneItems"]},
+  "SceneItemEnableStateChanged": {"needs": "SceneItems", "fields": ["sceneName", "sceneUuid", "sceneItemId", "sceneItemEnabled"]},
+  "SceneItemLockStateChanged": {"needs": "SceneItems", "fields": ["sceneName", "sceneUuid", "sceneItemId", "sceneItemLocked"]},
+  "SceneItemSelected": {"needs": "SceneItems", "fields": ["sceneName", "sceneUuid", "sceneItemId"]},
+  "SceneItemTransformChanged": {"needs": "SceneItemTransformChanged", "fields": ["sceneName", "sceneUuid", "sceneItemId", "sceneItemTransform"]},
+  "SceneCreated": {"needs": "Scenes", "fields": ["sceneName", "sceneUuid", "isGroup"]},
+  "SceneRemoved": {"needs": "Scenes", "fields": ["sceneName", "sceneUuid", "isGroup"]},
+  "SceneNameChanged": {"needs": "Scenes", "fields": ["sceneUuid", "oldSceneName", "sceneName"]},
+  "CurrentProgramSceneChanged": {"needs": "Scenes", "fields": ["sceneName", "sceneUuid"]},
+  "CurrentPreviewSceneChanged": {"needs": "Scenes", "fields": ["sceneName", "sceneUuid"]},
+  "SceneListChanged": {"needs": "Scenes", "fields": ["scenes"]},
+  "CurrentSceneTransitionChanged": {"needs": "Transitions", "fields": ["transitionName", "transitionUuid"]},
+  "CurrentSceneTransitionDurationChanged": {"needs": "Transitions", "fields": ["transitionDuration"]},
+  "SceneTransitionStarted": {"needs": "Transitions", "fields": ["transitionName", "transitionUuid"]},
+  "SceneTransitionEnded": {"needs": "Transitions", "fields": ["transitionName", "transitionUuid"]},
+  "SceneTransitionVideoEnded": {"needs": "Transitions", "fields": ["transitionName", "transitionUuid"]},
+  "StudioModeStateChanged": {"needs": "Ui", "fields": ["studioModeEnabled"]},
+  "ScreenshotSaved": {"needs": "Ui", "fields": ["savedScreenshotPath"]},
+  "VendorEvent": {"needs": "Vendors", "fields": ["vendorName", "eventType", "eventData"]},
+  "CustomEvent": {"needs": "General", "fields": ["eventData"]}
+ }
+}

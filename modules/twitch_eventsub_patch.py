@@ -15,13 +15,16 @@ Runtime patches for twitchAPI gaps (EventSub payloads and sign-in scopes):
    so TwitchObject drops ``gif.url`` / ``gif_id`` during deserialization.
 4. ChannelBitsUseData omits Twitch's ``custom_power_up`` object, so the title of
    a Custom Power-Up is dropped during deserialization.
-5. AuthScope omits ``channel:manage:clips`` (Get Clips Download), so it could neither be
+5. ChannelSubscriptionMessageData omits ``streak_months``, so every resub looked like a
+   viewer who hides their streak.
+6. AuthScope omits ``channel:manage:clips`` (Get Clips Download), so it could neither be
    requested nor recognised on a token.
 
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-notification-event
 https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelhype_trainbegin
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-message-event
 https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelbitsuse
+https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-subscription-message-event
 https://dev.twitch.tv/docs/authentication/scopes/
 """
 
@@ -35,6 +38,7 @@ from twitchAPI.object.base import TwitchObject
 from twitchAPI.object.eventsub import (
     ChannelBitsUseData,
     ChannelChatNotificationData,
+    ChannelSubscriptionMessageData,
     ChatMessageFragment,
     HypeTrainData,
     HypeTrainEndData,
@@ -50,6 +54,7 @@ _MODIVERSARY_PATCH_ATTR = "__mycelian_modiversary_field_patched__"
 _HYPE_TRAIN_V2_PATCH_ATTR = "__mycelian_hype_train_v2_patched__"
 _CHAT_GIF_PATCH_ATTR = "__mycelian_chat_message_gif_patched__"
 _CUSTOM_POWER_UP_PATCH_ATTR = "__mycelian_bits_use_custom_power_up_patched__"
+_STREAK_MONTHS_PATCH_ATTR = "__mycelian_subscription_message_streak_patched__"
 
 
 class WatchStreakNoticeData(TwitchObject):
@@ -162,6 +167,14 @@ def ensure_channel_bits_use_custom_power_up_patch() -> None:
     title and reward id are dropped. Always overwrites a missing/weak annotation.
     """
     _force_annotation(ChannelBitsUseData, "custom_power_up", Optional[CustomPowerUpData], _CUSTOM_POWER_UP_PATCH_ATTR)
+
+
+def ensure_channel_subscription_message_streak_patch() -> None:
+    """Force ``streak_months`` onto twitchAPI ``ChannelSubscriptionMessageData``.
+
+    It is None when the viewer doesn't share their streak.
+    """
+    _force_annotation(ChannelSubscriptionMessageData, "streak_months", Optional[int], _STREAK_MONTHS_PATCH_ATTR)
 
 
 def ensure_auth_scope(name: str, value: str) -> AuthScope:

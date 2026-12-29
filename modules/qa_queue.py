@@ -154,6 +154,10 @@ class QaQueue(StoredState):
     def current(self) -> Optional[Dict[str, Any]]:
         return next((i for i in self.items if i.get("id") == self.current_id), None) if self.current_id else None
 
+    def _waiting(self) -> List[Dict[str, Any]]:
+        """Approved questions still to come (the one on screen isn't waiting any more)."""
+        return [i for i in self._by_status(QUEUED) if i.get("id") != self.current_id]
+
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
             self.load()
@@ -169,7 +173,7 @@ class QaQueue(StoredState):
         with self._lock:
             self.load()
             cur = self.current()
-            queued = self._by_status(QUEUED)
+            queued = self._waiting()
             return {
                 "showing": bool(cur),
                 "id": cur["id"] if cur else "",
@@ -227,7 +231,7 @@ class QaQueue(StoredState):
             self._last_ask[key] = now
             self._trim()
             self._save_queue()
-            position = len(self._by_status(QUEUED))
+            position = len(self._waiting())
             reply = fill_placeholders(s.reply_held if s.require_approval else s.reply_queued,
                                       {"username": username, "position": position, "question": text})
         self._changed()

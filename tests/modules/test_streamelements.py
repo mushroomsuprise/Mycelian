@@ -29,6 +29,12 @@ from modules import donation_alerts, notification_engine  # noqa: E402
 from modules import reconnect  # noqa: E402
 from modules import streamelements as se  # noqa: E402
 
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from _service_payloads import payloads  # noqa: E402
+
 
 def make_jwt(payload: Any) -> str:
     body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
@@ -1069,3 +1075,33 @@ def test_disconnect_streamelements_with_client(env, monkeypatch):
     se.disconnect_streamelements()
     assert seen == ["d"]
     assert env.cleared == []
+
+
+# --------------------------------------------------------------------------- documented payloads
+
+
+def _astro(fake_ws, client, *messages):
+    fake_ws.script = [lambda app, m=m: app.msg(json.dumps(m)) for m in messages]
+    client._connect("jwt", "room")
+
+
+def test_the_documented_tip_becomes_one_alert(env, fake_ws):
+    messages = payloads("donations")["streamelements"]
+    _astro(fake_ws, se.StreamElementsClient(), messages["activity_follow"], messages["tip"], messages["tip"])
+    assert env.alerts == [{"username": "Styler", "amount": 4.2, "currency": "USD", "message": "",
+                           "source": "streamelements", "event_id": "67b5f39d07ecd4c594e60f73"}]
+
+
+def test_a_tip_in_moderation_waits_and_then_shows_once(env, fake_ws):
+    messages = payloads("donations")["streamelements"]
+    client = se.StreamElementsClient()
+    _astro(fake_ws, client, messages["tip_pending"])
+    assert env.alerts == []
+    # Both topics report the approved tip.
+    _astro(fake_ws, client, messages["tip_allowed"], messages["tip"])
+    assert [a["event_id"] for a in env.alerts] == ["67b5f39d07ecd4c594e60f73"]
+
+
+def test_the_donors_email_goes_nowhere(env, fake_ws):
+    _astro(fake_ws, se.StreamElementsClient(), payloads("donations")["streamelements"]["tip"])
+    assert "example.com" not in json.dumps(env.alerts)

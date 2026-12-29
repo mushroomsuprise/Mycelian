@@ -849,6 +849,8 @@ def _resolve_game_via_bulk_fallback(
         )
         return None
 
+    from .game_tracker.psn_sync import platform_label
+
     game_meta = all_games.get(np_communication_id, {}) if all_games else {}
     single_entry = {
         "np_communication_id": np_communication_id,
@@ -856,7 +858,7 @@ def _resolve_game_via_bulk_fallback(
         "presence_name": presence_game_name,
         "trophy_name": game_meta.get("name") or presence_game_name,
         "cover_art_url": game_meta.get("icon_url"),
-        "platform": game_meta.get("platform") or platform,
+        "platform": platform_label(game_meta.get("platform")) or platform,
         "trophy_groups": [],
         "last_updated": datetime.now().isoformat(),
     }

@@ -256,6 +256,27 @@ def _gather_transform_overrides(obs_args: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _size_as_scale(overrides: Dict[str, Any], current: Dict[str, Any]) -> Dict[str, Any]:
+    """Turn ``width`` / ``height`` in pixels, which OBS only reports, into fields it can set."""
+    out = dict(overrides)
+    boxed = str(out.get("boundsType") or current.get("boundsType") or "OBS_BOUNDS_NONE") != "OBS_BOUNDS_NONE"
+    for size, scale, bounds, source in (("width", "scaleX", "boundsWidth", "sourceWidth"),
+                                        ("height", "scaleY", "boundsHeight", "sourceHeight")):
+        if size not in out:
+            continue
+        wanted = out.pop(size)
+        if not isinstance(wanted, (int, float)):
+            raise ValueError(f"{size} must be a number")
+        if boxed:
+            out.setdefault(bounds, wanted)
+            continue
+        natural = current.get(source)
+        if not natural:
+            raise RuntimeError(f"OBS can't set the {size}: the source has no size yet")
+        out.setdefault(scale, wanted / natural)
+    return out
+
+
 def _is_transient_connect_error(exc: BaseException) -> bool:
     """Typical failures when OBS is off or restarting (avoid noisy logs)."""
 
@@ -1278,10 +1299,10 @@ class ObsServiceImpl:
 
         def on_current_program_scene_changed(data):
             scene = _attr(data, "scene_name", "sceneName") or ""
-            prev = _attr(data, "previous_scene_name", "previousSceneName") or ""
             ts = time.time()
-            if scene:
-                with obs._cache_lock:
+            with obs._cache_lock:
+                prev = str(obs._snapshot.get("current_program_scene_name") or "")  # OBS doesn't send it
+                if scene:
                     obs._snapshot["current_program_scene_name"] = str(scene)
             obs._enqueue_connector_event(
                 {
@@ -1302,9 +1323,13 @@ class ObsServiceImpl:
                 or ""
             )
             state_str = str(state_str or "")
+            # Short form: started, stopped, starting, paused…
+            state = state_str.rsplit("_", 1)[-1].lower()
             ts = time.time()
             with obs._cache_lock:
-                obs._snapshot[f"{kind}_output_active"] = active
+                # OBS says "not active" here while a recording is paused or a stream reconnects,
+                # but still counts it as running when asked.
+                obs._snapshot[f"{kind}_output_active"] = active or state in ("paused", "reconnecting")
                 obs._snapshot[f"{kind}_output_state"] = state_str
             obs._enqueue_connector_event(
                 {
@@ -1313,8 +1338,7 @@ class ObsServiceImpl:
                     "timestamp": ts,
                     "output_active": active,
                     "output_state": state_str,
-                    # Short form: started, stopped, starting, paused…
-                    "state": state_str.rsplit("_", 1)[-1].lower(),
+                    "state": state,
                     "username": "",
                 }
             )
@@ -2373,26 +2397,20 @@ class ObsServiceImpl:
             sid = _attr(item, "scene_item_id", "sceneItemId")
             if sid is None:
                 raise RuntimeError("Could not resolve scene item id")
-            mr = obs_args.get("merge_with_current_transform", "1")
-            merge = str(mr).strip().lower() not in ("0", "false", "no")
-
+            # Only the wanted fields: OBS keeps the others, and refuses its own answer when it is
+            # sent back (a source without a bounding box has a bounds size of 0).
             overrides = _gather_transform_overrides(obs_args)
-            if merge:
-                merged: Dict[str, Any] = {}
+            if "width" in overrides or "height" in overrides:
                 raw_tr = cl.send(
                     "GetSceneItemTransform",
                     {"sceneName": str(scene_name), "sceneItemId": int(sid)},
                     raw=True,
                 )
                 sit = raw_tr.get("sceneItemTransform") if isinstance(raw_tr, dict) else None
-                if isinstance(sit, dict):
-                    merged = dict(sit)
-                merged.update(overrides)
-                cl.set_scene_item_transform(scene_name, int(sid), merged)
-            else:
-                if not overrides:
-                    raise ValueError("No transform fields supplied")
-                cl.set_scene_item_transform(scene_name, int(sid), overrides)
+                overrides = _size_as_scale(overrides, sit if isinstance(sit, dict) else {})
+            if not overrides:
+                raise ValueError("No transform fields supplied")
+            cl.set_scene_item_transform(scene_name, int(sid), overrides)
             return
 
         if op == "set_input_mute":

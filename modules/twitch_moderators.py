@@ -30,6 +30,7 @@ class ModeratorCache:
         self._ttl = _MODERATOR_CACHE_TTL_SECONDS
         self._failure_ttl = _MODERATOR_CACHE_FAILURE_TTL_SECONDS
         self._refresh_lock = HubSafeLock()
+        self._refresh_task: Optional["asyncio.Task[bool]"] = None
 
     def _effective_ttl(self) -> float:
         if self._last_fetch_success:
@@ -151,7 +152,8 @@ class ModeratorCache:
             ).start()
             return
         try:
-            loop.create_task(self.ensure_fresh())
+            # Kept, because the loop alone doesn't stop Python from throwing the task away.
+            self._refresh_task = loop.create_task(self.ensure_fresh())
         except Exception as e:
             logger.debug("Moderator cache background refresh skipped: %s", e)
 

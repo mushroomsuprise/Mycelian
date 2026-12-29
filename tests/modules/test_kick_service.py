@@ -179,6 +179,7 @@ def test_channel_lookup_and_realtime_key(svc):
     svc.settings.chatroom_id = ""
     assert not svc.resolve_channel() and "chatroom ID" in svc.detail
     assert svc.pusher_key() == ks.FALLBACK_PUSHER
+    # The real answer is in test_kick_service__wire.py; this is the short shape Mycelian also accepts.
     svc.http.routes.append(("POST", "realtime/connection", Resp(200, {"app_key": "newkey", "cluster": "eu"})))
     assert svc.pusher_key() == ("newkey", "eu")
 
@@ -375,7 +376,8 @@ def test_a_stream_that_already_runs_is_found_when_connecting(svc, monkeypatch, s
     from modules import stream_sessions
 
     seen = []
-    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(platform_live=lambda *a: seen.append(a)))
+    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(
+        platform_live=lambda *a: seen.append(a), platform_offline=lambda *a: None))
     svc.settings.channel_slug = "mika"
     svc.http.routes.append(("GET", "/api/v2/channels/mika", Resp(200, {"id": 9, "chatroom": {"id": 1}, "livestream": stream})))
     assert svc.resolve_channel() and seen == expected and svc.live is bool(expected)
