@@ -108,7 +108,7 @@ Browse ready-made overlay packs and install them in one click, from Spore Studio
 - **Games Tracker:** trophies and achievements from PlayStation, Steam and RetroAchievements in one library, with goals, a backlog and alerts for new unlocks
 - **LiveSplit:** your live timer, splits and golds on stream, and connectors that react to them
 - **Archipelago:** items, hints and goals from your multiworld room
-- **Game hooks:** live data from Final Fantasy VII (2013, Windows) and Factorio (Windows, macOS and Linux)
+- **Game hooks:** live data from Final Fantasy VII (2013 and 2026 versions on Windows, Lifestream on Windows and Linux) and Factorio (Windows, macOS and Linux)
 
 ### The app itself
 

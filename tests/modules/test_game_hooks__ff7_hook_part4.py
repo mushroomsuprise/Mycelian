@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from modules.game_hooks import ff7_hook as ff7  # noqa: E402
 from _ff7_fakes import (  # noqa: F401  (fixtures are used by name)
-    FakeMemory, SM_ADDR, battle_actor, hook, loaded, mem,
+    FakeMemory, SM_ADDR, battle_actor, hook, loaded, mem, standard_savemap,
 )
 
 
@@ -556,7 +556,7 @@ def env(monkeypatch):
 
 def make_game(env, mem=None):
     g = ff7.Ff7GameHook()
-    g._core = ff7.FF7Hook(memory=mem or FakeMemory())
+    g._core = g._core_2013 = ff7.FF7Hook(memory=mem or FakeMemory())
     return g
 
 
@@ -617,21 +617,171 @@ def test_game_platform_and_process(env, monkeypatch):
     for plat, ok in (("win32", True), ("darwin", False)):
         monkeypatch.setattr(sys, "platform", plat)
         assert g.is_platform_supported() is ok
-    mem = g._core._mem
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(ff7, "find_process", lambda names: (4242, "ff7_en.exe") if names == (
+        "ff7_en.exe", "ff7.exe", "ffvii.exe", "lifestream.exe") else None)
+    assert g.is_process_running() is True and g._core is g._core_2013 and g._pid == 4242
     monkeypatch.setitem(sys.modules, "psutil", types.SimpleNamespace(pid_exists=lambda pid: pid == 4242))
     assert g.is_process_running() is True
     monkeypatch.setitem(sys.modules, "psutil", None)
     assert g.is_process_running() is False
-    mem.attached = False
-    monkeypatch.setattr(ff7, "is_process_running", lambda names: names == ("ff7_en.exe", "ff7.exe"))
-    assert g.is_process_running() is True
 
 
-def test_game_process_attached_without_pid(env, monkeypatch):
+def test_game_follows_lifestream(env, monkeypatch):
     g = make_game(env)
-    monkeypatch.setattr(FakeMemory, "pid", property(lambda self: 0))
-    monkeypatch.setattr(ff7, "is_process_running", lambda names: False)
+    alive = {77}
+    monkeypatch.setitem(sys.modules, "psutil", types.SimpleNamespace(pid_exists=lambda pid: pid in alive))
+    monkeypatch.setattr(sys, "platform", "linux")
+    asked = []
+    monkeypatch.setattr(ff7, "find_process", lambda names: asked.append(names) or (77, "lifestream"))
+    assert g.is_platform_supported() and g.is_process_running() and g._follows_lifestream
+    assert asked == [("lifestream",)]  # only Windows can read the PC version
+    assert g.is_process_running() and len(asked) == 1  # no new scan while it runs
+
+    snaps = iter([{"attached": True, "battle": True, "enemies": [{"slot": 4, "hp": hp, "name": "Reno"}]} for hp in (9, 0)])
+    monkeypatch.setattr(g._lifestream, "snapshot", lambda: next(snaps))
+    monkeypatch.setattr(g, "on_attached", lambda: pytest.fail("saved memory changes must not replay here"))
+    g.tick()
+    assert g.tick()["bosses"]["names"] == ["Reno"]
+    for op in ("add_gil", "query_inventory"):
+        assert g.execute_operation(op, {"amount": "5"}) == (False, ff7.FF7_READ_ONLY_ERROR, None)
+
+    alive.clear()
     assert g.is_process_running() is False
+    g.close()
+    assert g._follows_lifestream is False and g._pid is None
+
+
+def test_game_no_version_running(env, monkeypatch):
+    g = make_game(env)
+    monkeypatch.setattr(ff7, "find_process", lambda names: None)
+    assert g.is_process_running() is False
+
+
+def test_game_follows_the_2026_release(env, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    g = make_game(env)
+    monkeypatch.setattr(ff7, "find_process", lambda names: (9, "ffvii.exe"))
+    assert g.is_process_running() and g._core is g._core_2026
+    mem = FakeMemory()
+    mem.put(SM_ADDR, standard_savemap())
+    mem.put(ff7.ADDR_CURRENT_MODULE, b"\x01")
+    g._core_2026._mem = mem
+    snap = g.tick()
+    assert snap["attached"] and snap["edition"] == "pc_2026" and [p["name"] for p in snap["party"]] == ["Cloud", "Barret", "Tifa"]
+    assert g._last_attached is True  # saved changes were sent again, as for the older version
+    assert g.execute_operation("add_gil", {"amount": "5"}) == (True, None, None)
+    assert g.tick()["gil"] == 1005
+    assert g.execute_operation("query_inventory", {"item_name": "Potion"})[2]["item_name"] == "Potion"
+    g._core_2026._speed = 2.0
+    g.close()
+    assert mem.closed == 1 and g._core_2026._speed is None
+    monkeypatch.setattr(ff7, "find_process", lambda names: (10, "ff7_en.exe"))
+    assert g.is_process_running() and g._core is g._core_2013
+
+
+# ---------------------------------------------------------------------------
+# 2026 release: what the game's own functions do in the older version
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def new_release(env, mem):
+    hook = ff7.FF7Hook2026(memory=mem)
+    hook._mem = mem  # without the page table, which has its own tests
+    mem.put(SM_ADDR, standard_savemap())
+    mem.put(ff7.ADDR_CURRENT_MODULE, b"\x01")
+    return hook
+
+
+def test_2026_adds_items_and_gear_without_calling_the_game(new_release, mem):
+    for op, kwargs in (("add_item", {"item": "Potion", "quantity": "60"}), ("add_item", {"item": "Potion", "quantity": "60"}),
+                       ("add_gear", {"gear": "Mythril Saber"})):
+        assert new_release.execute_operation(op, kwargs) == (True, None)
+    assert [new_release._inv_read_item_slot(i) for i in range(3)] == [(0, 99), (0x81, 1), None]
+    mem.put(new_release._inv_items_addr(), struct.pack("<H", 0x0205) * ff7.INV_ITEM_SLOTS)
+    assert new_release.execute_operation("add_gear", {"gear": "Mythril Saber"})[0] is False  # no room
+    assert new_release._call_ff7_game_fn_one_arg(0x401000, 1) is False
+    assert mem.shellcode == []
+
+
+def test_2026_adds_materia_like_the_game(new_release, mem):
+    mem.put(ff7.ADDR_MATERIA_TYPE_TO_CLASS, bytes([0, 1, 2]))
+    mem.put(ff7.ADDR_MATERIA_CLASS_TO_KIND, bytes([5, 0x0A, 7]))
+    for mid, kind in ((0x31, 0x40), (0x32, 0x41), (0x2C, 0x02)):
+        mem.put(ff7.ADDR_MATERIA_RECORDS + mid * ff7.MATERIA_RECORD_STRIDE, bytes([kind]))
+
+    def seen():
+        return mem.get(ff7.ADDR_MATERIA_SEEN_FLAGS, 1)[0]
+
+    def add(mid, ap=0):
+        return new_release._call_ff7_game_fn_one_arg(ff7.ADDR_PARTY_ADD_MATERIA_FN, mid | ap << 8)
+
+    mem.put(ff7.ADDR_MATERIA_SEEN_FLAGS, b"\x80")
+    assert add(0x31, 2000) and seen() == 0x80
+    assert add(0x32) and seen() == 0x81
+    assert add(0x2C) and seen() == 0x83
+    assert [new_release._inv_read_materia_slot(i) for i in range(4)] == [(0x31, 2000), (0x32, 0), (0x2C, 0), None]
+    mem.put(new_release._inv_materia_addr(), bytes(4 * ff7.INV_MATERIA_SLOTS))
+    assert not add(0x31) and mem.shellcode == []
+
+
+def test_2026_equips_gear_without_calling_the_game(new_release, mem):
+    assert new_release.execute_operation("add_gear", {"gear": "Mythril Saber"})[0]
+    assert new_release.execute_operation(
+        "set_character_gear", {"character": "Cloud", "gear_kind": "weapon", "gear": "Mythril Saber"}) == (True, None)
+    assert new_release.snapshot()["party"][0]["weapon_name"] == "Mythril Saber" and mem.shellcode == []
+
+
+def frame_times(mem):
+    return [struct.unpack("<d", mem.get(a, 8))[0] for a in (ff7.ADDR_FIELD_FPS, ff7.ADDR_BATTLE_FPS, ff7.ADDR_WORLD_FPS)]
+
+
+def set_timer(mem, per_second, normal=True):
+    mem.put(ff7.ADDR_ENGINE_OBJ_PTR, struct.pack("<I", 0x1000000))
+    mem.put(0x1000030, struct.pack("<d", per_second))
+    for addr, value in ((ff7.ADDR_FIELD_FPS, per_second / 30 - 10000), (ff7.ADDR_BATTLE_FPS, per_second / 15),
+                        (ff7.ADDR_WORLD_FPS, per_second / 30)):
+        mem.put(addr, struct.pack("<d", value if normal else 0.0))
+
+
+@pytest.mark.parametrize("per_second", [1e7, 3.2e9])
+def test_2026_game_speed(new_release, mem, per_second):
+    set_timer(mem, per_second)
+    normal = frame_times(mem)
+    assert new_release.execute_operation("set_game_speed", {"speed": "2", "duration_sec": 10}) == (True, None)
+    assert new_release.consume_timed_schedules() == [("restore_game_speed", {}, 10)]
+    assert frame_times(mem) == pytest.approx([n / 2 for n in normal])
+    set_timer(mem, per_second)  # a new field loads
+    new_release.snapshot()
+    assert frame_times(mem) == pytest.approx([n / 2 for n in normal])
+    # Mycelian restarted meanwhile: the same speed again, not twice as fast.
+    again = ff7.FF7Hook2026(memory=mem)
+    again._mem = mem
+    assert again._op_set_game_speed(2, 0) == (True, None) and frame_times(mem) == pytest.approx([n / 2 for n in normal])
+    assert again.execute_operation("restore_game_speed", {}) == (True, None) and frame_times(mem) == pytest.approx(normal)
+    writes = len(mem.writes)
+    again.snapshot()
+    assert len(mem.writes) == writes and mem.protect_writes == []
+
+
+def test_2026_game_speed_before_the_first_field(new_release, mem):
+    set_timer(mem, 1e7, normal=False)
+    assert new_release._op_set_game_speed(4, 0) == (True, None) and new_release._post_success_timed == []
+    assert frame_times(mem)[1] == pytest.approx(1e7 / 60)
+
+
+@pytest.mark.parametrize("break_it", [
+    lambda mem: mem.put(ff7.ADDR_ENGINE_OBJ_PTR, bytes(4)),
+    lambda mem: mem.put(0x1000030, struct.pack("<d", float("nan"))),
+    lambda mem: mem.put(ff7.ADDR_BATTLE_FPS, struct.pack("<d", 5.0)),  # not a frame time
+    lambda mem: mem.fail_read.add(ff7.ADDR_WORLD_FPS),
+    lambda mem: setattr(mem, "fail_all_writes", True),
+])
+def test_2026_game_speed_leaves_the_unknown_alone(new_release, mem, break_it):
+    set_timer(mem, 1e7)
+    break_it(mem)
+    ok, error = new_release._op_set_game_speed(2, 10)
+    assert not ok and "speed" in error and mem.writes == []
+    assert new_release._speed is None and new_release._post_success_timed == []
 
 
 def test_game_config_reload(env, caplog):
@@ -659,7 +809,7 @@ def test_game_idle_snapshot(env, monkeypatch):
     d = g.idle_snapshot(disabled=True)
     assert d["disabled"] is True and d["debug"]["stage"] == "ff7_disabled_in_settings" and "bosses" in d
     monkeypatch.setattr(sys, "platform", "darwin")
-    assert g.idle_snapshot()["error"] == "FF7 hook requires Windows"
+    assert g.idle_snapshot()["error"] == "FF7 hook requires Windows or Linux"
     monkeypatch.setattr(sys, "platform", "win32")
     assert g.idle_snapshot()["debug"] == {"stage": "process_not_running"}
 

@@ -1,4 +1,4 @@
-<p class="hx-lead">Game Hooks let Mycelian read live data from a supported PC game and push it to browser overlays. Two games are supported: <strong>Final Fantasy VII (2013)</strong> on Windows, and <strong>Factorio</strong> on Windows, macOS and Linux.</p>
+<p class="hx-lead">Game Hooks let Mycelian read live data from a supported PC game and push it to browser overlays. Two games are supported: <strong>Final Fantasy VII</strong> on Windows and Linux, and <strong>Factorio</strong> on Windows, macOS and Linux.</p>
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Settings</span><span>Game Hooks</span></span></span>
@@ -8,7 +8,7 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Game</th><th>Platforms</th><th>How it reads data</th><th>Writes to the game</th><th>Overlay URL</th></tr></thead>
 <tbody>
-<tr><td><strong>Final Fantasy VII (2013)</strong>, English PC / Steam (<code>ff7_en.exe</code> or <code>ff7.exe</code>)</td><td>Windows</td><td>Process memory, about four times a second</td><td>Yes, through connector actions (crowd control)</td><td><span class="hx-copy" data-copy="http://127.0.0.1:5000/ff7">http://127.0.0.1:5000/ff7</span></td></tr>
+<tr><td><strong>Final Fantasy VII</strong>: the 2013 version, the 2026 version and Lifestream. <a href="#ff7-versions">Which versions work?</a></td><td>Windows (Lifestream also on Linux)</td><td>The game's memory, or Lifestream's Stream API, about four times a second</td><td>2013 and 2026 versions, through connector actions (crowd control)</td><td><span class="hx-copy" data-copy="http://127.0.0.1:5000/ff7">http://127.0.0.1:5000/ff7</span></td></tr>
 <tr><td><strong>Factorio</strong> (2.0)</td><td>Windows, macOS, Linux</td><td>A companion mod writes <code>script-output/mycelian/stats.json</code></td><td>No, read-only</td><td><span class="hx-copy" data-copy="http://127.0.0.1:5000/factorio">http://127.0.0.1:5000/factorio</span></td></tr>
 </tbody>
 </table></div>
@@ -40,11 +40,11 @@
             <div class="hm-it-hook is-ok">
               <div class="hm-it-hook-top">
                 <span class="hm-it-cover">FF7</span>
-                <div class="hm-it-hook-text"><div class="hm-it-hook-name">Final Fantasy VII (2013)</div><div class="hm-it-os"><span>Windows</span><span class="is-no">Linux</span><span class="is-no">macOS</span></div></div>
+                <div class="hm-it-hook-text"><div class="hm-it-hook-name">Final Fantasy VII</div><div class="hm-it-os"><span>Windows</span><span>Linux</span><span class="is-no">macOS</span></div></div>
                 <span class="hm-marker" data-n="2"></span>
                 <span class="hm-switch is-on"><i></i></span>
               </div>
-              <div class="hm-it-hook-state"><span class="hm-it-hook-line is-ok">Attached · reading live data</span><span class="hm-marker" data-n="3"></span></div>
+              <div class="hm-it-hook-state"><span class="hm-it-hook-line is-ok">Attached to the 2026 version · reading live data</span><span class="hm-marker" data-n="3"></span></div>
             </div>
             <div class="hm-it-hook is-warn">
               <div class="hm-it-hook-top">
@@ -60,10 +60,10 @@
             <div class="hm-it-hook is-unsupported">
               <div class="hm-it-hook-top">
                 <span class="hm-it-cover">FF7</span>
-                <div class="hm-it-hook-text"><div class="hm-it-hook-name">Final Fantasy VII (2013)</div><div class="hm-it-os"><span>Windows</span><span class="is-no">Linux</span><span class="is-no">macOS</span></div></div>
+                <div class="hm-it-hook-text"><div class="hm-it-hook-name">Final Fantasy VII</div><div class="hm-it-os"><span>Windows</span><span>Linux</span><span class="is-no">macOS</span></div></div>
                 <span class="hm-switch is-disabled"><i></i></span>
               </div>
-              <div class="hm-it-hook-state"><span class="hm-it-hook-line">Not available on macOS · Windows only</span><span class="hm-marker" data-n="5"></span></div>
+              <div class="hm-it-hook-state"><span class="hm-it-hook-line">Not available on macOS · Linux, Windows only</span><span class="hm-marker" data-n="5"></span></div>
             </div>
             <div class="hm-it-hook is-error">
               <div class="hm-it-hook-top">
@@ -97,9 +97,9 @@
 <tbody>
 <tr><td><span class="help-status-swatch help-status-swatch-muted"></span> <strong>Off</strong></td><td>The hook is switched off (or not saved as on yet)</td></tr>
 <tr><td><span class="help-status-swatch help-status-swatch-muted"></span> <strong>Starting…</strong></td><td>The hook was just turned on and has not reported yet</td></tr>
-<tr><td><span class="help-status-swatch help-status-swatch-warning"></span> <strong>Waiting for the game · looking for <em>process</em></strong></td><td>On, but the game is not running yet. FF7 looks for <code>ff7_en.exe</code>; Factorio for <code>factorio.exe</code> (or <code>factorio</code> on macOS and Linux)</td></tr>
+<tr><td><span class="help-status-swatch help-status-swatch-warning"></span> <strong>Waiting for the game · looking for <em>process</em></strong></td><td>On, but the game is not running yet. FF7 looks for all its versions at once; Factorio for <code>factorio.exe</code> (or <code>factorio</code> on macOS and Linux)</td></tr>
 <tr><td><span class="help-status-swatch help-status-swatch-warning"></span> <strong>Waiting for the game hooks service to start</strong></td><td>Mycelian is still starting the background service that runs the hooks</td></tr>
-<tr><td><span class="help-status-swatch help-status-swatch-success"></span> <strong>Attached · reading live data</strong></td><td>Connected to the running game; overlays are getting data</td></tr>
+<tr><td><span class="help-status-swatch help-status-swatch-success"></span> <strong>Attached · reading live data</strong></td><td>Connected to the running game; overlays are getting data. For FF7 the line also names the version it found</td></tr>
 <tr><td><span class="help-status-swatch help-status-swatch-error"></span> <strong>Problem: <em>reason</em></strong></td><td>Something stopped the hook. Mycelian also shows a pop-up, <em>"The … hook has a problem"</em>, at most once every ten minutes per game</td></tr>
 <tr><td><span class="help-status-swatch help-status-swatch-muted"></span> <strong>Not available on <em>system</em> · <em>systems</em> only</strong></td><td>The game is not supported on this computer</td></tr>
 </tbody>
@@ -117,10 +117,21 @@
 
   <div class="hx-tab-panel" data-panel="ff7">
     <section class="hx-guide" data-guide="game_hooks_ff7" data-title="FF7 hook">
-      <div class="hx-step"><h3>Turn on the FF7 hook</h3><p>Open <span class="hx-path"><span>Settings</span><span>Game Hooks</span></span>, switch on <strong>Final Fantasy VII (2013)</strong> and click <strong>Save</strong>.</p></div>
-      <div class="hx-step"><h3>Start FF7</h3><p>Run the English PC / Steam version on the same Windows PC. The card's status line changes from <em>Waiting for the game · looking for ff7_en.exe</em> to <em>Attached · reading live data</em>.</p><div class="hx-callout hx-note"><p>If Windows denies memory access, run Mycelian as Administrator.</p></div></div>
-      <div class="hx-step"><h3>Add the FF7 overlay</h3><p>Add <span class="hx-copy" data-copy="http://127.0.0.1:5000/ff7">http://127.0.0.1:5000/ff7</span> as a browser source. See <a href="help:obs_setup">Setting Up Browser Sources in OBS</a>.</p></div>
+      <div class="hx-step"><h3>Turn on the FF7 hook</h3><p>Open <span class="hx-path"><span>Settings</span><span>Game Hooks</span></span>, switch on <strong>Final Fantasy VII</strong> and click <strong>Save</strong>.</p></div>
+      <div class="hx-step"><h3>Lifestream only: turn on its Stream API</h3><p>In Lifestream, open <strong>Options</strong> and set <strong>Stream API</strong> to <strong>Read only</strong>. Mycelian finds the port and the access token by itself. Skip this step for the other versions.</p></div>
+      <div class="hx-step"><h3>Start FF7</h3><p>Start any of the versions on the same computer as Mycelian. It finds out by itself which one is running, and the card's status line changes from <em>Waiting for the game</em> to, for example, <em>Attached to the 2026 version · reading live data</em>. You can switch versions without changing anything here.</p><div class="hx-callout hx-note"><p>If Windows denies memory access, run Mycelian as Administrator.</p></div></div>
+      <div class="hx-step"><h3>Add the FF7 overlay</h3><p>Add <span class="hx-copy" data-copy="http://127.0.0.1:5000/ff7">http://127.0.0.1:5000/ff7</span> as a browser source. The same overlay works for every version. See <a href="help:obs_setup">Setting Up Browser Sources in OBS</a>.</p></div>
     </section>
+    <h3 id="ff7-versions">Which versions work?</h3>
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Version</th><th>Program</th><th>Systems</th><th>What is different</th></tr></thead>
+    <tbody>
+    <tr><td><strong>2013 version</strong> (English), also the 2026 version started through 7th Heaven</td><td><code>ff7_en.exe</code> or <code>ff7.exe</code></td><td>Windows</td><td>Everything works, including crowd control</td></tr>
+    <tr><td><strong>2026 version</strong></td><td><code>FFVII.exe</code></td><td>Windows</td><td>Everything works, including crowd control. Names in the Japanese version are not readable</td></tr>
+    <tr><td><strong><a href="https://github.com/kozanryusui/lifestream">Lifestream</a></strong> 0.3.0 or newer</td><td><code>lifestream</code></td><td>Windows, Linux</td><td>No crowd control. Lifestream doesn't report everything, see below</td></tr>
+    </tbody>
+    </table></div>
+    <p>With Lifestream, the overlay leaves out the ATB bars and uses its own window colors. <strong>Show all characters</strong> shows only the party, and the ATB mode stays empty. The most recent item works in randomizer games only, and the battle log has only limit breaks and status changes. Boss names are matched in the language the game runs in.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="factorio">
@@ -172,6 +183,8 @@
 
 <h2>Crowd control (FF7)</h2>
 
+<p>This works with the 2013 and the 2026 version. With Lifestream these actions fail with a message. In the 2026 version, new gear, materia, levels and stats change attack, defense and maximum HP when the next battle starts or the menu opens. In the 2013 version they do so at once.</p>
+
 <p>A connector can change the game with a <strong>Game Hook (memory write)</strong> action. Each action targets one game (FF7 today) and one <strong>operation</strong>, with arguments as shown in the connector editor. If a connector has a Game Hook action and that hook is off or not attached, the whole connector is skipped. See <a href="help:connector_actions">Connector Actions</a>.</p>
 
 <details class="hx-details">
@@ -220,7 +233,15 @@
 
 <details class="hx-details">
   <summary>The card stays on "Waiting for the game"</summary>
-  <p>Mycelian has not found the game's process. Make sure the game runs on this computer (not a second PC or a streaming device) and, for FF7, that it is the English PC / Steam version (<code>ff7_en.exe</code> or <code>ff7.exe</code>).</p>
+  <p>Mycelian has not found the game's process. Make sure the game runs on this computer (not a second PC or a streaming device) and, for FF7, that it is one of the <a href="#ff7-versions">versions that work</a>.</p>
+</details>
+<details class="hx-details">
+  <summary>"Lifestream's Stream API is off"</summary>
+  <p>Lifestream is running, but it doesn't share its data yet. In Lifestream, open <strong>Options</strong> and set <strong>Stream API</strong> to <strong>Read only</strong>. Mycelian connects a few seconds later.</p>
+</details>
+<details class="hx-details">
+  <summary>"Mycelian can't read this version of Final Fantasy VII yet"</summary>
+  <p>An update changed the 2026 version so much that Mycelian no longer finds its data. See if there is a newer Mycelian: <span class="hx-path"><span>Settings</span><span>About</span></span>, then <strong>Check for updates</strong>.</p>
 </details>
 <details class="hx-details">
   <summary>"The … hook has a problem"</summary>

@@ -1,0 +1,46 @@
+{
+  "welcome": {"type": "welcome", "protocol": 1, "game_version": "0.3.0", "actions_allowed": false,
+    "actions": ["trap", "heal_party", "fill_limit", "give_gil", "give_item", "give_materia", "rename_character", "show_message", "play_sound"]},
+  "game_field": {"type": "state", "state": {"topic": "game", "data": {
+    "mode": "normal", "scene": "field", "location": "Kalm", "play_time_seconds": 37230, "gil": 4200, "actions_enabled": false}}},
+  "game_battle": {"type": "state", "state": {"topic": "game", "data": {
+    "mode": "normal", "scene": "battle", "location": "Kalm", "play_time_seconds": 37240, "gil": 4200, "actions_enabled": false}}},
+  "game_title": {"type": "state", "state": {"topic": "game", "data": {
+    "mode": "none", "scene": "title", "location": "", "play_time_seconds": 0, "gil": 0, "actions_enabled": false}}},
+  "party": {"type": "state", "state": {"topic": "party", "data": {"members": [
+    {"slot": 0, "character": "cloud", "name": "Strife", "level": 21, "experience": 9000, "experience_to_next": 500,
+      "hp": 812, "hp_max": 1010, "mp": 90, "mp_max": 120, "limit_percent": 50, "limit_level": 1, "back_row": false,
+      "statuses": ["sadness"],
+      "stats": {"strength": 40, "dexterity": 20, "vitality": 35, "magic": 33, "spirit": 30, "luck": 17, "attack": 80, "attack_percent": 98, "defense": 50, "defense_percent": 5, "magic_attack": 40, "magic_defense": 30, "magic_defense_percent": 0},
+      "weapon": {"name": "Hardedge", "materia": [
+        {"slot": 0, "id": 49, "name": "Restore", "level": 2, "level_max": 5},
+        {"slot": 3, "id": 23, "name": "All", "level": 1, "level_max": 5}]},
+      "armor": {"name": "Bronze Bangle", "materia": []},
+      "accessory": "Power Wrist"},
+    {"slot": 2, "character": "sephiroth", "name": "Seph", "level": 50, "experience": 0, "experience_to_next": 0,
+      "hp": 0, "hp_max": 3000, "mp": 400, "mp_max": 400, "limit_percent": 100, "limit_level": 1, "back_row": true,
+      "statuses": ["death"],
+      "stats": {"strength": 40, "dexterity": 20, "vitality": 35, "magic": 33, "spirit": 30, "luck": 17, "attack": 80, "attack_percent": 98, "defense": 50, "defense_percent": 5, "magic_attack": 40, "magic_defense": 30, "magic_defense_percent": 0},
+      "weapon": {"name": "Masamune", "materia": []},
+      "armor": {"name": "Bronze Bangle", "materia": []},
+      "accessory": null}]}}},
+  "battle_none": {"type": "state", "state": {"topic": "battle", "data": {"active": false, "formation": null, "enemies": []}}},
+  "battle": {"type": "state", "state": {"topic": "battle", "data": {"active": true, "formation": 324, "enemies": [
+    {"number": 0, "enemy": 22, "name": "Guard Scorpion", "level": 12, "defeated": false, "hp": 800, "hp_max": 800, "mp": 0, "mp_max": 0,
+      "statuses": ["slow", "mini", "magic_barrier"],
+      "stats": {"attack": 30, "magic": 15, "defense": 80, "magic_defense": 256, "dexterity": 60, "luck": 0, "evasion": 0}}]}}},
+  "battle_won": {"type": "state", "state": {"topic": "battle", "data": {"active": true, "formation": 324, "enemies": [
+    {"number": 0, "enemy": 22, "name": "Guard Scorpion", "level": 12, "defeated": true, "hp": 0, "hp_max": 800, "mp": 0, "mp_max": 0,
+      "statuses": ["death"],
+      "stats": {"attack": 30, "magic": 15, "defense": 80, "magic_defense": 256, "dexterity": 60, "luck": 0, "evasion": 0}}]}}},
+  "items": {"type": "list_entries", "list": "items", "entries": [
+    {"id": 0, "name": "Potion", "kind": "item", "allowed": true},
+    {"id": 130, "name": "Hardedge", "kind": "weapon", "allowed": true},
+    {"id": 255, "name": "Masamune", "kind": "weapon", "allowed": true},
+    {"id": 256, "name": "Bronze Bangle", "kind": "armor", "allowed": true},
+    {"id": 288, "name": "Power Wrist", "kind": "accessory", "allowed": true}]},
+  "limit_used": {"type": "event", "event": {"name": "limit_used", "character": "cloud", "character_name": "Strife"}},
+  "location_checked": {"type": "event", "event": {"name": "location_checked", "location": "Kalm: chest", "item": "Hi-Potion"}},
+  "wrong_token": {"type": "error", "reason": "the token is wrong"},
+  "wrong_protocol": {"type": "error", "reason": "the game uses protocol 2"}
+}

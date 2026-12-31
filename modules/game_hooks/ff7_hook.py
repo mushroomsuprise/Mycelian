@@ -1,7 +1,13 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
 """
-FF7 PC (English Steam, ff7_en.exe) live memory hook: reads, optional writes, menu colors.
+FF7 on PC: live memory reads, optional writes, menu colors.
+
+:class:`Ff7GameHook` follows whichever version is running. All give the same snapshot:
+
+* ``ff7_en.exe`` (2013 and older; also what 7th Heaven starts for the 2026 release): memory, read and write
+* ``FFVII.exe`` (2026 release): the same addresses through ``memory/translated.py``, read and write
+* Lifestream: its stream API (``ff7_lifestream.py``), read only
 
 Window gradient RGB is read from the in-RAM savemap (Data Crystal offsets 0x48–0x53).
 Live menu rendering uses a separate BGR block (see DevChatter InteractiveSeven ``Addresses.MenuColorAll``).
@@ -27,12 +33,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
+from . import ff7_lifestream
 from .base import HookUiMetadata, runtime_os_key
 from .ff7_boss_tracker import Ff7BossTracker, ff7_boss_match_sets_from_config
-from .memory import get_memory_backend
-from .memory.base import AttachedProcess, ProcessMemory, is_process_running
+from .memory import TranslatedProcessMemory, get_memory_backend
+from .memory.base import AttachedProcess, ProcessMemory, find_process
 
 logger = logging.getLogger(__name__)
+
+FF7_READ_ONLY_ERROR = "Lifestream can only be read for now. This works with the 2013 and 2026 PC versions"
 
 _FF7_BOSS_LOG_PATH = "GameHooks/ff7_boss_log"
 _FF7_CONNECTOR_OVERRIDES_PATH = "GameHooks/ff7_connector_overrides"
@@ -62,6 +71,9 @@ ADDR_WORLD_FPS = 0x00DE6938
 ADDR_FPS_NOP_INIT_1 = 0x0060E434
 ADDR_FPS_NOP_INIT_2 = 0x0074BD02
 ADDR_FPS_NOP_INIT_3 = 0x0041B6D8
+# Pointer to the engine object; the timer's ticks per second (f64) are at +0x30.
+ADDR_ENGINE_OBJ_PTR = 0x00DB2BB8
+ENGINE_OFF_TICKS_PER_SECOND = 0x30
 
 # start_battle support (ff7-lib addresses.rs + ff7-ultima startBattle flow)
 ADDR_FIELD_OBJ_PTR = 0x00CBF9D8
@@ -126,6 +138,12 @@ NAME_BYTES = 12
 # Addresses from ff7-lib/src/ff7/addresses.rs (canonical RVAs).
 ADDR_PARTY_ADD_ITEM_FN = 0x006CBFFA
 ADDR_PARTY_ADD_MATERIA_FN = 0x006CC0EA
+# What that second function also does: set a flag for one kind of materia, and one for Enemy Skill.
+ADDR_MATERIA_SEEN_FLAGS = 0x00DC0927
+ADDR_MATERIA_RECORDS = 0x00DBDF6D  # type byte of record 0
+MATERIA_RECORD_STRIDE = 0x14
+ADDR_MATERIA_TYPE_TO_CLASS = 0x0091ABF8
+ADDR_MATERIA_CLASS_TO_KIND = 0x0091ABF0
 
 # Inventory layout (Data Crystal savemap).
 SAVE_OFF_INV_ITEMS = 0x04FC
@@ -489,6 +507,36 @@ def _ailments_from_status(status: int) -> List[str]:
         if st & mask:
             out.append(label)
     return out
+
+
+def battle_status_lines(
+    party: List[Dict[str, Any]], enemies: List[Dict[str, Any]], previous: Dict[str, int]
+) -> List[str]:
+    """Battle log lines for statuses gained and lost since ``previous``, which is brought up to date."""
+    lines: List[str] = []
+    actors = [
+        (f"a{int(row.get('party_slot', row.get('slot', -1)))}", row)
+        for row in party
+        if not row.get("slot_empty")
+    ]
+    actors += [(f"e{int(row.get('slot', -1))}", row) for row in enemies]
+    for key, row in actors:
+        status = int(row.get("status", 0) or 0)
+        changed = status ^ int(previous.get(key, status))
+        previous[key] = status
+        if not changed:
+            continue
+        name = (str(row.get("name") or "?")).strip() or "?"
+        for mask, label in _STATUS_AILMENT_BITS:
+            if not changed & mask:
+                continue
+            if not status & mask:
+                lines.append(f"{name} — cleared of {label}")
+            elif label == "Death":
+                lines.append(f"{name} died")
+            else:
+                lines.append(f"{name} — inflicted with {label}")
+    return lines
 
 
 def _status_effect_from_bits(sadness: bool, fury: bool) -> str:
@@ -1931,9 +1979,11 @@ def ff7_game_speed_select_options() -> Dict[str, str]:
 
 
 class FF7Hook:
-    """Attach to ff7_en.exe / ff7.exe: read snapshots and optional memory writes."""
+    """Attach to one PC version: read snapshots and optional memory writes."""
 
     _exe_names = ("ff7_en.exe", "ff7.exe")
+    edition = "pc"
+    edition_name = "the PC version"
 
     def __init__(self, memory: Optional[ProcessMemory] = None) -> None:
         self._mem: Optional[ProcessMemory] = memory if memory is not None else get_memory_backend()
@@ -3744,48 +3794,7 @@ class FF7Hook:
     def _tick_battle_status_log(
         self, party: List[Dict[str, Any]], enemies: List[Dict[str, Any]]
     ) -> None:
-        for row in party:
-            if row.get("slot_empty"):
-                continue
-            ps = int(row.get("party_slot", row.get("slot", -1)))
-            st = int(row.get("status", 0) or 0)
-            key = f"a{ps}"
-            prev = self._prev_battle_status.get(key)
-            if prev is not None and int(prev) != st:
-                nm = (str(row.get("name") or "?")).strip() or "?"
-                for mask, sname in _STATUS_AILMENT_BITS:
-                    had = (int(prev) & int(mask)) != 0
-                    has = (st & int(mask)) != 0
-                    if had == has:
-                        continue
-                    if has and not had:
-                        if sname == "Death":
-                            self._battle_log_lines.append(f"{nm} died")
-                        else:
-                            self._battle_log_lines.append(f"{nm} — inflicted with {sname}")
-                    elif had and not has:
-                        self._battle_log_lines.append(f"{nm} — cleared of {sname}")
-            self._prev_battle_status[key] = st
-        for row in enemies:
-            sl = int(row.get("slot", -1))
-            st = int(row.get("status", 0) or 0)
-            key = f"e{sl}"
-            prev = self._prev_battle_status.get(key)
-            if prev is not None and int(prev) != st:
-                nm = (str(row.get("name") or "?")).strip() or "?"
-                for mask, sname in _STATUS_AILMENT_BITS:
-                    had = (int(prev) & int(mask)) != 0
-                    has = (st & int(mask)) != 0
-                    if had == has:
-                        continue
-                    if has and not had:
-                        if sname == "Death":
-                            self._battle_log_lines.append(f"{nm} died")
-                        else:
-                            self._battle_log_lines.append(f"{nm} — inflicted with {sname}")
-                    elif had and not has:
-                        self._battle_log_lines.append(f"{nm} — cleared of {sname}")
-            self._prev_battle_status[key] = st
+        self._battle_log_lines += battle_status_lines(party, enemies, self._prev_battle_status)
         if len(self._battle_log_lines) > 200:
             self._battle_log_lines = self._battle_log_lines[-200:]
 
@@ -5183,6 +5192,8 @@ class FF7Hook:
 
         out: Dict[str, Any] = {
             "hook": "ff7",
+            "edition": self.edition,
+            "edition_name": self.edition_name,
             "attached": True,
             "error": None,
             "battle": battle,
@@ -5493,19 +5504,115 @@ def _json_safe_kwargs(kwargs: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+class FF7Hook2026(FF7Hook):
+    """The 2026 release: the same data at the same addresses, which its memory layer finds.
+
+    The game's own functions can't be called in it (see ``memory/translated.py``). What the older
+    version does with them is done here by writing the same bytes.
+    """
+
+    _exe_names = ("ffvii.exe",)
+    edition = "pc_2026"
+    edition_name = "the 2026 version"
+
+    def __init__(self, memory: Optional[ProcessMemory] = None) -> None:
+        backend = memory if memory is not None else get_memory_backend()
+        super().__init__(TranslatedProcessMemory(backend, ADDR_CURRENT_MODULE) if backend is not None else None)
+        self._speed: Optional[float] = None
+
+    def close(self) -> None:
+        super().close()
+        self._speed = None
+
+    def snapshot(self) -> Dict[str, Any]:
+        snap = super().snapshot()
+        if self._speed is not None and self._proc:
+            # The game sets its normal speed again whenever a field, battle or the world map loads.
+            self._apply_speed(self._speed)
+        return snap
+
+    def _call_ff7_party_stat_recalc(self) -> None:
+        """Nothing to do: the game works the stats out again when a battle starts or the menu opens."""
+
+    def _call_ff7_game_fn_one_arg(self, fn_rva: int, arg_u32: int) -> bool:
+        if fn_rva == ADDR_PARTY_ADD_ITEM_FN:
+            return self._inv_add_item(arg_u32 & 0x1FF, (arg_u32 & 0xFFFF) >> 9)
+        if fn_rva == ADDR_PARTY_ADD_MATERIA_FN:
+            return self._add_materia_like_the_game(arg_u32 & 0xFF, arg_u32 >> 8)
+        return False
+
+    def _add_materia_like_the_game(self, materia_id: int, ap: int) -> bool:
+        if not self._inv_add_materia(materia_id, ap):
+            return False
+        flags = 0x02 if materia_id == 0x2C else 0
+        record = self._read_u8(ADDR_MATERIA_RECORDS + materia_id * MATERIA_RECORD_STRIDE)
+        if record is not None:
+            group = self._read_u8(ADDR_MATERIA_TYPE_TO_CLASS + (record & 0x0F))
+            if group is not None and self._read_u8(ADDR_MATERIA_CLASS_TO_KIND + group) == 0x0A:
+                flags |= 0x01
+        seen = self._read_u8(ADDR_MATERIA_SEEN_FLAGS) if flags else None
+        if seen is not None:
+            self._write(ADDR_MATERIA_SEEN_FLAGS, bytes([seen | flags]))
+        return True
+
+    # Speed: how long one frame lasts, in timer ticks. The older version also blocks the code that
+    # resets it; here snapshot() sets it again.
+    def _apply_speed(self, speed: float) -> bool:
+        engine = self._read_u32(ADDR_ENGINE_OBJ_PTR)
+        per_second = self._read_f64(engine + ENGINE_OFF_TICKS_PER_SECOND) if engine else None
+        if per_second is None or not 1e5 <= per_second <= 1e11:  # also refuses NaN
+            return False
+        frames = (
+            (ADDR_FIELD_FPS, per_second / 30.0 - 10000.0),
+            (ADDR_BATTLE_FPS, per_second / 15.0),
+            (ADDR_WORLD_FPS, per_second / 30.0),
+        )
+        current = [self._read_f64(addr) for addr, _normal in frames]
+        for (_addr, normal), now in zip(frames, current):
+            # 0: not set yet. Anything a speed of 0.25 to 8 can't give is not a frame time.
+            if now is None or not (now == 0 or normal / 9 <= now <= normal * 5):
+                return False
+        for (addr, normal), now in zip(frames, current):
+            wanted = normal / speed
+            if abs(wanted - (now or 0.0)) > 1.0 and not self._write(addr, struct.pack("<d", wanted)):
+                return False
+        return True
+
+    def _op_set_game_speed(self, speed: float, duration_sec: int) -> Tuple[bool, Optional[str]]:
+        speed = max(0.25, min(8.0, float(speed)))
+        if not self._apply_speed(speed):
+            return False, "The game's speed can't be changed right now"
+        self._speed = speed
+        if int(duration_sec) > 0:
+            self._post_success_timed.append(("restore_game_speed", {}, int(duration_sec)))
+        return True, None
+
+    def _op_restore_game_speed(self) -> Tuple[bool, Optional[str]]:
+        self._speed = None
+        return (True, None) if self._apply_speed(1.0) else (False, "The game's speed can't be changed right now")
+
+
 class Ff7GameHook:
-    """FF7 game hook: composes memory reads/writes, boss tracking, and connector persistence."""
+    """FF7 game hook: composes memory reads/writes, boss tracking, and connector persistence.
+
+    Follows whichever version is running. The one found first is used until it closes.
+    """
 
     hook_id = "ff7"
     ui = HookUiMetadata(
         hook_id="ff7",
-        title="Final Fantasy VII (2013)",
-        supported_platforms=frozenset({"windows"}),
+        title="Final Fantasy VII",
+        supported_platforms=frozenset({"windows", "linux"}),
     )
     process_names = ("ff7_en.exe", "ff7.exe")
 
     def __init__(self) -> None:
-        self._core = FF7Hook()
+        self._core_2013 = FF7Hook()
+        self._core_2026 = FF7Hook2026()
+        self._core: FF7Hook = self._core_2013  # the PC version that runs, or ran last
+        self._lifestream = ff7_lifestream.LifestreamReader()
+        self._follows_lifestream = False
+        self._pid: Optional[int] = None
         from ..template_config_parser import get_shared_parser
 
         cfg = get_shared_parser().load_config("ff7", copy_result=False)
@@ -5527,18 +5634,31 @@ class Ff7GameHook:
     def is_platform_supported(self) -> bool:
         return runtime_os_key() in self.ui.supported_platforms
 
-    def is_process_running(self) -> bool:
-        mem = getattr(self._core, "_mem", None)
-        if mem is not None and mem.is_attached():
-            pid = mem.pid
-            if pid:
-                try:
-                    import psutil
+    @classmethod
+    def looked_for(cls) -> Tuple[str, ...]:
+        """Programs that can be read on this system. Only Windows lets us read a game's memory."""
+        memory_names = FF7Hook._exe_names + FF7Hook2026._exe_names if runtime_os_key() == "windows" else ()
+        return memory_names + ff7_lifestream.process_names()
 
-                    return bool(psutil.pid_exists(int(pid)))
-                except Exception:
-                    return False
-        return is_process_running(self.process_names)
+    def is_process_running(self) -> bool:
+        if self._pid is not None:
+            # When it is gone the service closes this hook, and the next call looks for every version again.
+            try:
+                import psutil
+
+                if psutil.pid_exists(self._pid):
+                    return True
+            except Exception:
+                logger.debug("FF7: could not check the game's process", exc_info=True)
+            self._pid = None
+            return False
+        found = find_process(self.looked_for())
+        if found is None:
+            return False
+        self._pid, name = found
+        self._follows_lifestream = name in ff7_lifestream.process_names()
+        self._core = self._core_2026 if name in FF7Hook2026._exe_names else self._core_2013
+        return True
 
     @staticmethod
     def _stored_boss_log(raw: Any) -> Tuple[List[str], str]:
@@ -5643,7 +5763,7 @@ class Ff7GameHook:
             base["disabled"] = True
             base["debug"] = {"stage": "ff7_disabled_in_settings"}
         elif not self.is_platform_supported():
-            base["error"] = "FF7 hook requires Windows"
+            base["error"] = "FF7 hook requires Windows or Linux"
             base["debug"] = {"stage": "unsupported_os", "platform": sys.platform}
         else:
             base["debug"] = {"stage": "process_not_running"}
@@ -5653,7 +5773,11 @@ class Ff7GameHook:
         self._last_attached = None
         self._timed_jobs.clear()
         self._paused_timed_jobs.clear()
-        self._core.close()
+        self._core_2013.close()
+        self._core_2026.close()
+        self._lifestream.close()
+        self._follows_lifestream = False
+        self._pid = None
 
     def on_attached(self) -> None:
         self._resume_timed_jobs()
@@ -5807,21 +5931,24 @@ class Ff7GameHook:
     def execute_operation(
         self, op: str, kwargs: Dict[str, Any]
     ) -> Tuple[bool, Optional[str], Optional[Dict[str, str]]]:
-        result = self._core.execute_operation(op, kwargs)
+        if self._follows_lifestream:
+            return False, FF7_READ_ONLY_ERROR, None
+        core = self._core
+        result = core.execute_operation(op, kwargs)
         ok = result[0]
         err = result[1] if len(result) > 1 else None
         out: Optional[Dict[str, str]] = None
         if op == "query_inventory":
-            iq = self._core._last_inventory_query
+            iq = core._last_inventory_query
             if iq is not None:
                 self._last_inventory_query_ui = dict(iq)
             out = _query_inventory_outputs(iq)
         if ok:
-            for t_op, t_kw, t_dur in self._core.consume_timed_schedules():
+            for t_op, t_kw, t_dur in core.consume_timed_schedules():
                 self._schedule_timed_job(float(t_dur), t_op, t_kw)
             self._persist_connector_override(op, kwargs)
         else:
-            self._core.consume_timed_schedules()
+            core.consume_timed_schedules()
         return ok, err, out
 
     def tick(self) -> Dict[str, Any]:
@@ -5829,12 +5956,14 @@ class Ff7GameHook:
             return self.idle_snapshot(disabled=False)
 
         try:
-            snap = self._core.snapshot()
+            snap = (self._lifestream if self._follows_lifestream else self._core).snapshot()
             if self._boss_tracker.update_from_snapshot(snap):
                 self._persist_boss_log()
             snap["bosses"] = self._boss_tracker.bosses_dict()
             if self._last_inventory_query_ui is not None:
                 snap["inventory_query"] = dict(self._last_inventory_query_ui)
+            if self._follows_lifestream:
+                return snap  # what follows changes the game's memory
 
             attached_now = bool(snap.get("attached"))
             if attached_now and self._last_attached is not True:

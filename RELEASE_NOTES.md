@@ -29,6 +29,7 @@ New Features:
 -New template packs (in Spore Studio and Source Settings): browse the gallery and install overlays in one click. It starts with a speedrun layout, a full subathon scene with a wheel that adds time, and three themes (Neon Arcade, Mushroom Forest, Print Shop) that match your starting, break and ending screens with your chat and alerts. One click brings your old look back
 -Share your own overlays in the template gallery. Every pack is checked before it is listed
 -Template files can hold several templates, scenes and chat and alert colors now. Import shows what is in a file, and what code it contains, before anything is installed
+-The Final Fantasy VII overlay now also works with the 2026 PC version and with Lifestream (Windows and Linux). It finds out by itself which one you play (turn it on under Settings > Game Hooks). Crowd control works in the 2026 version too. For Lifestream, also set Stream API to Read only in Lifestream's own options
 
 Bugfixes:
 -Security: a specially made .mycelian template file could run code on your computer when you imported it. That is no longer possible. Update before you import templates from others

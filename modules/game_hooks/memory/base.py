@@ -83,8 +83,8 @@ class ProcessMemory(Protocol):
         ...
 
 
-def find_process_pid(process_names: Tuple[str, ...]) -> Optional[int]:
-    """Return PID of the first running process matching ``process_names`` (lowercase)."""
+def find_process(process_names: Tuple[str, ...]) -> Optional[Tuple[int, str]]:
+    """``(pid, lowercase name)`` of the first running process matching ``process_names``."""
     key = tuple(n.lower() for n in process_names)
     now = time.monotonic()
     next_ok = _pid_scan_next_ok.get(key, 0.0)
@@ -100,11 +100,17 @@ def find_process_pid(process_names: Tuple[str, ...]) -> Optional[int]:
             name = (proc.info.get("name") or "").lower()
             if name in names:
                 _pid_scan_next_ok.pop(key, None)
-                return int(proc.info["pid"])
+                return int(proc.info["pid"]), name
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
     _pid_scan_next_ok[key] = now + _PID_SCAN_BACKOFF_SEC
     return None
+
+
+def find_process_pid(process_names: Tuple[str, ...]) -> Optional[int]:
+    """Return PID of the first running process matching ``process_names`` (lowercase)."""
+    found = find_process(process_names)
+    return found[0] if found is not None else None
 
 
 def is_process_running(process_names: Tuple[str, ...]) -> bool:

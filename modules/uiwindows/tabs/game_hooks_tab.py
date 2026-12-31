@@ -217,8 +217,12 @@ class GameHooksTab(ServicePageTab):
 
     def _waiting_text(self, hook_id: str) -> str:
         cls = get_hook_class(hook_id)
-        names = tuple(getattr(cls, "process_names", ()) or ())
-        return f"Waiting for the game · looking for {names[0]}" if names else "Waiting for the game to start"
+        looked_for = getattr(cls, "looked_for", None)
+        names = tuple(looked_for() if callable(looked_for) else (getattr(cls, "process_names", ()) or ())[:1])
+        if not names:
+            return "Waiting for the game to start"
+        listed = " or ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+        return f"Waiting for the game · looking for {listed}"
 
     def _apply_card_state(self, hook_id: str, state: str, text: str = "") -> None:
         """Card border + status line. ``state``: neutral | success | warning | error | unsupported."""
@@ -317,7 +321,10 @@ class GameHooksTab(ServicePageTab):
             return
 
         state, err_msg = self._state_from_snapshot(snap)
-        self._apply_card_state(hook_id, state, self._state_text(hook_id, state, err_msg))
+        text = self._state_text(hook_id, state, err_msg)
+        if state == "success" and snap.get("edition_name"):
+            text = f"Attached to {snap['edition_name']} · reading live data"
+        self._apply_card_state(hook_id, state, text)
         self._maybe_notify_error(hook_id, err_msg, title)
 
     def _state_text(self, hook_id: str, state: str, err_msg: Optional[str]) -> str:

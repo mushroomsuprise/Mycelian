@@ -1139,14 +1139,21 @@
             return m;
         }
 
+        /* Lifestream doesn't report ATB gauges. Leave them out there instead of showing them empty. */
+        function ff7HasAtb() {
+            var st = window._ff7RenderState;
+            return !(st && st.d && st.d.atb_available === false);
+        }
+
         function partyFieldStatusHeaderLabel(mode, battle) {
+            var bars = ff7HasAtb() ? 'Limit / ATB' : 'Limit';
             if (battle) {
                 if (mode === 'ailments') return 'Status';
-                return 'Limit / ATB';
+                return bars;
             }
             if (mode === 'gear') return 'Equipment';
             if (mode === 'materia') return 'Materia';
-            return 'Limit / ATB';
+            return bars;
         }
 
         function ff7GearSlotLabel(actor, stem) {
@@ -1271,9 +1278,9 @@
                 var z = ff7GearSlotLabel(actor, 'accessory');
                 return (
                     '<div class="gear-stack">' +
-                        '<div class="gear-line">' + w + '</div>' +
-                        '<div class="gear-line">' + a + '</div>' +
-                        '<div class="gear-line">' + z + '</div>' +
+                        '<div class="gear-line">' + matEscapeAttr(w) + '</div>' +
+                        '<div class="gear-line">' + matEscapeAttr(a) + '</div>' +
+                        '<div class="gear-line">' + matEscapeAttr(z) + '</div>' +
                     '</div>'
                 );
             }
@@ -1300,11 +1307,12 @@
                             '<div class="fill" style="width:' + limPctVal + '%"></div>' +
                         '</div>' +
                     '</div>' +
+                    (ff7HasAtb() ?
                     '<div class="bar-cell time-cell">' +
                         '<div class="ff7-timebar' + (atbReady ? ' ready' : '') + '">' +
                             '<div class="fill" style="width:' + atbPct + '%"></div>' +
                         '</div>' +
-                    '</div>' +
+                    '</div>' : '') +
                 '</div>'
             );
         }
@@ -1617,13 +1625,13 @@
             var hdr = document.getElementById('partyStatusHeader');
             if (hdr) hdr.textContent = partyFieldStatusHeaderLabel(partyMode, partyBattle);
 
-            var ems = ['atb', 'ailments'];
+            var ems = ff7HasAtb() ? ['atb', 'ailments'] : ['ailments'];
             var emsMs = num(cfg.EnemyBattleRotateMs, 3500);
             var en = ems.length;
             var eph = Math.floor(Date.now() / emsMs) % en;
             var emode = ems[eph];
             var ehdr = document.getElementById('enemyStatusHeader');
-            if (ehdr) ehdr.textContent = battle ? enemyBattleStatusHeaderLabel(emode) : 'ATB';
+            if (ehdr) ehdr.textContent = battle ? enemyBattleStatusHeaderLabel(emode) : enemyBattleStatusHeaderLabel(ems[0]);
 
             document.querySelectorAll('[data-party-rotor]').forEach(function (el) {
                 var key = el.getAttribute('data-party-rotor');
@@ -2286,7 +2294,9 @@
             5: 'yuffie',
             6: 'caitsith',
             7: 'vincent',
-            8: 'cid'
+            8: 'cid',
+            9: 'youngcloud',
+            10: 'sephiroth'
         };
 
         function ff7PortraitStem(actor) {

@@ -13,11 +13,13 @@ from .base import (
     find_process_pid,
     is_process_running,
 )
+from .translated import TranslatedProcessMemory
 from .windows import WindowsProcessMemory
 
 __all__ = [
     "AttachedProcess",
     "ProcessMemory",
+    "TranslatedProcessMemory",
     "WindowsProcessMemory",
     "find_process_pid",
     "get_memory_backend",

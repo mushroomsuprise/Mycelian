@@ -806,7 +806,7 @@ _GAME_HOOK_CATEGORIES: Dict[str, frozenset] = {
     "factorio": frozenset({"factorio", "factorio: space age"}),
 }
 _GAME_HOOK_HINTS: Dict[str, str] = {
-    "ff7": "Works with the Steam PC version (ff7_en.exe). Turn it on in Settings → Game Hooks.",
+    "ff7": "Works with the 2013 and 2026 PC versions and with Lifestream. Turn it on in Settings → Game Hooks.",
     "factorio": "Turn it on in Settings → Game Hooks. It uses a small Factorio mod that Mycelian can install for you.",
 }
 _game_hook_suggested: set = set()

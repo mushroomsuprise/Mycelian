@@ -91,3 +91,38 @@ test("one Stream Deck press counts once, though it arrives as two events", () =>
     page.socket._recv("counter_increment", {});  // Source Controls and connectors send only this one
     assert.equal(shown(), start + 2);
 });
+
+const member = (more) => ({
+    party_slot: 0, id: 0, name: "Cloud", level: 7, hp: 10, max_hp: 20, mp: 1, max_mp: 2, limit: 9, atb: 0.5, row: "FR",
+    slot_empty: false, ailments: [], weapon_name: "Buster Sword", armor_name: "Bronze Bangle", accessory_name: "", ...more,
+});
+const enemy = { slot: 4, name: "Reno", hp: 5, max_hp: 9, mp: 0, max_mp: 0, atb: 0.5, ailments: ["Slow"] };
+function ff7(snapshot) {
+    const page = open("ff7");
+    page.socket._recv("game_hook_payload", {
+        v: 1, hooks: { ff7: { attached: true, battle: true, battle_ui: true, party: [member()], enemies: [enemy], ...snapshot } },
+    });
+    return page;
+}
+const modes = (page, id) => new Set([0, 1, 2, 3].map(() => {
+    page.clock.tick(3500);  // the default time per view
+    run(page.win, "updateFf7Rotors();");
+    return page.doc.getElementById(id).textContent;
+}));
+
+test("the FF7 overlay leaves out ATB bars only when the game doesn't report them", () => {
+    const pc = ff7({});
+    assert.deepEqual([...modes(pc, "enemyStatusHeader")].sort(), ["ATB", "Status"]);
+    assert.deepEqual([...modes(pc, "partyStatusHeader")].sort(), ["Limit / ATB", "Status"]);
+    const lifestream = ff7({ atb_available: false });
+    assert.deepEqual([...modes(lifestream, "enemyStatusHeader")], ["Status"]);
+    assert.deepEqual([...modes(lifestream, "partyStatusHeader")].sort(), ["Limit", "Status"]);
+});
+
+test("the FF7 overlay knows the flashback guests by their id and shows gear names as text", () => {
+    const page = ff7({});
+    run(page.win, `window.__s = [ff7PortraitStem({ id: 9, name: "Strife" }), ff7PortraitStem({ id: 10, name: "Seph" }), ff7PortraitStem({ id: 6, name: "Cait" })];`);
+    assert.deepEqual([...page.win.__s], ["youngcloud", "sephiroth", "caitsith"]);
+    run(page.win, `window.__g = buildPartyRotorInnerHtml({ weapon_name: "<img src=x>" }, "gear", false);`);
+    assert.ok(page.win.__g.includes("&lt;img src=x&gt;") && !page.win.__g.includes("<img"));
+});

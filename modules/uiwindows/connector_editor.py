@@ -2368,7 +2368,7 @@ class ConnectorEditor(EditorSteps):
         with ui.element("div").classes("ce-fields"):
             with ui.element("div").classes("ce-f is-third"):
                 ui.label("Game").classes("ce-f-label")
-                ui.select({"ff7": "Final Fantasy VII (2013)"}, value=cfg["game_id"],
+                ui.select({"ff7": "Final Fantasy VII"}, value=cfg["game_id"],
                           on_change=lambda e: (cfg.update(game_id=e.value), self.refresh_live())).props("outlined dense options-dense")
             with ui.element("div").classes("ce-f is-half"):
                 ui.label("Operation").classes("ce-f-label")
