@@ -1,4 +1,4 @@
-<p class="hx-lead">The Statistics tab shows what happened on your stream: how much, when, and who. Pick a date range once and every chart, number and leaderboard follows it.</p>
+<p class="hx-lead">The Statistics tab shows what happened on your stream: how much, when, and who. Pick a date range once and every card follows it. You decide which cards you see, where they are and how they are drawn.</p>
 
 <div class="hx-meta">
   <span>{{icon:place}} <span class="hx-path"><span>Settings</span><span>Statistics</span></span></span>
@@ -28,7 +28,7 @@
 
 <ol class="hx-annotations">
   <li data-n="1"><strong>Range.</strong> Presets or <strong>Custom</strong> (pick two dates, then <strong>Apply</strong>). Every range except <strong>All time</strong> is compared with the equally long period right before it.</li>
-  <li data-n="2"><strong>Live</strong> keeps the numbers current: lifetime totals every 5 seconds, and every 30 seconds when the range includes today the Overview's tiles, chart, Spotlight, What happened and activity heatmap. <strong>Refresh</strong> reloads now. <strong>Save</strong> writes lifetime totals immediately (they also save on their own).</li>
+  <li data-n="2"><strong>Live</strong> keeps the numbers current: lifetime totals every 5 seconds, and the other cards every 30 seconds when the range includes today. <strong>Refresh</strong> reloads now. <strong>Save</strong> writes lifetime totals immediately (they also save on their own).</li>
 </ol>
 
 <h2>Sections</h2>
@@ -36,7 +36,12 @@
 <div class="hx-tabs">
   <div class="hx-tab-list">
     <button data-tab="overview" class="is-active">{{icon:insights}} Overview</button>
+    <button data-tab="streams">{{icon:live_tv}} Streams</button>
+    <button data-tab="categories">{{icon:category}} Categories</button>
+    <button data-tab="community">{{icon:groups}} Community</button>
     <button data-tab="leaders">{{icon:leaderboard}} Leaderboards</button>
+    <button data-tab="emotes">{{icon:mood}} Emotes</button>
+    <button data-tab="clips">{{icon:movie}} Clips</button>
     <button data-tab="lifetime">{{icon:all_inclusive}} Lifetime</button>
     <button data-tab="lookup">{{icon:person_search}} Viewer lookup</button>
   </div>
@@ -61,8 +66,44 @@
     </ul>
   </div>
 
+  <div class="hx-tab-panel" data-panel="streams">
+    <ul>
+      <li>Number of streams, hours live, average and peak viewers, and your records.</li>
+      <li><strong>Viewers per stream</strong>, and how your followers and subscribers grow.</li>
+      <li><strong>Best day to stream</strong> and <strong>Best time to start</strong>, from your own past streams.</li>
+      <li><strong>Your streams</strong> lists past streams. Open one to see its <a href="help:stream_report">stream report</a>.</li>
+    </ul>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="categories">
+    <p>How many different categories you streamed, the time and number of streams in each, average viewers, new follows, and when you last streamed it. A stream that changes category counts once for each category in it. Categories come from Twitch and Kick; YouTube doesn't share the game.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="community">
+    <ul>
+      <li><strong>Your regulars</strong> and <strong>Most streams in a row</strong> count the streams in which a viewer was active, for example in chat. Viewers who only watch can't be seen.</li>
+      <li><strong>Regulars you haven't seen lately</strong>, new and returning viewers, and the newest ones.</li>
+      <li>The busiest minutes in chat, the top words, and who gets the most replies and mentions.</li>
+    </ul>
+    <p><strong>Count words</strong> turns word counting on or off. Mycelian keeps how often a word was used per day, never the messages or who said it. Commands, links, emotes, names, blocked words and very common words are left out.</p>
+  </div>
+
   <div class="hx-tab-panel" data-panel="leaders">
-    <p>Top 10 viewers for chat, bits, gifted subs, channel points, subs, watch streaks, raids, giveaway entries, bot commands and prediction winnings (channel points won by the top predictors Twitch reports). Bars compare each viewer to the leader. Click a name to open their details. The system account Mycelian uses for polls and giveaway draws is never ranked. <strong>Hide viewers…</strong> leaves accounts such as chat bots or your own out of the rankings.</p>
+    <p>Who did the most: chat, Bits, gifted subs, channel points, subs, watch streaks, raids, tips, Kicks, giveaway entries, bot commands and predictions. Also the biggest raids, who received the most gift subs, the longest subscribers, your favorite rewards and your hype train record. Click a name to open that viewer.</p>
+    <p>Tips in different currencies are never added together. <strong>Top tippers</strong> ranks by the currency most people used; <strong>Tips by currency</strong> shows the total of each.</p>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="emotes">
+    <ul>
+      <li>The most used emotes, overall and for each service, and who uses the most.</li>
+      <li><strong>Widest emote taste</strong> ranks viewers by the number of different emotes, and <strong>Your emotes nobody used</strong> shows which of your own are ignored.</li>
+      <li>Counted are emotes from Twitch, Kick, YouTube, 7TV, BetterTTV and FrankerFaceZ. Normal emoji are only included when you choose so in a card's menu.</li>
+      <li>In a card's menu you can count every use, or an emote once per message, so one message full of the same emote doesn't win.</li>
+    </ul>
+  </div>
+
+  <div class="hx-tab-panel" data-panel="clips">
+    <p>The most viewed clips, the viewers with the most viewed clip, who clips the most, most clip views in total, and clips per category. All clips of your channel count, also those from before you used Mycelian. Only Twitch shares clips. The first time it can take a while until all are in. View counts of older clips are updated once a week. To watch them, open <a href="help:twitch_clips">Clips</a> in <strong>Settings &gt; Twitch</strong>.</p>
   </div>
 
   <div class="hx-tab-panel" data-panel="lifetime">
@@ -70,11 +111,33 @@
   </div>
 
   <div class="hx-tab-panel" data-panel="lookup">
-    <p>Type a username (suggestions come from everyone with recorded activity) and press <kbd>Enter</kbd> or <strong>Look up</strong>. You get first and last seen, their numbers for the range with changes, an activity chart, their lifetime totals, and a timeline of recent events you can filter by type.</p>
+    <p>Type a username (suggestions come from everyone with recorded activity) and press <kbd>Enter</kbd> or <strong>Look up</strong>. You get first and last seen, their numbers for the range with changes, an activity chart, their favorite emote, the streams they attended, their clips, lifetime totals, and a timeline of recent events you can filter by type. A name they had before finds them too.</p>
   </div>
 </div>
 
-<div class="hx-callout hx-note"><p><strong>Hidden viewers</strong> is one list shared by Spotlight, Leaderboards and the highlights image. Their events still count in totals, charts and the heatmap; they just aren't ranked or named. Viewer lookup still finds them.</p></div>
+<h2>Change the layout</h2>
+
+<p>Click <strong>Edit layout</strong> at the end of the row of sections. Each section has its own layout, and it is saved by itself.</p>
+<ul>
+  <li><strong>Move:</strong> drag a card to its new place.</li>
+  <li><strong>Resize:</strong> drag the right edge of a card.</li>
+  <li><strong>Hide:</strong> click the X on a card. <strong>Add card</strong> brings it back, and can add cards from other sections too.</li>
+  <li><strong>Reset section</strong> puts the cards back as they came. Your statistics stay as they are.</li>
+</ul>
+<p>The menu of a card (the three dots) works at any time. It changes the <strong>View</strong> (list, bars, columns, line, donut or table, whichever fit), the number of <strong>Rows</strong>, the <strong>Services</strong>, the <strong>Width</strong>, and the <strong>Period</strong>: the same as the page, or its own. It also has <strong>Move earlier</strong>, <strong>Move later</strong> and <strong>Hide card</strong>, so you don't need a mouse.</p>
+
+<h2>Only services you use</h2>
+
+<p>Cards, choices and totals only include the services you are connected to. When you disconnect one, its numbers disappear from this tab but are kept, and come back when you connect it again. A short outage changes nothing.</p>
+
+<h2>Viewers who change their name</h2>
+
+<p>Mycelian recognizes viewers by their account, not their name. After a name change they stay one person, and the new name appears by itself. Two people with the same name on Twitch and Kick count as two.</p>
+<p>For numbers from before this was added, Mycelian looks up each name on Twitch once, in the background. Names that no longer exist can't be found. If someone shows up twice, open them in <strong>Viewer lookup</strong>, click <strong>Combine with another viewer</strong> and enter the other name. <strong>Separate</strong> undoes it.</p>
+
+<h2>Good to know</h2>
+
+<div class="hx-callout hx-note"><p><strong>Hidden viewers</strong> is one list for every ranking, Spotlight and the highlights image. Change it with <strong>Hide viewers…</strong> at the top of a section. Their events still count in totals, charts and the heatmap; they just aren't ranked or named. Viewer lookup still finds them.</p></div>
 
 <div class="hx-callout hx-note"><p>Ranges come from the event log, which records each alert, chat message, command, connector run and giveaway entry with its time. Events from before Mycelian started keeping that log only appear in <strong>Lifetime</strong>.</p></div>
 
@@ -89,11 +152,19 @@
   </div>
   <div class="hx-step">
     <h3>Choose a layout</h3>
-    <p><strong>Wide 16:9</strong> (1920×1080) fits X, Discord and YouTube community posts. <strong>Portrait 4:5</strong> (1080×1350) fits Instagram and other phone-first feeds.</p>
+    <p><strong>Wide 16:9</strong> (1920×1080) fits X, Discord and YouTube community posts. <strong>Portrait 4:5</strong> (1080×1350) fits Instagram and other phone-first feeds. <strong>Long</strong> is as high as needed, so everything you pick fits.</p>
   </div>
   <div class="hx-step">
     <h3>Choose what's shown</h3>
-    <p>Under <strong>Show</strong>, click a chip to turn a part of the image on or off: <strong>Headline tiles</strong>, <strong>Activity chart</strong>, <strong>Spotlight</strong>, <strong>Leaderboards</strong> and <strong>Footer totals</strong>. Pick single tiles and leaderboards in the rows below them (Portrait shows the first two leaderboards). The rest of the image grows to fill the space. <strong>Hidden viewers</strong> → <strong>Edit</strong> leaves accounts out of the MVP and leaderboards. Your choices are remembered.</p>
+    <p>Click a chip to turn it on or off. Your choices are remembered.</p>
+    <ul>
+      <li><strong>Show</strong> turns whole parts on or off, such as <strong>Spotlight</strong>, <strong>Clips</strong> or <strong>Footer totals</strong>.</li>
+      <li><strong>Headline tiles</strong> are the big numbers, for example <strong>Hours watched</strong>, <strong>Followers</strong> or <strong>Emotes used</strong>.</li>
+      <li><strong>Chart</strong> picks what the chart shows, for example <strong>Followers</strong> or <strong>Viewers per stream</strong>.</li>
+      <li><strong>Lists</strong> holds every list from the other sections. Open a group, such as <strong>Community</strong>, and pick. They appear in the order you pick them.</li>
+      <li><strong>Hidden viewers</strong> → <strong>Edit</strong> leaves accounts out of the rankings.</li>
+    </ul>
+    <p>Wide and Portrait have limited room. A line above the preview names what didn't fit, and what has nothing to show in this range. Choose <strong>Long</strong>, or turn something else off.</p>
   </div>
   <div class="hx-step">
     <h3>Save PNG</h3>
@@ -101,9 +172,24 @@
   </div>
 </section>
 
-<p>The image includes your channel name (from the connected <a href="help:twitch_setup">Twitch account</a>), active viewers, chat messages, bits, subs and gifted subs with changes versus the previous period, daily activity with the peak day, an MVP, and top chatters, cheerers, gifters and channel point spenders.</p>
+<p>The image always has your channel name (from the connected <a href="help:twitch_setup">Twitch account</a>) and the dates.</p>
 
 <h2>Questions</h2>
+
+<details class="hx-details">
+  <summary>Why do emotes, words or tips start later than the rest?</summary>
+  <p>Mycelian can only count them from the day it started doing so. A card tells you the date when your range goes back further. Categories start with the streams Mycelian still remembered, and clips go back to your first one.</p>
+</details>
+
+<details class="hx-details">
+  <summary>Why is a card or section missing?</summary>
+  <p>It may belong to a service that isn't connected, or you hid it. Click <strong>Edit layout</strong>, then <strong>Add card</strong>.</p>
+</details>
+
+<details class="hx-details">
+  <summary>Some 7TV, BetterTTV or FrankerFaceZ emotes aren't counted</summary>
+  <p>Mycelian loads your emote lists when it starts, when you go live and every 30 minutes during a stream. An emote you just added counts after the next time.</p>
+</details>
 
 <details class="hx-details">
   <summary>Why is a range empty when Lifetime shows numbers?</summary>
@@ -117,5 +203,5 @@
 
 <details class="hx-details">
   <summary>Can I reset statistics here?</summary>
-  <p>No. This tab only reads statistics; nothing on it changes or deletes stored data.</p>
+  <p>No. Nothing here deletes your statistics, except the counted words when you turn off <strong>Count words</strong> and choose <strong>Delete them</strong>. Before Mycelian matched old numbers to accounts, it saved a copy as <code>statistics_before_viewer_ids.db</code> in the <code>data</code> folder. You can delete that copy when everything looks right.</p>
 </details>

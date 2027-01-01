@@ -12,6 +12,7 @@ from ...ui_timer import layout_schedule
 from ... import dataobjects
 from ...api_credentials_manager import api_credentials_manager
 from ...dataobjects import state_manager
+from ..clips_ui import ClipsSection
 from .base import ServicePageTab
 from .integration_ui import (
     clear_credentials_button,
@@ -94,6 +95,7 @@ class TwitchTab(ServicePageTab):
         self._page: Optional[IntegrationPage] = None
         self._cards: Dict[str, AccountCard] = {}
         self._folds: Dict[str, CredentialsFold] = {}
+        self._clips: Optional[ClipsSection] = None
         self._steps: Optional[Any] = None
         self._steps_html: str = ""
         self._pills: Dict[str, Tuple[str, str]] = {}
@@ -105,6 +107,8 @@ class TwitchTab(ServicePageTab):
         self._set_live(True)
         layout_schedule(0.05, self._refresh_status, once=True)
         layout_schedule(0.05, self._refresh_token_countdowns, once=True)
+        if self._clips is not None:
+            layout_schedule(0.1, self._clips.refresh, once=True)
 
     # ----- status -----
     def _refresh_main_status(self) -> None:
@@ -403,6 +407,8 @@ class TwitchTab(ServicePageTab):
                     client_secret_placeholder="Chatbot Twitch API Client Secret",
                 )
         with page.column():
+            with section("movie", "Clips"):
+                self._clips = ClipsSection()
             with section("campaign", "Alerts"):
                 self.ui_elements["alerts_enabled"] = switch_row(
                     "Process Twitch alerts",
@@ -431,6 +437,7 @@ class TwitchTab(ServicePageTab):
             with section("speed", "API use"):
                 self._usage = UsageRow(["Twitch"], page=page)
         self._refresh_overview()
+        layout_schedule(0.1, self._clips.refresh, once=True)
         self._status_timer = layout_schedule(3.0, self._refresh_status, active=True)
         self._token_timer = layout_schedule(
             1.0, self._refresh_token_countdowns, active=True

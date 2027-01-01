@@ -1,5 +1,5 @@
 /*
- * Spore Studio canvas tools: resize-handle math, snapping and the pink snap guides.
+ * Spore Studio canvas tools: resize-handle math, snapping, the pink snap guides and scaling.
  *
  * Pure geometry (no editor state): editor.js passes boxes in one coordinate space (the
  * canvas, or the inside of the container a block sits in) and gets boxes back.
@@ -306,7 +306,169 @@
         if (layer && layer.parentNode) { layer.parentNode.removeChild(layer); }
     }
 
+    /* ------------------------------------------------------------------ scaling
+     * Scaling multiplies a block's box and every setting that is a length in pixels, so the
+     * block looks the same, only bigger or smaller. Counts, times, percents and angles stay.
+     * el.ui_scale remembers the total (1 = as made): the overlay uses it for the fixed
+     * paddings and gaps some widgets have, which are no setting of their own. */
+
+    var SCALE_PROPS = [
+        "font_size", "letter_spacing", "line_height_px", "border_radius", "border_width", "padding", "margin",
+        "thickness", "gap", "row_gap", "row_padding", "row_radius", "result_font_size", "label_font_size",
+        "heading_size", "scroll_speed", "emote_size", "particle_size", "bar_height", "bar_radius",
+        "frame_width", "frame_radius", "ap_row_padding", "ap_row_gap", "ap_row_radius", "ap_separator_width",
+        "sch_radius", "cpl_radius", "bng_gap", "bng_radius", "avt_size", "avt_ring"
+    ];
+    /* CSS written by hand, like "0 2px 4px #000". */
+    var SCALE_CSS_PROPS = ["box_shadow", "text_shadow"];
+    var SCALE_MIN = 0.1;
+    var SCALE_MAX = 10;
+
+    function round2(n) { return Math.round(n * 100) / 100; }
+
+    /* Lengths in a piece of CSS times k; addresses in url(...) stay as they are. */
+    function scaleCssPx(css, k) {
+        return String(css).replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)|(^|[^\w.#-])(-?(?:\d+\.?\d*|\.\d+))px\b/g, function (all, lead, n) {
+            return n === undefined ? all : lead + round2(Number(n) * k) + "px";
+        });
+    }
+
+    /* A number (or a number typed as text) times k; anything else comes back unchanged. */
+    function scaleValue(v, k) {
+        if (typeof v === "number" && isFinite(v)) { return round2(v * k); }
+        if (typeof v === "string" && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(v)) { return String(round2(Number(v) * k)); }
+        return v;
+    }
+
+    /* A copy of a block's settings, scaled. limits {key: {min, max}}: what the inspector allows. */
+    function scaleProps(type, props, k, limits) {
+        var out = Object.assign({}, props || {});
+        function put(key) {
+            if (out[key] == null || out[key] === "") { return; }
+            var v = scaleValue(out[key], k);
+            var lim = limits && limits[key];
+            if (lim && typeof v === "number") {
+                /* A value that was already past a limit is left where it was. */
+                if (lim.max != null && v > lim.max) { v = Math.max(lim.max, Math.min(v, out[key])); }
+                if (lim.min != null && v < lim.min) { v = Math.min(lim.min, Math.max(v, out[key])); }
+            }
+            out[key] = v;
+        }
+        SCALE_PROPS.forEach(put);
+        SCALE_CSS_PROPS.forEach(function (key) {
+            if (typeof out[key] === "string") { out[key] = scaleCssPx(out[key], k); }
+        });
+        if (type === "embed") {
+            if (out.scale == null || out.scale === "") { out.scale = 1; }
+            put("scale");
+        }
+        return out;
+    }
+
+    /* "Move X / Move Y from a live value" rules: the distance is in pixels. */
+    function scaleTransforms(rules, k) {
+        (Array.isArray(rules) ? rules : []).forEach(function (r) {
+            if (!r || (r.property !== "translate_x" && r.property !== "translate_y")) { return; }
+            r.out_min = scaleValue(r.out_min, k);
+            r.out_max = scaleValue(r.out_max, k);
+        });
+    }
+
+    /* Rule actions that set a size or move the block. canvas: the canvas scales too, so places on it do. */
+    function scaleActions(el, k, canvas) {
+        (Array.isArray(el.data_feed) ? el.data_feed : []).forEach(function (feed) {
+            (feed && Array.isArray(feed.actions) ? feed.actions : []).forEach(function (a) {
+                var o = a && a.options;
+                if (!o || typeof o !== "object") { return; }
+                if (a.target === "set_style" && o.property === "font_size") { o.fixed = scaleValue(o.fixed, k); }
+                if (a.target === "set_transform") {
+                    o.translate_x = scaleValue(o.translate_x, k);
+                    o.translate_y = scaleValue(o.translate_y, k);
+                }
+                if (a.target === "transform_jitter") { o.translate_range = scaleValue(o.translate_range, k); }
+                if (a.target === "randomize_position" && canvas) {
+                    /* -1 means "keep it on the canvas". */
+                    ["x_min", "x_max", "y_min", "y_max"].forEach(function (key) {
+                        if (Number(o[key]) > 0) { o[key] = scaleValue(o[key], k); }
+                    });
+                }
+            });
+        });
+    }
+
+    /*
+     * Scale one block in place, except where it sits.
+     * opts.min {w, h}: smallest box. opts.limits: see scaleProps. opts.canvas: see scaleActions.
+     */
+    function scaleElement(el, k, opts) {
+        opts = opts || {};
+        var min = opts.min || {};
+        if (el.size) {
+            el.size = {
+                w: Math.max(num(min.w, 1), Math.round(num(el.size.w, 0) * k)),
+                h: Math.max(num(min.h, 1), Math.round(num(el.size.h, 0) * k))
+            };
+        }
+        el.props = scaleProps(el.type, el.props, k, opts.limits);
+        scaleTransforms(el.transforms, k);
+        scaleActions(el, k, !!opts.canvas);
+        el.ui_scale = Math.round(num(el.ui_scale, 1) * k * 10000) / 10000;
+        return el;
+    }
+
+    /* Where a block sits, scaled from the corner of what it sits in. */
+    function scalePlace(el, k) {
+        var p = el.position || {};
+        el.position = { x: Math.round(num(p.x, 0) * k), y: Math.round(num(p.y, 0) * k) };
+        if (el.placement && typeof el.placement === "object") {
+            el.placement.offset_x = Math.round(num(el.placement.offset_x, 0) * k);
+            el.placement.offset_y = Math.round(num(el.placement.offset_y, 0) * k);
+        }
+    }
+
+    /* The box around all boxes, or null. */
+    function boundsOf(boxes) {
+        if (!boxes || !boxes.length) { return null; }
+        var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+        boxes.map(boxOf).forEach(function (x) {
+            l = Math.min(l, x.x);
+            t = Math.min(t, x.y);
+            r = Math.max(r, x.x + x.w);
+            b = Math.max(b, x.y + x.h);
+        });
+        return { x: l, y: t, w: r - l, h: b - t };
+    }
+
+    /*
+     * Everything scaled on a canvas that keeps its size: how far to move it, so a design in a
+     * corner stays in that corner and one in the middle stays in the middle.
+     * Returns {x, y, fits}: add x / y after multiplying each position by k.
+     */
+    function scaleShift(bounds, canvas, k) {
+        function axis(at, len, room) {
+            var free = room - len;
+            var share = free > 0 ? Math.min(1, Math.max(0, at / free)) : 0.5;
+            var next = Math.max(0, share * (room - len * k));
+            return Math.round(next - at * k);
+        }
+        return {
+            x: axis(bounds.x, bounds.w, canvas.w),
+            y: axis(bounds.y, bounds.h, canvas.h),
+            fits: bounds.w * k <= canvas.w + 0.5 && bounds.h * k <= canvas.h + 0.5
+        };
+    }
+
     window.SporeCanvasTools = {
+        SCALE_PROPS: SCALE_PROPS,
+        SCALE_MIN: SCALE_MIN,
+        SCALE_MAX: SCALE_MAX,
+        scaleCssPx: scaleCssPx,
+        scaleProps: scaleProps,
+        scaleTransforms: scaleTransforms,
+        scaleElement: scaleElement,
+        scalePlace: scalePlace,
+        boundsOf: boundsOf,
+        scaleShift: scaleShift,
         HANDLES: HANDLES,
         HANDLE_LABELS: HANDLE_LABELS,
         SNAP_SCREEN_PX: SNAP_SCREEN_PX,

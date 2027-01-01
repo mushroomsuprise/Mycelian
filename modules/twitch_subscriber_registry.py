@@ -415,6 +415,16 @@ class SubscriberRegistry:
         with self._lock:
             self._pending_tasks.pop(uid, None)
 
+    def ids_by_login(self) -> dict[str, str]:
+        """{login: Twitch ID} of every subscriber whose ID is known."""
+        with self._write_lock:
+            conn = self._connect()
+            try:
+                found = conn.execute("SELECT user_login, user_id FROM known_subscribers").fetchall()
+            finally:
+                conn.close()
+        return {str(login).lower(): str(user_id) for login, user_id in found if login and user_id}
+
     def seed_from_statistics(self) -> int:
         """Seed known logins from statistics user_events (sub/resub only)."""
         try:
@@ -437,12 +447,15 @@ class SubscriberRegistry:
                 )
                 if not cur.fetchone():
                     return 0
+                columns = {row[1] for row in cur.execute("PRAGMA table_info(user_events)")}
+                # Kick subs and YouTube memberships are not Twitch subscribers.
+                only = "AND IFNULL(platform, '') IN ('', 'twitch')" if "platform" in columns else ""
                 cur.execute(
-                    """
+                    f"""
                     SELECT DISTINCT username FROM user_events
                     WHERE event_type IN ('sub', 'resub')
                       AND username IS NOT NULL
-                      AND trim(username) != ''
+                      AND trim(username) != '' {only}
                     """
                 )
                 rows = cur.fetchall()

@@ -806,8 +806,6 @@ def test_user_statistics_load_every_category_from_storage(env, mgr):
     assert s["quotes"]["individual_quote_usage"] == {"1": 3}
     assert s["giveaways"] == {"giveaway_wins": 2}
     assert s["chat"]["total_messages"] == 9
-    usage = mgr.get_user_individual_usage("Alice")
-    assert usage == {"username": "Alice", "commands": {"!hi": 1}, "events": {"e": 2}, "connectors": {}, "quotes": {"1": 3}}
     # Already-resident wins are not reloaded.
     mgr.data.giveaways.user_wins["Alice"] = 7
     assert mgr.get_user_statistics("alice")["giveaways"] == {"giveaway_wins": 7}
@@ -818,7 +816,6 @@ def test_user_statistics_use_per_connector_rows_when_no_aggregate(mgr):
         connectors_triggered=1, total_triggers=4, connector_usage={"c": 4})
     s = mgr.get_user_statistics("bob")
     assert s["username"] == "Bob" and s["connectors"]["total_triggers"] == 4
-    assert mgr.get_user_individual_usage("Bob")["connectors"] == {"c": 4}
 
 
 def test_user_statistics_for_unknown_or_blank_names(mgr):
@@ -826,84 +823,9 @@ def test_user_statistics_for_unknown_or_blank_names(mgr):
     assert blank == {"username": "", "alerts": {}, "connectors": {}, "chatbot": {}, "quotes": {}, "giveaways": {}, "chat": {}}
     assert mgr.get_user_statistics(None)["username"] == ""
     assert mgr.get_user_statistics("ghost")["alerts"] == {}
-    assert mgr.get_user_individual_usage("ghost") == {"username": "ghost", "commands": {}, "events": {}, "connectors": {}, "quotes": {}}
-
-
-def test_user_activity_summary(mgr, monkeypatch):
-    clock = iter(float(x) for x in range(100, 200))
-    _local_clock(sm, monkeypatch, time=lambda: next(clock))
-    mgr.increment_raids("Ann")
-    mgr.increment_twitch_messages("Ann")
-    mgr.increment_twitch_messages("Ann")
-    mgr.increment_quote_redeemed(1, "Ann")
-    mgr.increment_connector_triggers(2, "Ann")
-    mgr.increment_commands_triggered("Ann")
-    mgr.record_giveaway_winner("Ann")
-    s = mgr.get_user_activity_summary("Ann")
-    assert s["total_activity_score"] == 10 + 2 + 5 + 3 * 2 + 2
-    assert s["categories_active"] == 6
-    assert s["first_seen"] == 100.0 and s["most_recent_activity"] > 100
-    empty = mgr.get_user_activity_summary("nobody")
-    assert empty["categories_active"] == 0 and empty["first_seen"] == 0 and empty["total_activity_score"] == 0
 
 
 # --------------------------------------------------------------------------- rankings
-
-
-def test_top_users_by_statistic(mgr):
-    a = mgr.data.alerts.user_stats
-    a["Big"] = sm.UserAlertStatistics(total_alerts=9, total_bits=0, bit_alerts_played=4, total_gift_subs=0,
-                                      gift_subs_played=2, donations=1, point_alerts_redeemed=3,
-                                      watch_streak_alerts_played=2, highest_watch_streak=12)
-    a["Small"] = sm.UserAlertStatistics(total_alerts=1, total_bits=500, total_gift_subs=7, donations=5,
-                                        point_alerts_redeemed=1, watch_streak_alerts_played=5, highest_watch_streak=3)
-    mgr.data.quotes.user_stats["Q"] = sm.UserQuoteStatistics(total_quotes_redeemed=4)
-    mgr.data.chat.user_stats["C"] = sm.UserChatStatistics(total_messages=11)
-    mgr.data.connectors.user_stats["K"] = sm.UserConnectorStatistics(total_triggers=6)
-    mgr.data.chatbot.user_stats["B"] = sm.UserChatbotStatistics(total_interactions=8)
-    mgr.data.giveaways.user_wins.update({"W1": 1, "W2": 3})
-    # A stored user the ranking has to pull in.
-    mgr._spill_raw_user_map("chat.user_stats", {"Stored": {"total_messages": 20}})
-
-    def top(kind, limit=10):
-        return [(r["username"], r["value"]) for r in mgr.get_top_users_by_statistic(kind, limit)]
-
-    assert top("total_alerts") == [("Big", 9), ("Small", 1)]
-    assert top("bits_donated") == [("Small", 500), ("Big", 4)]
-    assert top("subs_gifted") == [("Small", 7), ("Big", 2)]
-    assert top("donations") == [("Small", 5), ("Big", 1)]
-    assert top("points_redeemed") == [("Big", 3), ("Small", 1)]
-    assert top("watch_streak_alerts") == [("Small", 5), ("Big", 2)]
-    assert top("highest_watch_streak") == [("Big", 12), ("Small", 3)]
-    assert top("quotes_redeemed") == [("Q", 4)]
-    assert top("chat_messages") == [("Stored", 20), ("C", 11)]
-    assert top("connector_triggers") == [("K", 6)]
-    assert top("chatbot_interactions") == [("B", 8)]
-    assert top("giveaway_wins") == [("W2", 3), ("W1", 1)]
-    assert top("giveaway_wins", 1) == [("W2", 3)]
-    assert top("unknown") == []
-    row = mgr.get_top_users_by_statistic("giveaway_wins")[0]
-    assert row["first_seen"] == 0.0 and row["last_seen"] == 0.0
-
-
-@pytest.mark.parametrize("kind,attr,cls", [
-    ("alerts", "alerts", sm.UserAlertStatistics),
-    ("chat", "chat", sm.UserChatStatistics),
-    ("connectors", "connectors", sm.UserConnectorStatistics),
-    ("quotes", "quotes", sm.UserQuoteStatistics),
-    ("chatbot", "chatbot", sm.UserChatbotStatistics),
-])
-def test_recent_users(mgr, kind, attr, cls):
-    users = getattr(mgr.data, attr).user_stats
-    users["Old"] = cls(first_seen=1.0, last_seen=10.0)
-    users["New"] = cls(first_seen=2.0, last_seen=50.0)
-    users["Mid"] = cls(first_seen=3.0, last_seen=20.0)
-    assert [u["username"] for u in mgr.get_recent_users(kind)] == ["New", "Mid", "Old"]
-    assert mgr.get_recent_users(kind, limit=1) == [{"username": "New", "last_seen": 50.0, "first_seen": 2.0}]
-
-
-def test_recent_users_unknown_type(mgr):
-    assert mgr.get_recent_users("hype_trains") == []
 
 
 def test_top_items_and_users_per_item(mgr):
@@ -924,13 +846,6 @@ def test_top_items_and_users_per_item(mgr):
     assert [(e["event_name"], e["trigger_count"]) for e in mgr.get_top_events()] == [("E1", 4)]
     assert [(c["connector_name"], c["trigger_count"]) for c in mgr.get_top_connectors()] == [("C1", 4)]
     assert [(a["alert_type"], a["trigger_count"]) for a in mgr.get_top_alert_types()] == [("follow", 3), ("raid", 1)]
-    assert [(u["username"], u["usage_count"]) for u in mgr.get_top_users_for_command("!a")] == [("Ann", 3), ("Bob", 1)]
-    assert mgr.get_top_users_for_command("!zzz") == []
-    assert [(u["username"], u["trigger_count"]) for u in mgr.get_top_users_for_event("E1", 1)] == [("Ann", 3)]
-    assert [(u["username"], u["trigger_count"]) for u in mgr.get_top_users_for_connector("C1")] == [("Ann", 3), ("Bob", 1)]
-    assert [(u["username"], u["usage_count"]) for u in mgr.get_top_users_for_quote("Q1")] == [("Ann", 3), ("Bob", 1)]
-    first = mgr.get_top_users_for_command("!a")[0]
-    assert set(first) == {"username", "usage_count", "first_used", "last_used"}
 
 
 # --------------------------------------------------------------------------- integrity

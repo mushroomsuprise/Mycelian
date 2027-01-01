@@ -560,6 +560,9 @@ class KickService(StoredState):
         def connector(event_type: str, fields: Dict[str, Any], **opts: Any) -> None:
             payloads["connector"] = dict(opts, events=[lp.connector_payload(event_type, fields, PLATFORM)])
 
+        def stat(event_type: str, amount: float = 0, name: str = user, user_id: Any = "") -> Any:
+            return lp.stat_call(event_type, name, amount, platform=PLATFORM, user_id=str(user_id or ""))
+
         def alert(alert_type: str, **kw: Any) -> None:
             _, payloads["alert"] = lp.build_alert(PLATFORM, alert_type, user, alerts_on=alerts, **kw)
 
@@ -570,7 +573,7 @@ class KickService(StoredState):
             ev.source_id, ev.user_id, ev.message = info["id"], str(info["user_id"]), text
             payloads["gate"] = {"msg": msg, "mode": "check"}
             payloads["overlay_chat"] = {"msg": msg, "flag": CHAT_FLAG}
-            payloads["stats"] = [lp.stat_call("chat_message", user)]
+            payloads["stats"] = lp.chat_stat_calls(user, text, platform=PLATFORM, user_id=str(info["user_id"] or ""))
             own = self.is_own_echo(text)
             if not own:
                 # Connectors still see messages the filters hide (with blocked: true), like Twitch.
@@ -604,7 +607,7 @@ class KickService(StoredState):
             alert("resub" if resub else "sub", months=months,
                   feed_label="Resub" if resub else "Sub", badge_type="resub" if resub else "sub",
                   feed_message=f"{user} subscribed on Kick" + (f" for {months} months!" if resub else "!"))
-            payloads["stats"] = [lp.stat_call("resub" if resub else "sub", user)]
+            payloads["stats"] = [stat("resub", months) if resub else stat("sub")]
             connector("kick_subscription", {"username": user, "months": months})
             chatbot_events.append((EventType.KICK_SUBSCRIPTION, {"username": user, "months": months}))
         elif kind == "gift":
@@ -612,7 +615,8 @@ class KickService(StoredState):
             recipients = ", ".join(info.get("gifted") or [])
             alert("giftsub", amount=count, feed_label="Gift", badge_type="giftsub", gift_qty=count,
                   feed_message=f"{user} gifted {count} sub{'s' if count != 1 else ''} on Kick!")
-            payloads["stats"] = [lp.stat_call("giftsub", user, count)]
+            payloads["stats"] = [stat("giftsub", count),
+                                 *(stat("giftsub_received", 1, name) for name in info.get("gifted") or [])]
             connector("kick_gift_subscription", {"username": user, "count": count, "recipients": recipients})
             chatbot_events.append((EventType.KICK_GIFT_SUBSCRIPTION,
                                    {"username": user, "count": count, "amount": count, "recipients": recipients}))
@@ -621,13 +625,13 @@ class KickService(StoredState):
             alert("raid", amount=max(1, viewers), message=info.get("message", ""), feed_label="Raid",
                   badge_type="raid", raider_count=viewers,
                   feed_message=f"{user} hosted with {viewers} viewers on Kick!")
-            payloads["stats"] = [lp.stat_call("raid", user, viewers)]
+            payloads["stats"] = [stat("raid", viewers)]
             connector("kick_host", {"username": user, "viewers": viewers, "message": info.get("message", "")})
             chatbot_events.append((EventType.KICK_HOST,
                                    {"username": user, "viewers": viewers, "message": info.get("message", "")}))
         elif kind == "follow":
             alert("follow", feed_label="Follow", badge_type="follow", feed_message=f"{user} followed on Kick!")
-            payloads["stats"] = [lp.stat_call("follow", user)]
+            payloads["stats"] = [stat("follow")]
             connector("kick_follow", {"username": user})
             chatbot_events.append((EventType.KICK_FOLLOW, {"username": user}))
         elif kind == "kicks":
@@ -637,6 +641,7 @@ class KickService(StoredState):
                   badge_type="bits", amt_cheered=amount, feed_message=f"{user} sent {amount} Kicks!")
             if info.get("images") and payloads["alert"].get("instant"):
                 payloads["alert"]["instant"]["images"] = info["images"]
+            payloads["stats"] = [stat("kicks", amount)]
             fields_ = {"username": user, "amount": amount, "gift_name": info.get("gift_name", ""),
                        "message": info.get("message", "")}
             connector("kick_kicks_gifted", fields_)
@@ -756,6 +761,25 @@ class KickService(StoredState):
             return ""
         user = next((r for r in rows("users", {"id": user_id}) if str(r.get("user_id")) == str(user_id)), {})
         return str(user.get("profile_picture") or "")
+
+    def channel_state(self) -> Optional[Dict[str, Any]]:
+        """Viewers, category and subscribers of the signed-in channel, None when Kick doesn't say. Blocking."""
+        token = self._valid_token(False)
+        if not token:
+            return None
+        try:
+            resp = self._http().get(f"{API}/channels", headers={"Authorization": f"Bearer {token}"}, timeout=15)
+            row = ((resp.json() or {}).get("data") or [None])[0] if resp.status_code == 200 else None
+        except Exception as exc:
+            logger.debug("Kick channel could not be read: %s", type(exc).__name__)
+            return None
+        if not isinstance(row, dict):
+            return None
+        # Never log or keep the row: it holds the stream key.
+        stream, category = row.get("stream") or {}, row.get("category") or {}
+        return {"live": bool(stream.get("is_live")), "viewers": int(stream.get("viewer_count") or 0),
+                "category_id": str(category.get("id") or ""), "category": str(category.get("name") or ""),
+                "subs": row.get("active_subscribers_count")}
 
     def disconnect_account(self, bot: bool = False) -> None:
         prefix = "bot_" if bot else ""

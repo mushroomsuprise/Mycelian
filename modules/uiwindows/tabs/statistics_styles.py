@@ -34,11 +34,11 @@ STATISTICS_CSS = """
 .mst-date-input { width: 150px; }
 
 /* ---- section nav ------------------------------------------------------------ */
-.mst-nav { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--color-border-subtle); }
+.mst-nav { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--color-border-subtle); }
 .mst-nav-btn {
     font: inherit; font-size: 0.86rem; font-weight: 500; cursor: pointer;
     background: none; border: none; border-bottom: 2px solid transparent;
-    padding: 8px 12px 9px; margin-bottom: -1px; color: var(--color-text-muted);
+    padding: 8px 10px 9px; margin-bottom: -1px; color: var(--color-text-muted);
     display: inline-flex; align-items: center; gap: 6px;
 }
 .mst-nav-btn:hover { color: var(--color-text-primary); }
@@ -51,6 +51,7 @@ STATISTICS_CSS = """
     border-radius: 10px; padding: 14px 16px; min-width: 0;
 }
 .mst-card-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.mst-card-name { flex: 1 1 150px; min-width: 0; }
 .mst-card-title { font-size: 0.95rem; font-weight: 600; color: var(--color-text-primary); }
 .mst-card-sub { font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px; }
 .mst-grid { display: grid; gap: 12px; width: 100%; }
@@ -60,10 +61,42 @@ STATISTICS_CSS = """
 .mst-kpis { display: grid; gap: 10px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .mst-kpis.is-auto { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 @media (max-width: 1250px) { .mst-kpis { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
-.mst-card.is-fill { display: flex; flex-direction: column; }
-.mst-card.is-fill > .mst-chart { flex: 1 1 auto; min-height: 280px; }
 @media (max-width: 1500px) { .mst-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1200px) { .mst-grid-main, .mst-grid-2 { grid-template-columns: 1fr; } }
+
+.mst-card-icon { flex: 0 0 auto; color: var(--color-primary); line-height: 1; }
+.mst-card-icon .material-icons { font-size: 18px; }
+.mst-card-tag { font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+    color: var(--color-text-secondary); background: var(--color-bg-base); border: 1px solid var(--color-border-subtle); }
+.mst-card-menu { color: var(--color-text-muted); }
+
+/* ---- the board: six columns, a card takes 2, 3, 4 or 6 ------------------- */
+.mst-board { display: grid; gap: 12px; width: 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.mst-frame { position: relative; display: flex; flex-direction: column; min-width: 0; grid-column: span 6; }
+.mst-frame-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.mst-frame-body > .mst-chart { flex: 1 1 auto; }
+.mst-w2 { grid-column: span 2; }
+.mst-w3 { grid-column: span 3; }
+.mst-w4 { grid-column: span 4; }
+.mst-w6 { grid-column: span 6; }
+@media (max-width: 1200px) { .mst-w2, .mst-w3 { grid-column: span 3; } .mst-w4 { grid-column: span 6; } }
+@media (max-width: 860px) { .mst-w2, .mst-w3 { grid-column: span 6; } }
+
+/* ---- Edit layout ------------------------------------------------------------ */
+.mst-edit-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px;
+    background: var(--color-bg-surface); border: 1px dashed var(--color-border-accent); }
+.mst-board.is-editing .mst-frame { cursor: grab; outline: 1px dashed var(--color-border-accent); outline-offset: 2px; border-radius: 10px; }
+.mst-board.is-editing .mst-frame-body { pointer-events: none; }
+.mst-edit-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 2px 4px 2px 6px; border-radius: 8px;
+    background: var(--color-bg-base); color: var(--color-text-secondary); }
+.mst-edit-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 600; }
+.mst-edit-name .material-icons { font-size: 18px; color: var(--color-text-muted); }
+.mst-resize { position: absolute; top: 0; right: -6px; width: 14px; height: 100%; cursor: ew-resize; touch-action: none; z-index: 2; }
+.mst-resize::after { content: ""; position: absolute; top: 50%; left: 5px; width: 4px; height: 36px; margin-top: -18px;
+    border-radius: 2px; background: var(--color-primary); }
+.mst-frame.is-drop-before { box-shadow: -4px 0 0 0 var(--color-primary); }
+.mst-frame.is-drop-after { box-shadow: 4px 0 0 0 var(--color-primary); }
+.mst.mst-menu { gap: 2px; padding: 12px; width: auto; min-width: 250px; max-width: 420px; max-height: 70vh; overflow-y: auto; flex-wrap: nowrap; }
 
 /* ---- stat tiles ------------------------------------------------------------ */
 .mst-tile {
@@ -98,6 +131,7 @@ STATISTICS_CSS = """
 .mst-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .mst-kv-item { padding: 8px 10px; border-radius: 8px; background: var(--color-bg-base); border: 1px solid var(--color-border-subtle); min-width: 0; }
 .mst-kv-label { font-size: 0.72rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mst-kv-more { font-size: 0.7rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mst-kv-value { font-size: 1.1rem; font-weight: 650; color: var(--color-text-primary); }
 
 /* ---- ranked lists ------------------------------------------------------------ */
@@ -114,6 +148,17 @@ STATISTICS_CSS = """
 .mst-rank-bar { height: 4px; margin-top: 4px; border-radius: 0 4px 4px 0; background: var(--color-primary); opacity: .85; min-width: 2px; }
 .mst-rank-row:not(:first-child) .mst-rank-bar { opacity: .45; }
 .mst-rank-value { font-size: 0.82rem; font-weight: 600; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.mst-rank.is-plain .mst-rank-row { grid-template-columns: minmax(0, 1fr) auto; }
+.mst-rank-what { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mst-rank-detail { font-size: 0.72rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mst-pic { flex: 0 0 auto; height: 28px; max-width: 56px; object-fit: contain; border-radius: 4px; }
+.mst-table-box { max-height: 380px; overflow: auto; }
+.mst-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.mst-table th { position: sticky; top: 0; text-align: left; font-weight: 600; padding: 5px 8px; color: var(--color-text-muted); background: var(--color-bg-surface); }
+.mst-table td { padding: 5px 8px; border-top: 1px solid var(--color-border-subtle); color: var(--color-text-primary); }
+.mst-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.mst-table .is-link { cursor: pointer; }
+.mst-table .is-link:hover { background: var(--color-hover-overlay); }
 .mst-empty { font-size: 0.82rem; color: var(--color-text-muted); padding: 16px 4px; text-align: center; }
 .mst-empty .material-icons { display: block; font-size: 28px; margin-bottom: 4px; opacity: .6; }
 
@@ -139,6 +184,7 @@ STATISTICS_CSS = """
 .mst-bar-row.is-link:hover { background: var(--color-hover-overlay); }
 .mst-bar-label { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; }
 .mst-bar-label .material-icons { font-size: 15px; color: var(--color-text-muted); }
+.mst-bar-name { overflow: hidden; text-overflow: ellipsis; }
 .mst-bar-track { height: 12px; }
 .mst-bar-fill { height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--color-primary); }
 .mst-bar-value { font-size: 0.8rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
@@ -175,6 +221,10 @@ STATISTICS_CSS = """
 /* ---- export ------------------------------------------------------------ */
 .mst-export { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 1100px) { .mst-export { grid-template-columns: 1fr; } }
+.mst-export-side { min-width: 0; }
+@media (min-width: 1101px) { .mst-export-side { position: sticky; top: 8px; } }
+.mst-export-fold .q-item { padding: 2px 0; min-height: 32px; font-size: 0.82rem; }
+.mst-export-fold .nicegui-expansion-content { padding: 4px 0 0; }
 .mst-export-preview { position: relative; border-radius: 10px; overflow: hidden; background: var(--color-bg-base);
     border: 1px solid var(--color-border-subtle); min-height: 240px; display: flex; align-items: center; justify-content: center; }
 .mst-export-preview img { display: block; width: 100%; height: auto; }

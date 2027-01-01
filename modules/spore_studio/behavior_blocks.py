@@ -1438,6 +1438,36 @@ _WIDGET_TYPES = frozenset({"list", "wheel", "now_playing", "qr", "embed", "stat_
                            *KIT_FIELDS})
 
 
+_CSS_PX_RE = re.compile(r"(?<![\w.#-])(-?(?:\d+\.?\d*|\.\d+))px\b")
+
+
+def element_scale(element: Dict[str, Any]) -> float:
+    """How much a block was scaled in the editor (``ui_scale``); 1.0 when it wasn't or it isn't a usable number."""
+    raw = element.get("ui_scale") if isinstance(element, dict) else None
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return 1.0
+    return float(raw) if 0.001 <= raw <= 1000 else 1.0
+
+
+def widget_scale(element: Dict[str, Any]) -> float:
+    """``element_scale`` of a widget (the blocks ``WIDGET_CSS`` styles); 1.0 for every other block."""
+    if str(element.get("type") or "").lower() not in _WIDGET_TYPES:
+        return 1.0
+    return element_scale(element)
+
+
+def scalable_css(css: str) -> str:
+    """The same rules with every pixel length multiplied by ``--spore-k`` (1 when it isn't set)."""
+    return _CSS_PX_RE.sub(r"calc(\1px * var(--spore-k, 1))", css)
+
+
+def _widget_css(elements: List[Dict[str, Any]]) -> str:
+    """``WIDGET_CSS``; once a widget is scaled, its fixed pixels follow that widget's ``--spore-k``."""
+    if all(widget_scale(e) == 1.0 for e in elements or [] if isinstance(e, dict)):
+        return WIDGET_CSS
+    return scalable_css(WIDGET_CSS)
+
+
 def _elements_need_widget_css(elements: List[Dict[str, Any]]) -> bool:
     for element in elements or []:
         if not isinstance(element, dict):
@@ -1696,7 +1726,7 @@ def compile_bindings(elements: List[Dict[str, Any]]) -> Dict[str, str]:
     if _elements_need_progress_bar_css(elements):
         css_parts.append(PROGRESS_BAR_CSS)
     if _elements_need_widget_css(elements):
-        css_parts.append(WIDGET_CSS)
+        css_parts.append(_widget_css(elements))
     if _elements_need_marquee_css(elements):
         css_parts.append(MARQUEE_CSS)
     if _elements_need_divider_css(elements):

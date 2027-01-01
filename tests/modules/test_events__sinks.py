@@ -110,13 +110,17 @@ def test_stats_sink_calls_the_named_methods(bus, monkeypatch):
 
 
 def test_record_event_logs_without_touching_twitch_totals(monkeypatch):
+    from contextlib import nullcontext
+
     from modules.statistics_manager import StatisticsManager
+    from modules.viewer_directory import ViewerDirectory
 
     rows = []
-    fake = SimpleNamespace(_record_event=lambda *a: rows.append(a))
+    fake = SimpleNamespace(_record_event=lambda *a: rows.append(a), _data_lock=nullcontext(), _acting=None,
+                           viewers=ViewerDirectory())
     StatisticsManager.record_event(fake, "follow", username="Mika", amount="3")
     StatisticsManager.record_event(fake, "kicks", username="Bo", amount="lots")
-    assert rows == [("Mika", "follow", 3.0, ""), ("Bo", "kicks", 0.0, "")]
+    assert rows == [("Mika", "follow", 3.0, "", ""), ("Bo", "kicks", 0.0, "", "")]
 
 
 def test_chat_command_replies_to_its_targets_plus_the_origin(monkeypatch):

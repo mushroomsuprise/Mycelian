@@ -104,6 +104,8 @@ def _reset(monkeypatch):
     monkeypatch.setattr(nwb, "_help_window", None)
     monkeypatch.setattr(nwb, "_help_geometry", {})
     monkeypatch.setattr(nwb, "_help_geometry_timer", None)
+    monkeypatch.setattr(nwb, "_fullscreen_by_us", False)
+    monkeypatch.setattr(nwb, "_maximize_after", False)
     monkeypatch.delenv(nwb._MYCELIAN_NATIVE_ENV, raising=False)
     monkeypatch.delenv(nwb._MYCELIAN_TRAY_MODE_ENV, raising=False)
     FakeTimer.instances = []
@@ -723,3 +725,88 @@ def test_open_window_wrapper_create_patch_failure(fake_nicegui, monkeypatch, cap
         out = nwb._open_window_with_mycelian_env("http", "h", 1, "t", 1, 1, False, False, None, None)
     assert out == "opened"
     assert "create_window patch failed" in caplog.text
+
+
+# --------------------------------------------------------------------------- full screen
+
+
+class ScreenWindow:
+    """A window the way pywebview has it: the real state is in the system's own window."""
+
+    uid = "w1"
+
+    def __init__(self, platform, full=False, state="Normal"):
+        self.platform, self.calls, self.mask = platform, [], nwb._MACOS_FULLSCREEN_STYLE if full else 0
+        self.view = SimpleNamespace(is_fullscreen=full and platform != "darwin", WindowState=state,
+                                    window=SimpleNamespace(styleMask=lambda: self.mask))
+        self.gui = SimpleNamespace(BrowserView=SimpleNamespace(instances={self.uid: self.view}))
+
+    def toggle_fullscreen(self):
+        self.calls.append("toggle")
+        self.view.is_fullscreen = not self.view.is_fullscreen
+        self.mask ^= nwb._MACOS_FULLSCREEN_STYLE
+
+    def maximize(self):
+        self.calls.append("maximize")
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32", "linux"])
+def test_full_screen_goes_on_and_off_once(monkeypatch, platform):
+    monkeypatch.setattr(nwb.sys, "platform", platform)
+    w = ScreenWindow(platform)
+    nwb.set_fullscreen(w, False)
+    assert w.calls == []
+    nwb.set_fullscreen(w, True)
+    nwb.set_fullscreen(w, True)
+    assert w.calls == ["toggle"] and w.view.is_fullscreen
+    nwb.set_fullscreen(w, False)
+    nwb.set_fullscreen(w, False)
+    assert w.calls == ["toggle", "toggle"] and not w.view.is_fullscreen
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32", "linux"])
+def test_a_window_that_was_full_screen_stays_that_way(monkeypatch, platform):
+    monkeypatch.setattr(nwb.sys, "platform", platform)
+    w = ScreenWindow(platform, full=True)
+    nwb.set_fullscreen(w, True)
+    nwb.set_fullscreen(w, False)
+    assert w.calls == []
+
+
+def test_leaving_by_hand_is_noticed(monkeypatch):
+    """The green button on macOS bypasses pywebview."""
+    monkeypatch.setattr(nwb.sys, "platform", "darwin")
+    w = ScreenWindow("darwin")
+    nwb.set_fullscreen(w, True)
+    w.mask = 0
+    nwb.set_fullscreen(w, False)
+    assert w.calls == ["toggle"]
+    nwb.set_fullscreen(w, True)
+    assert w.calls == ["toggle", "toggle"] and w.view.is_fullscreen
+
+
+def test_windows_is_maximized_again(monkeypatch):
+    monkeypatch.setattr(nwb.sys, "platform", "win32")
+    w = ScreenWindow("win32", state="Maximized")
+    nwb.set_fullscreen(w, True)
+    nwb.set_fullscreen(w, False)
+    assert w.calls == ["toggle", "toggle", "maximize"]
+    w.view.WindowState = "Normal"
+    nwb.set_fullscreen(w, True)
+    nwb.set_fullscreen(w, False)
+    assert w.calls[3:] == ["toggle", "toggle"]
+
+
+def test_full_screen_problems_only_reach_the_log(caplog):
+    with caplog.at_level(logging.WARNING):
+        nwb.set_fullscreen(SimpleNamespace(uid="x"), True)
+    assert "could not change full screen" in caplog.text and nwb._fullscreen_by_us is False
+
+
+def test_the_main_process_can_ask_for_full_screen(monkeypatch):
+    asked = []
+    monkeypatch.setattr(nwb, "set_fullscreen", lambda window, on: asked.append((window, on)))
+    w = FakeWindow()
+    nwb._attach_tray_hooks(w)
+    w.mycelian_set_fullscreen(1)
+    assert asked == [(w, True)]

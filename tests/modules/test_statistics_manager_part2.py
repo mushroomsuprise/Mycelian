@@ -11,6 +11,7 @@ import os
 import sqlite3
 import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -22,6 +23,7 @@ if str(ROOT) not in sys.path:
 import pytest  # noqa: E402
 
 import modules.statistics_manager as sm  # noqa: E402
+from modules.viewer_directory import create_tables  # noqa: E402
 
 T0 = 1_700_000_000.0
 SYS = "__system__"
@@ -110,6 +112,7 @@ def loose_db():
         "CREATE TABLE user_events (id INTEGER PRIMARY KEY, username TEXT, event_type TEXT, amount REAL, "
         "alert_name TEXT, timestamp, username_lower TEXT)"
     )
+    create_tables(conn.cursor())
     return conn
 
 
@@ -120,9 +123,6 @@ QUERY_DEFAULTS = [
     ("get_user_events", ("Alice",), []),
     ("get_date_range_summary", (0, 1), {}),
     ("get_top_users_in_range", (0, 1), []),
-    ("get_max_watch_streak_for_user", ("Alice",), 0),
-    ("get_highest_watch_streak_event_in_range", (0, 1), None),
-    ("get_top_users_by_peak_watch_streak", (0, 1), []),
     ("get_date_range_highlights", (0, 1), {}),
     ("get_event_log_summary", (), {"total_rows": 0, "min_timestamp": None, "max_timestamp": None}),
 ]
@@ -138,10 +138,6 @@ def test_queries_fall_back_to_empty_results(mgr, monkeypatch, name, args, defaul
     else:
         use_conn(monkeypatch, mgr, BrokenConn())
     assert getattr(mgr, name)(*args) == default
-
-
-def test_watch_streak_for_blank_user_is_zero(mgr):
-    assert mgr.get_max_watch_streak_for_user("") == 0
 
 
 def test_get_user_events_filters_and_orders(mgr):
@@ -199,41 +195,6 @@ def test_top_users_in_range_by_type_and_overall(mgr):
     overall = mgr.get_top_users_in_range(T0, T0, limit=2)
     assert [r["username"] for r in overall] == ["Cara", "Alice"]
     assert overall[0]["total_amount"] == 3.0
-
-
-def test_watch_streak_queries(mgr):
-    add(mgr, [
-        ("Kim", "watch_streak", 7, "Streak", T0),
-        ("Kim", "watch_streak", 12, "Streak", T0 + 10),
-        ("Lee", "watch_streak", 12, "", T0 + 5),
-        ("Lee", "watch_streak", 3, "", T0 + 6),
-        ("Lee", "watch_streak", 4, "", T0 + 7),
-        ("Max", "watch_streak", 2, "", T0 + 8),
-        ("Kim", "bit", 999, "", T0),
-    ])
-    assert mgr.get_max_watch_streak_for_user("KIM") == 12
-    assert mgr.get_max_watch_streak_for_user("kim", start_time=T0, end_time=T0 + 5) == 7
-    assert mgr.get_max_watch_streak_for_user("nobody") == 0
-    top = mgr.get_highest_watch_streak_event_in_range(T0, T0 + 20)
-    assert top == {"username": "Kim", "streak_count": 12, "alert_name": "Streak"}  # newest of the tie
-    assert mgr.get_highest_watch_streak_event_in_range(T0 + 100, T0 + 200) is None
-    peaks = mgr.get_top_users_by_peak_watch_streak(T0, T0 + 20)
-    assert peaks == [
-        {"username": "Lee", "max_streak": 12, "event_count": 3},
-        {"username": "Kim", "max_streak": 12, "event_count": 2},
-        {"username": "Max", "max_streak": 2, "event_count": 1},
-    ]
-    assert len(mgr.get_top_users_by_peak_watch_streak(T0, T0 + 20, limit=1)) == 1
-
-
-def test_watch_streak_queries_report_missing_names_as_question_marks(mgr, monkeypatch):
-    conn = loose_db()
-    conn.execute("INSERT INTO user_events (username, event_type, amount, alert_name, timestamp) VALUES (NULL, 'watch_streak', NULL, NULL, 5)")
-    conn.row_factory = sqlite3.Row
-    use_conn(monkeypatch, mgr, conn)
-    assert mgr.get_highest_watch_streak_event_in_range(0, 10) == {"username": "?", "streak_count": 0, "alert_name": ""}
-    assert mgr.get_top_users_by_peak_watch_streak(0, 10) == [{"username": "?", "max_streak": 0, "event_count": 1}]
-    conn.close()
 
 
 # --------------------------------------------------------------------------- highlights from the event log
@@ -315,7 +276,7 @@ def test_highlights_name_missing_users_with_a_question_mark(mgr):
     assert h["biggest_watch_streak"] == {"username": "?", "amount": 4}
     assert h["top_watch_streak_peaks"] == [{"username": "?", "max_streak": 4}]
     assert h["top_chatter"] == {"username": "?", "event_count": 1}
-    assert h["most_active_user"] == {"username": "?", "event_count": 1}
+    assert h["most_active_user"] == {"username": "?", "event_count": 3}
 
 
 def test_empty_highlights_template():
@@ -439,7 +400,7 @@ def test_lifetime_highlights_drop_excluded_viewers():
 
 
 def test_highlights_for_export_marks_fallback_results(mgr, monkeypatch):
-    monkeypatch.setattr(mgr, "get_date_range_highlights", lambda a, b, exclude=(): {"total_events": 3, "_fallback_partial": True})
+    monkeypatch.setattr(mgr, "get_date_range_highlights", lambda *a, **k: {"total_events": 3, "_fallback_partial": True})
     assert mgr.get_highlights_for_export(0, 1) == ({"total_events": 3, "_fallback_partial": True}, "event_log_fallback")
 
 
@@ -613,6 +574,12 @@ def test_in_memory_tracked_usernames_cover_every_map(mgr):
     assert mgr._in_memory_tracked_usernames() == set("abcdefg")
 
 
+def test_all_tracked_usernames_include_viewers_without_lifetime_totals(mgr):
+    mgr.record_event("kicks", "OnKick", 50)
+    mgr.record_event("giveaway_draw_complete", mgr._STATS_SYSTEM_USERNAME)
+    assert mgr.get_all_tracked_usernames() == ["OnKick"]
+
+
 @pytest.mark.parametrize("name,expected", [("ALICE", "Alice"), ("  alice  ", "Alice"), ("bob", None), ("", None), ("   ", None), (None, None)])
 def test_dict_key_case_insensitive(name, expected):
     assert sm.StatisticsManager._dict_key_case_insensitive({"Alice": 1, "Zed": 2}, name) == expected
@@ -628,3 +595,15 @@ def test_all_tracked_usernames_merges_memory_and_stored_rows(mgr, monkeypatch):
     assert mgr.get_all_tracked_usernames() == ["Live"]
     monkeypatch.setattr(mgr, "_stats_db_initialized", False)
     assert mgr.get_all_tracked_usernames() == ["Live"]
+
+
+def test_highlights_leave_out_services_that_are_not_connected(mgr):
+    for name, platform in (("Ann", "twitch"), ("Kim", "kick"), ("Kim", "kick")):
+        mgr.record_event("chat_message", username=name, platform=platform)
+    mgr._flush_pending_events()
+    now = time.time()
+    everything, _source = mgr.get_highlights_for_export(now - 60, now + 60)
+    assert everything["total_chat_messages"] == 3 and everything["unique_users"] == 2
+    twitch, source = mgr.get_highlights_for_export(now - 60, now + 60, without=("kick",))
+    assert source == "event_log" and twitch["total_events"] == 1 and [r["username"] for r in twitch["top_chat_messages"]] == ["Ann"]
+    assert mgr.get_highlights_for_export(0, 1, without=("twitch",)) == ({}, "empty")

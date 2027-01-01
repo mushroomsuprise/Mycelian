@@ -53,6 +53,7 @@ def build_donation(
     is_supersticker: bool = False,
     images: Optional[Dict[str, str]] = None,
     sticker_id: str = "",
+    user_id: str = "",
 ) -> Tuple[object, Dict[str, Any]]:
     """The donation alert matched in the user's currency, and the event-bus payloads for it.
 
@@ -116,7 +117,9 @@ def build_donation(
         "chatbot_events": _chatbot_payload(
             donor, match_amount, match_currency, note, phrase, source, original_amount, source_currency, now
         ),
-        "stats": [("increment_donations", {"username": donor, "alert_name": getattr(alert, "alert_name", "") or ""})],
+        "stats": [("increment_donations", {
+            "username": donor, "alert_name": getattr(alert, "alert_name", "") or "", "amount": match_amount,
+            "currency": match_currency, "platform": source, "user_id": user_id})],
     }
     connector = _connector_event(
         donor, match_amount, match_currency, note, source, original_amount, source_currency, phrase

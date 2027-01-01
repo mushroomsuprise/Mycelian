@@ -1,0 +1,211 @@
+{
+  "advanced_js": "",
+  "alert_system": "instant",
+  "design": {
+    "height": 620,
+    "width": 440
+  },
+  "duration_seconds": 5,
+  "dynamic_controls": {
+    "elements": []
+  },
+  "elements": [
+    {
+      "id": "splits1",
+      "type": "splits",
+      "category": "Splits",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 440,
+        "h": 620
+      },
+      "props": {
+        "font_size": 22,
+        "color": "#ffffff",
+        "font_family": "Arial",
+        "background_color": "rgba(15,15,25,0.86)",
+        "spl_title": "{game}",
+        "spl_sub": "{category} · Attempt {attempts}",
+        "spl_foot": "Personal best {best_time}",
+        "spl_rows": 8,
+        "spl_last": true,
+        "spl_deltas": true,
+        "spl_timer": true,
+        "spl_digits": "2",
+        "spl_hide": true,
+        "spl_ahead": "#22c55e",
+        "spl_behind": "#f87171",
+        "spl_gold": "#facc15",
+        "spl_current": "rgba(96,165,250,0.28)",
+        "spl_timer_size": 230
+      },
+      "bindings": [],
+      "source_settings_expose": {
+        "spl_title": true,
+        "spl_sub": true,
+        "spl_foot": true,
+        "spl_rows": true,
+        "spl_last": true,
+        "spl_deltas": true,
+        "spl_timer": true,
+        "spl_digits": true,
+        "spl_hide": true,
+        "spl_ahead": true,
+        "spl_behind": true,
+        "spl_gold": true,
+        "spl_current": true,
+        "spl_timer_size": true,
+        "font_size": true,
+        "color": true,
+        "font_family": true,
+        "font_weight": true,
+        "font_style": true,
+        "text_underline": true,
+        "text_strikethrough": true,
+        "letter_spacing": true,
+        "background_color": true
+      },
+      "animations": {
+        "anim_in": "none",
+        "anim_out": "none",
+        "anim_in_ms": 300,
+        "anim_out_ms": 300,
+        "anim_delay_ms": 0,
+        "anim_easing": "ease-out",
+        "anim_chain": []
+      },
+      "transforms": [],
+      "data_feed": [
+        {
+          "actions": [
+            {
+              "amount": "result",
+              "fixed": 1,
+              "options": {},
+              "target": "splits_show",
+              "unit": "",
+              "when": ""
+            }
+          ],
+          "enabled": true,
+          "filters": {
+            "alert_type": "any",
+            "alert_types": [],
+            "cooldown_ms": 0,
+            "dedupe_ms": 0,
+            "match": "all",
+            "max_per_minute": 0,
+            "rules": [],
+            "skip_first": 0,
+            "tier": "any",
+            "users_allow": "",
+            "users_block": ""
+          },
+          "id": "feed1",
+          "label": "Show the run",
+          "source": {
+            "events": [
+              "livesplit_update"
+            ],
+            "kind": "event",
+            "refresh_ms": 0,
+            "refresh_on": [],
+            "template_output": {
+              "event": "",
+              "match": {},
+              "template": ""
+            },
+            "value": {
+              "kind": "data_source",
+              "source": ""
+            }
+          },
+          "timing": {
+            "delay_ms": 0
+          },
+          "v": 2,
+          "value": {
+            "fallback": "",
+            "max": "",
+            "min": "",
+            "number": "",
+            "round": "",
+            "split_field": "",
+            "text": ""
+          }
+        }
+      ]
+    }
+  ],
+  "preview_mocks": [
+    {
+      "event": "instant_alert",
+      "label": "Random instant alert"
+    },
+    {
+      "alert_type": "follow",
+      "event": "instant_alert",
+      "label": "Follow"
+    },
+    {
+      "alert_type": "sub",
+      "event": "instant_alert",
+      "label": "Sub"
+    },
+    {
+      "alert_type": "resub",
+      "event": "instant_alert",
+      "label": "Resub"
+    },
+    {
+      "alert_type": "giftsub",
+      "event": "instant_alert",
+      "label": "Gift sub"
+    },
+    {
+      "alert_type": "bit",
+      "event": "instant_alert",
+      "label": "Bits"
+    },
+    {
+      "alert_type": "raid",
+      "event": "instant_alert",
+      "label": "Raid"
+    },
+    {
+      "alert_type": "donation",
+      "event": "instant_alert",
+      "label": "Donation"
+    },
+    {
+      "alert_type": "point",
+      "event": "instant_alert",
+      "label": "Points"
+    },
+    {
+      "alert_type": "streak",
+      "event": "instant_alert",
+      "label": "Streak"
+    },
+    {
+      "alert_type": "hype_train",
+      "event": "instant_alert",
+      "label": "Hype train"
+    },
+    {
+      "event": "livesplit_update",
+      "label": "Speedrun (LiveSplit)"
+    }
+  ],
+  "queued": false,
+  "rules_version": 2,
+  "streamdeck_options": {
+    "actions": {},
+    "description": ""
+  },
+  "template_name": "splits",
+  "canvas_transforms": []
+}

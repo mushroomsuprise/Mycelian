@@ -108,7 +108,22 @@
     "args": [],
     "call": "increment_twitch_messages",
     "kwargs": {
+     "login": "bob",
+     "user_id": "7",
      "username": "Bob"
+    }
+   },
+   {
+    "args": [
+     "Bob",
+     "hello chat"
+    ],
+    "call": "note_chat_message",
+    "kwargs": {
+     "fragments": null,
+     "login": "bob",
+     "reply_to": null,
+     "user_id": "7"
     }
    }
   ]
@@ -253,6 +268,8 @@
     "kwargs": {
      "alert_name": "Cheer",
      "bit_amount": 100,
+     "login": "cheery",
+     "user_id": "4",
      "username": "Cheery"
     }
    }
@@ -457,6 +474,8 @@
     "call": "increment_follow_alerts",
     "kwargs": {
      "alert_name": "Follow",
+     "login": "fan",
+     "user_id": "5",
      "username": "Fan"
     }
    }
@@ -680,6 +699,8 @@
     "kwargs": {
      "alert_name": "Gift",
      "gift_quantity": 5,
+     "login": "giver",
+     "user_id": "8",
      "username": "Giver"
     }
    }
@@ -1111,6 +1132,32 @@
     "username": "Pat"
    }
   ],
+  "stats": [
+   {
+    "args": [
+     "point_redeem",
+     "Pat",
+     500,
+     "Hydrate"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "login": "pat",
+     "user_id": "6"
+    }
+   },
+   {
+    "args": [
+     500,
+     "Pat"
+    ],
+    "call": "increment_channel_points_redeemed",
+    "kwargs": {
+     "login": "pat",
+     "user_id": "6"
+    }
+   }
+  ],
   "stored_alert": [
    {
     "alert_id": "<v>",
@@ -1319,6 +1366,9 @@
     "call": "increment_raids",
     "kwargs": {
      "alert_name": "Raid",
+     "login": "raider",
+     "raiders": 25,
+     "user_id": "77",
      "username": "Raider"
     }
    }

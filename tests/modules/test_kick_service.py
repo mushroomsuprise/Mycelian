@@ -143,7 +143,7 @@ def test_events_become_alerts_and_connectors(svc):
     assert triggers == ["kick_subscription", "kick_subscription", "kick_gift_subscription", "kick_host",
                         "kick_follow", "kick_kicks_gifted"]
     assert [ev.payloads["stats"][0][1] if "stats" in ev.payloads else None for ev in svc.events] == [
-        ["sub"], ["resub"], ["giftsub"], ["raid"], ["follow"], None]
+        ["sub"], ["resub"], ["giftsub"], ["raid"], ["follow"], ["kicks"]]
     svc.settings.alerts_enabled = False
     svc.handle("follow", {"username": "f2"})
     last = alerts(svc)[-1]
@@ -381,3 +381,19 @@ def test_a_stream_that_already_runs_is_found_when_connecting(svc, monkeypatch, s
     svc.settings.channel_slug = "mika"
     svc.http.routes.append(("GET", "/api/v2/channels/mika", Resp(200, {"id": 9, "chatroom": {"id": 1}, "livestream": stream})))
     assert svc.resolve_channel() and seen == expected and svc.live is bool(expected)
+
+
+def test_channel_state_reads_the_signed_in_channel_and_hides_the_stream_key(svc, caplog):
+    assert svc.channel_state() is None
+    svc.settings.access_token, svc.settings.token_expires_at = "T", time.time() + 999
+    row = {"broadcaster_user_id": 77, "slug": "mika", "active_subscribers_count": 12, "category": {"id": 15, "name": "Just Chatting", "thumbnail": ""},
+           "stream": {"is_live": True, "viewer_count": 321, "start_time": "2026-01-01T00:00:00Z", "key": "sk_secret", "url": ""}}
+    svc.http.routes = [("GET", "/public/v1/channels", Resp(200, {"data": [row]}))]
+    with caplog.at_level("DEBUG"):
+        assert svc.channel_state() == {"live": True, "viewers": 321, "category_id": "15", "category": "Just Chatting", "subs": 12}
+    assert "sk_secret" not in caplog.text
+    svc.http.routes = [("GET", "/public/v1/channels", Resp(200, {"data": [{"slug": "mika", "stream": None, "category": None}]}))]
+    assert svc.channel_state() == {"live": False, "viewers": 0, "category_id": "", "category": "", "subs": None}
+    for answer in (Resp(500), Resp(200, {"data": []})):
+        svc.http.routes = [("GET", "/public/v1/channels", answer)]
+        assert svc.channel_state() is None

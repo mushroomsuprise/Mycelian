@@ -163,7 +163,9 @@ def test_emit_supersticker_marks_instant_and_feed(rec):
 def test_emit_counts_the_donation_in_statistics(rec):
     da.emit_donation_alert(username="Ann", amount=5, currency="USD", source="streamlabs", event_id="s1")
     da.emit_donation_alert(username="Bo", amount=1, currency="USD", source="youtube", enqueue=False)
-    assert rec.stats == [{"username": "Ann", "alert_name": "tier5"}, {"username": "Bo", "alert_name": "tier1"}]
+    assert rec.stats == [
+        {"username": "Ann", "alert_name": "tier5", "amount": 5.0, "currency": "USD", "platform": "streamlabs", "user_id": ""},
+        {"username": "Bo", "alert_name": "tier1", "amount": 1.0, "currency": "USD", "platform": "youtube", "user_id": ""}]
 
 
 def test_emit_tags_every_destination_with_one_event_id(rec):

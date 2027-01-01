@@ -747,7 +747,7 @@ def test_superchat(client, collab, donations):
     assert t == EventType.YOUTUBE_SUPERCHAT and d["formatted_amount"] == "€5.00" and d["donation_message"] == "gg"
     assert donations == [{"username": "Donor", "amount": 5.0, "currency": "EUR", "message": "gg",
                           "source": "youtube", "event_id": "E1", "enqueue": True, "is_supersticker": False,
-                          "images": {}, "sticker_id": ""}]
+                          "images": {}, "sticker_id": "", "user_id": ""}]
 
 
 def test_sender_pictures_and_the_sticker_id_ride_along(client, collab, donations):
@@ -1108,3 +1108,28 @@ def test_youtube_command_replies_go_to_youtube_too(client, monkeypatch):
     client.youtube_data.chat_commands_enabled = True
     client._emit_youtube_chat_message({"id": "M10", "snippet": {"displayMessage": "!hi"}}, "V", "UCv")
     assert sent == [("Hi!", ["twitch", "youtube"])]
+
+
+def test_viewers_and_subscribers_are_sampled_for_the_statistics(client, monkeypatch):
+    from modules import channel_history, statistics_manager, stream_sessions
+
+    asked, viewers, totals = [], [], []
+    answers = {"videos": {"items": [{"id": "V1", "liveStreamingDetails": {"concurrentViewers": "42"}}]},
+               "channels": {"items": [{"statistics": {"subscriberCount": "1200", "hiddenSubscriberCount": False}}]}}
+    monkeypatch.setattr(client, "_oauth_get", lambda path, params: asked.append(path) or answers[path])
+    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: type("S", (), {"note_viewers": lambda self, *a: viewers.append(a)})())
+    monkeypatch.setattr(statistics_manager, "get_statistics_manager", lambda: "mgr")
+    monkeypatch.setattr(channel_history, "note_total", lambda *a: totals.append(a))
+    client._sample_statistics()
+    assert asked == ["channels"] and totals == [("mgr", "youtube", "followers", "1200")]
+    client._live_chat_id, client._live_video_id = "C1", "V1"
+    client._sample_statistics()
+    client._sample_statistics()  # too soon
+    assert asked == ["channels", "videos"] and viewers == [(42, "youtube")]
+    # Hidden by the channel, or no answer: nothing is noted and the chat loop isn't told of a failure.
+    for answer in ({"items": [{"liveStreamingDetails": {}}]}, None):
+        answers["videos"] = answer
+        client._viewers_read = float("-inf")
+        client._oauth_failure = "error"
+        client._sample_statistics()
+        assert len(viewers) == 1 and client._oauth_failure == ""

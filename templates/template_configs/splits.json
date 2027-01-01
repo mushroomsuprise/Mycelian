@@ -1,0 +1,256 @@
+{
+    "template_name": "splits",
+    "spore_studio": true,
+    "alert_system": "instant",
+    "elements": [
+        {
+            "type": "separator",
+            "label": "Canvas"
+        },
+        {
+            "type": "number",
+            "id": "DesignWidth",
+            "label": "Design Width",
+            "value": 440,
+            "min": 50,
+            "max": 7680,
+            "description": "Logical canvas width in pixels."
+        },
+        {
+            "type": "number",
+            "id": "DesignHeight",
+            "label": "Design Height",
+            "value": 620,
+            "min": 50,
+            "max": 4320,
+            "description": "Logical canvas height in pixels."
+        },
+        {
+            "type": "text",
+            "id": "TemplateTitle",
+            "label": "Title",
+            "value": "splits",
+            "description": "Browser title for this overlay."
+        },
+        {
+            "type": "number",
+            "id": "Duration",
+            "label": "Duration",
+            "value": 5.0,
+            "min": 0.1,
+            "max": 600,
+            "step": 0.1,
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
+        },
+        {
+            "type": "checkbox",
+            "id": "Queued",
+            "label": "Queued",
+            "value": false,
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
+        },
+        {
+            "type": "separator",
+            "label": "Splits"
+        },
+        {
+            "type": "color",
+            "id": "splits1_color",
+            "label": "splits1 color",
+            "value": "#ffffff",
+            "description": "Color for 'splits1'."
+        },
+        {
+            "type": "color",
+            "id": "splits1_background_color",
+            "label": "splits1 background color",
+            "value": "rgba(15,15,25,0.86)",
+            "description": "Background Color for 'splits1'."
+        },
+        {
+            "type": "select",
+            "id": "splits1_font_family",
+            "label": "splits1 font family",
+            "value": "Arial",
+            "description": "Font Family for 'splits1'.",
+            "options_from": "fonts",
+            "options": []
+        },
+        {
+            "type": "number",
+            "id": "splits1_font_size",
+            "label": "splits1 font size",
+            "value": 22,
+            "min": 0,
+            "max": 4096,
+            "description": "Font Size for 'splits1' (pixels)."
+        },
+        {
+            "type": "text",
+            "id": "splits1_spl_title",
+            "label": "splits1: Title",
+            "value": "{game}",
+            "description": "Title (splits1)."
+        },
+        {
+            "type": "text",
+            "id": "splits1_spl_sub",
+            "label": "splits1: Second line",
+            "value": "{category} · Attempt {attempts}",
+            "description": "Second line (splits1)."
+        },
+        {
+            "type": "text",
+            "id": "splits1_spl_foot",
+            "label": "splits1: Line under the timer",
+            "value": "Personal best {best_time}",
+            "description": "Line under the timer (splits1)."
+        },
+        {
+            "type": "number",
+            "id": "splits1_spl_rows",
+            "label": "splits1: Splits shown",
+            "value": 8.0,
+            "description": "Splits shown (splits1)."
+        },
+        {
+            "type": "checkbox",
+            "id": "splits1_spl_last",
+            "label": "splits1: Keep the last split in view",
+            "value": true,
+            "description": "Keep the last split in view (splits1)."
+        },
+        {
+            "type": "checkbox",
+            "id": "splits1_spl_deltas",
+            "label": "splits1: Show ahead and behind",
+            "value": true,
+            "description": "Show ahead and behind (splits1)."
+        },
+        {
+            "type": "checkbox",
+            "id": "splits1_spl_timer",
+            "label": "splits1: Show the timer",
+            "value": true,
+            "description": "Show the timer (splits1)."
+        },
+        {
+            "type": "select",
+            "id": "splits1_spl_digits",
+            "label": "splits1: Timer shows",
+            "value": "2",
+            "description": "Timer shows (splits1).",
+            "options": [
+                "2",
+                "1",
+                "0"
+            ]
+        },
+        {
+            "type": "checkbox",
+            "id": "splits1_spl_hide",
+            "label": "splits1: Hide without LiveSplit",
+            "value": true,
+            "description": "Hide without LiveSplit (splits1)."
+        },
+        {
+            "type": "color",
+            "id": "splits1_spl_ahead",
+            "label": "splits1: Ahead color",
+            "value": "#22c55e",
+            "description": "Ahead color (splits1)."
+        },
+        {
+            "type": "color",
+            "id": "splits1_spl_behind",
+            "label": "splits1: Behind color",
+            "value": "#f87171",
+            "description": "Behind color (splits1)."
+        },
+        {
+            "type": "color",
+            "id": "splits1_spl_gold",
+            "label": "splits1: Gold color",
+            "value": "#facc15",
+            "description": "Gold color (splits1)."
+        },
+        {
+            "type": "color",
+            "id": "splits1_spl_current",
+            "label": "splits1: Current split background",
+            "value": "rgba(96,165,250,0.28)",
+            "description": "Current split background (splits1)."
+        },
+        {
+            "type": "number",
+            "id": "splits1_spl_timer_size",
+            "label": "splits1: Timer size (%)",
+            "value": 230.0,
+            "description": "Timer size (%) (splits1)."
+        }
+    ],
+    "streamdeck_options": {
+        "description": "",
+        "actions": {}
+    },
+    "preview_mocks": [
+        {
+            "event": "instant_alert",
+            "label": "Random instant alert"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Follow",
+            "alert_type": "follow"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Sub",
+            "alert_type": "sub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Resub",
+            "alert_type": "resub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Gift sub",
+            "alert_type": "giftsub"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Bits",
+            "alert_type": "bit"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Raid",
+            "alert_type": "raid"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Donation",
+            "alert_type": "donation"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Points",
+            "alert_type": "point"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Streak",
+            "alert_type": "streak"
+        },
+        {
+            "event": "instant_alert",
+            "label": "Hype train",
+            "alert_type": "hype_train"
+        },
+        {
+            "event": "livesplit_update",
+            "label": "Speedrun (LiveSplit)"
+        }
+    ]
+}

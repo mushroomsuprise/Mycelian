@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
 import pytest  # noqa: E402
 
 import modules.statistics_insights as si  # noqa: E402
+from modules.viewer_directory import create_tables  # noqa: E402
 
 NOW = datetime(2026, 10, 22, 20, 30)
 
@@ -50,6 +51,7 @@ def db(tmp_path):
         "CREATE TABLE user_events (id INTEGER PRIMARY KEY, username TEXT, event_type TEXT, amount REAL, "
         "alert_name TEXT, timestamp REAL, created_at TIMESTAMP, username_lower TEXT)"
     )
+    create_tables(conn.cursor())
     conn.commit()
     conn.close()
     return path
@@ -78,7 +80,7 @@ def test_event_types_cover_every_recorded_event():
         "chat_message", "bit", "sub", "resub", "giftsub", "donation", "point_redeem", "follow", "raid",
         "watch_streak", "connector", "chatbot_command", "chatbot_event", "quote_redeem", "giveaway_entry",
         "giveaway_win", "giveaway_draw_complete", "poll_complete", "poll_win", "prediction_complete", "prediction_win",
-        "game_unlock", "game_completed", "game_started", "game_milestone",
+        "game_unlock", "game_completed", "game_started", "game_milestone", "kicks", "giftsub_received",
     }
     assert set(si.EVENT_TYPES) == expected
     assert all(k == v.key and v.label and v.icon for k, v in si.EVENT_TYPES.items())
@@ -208,10 +210,13 @@ def test_query_errors_are_logged_and_return_nothing(db, caplog):
 
 
 def test_user_clause():
-    assert si.Insights._user_clause(None) == ("", [])
-    assert si.Insights._user_clause("") == ("", [])
-    clause, params = si.Insights._user_clause("  MixedCase ")
-    assert "IFNULL(username_lower, lower(username)) = ?" in clause and params == ["mixedcase"]
+    ins = si.Insights(SimpleNamespace())
+    assert ins._rows(None) == ("", [])
+    assert ins._rows("") == ("", [])
+    clause, params = ins._rows("  MixedCase ")
+    assert clause.startswith(" AND ") and params == ["mixedcase"]
+    clause, params = si.Insights(SimpleNamespace(), without=["kick"])._rows("Ann")
+    assert params == ["ann", "kick"] and clause.count("?") == 2
 
 
 # --------------------------------------------------------------------------- queries

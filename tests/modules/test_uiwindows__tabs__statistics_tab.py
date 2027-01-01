@@ -1,8 +1,7 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
 """Settings → Statistics dashboard, part 1: HTML helpers, tab state and date ranges, the
-toolbar, section navigation, live updates and the Overview section (KPI tiles, trend
-chart, spotlight, event mix, weekly heatmap).
+toolbar, section navigation, live updates, viewers' pictures and the saved filters.
 
 Uses a real StatisticsManager on a temp statistics.db; the UI runs in NiceGUI's user
 simulation (tests/ui_sim.py)."""
@@ -12,10 +11,9 @@ simulation (tests/ui_sim.py)."""
 
 from __future__ import annotations
 
-import json
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -31,83 +29,19 @@ if str(TESTS) not in sys.path:
 import pytest  # noqa: E402
 from nicegui import ui  # noqa: E402
 from nicegui.testing.user_interaction import UserInteraction  # noqa: E402
-from ui_sim import until  # noqa: E402
 
 import modules.uiwindows.tabs.statistics_tab as tabmod  # noqa: E402
-from modules.statistics_insights import METRICS, METRICS_BY_KEY, DateRange, Insights, preset_range  # noqa: E402
+from modules.statistics_insights import Insights  # noqa: E402
 from _statistics_tab_env import (  # noqa: F401  (fixtures are used by name)
-    FakeTimer, add, click_text, clickable, ctx, icon_button, recent, run_tab, seed,
+    FakeTimer, add, click_text, clickable, ctx, find_class, frame, html_with, icon_button, run_tab, seed, settled,
 )
 
 
 # --------------------------------------------------------------------------- module helpers
 
 
-def test_icon_and_initial_escape_html():
-    assert tabmod._icon("chat") == '<span class="material-icons " aria-hidden="true">chat</span>'
-    assert 'class="material-icons big"' in tabmod._icon("x", "big")
-    assert "&lt;b&gt;" in tabmod._icon("<b>")
-    assert tabmod._initial("  bob") == "B"
-    assert tabmod._initial("") == "?" and tabmod._initial(None) == "?" and tabmod._initial("   ") == "?"
-    assert tabmod._initial("<x") == "&lt;"
-
-
-def test_sparkline_empty_cases():
-    for values in ([], [5], [0, 0, 0]):
-        svg = tabmod._sparkline(values)
-        assert svg == '<svg class="mst-spark" width="74" height="24"></svg>'
-
-
-def test_sparkline_draws_the_trend_and_marks_the_latest_point():
-    svg = tabmod._sparkline([0, 5, 10], width=46, height=16)
-    assert 'viewBox="0 0 46 16"' in svg
-    assert 'points="3.0,13.0 23.0,8.0 43.0,3.0"' in svg
-    assert '<circle cx="43.0" cy="3.0"' in svg
-
-
-def test_sparkline_bins_long_series_into_twelve_points():
-    svg = tabmod._sparkline([1] * 30 + [None] * 6)
-    points = svg.split('points="')[1].split('"')[0].split()
-    assert len(points) == 12
-
-
-def test_delta_html_variants():
-    assert tabmod._delta_html(5, 3, False) == ""
-    assert tabmod._delta_html(5, None, True) == ""
-    assert "is-new" in tabmod._delta_html(5, 0, True) and "New" in tabmod._delta_html(5, 0, True)
-    assert tabmod._delta_html(0, 0, True) == '<span class="mst-delta is-none">—</span>'
-    flat = tabmod._delta_html(100.2, 100, True)
-    assert "is-flat" in flat and "0%" in flat and 'title="Previous period: 100"' in flat
-    up = tabmod._delta_html(150, 100, True)
-    assert "is-up" in up and "trending_up" in up and "50%" in up
-    down = tabmod._delta_html(25, 100, True)
-    assert "is-down" in down and "trending_down" in down and "75%" in down
-    assert "999%+" in tabmod._delta_html(5000, 1, True)
-
-
-def test_time_ago():
-    now = time.time()
-    assert tabmod._time_ago(now - 10) == "just now"
-    assert tabmod._time_ago(now - 150) == "2m ago"
-    assert tabmod._time_ago(now - 2 * 3600 - 5) == "2h ago"
-    assert tabmod._time_ago(now - 3 * 86400 - 5) == "3d ago"
-    old = now - 30 * 86400
-    assert tabmod._time_ago(old) == datetime.fromtimestamp(old).strftime("%b %d, %Y")
-
-
-def test_event_sentence():
-    assert tabmod._event_sentence({"event_type": "bit", "amount": 500, "alert_name": "Cheer"}) == ("Bits · 500 bits", "Cheer")
-    assert tabmod._event_sentence({"event_type": "bit", "amount": 0}) == ("Bits", "")
-    assert tabmod._event_sentence({"event_type": "follow", "amount": 3, "alert_name": None}) == ("Follows", "")
-    assert tabmod._event_sentence({"event_type": "mystery", "amount": 9}) == ("mystery", "")
-
-
 def test_constants_are_consistent():
-    assert [s[0] for s in tabmod.SECTIONS] == ["overview", "streams", "leaders", "lifetime", "lookup", "export"]
-    from modules.statistics_insights import EVENT_TYPES
-
-    for title, icon, types, agg, unit in tabmod.LEADERBOARDS:
-        assert set(types) <= set(EVENT_TYPES) and agg in ("count", "sum", "max") and unit
+    assert [s[0] for s in tabmod.SECTIONS] == ["overview", "streams", "categories", "community", "leaders", "emotes", "clips", "lifetime", "lookup", "export"]
     assert tabmod.LIVE_INTERVAL_SEC * tabmod.LIVE_REQUERY_EVERY == 30
 
 
@@ -117,9 +51,8 @@ def test_constants_are_consistent():
 def test_new_tab_defaults(ctx):
     tab = tabmod.StatisticsTab()
     assert tab.name == "Statistics" and tab.dirty is False
-    assert (tab.section, tab.range_key, tab.metric_key, tab.heatmap_scope, tab.export_layout) == (
-        "overview", "30d", "chat", "chat", "wide")
-    assert tab.live_enabled and tab.compare_previous and not tab.chart_as_line
+    assert (tab.section, tab.range_key, tab.export_layout) == ("overview", "30d", "wide")
+    assert tab.live_enabled and tab.have is None and tab.board is None
     assert tab.save() is None and tab.discard() is None
     assert tab.mgr is ctx.mgr
     assert isinstance(tab.insights, Insights) and tab.insights.mgr is ctx.mgr
@@ -127,37 +60,30 @@ def test_new_tab_defaults(ctx):
 
 def test_colors_follow_the_theme_and_survive_errors(ctx, monkeypatch):
     tab = tabmod.StatisticsTab()
-    assert tab._colors().primary == ctx.theme.primary
+    assert tab.colors().primary == ctx.theme.primary
     import modules.theme_manager as tm
 
     monkeypatch.setattr(tm, "get_theme_manager", Mock(side_effect=RuntimeError("no themes")))
-    assert tab._colors().primary == "rgb(115,0,255)"
+    assert tab.colors().primary == "rgb(115,0,255)"
 
 
 def test_range_selection(ctx):
     tab = tabmod.StatisticsTab()
-    assert tab._range().label == "Last 30 days" and tab._comparing
+    assert tab.date_range().label == "Last 30 days" and tab.comparing
     tab.range_key = "7d"
-    assert tab._range().days == 7
+    assert tab.date_range().days == 7
     tab.range_key = "custom"
-    assert tab._range().label == "Last 30 days"  # no dates yet
+    assert tab.date_range().label == "Last 30 days"  # no dates yet
     tab.custom_start, tab.custom_end = "2026-03-10T00:00", "2026-03-01"
-    rng = tab._range()
+    rng = tab.date_range()
     assert rng.start == datetime(2026, 3, 1) and rng.days == 10
     tab.custom_start = "not a date"
-    assert tab._range().label == "Last 30 days"
+    assert tab.date_range().label == "Last 30 days"
     tab.range_key = "all"
-    assert not tab._comparing
+    assert not tab.comparing
     add(ctx.mgr, [("Old", "follow", 0, "", datetime(2025, 5, 5, 12).timestamp())])
-    rng = tab._range()
+    rng = tab.date_range()
     assert rng.label == "All time" and rng.start == datetime(2025, 5, 5)
-
-
-def test_range_includes_now(ctx):
-    tab = tabmod.StatisticsTab()
-    assert tab._range_includes_now(preset_range("today"))
-    past = DateRange(datetime(2020, 1, 1), datetime(2020, 1, 2), "past")
-    assert not tab._range_includes_now(past)
 
 
 def test_session_and_save_text(ctx, monkeypatch):
@@ -176,11 +102,12 @@ def test_session_and_save_text(ctx, monkeypatch):
 # --------------------------------------------------------------------------- live updates
 
 
-def test_live_timer_lifecycle(ctx):
+def test_live_timer_lifecycle(ctx, monkeypatch):
     tab = tabmod.StatisticsTab()
     tab._start_live()
     assert ctx.timers == []  # not built yet
-    tab.root = object()
+    tab.root = SimpleNamespace(is_deleted=False)
+    monkeypatch.setattr(tabmod.background_tasks, "create", lambda coro, name=None: coro.close())
     tab.on_enter()
     assert len(ctx.timers) == 1 and ctx.timers[0].interval == tabmod.LIVE_INTERVAL_SEC
     assert ctx.timers[0].callback == tab._live_tick
@@ -222,41 +149,6 @@ def test_live_tick_stops_when_the_page_is_gone(ctx):
     assert timer.active is False and tab._tick == 0
 
 
-def test_live_tick_refreshes_labels_and_sections(ctx, monkeypatch):
-    tab = tabmod.StatisticsTab()
-    tab.root = SimpleNamespace(is_deleted=False)
-    tab._session_label = Mock()
-    tab._save_label = Mock()
-    life = Mock()
-    over = Mock()
-    monkeypatch.setattr(tab, "_update_lifetime_labels", life)
-    monkeypatch.setattr(tab, "_update_overview", over)
-    # The live refresh queries on a worker thread; run it inline here.
-    monkeypatch.setattr(tab, "_schedule_overview_refresh", lambda: (lambda r: r and over(*r))(tab._live_overview_bundle()))
-    monkeypatch.setattr(tab, "_overview_data", lambda rng: {})
-    monkeypatch.setattr(tab, "_spotlight_picks", lambda rng: ())
-    monkeypatch.setattr(tab, "_heatmap_grid", lambda rng: [])
-    tab.section = "lifetime"
-    tab._live_tick()
-    life.assert_called_once()
-    tab._session_label.set_text.assert_called_once()
-    tab._save_label.set_text.assert_called_once()
-    tab.section = "overview"
-    for _ in range(tabmod.LIVE_REQUERY_EVERY - 1):
-        tab._live_tick()
-    assert over.call_count == 1 and tab._tick == tabmod.LIVE_REQUERY_EVERY
-    tab.range_key = "custom"
-    tab.custom_start, tab.custom_end = "2020-01-01", "2020-01-02"
-    for _ in range(tabmod.LIVE_REQUERY_EVERY):
-        tab._live_tick()
-    assert over.call_count == 1  # a past range is not re-queried
-    tab.section = "leaders"
-    tab._live_tick()
-    tab.section = "lifetime"
-    life.side_effect = RuntimeError("boom")
-    tab._live_tick()  # swallowed
-
-
 # --------------------------------------------------------------------------- building and the toolbar
 
 
@@ -278,11 +170,6 @@ def test_build_shows_toolbar_nav_and_overview(ctx, monkeypatch):
     ensure.assert_called_once()
     assert ctx.sheets and ctx.sheets[0][0] == "mycelian-statistics" and ".mst" in ctx.sheets[0][1]
     assert len(ctx.timers) == 1 and ctx.timers[0].active
-    tiles = tab._overview_refs["tiles"]
-    assert set(tiles) == {m.key for m in METRICS}
-    assert tiles["chat"]["value"].text == "4" and tiles["bits"]["value"].text == "500"
-    assert "is-active" in tiles["chat"]["el"].classes
-    assert tab._overview_refs["series_bucket"] == "day"
     assert tab._session_label is not None and tab._save_label is not None
 
 
@@ -292,37 +179,6 @@ def test_build_survives_periodic_saving_errors(ctx, monkeypatch):
 
     async def check(user):
         await user.should_see("Spotlight")
-
-    run_tab(tab, check)
-
-
-def test_empty_statistics_show_helpful_notices(ctx):
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("No activity recorded in this range")
-        await user.should_see("Mycelian records events while it runs")
-        await user.should_see("No viewer activity in this range yet.")
-        await user.should_see("Nothing recorded in this range.")
-        await user.should_see("No messages in this range.")
-        await user.should_not_see("Show all time")
-
-    run_tab(tab, check)
-    assert tab._overview_refs["trend_sub"].text == "per day · total 0"
-
-
-def test_old_events_offer_the_all_time_range(ctx):
-    add(ctx.mgr, [("Old", "follow", 0, "", datetime(2024, 2, 3, 12).timestamp()),
-                  ("Old", "follow", 0, "", datetime(2024, 2, 5, 12).timestamp())])
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("The event log covers Feb 03, 2024 to Feb 05, 2024 (2 events). Try All time.")
-        user.find("Show all time").click()
-        assert tab.range_key == "all"
-        await user.should_see("Spotlight")
-        await user.should_not_see("No activity recorded in this range")
-        await user.should_not_see("compared with the previous")
 
     run_tab(tab, check)
 
@@ -338,9 +194,8 @@ def test_range_buttons_switch_presets(ctx):
         click_text(user, "Today")
         assert tab.range_key == "today"
         await user.should_see("Today · compared with the previous 1 day")
-        # The overview queries run on a worker thread before the cards are built.
-        assert await until(lambda: "series_bucket" in tab._overview_refs)
-        assert tab._overview_refs["series_bucket"] == "hour"
+        await settled(tab)
+        assert frame(tab, "trend").data.special["series"]["bucket"] == "hour"
 
     run_tab(tab, check)
 
@@ -407,19 +262,8 @@ def test_nav_buttons_switch_sections(ctx):
         await user.should_see("Share your stream highlights")
         click_text(user, "Overview")
         await user.should_see("Spotlight")
-        nav = [c for c in tab.nav.default_slot.children]
-        assert ["is-active" in c.classes for c in nav] == [True, False, False, False, False, False]
-
-    run_tab(tab, check)
-
-
-def test_section_errors_show_a_notice(ctx, monkeypatch):
-    tab = tabmod.StatisticsTab()
-    monkeypatch.setattr(tab, "_build_leaders", Mock(side_effect=RuntimeError("bad query")))
-
-    async def check(user):
-        tab._set_section("leaders")
-        await user.should_see("Statistics could not be loaded. Check the log for details.")
+        nav = find_class(user, "mst-nav-btn")
+        assert ["is-active" in c.classes for c in nav] == [True] + [False] * 9
 
     run_tab(tab, check)
 
@@ -427,214 +271,16 @@ def test_section_errors_show_a_notice(ctx, monkeypatch):
 # --------------------------------------------------------------------------- overview interactions
 
 
-def test_tiles_switch_the_charted_metric(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        click_text(user, "Bits cheered")
-        assert tab.metric_key == "bits"
-        tiles = tab._overview_refs["tiles"]
-        assert "is-active" in tiles["bits"]["el"].classes and "is-active" not in tiles["chat"]["el"].classes
-        assert tab._overview_refs["trend_title"].text == "Bits cheered over time"
-        assert "total 500 · peak 500 on" in tab._overview_refs["trend_sub"].text
-        tab._select_metric("bits")  # same metric: nothing to do
-        tab._select_metric("viewers")
-        assert tab._overview_refs["trend_sub"].text == "per day · distinct viewers in each day"
-        chart = tab._overview_refs["trend_chart"]
-        assert chart.options["series"][0]["name"] == "Active viewers"
-
-    run_tab(tab, check)
-
-
-def test_trend_chart_line_mode_and_previous_period(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        chart = tab._overview_refs["trend_chart"]
-        assert chart.options["series"][0]["type"] == "bar"
-        assert "markLine" in chart.options["series"][0]
-        user.find("Previous period average").click()
-        assert tab.compare_previous is False
-        assert "markLine" not in tab._overview_refs["trend_chart"].options["series"][0]
-        user.find("Previous period average").click()
-        assert tab.compare_previous is True
-        assert "markLine" in tab._overview_refs["trend_chart"].options["series"][0]
-        click_text(user, "show_chart")
-        assert tab.chart_as_line is True
-        assert tab._overview_refs["trend_chart"].options["series"][0]["type"] == "line"
-        tab._toggle_line(True)  # no change, no rebuild
-        body_first = list(tab.body.default_slot.children)
-        chart = tab._overview_refs["trend_chart"]
-        click_text(user, "bar_chart")
-        assert tab.chart_as_line is False
-        # Redrawn in place (a rebuilt page lost the scroll position on Windows).
-        assert list(tab.body.default_slot.children) == body_first and tab._overview_refs["trend_chart"] is chart
-        assert chart.options["series"][0]["type"] == "bar"
-        assert "is-active" in tab._overview_refs["line_buttons"][False].classes
-        assert "is-active" not in tab._overview_refs["line_buttons"][True].classes
-
-    run_tab(tab, check)
-
-
-def test_today_range_peaks_are_reported_by_hour(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-    tab.range_key = "today"
-
-    async def check(user):
-        assert " at " in tab._overview_refs["trend_sub"].text
-        assert tab._overview_refs["trend_sub"].text.startswith("per hour · total 4")
-
-    run_tab(tab, check)
-
-
-def test_all_time_has_no_comparison(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-    tab.range_key = "all"
-
-    async def check(user):
-        await user.should_not_see("Previous period average")
-        await user.should_see("in range")
-        data = tab._overview_refs["data"]
-        assert data["prev"] is None and data["prev_series"] is None
-
-    run_tab(tab, check)
-
-
-def test_redraw_trend_without_a_chart_is_a_no_op(ctx):
-    tab = tabmod.StatisticsTab()
-    tab._redraw_trend()
-    tab._overview_refs = {"data": {"series": {}}}
-    tab._redraw_trend()
-
-
-def test_weekly_trend_labels(ctx):
-    add(ctx.mgr, [("Alice", "chat_message", 1, "", recent())])
-    tab = tabmod.StatisticsTab()
-    tab.range_key = "custom"
-    today = datetime.now()
-    tab.custom_start = (today - timedelta(days=300)).strftime("%Y-%m-%d")
-    tab.custom_end = today.strftime("%Y-%m-%d")
-
-    async def check(user):
-        assert tab._overview_refs["series_bucket"] == "week"
-        assert "per week · total 1 · peak 1, week of" in tab._overview_refs["trend_sub"].text
-
-    run_tab(tab, check)
-
-
-def test_update_overview_refreshes_tiles_and_chart(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        add(ctx.mgr, [("Zed", "bit", 1000, "", recent())])
-        tab._overview_refs["tiles"].pop("raids")  # a tile that is gone is skipped
-        tab._update_overview(tab._range())
-        assert tab._overview_refs["tiles"]["bits"]["value"].text == "1,500"
-        tab._select_metric("bits")
-        assert "total 1,500" in tab._overview_refs["trend_sub"].text
-
-    run_tab(tab, check)
-
-
-def test_spotlight_names_open_the_viewer(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("Top gifter")
-        await user.should_see("Longest watch streak")
-        await user.should_see("500 bits")
-        click_text(user, "Cara")
-        assert tab.section == "lookup" and tab.lookup_username == "Cara" and tab.lookup_types == set()
-        await user.should_see("Recent activity")
-
-    run_tab(tab, check)
-
-
 def test_open_viewer_ignores_blank_and_unknown_names(ctx):
     tab = tabmod.StatisticsTab()
-    tab._open_viewer("")
-    tab._open_viewer("?")
+    tab.open_viewer("")
+    tab.open_viewer("?")
     assert tab.section == "overview" and tab.lookup_username == ""
-
-
-def test_event_mix_rows_chart_their_metric(ctx):
-    seed(ctx.mgr)
-    add(ctx.mgr, [("Kim", "connector", 1, "", recent())])
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("11 events from 6 viewers")
-        click_text(user, "Gift subs")
-        assert tab.metric_key == "gifts"
-        rows = [e for e in user.find(kind=ui.element).elements if "mst-bar-row" in e.classes]
-        linked = {"is-link" in r.classes for r in rows}
-        assert linked == {True, False}  # connector runs have no metric to chart
-        assert all("giveaway_draw_complete" not in str(r.props) for r in rows)
-
-    run_tab(tab, check)
-
-
-def test_heatmap_scopes(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("busiest")
-        charts = [e for e in user.find(kind=ui.echart).elements if e.options.get("series", [{}])[0].get("type") == "heatmap"]
-        assert sum(v[2] for v in charts[0].options["series"][0]["data"]) == 4  # chat only
-        click_text(user, "All events")
-        assert tab.heatmap_scope == "all"
-        charts = [e for e in user.find(kind=ui.echart).elements if e.options.get("series", [{}])[0].get("type") == "heatmap"]
-        assert sum(v[2] for v in charts[0].options["series"][0]["data"]) == 10
-        tab.heatmap_scope = "bogus"
-        tab._render_section()
-        await user.should_see("Chat messages")
-
-    run_tab(tab, check)
-
-
-def test_heatmap_empty_for_all_events(ctx):
-    tab = tabmod.StatisticsTab()
-    tab.heatmap_scope = "all"
-
-    async def check(user):
-        await user.should_see("No events in this range.")
-
-    run_tab(tab, check)
-
-
-def test_metric_tile_without_previous_period(ctx):
-    tab = tabmod.StatisticsTab()
-    tab.range_key = "all"
-    assert '<span class="mst-tile-note">in range</span>' in tab._tile_foot(5, None, [1, 2])
-    tab.range_key = "30d"
-    assert "is-up" in tab._tile_foot(5, 2, [1, 2])
-    assert METRICS_BY_KEY["chat"].label == "Chat messages"
 
 
 # --------------------------------------------------------------------------- Twitch profile pictures
 
 PIC = "https://static-cdn.jtvnw.net/jtv_user_pictures/x-profile_image-300x300.png"
-
-
-def test_avatar_html_variants():
-    assert tabmod._avatar_html("bob") == '<div class="mst-avatar">B</div>'
-    with_pic = tabmod._avatar_html("bob", PIC, "is-lg")
-    assert with_pic.startswith('<div class="mst-avatar is-lg has-photo">B<img src="https://static-cdn')
-    assert 'onerror="this.remove()"' in with_pic and 'referrerpolicy="no-referrer"' in with_pic
-    assert "loading=" not in with_pic  # lazy images may never load once the page is open
-    assert "<img" not in tabmod._avatar_html("bob", "http://plain/x.png")
-    assert "&lt;" in tabmod._avatar_html("<x>")
-
-
-def _avatar_htmls(user):
-    return [e.content for e in user.find(kind=ui.html).elements if "mst-avatar" in str(e.content)]
 
 
 def test_spotlight_shows_twitch_pictures_and_fills_late_ones(ctx, monkeypatch):
@@ -651,7 +297,7 @@ def test_spotlight_shows_twitch_pictures_and_fills_late_ones(ctx, monkeypatch):
 
     async def check(user):
         await user.should_see("Spotlight")
-        avatars = _avatar_htmls(user)
+        avatars = html_with(user, "mst-avatar")
         # Bob (bits) has a picture; Dan (watch streak) is a Twitch viewer still being fetched;
         # Alice (chat only, no Twitch counter) and Cara (gift subs) keep their initials.
         assert sum("<img" in a for a in avatars) == 1 and any(PIC in a and ">B<" in a for a in avatars)
@@ -659,26 +305,9 @@ def test_spotlight_shows_twitch_pictures_and_fills_late_ones(ctx, monkeypatch):
         known["Dan"] = PIC
         asked[0][1]()  # the lookup thread reports back
         hops[0]()  # runs on the UI loop with no client context, as in the app
-        assert sum("<img" in a for a in _avatar_htmls(user)) == 2
+        assert sum("<img" in a for a in html_with(user, "mst-avatar")) == 2
         # Alice is both most active and top chatter.
-        assert [name for name, _x, _el in tab._pending_avatars] == ["Alice", "Alice", "Cara"]
-
-    run_tab(tab, check)
-
-
-def test_viewer_profile_shows_the_picture(ctx, monkeypatch):
-    from modules import twitch_avatars
-
-    seed(ctx.mgr)
-    monkeypatch.setattr(twitch_avatars, "cached_avatars", lambda names: {n: PIC for n in names})
-    monkeypatch.setattr(twitch_avatars, "request_avatars", lambda *a, **k: pytest.fail("all known"))
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("Spotlight")
-        click_text(user, "Dan")
-        await user.should_see("Recent activity")
-        assert any("is-lg has-photo" in a for a in _avatar_htmls(user))
+        assert [name for name, _login, _x, _el in tab._pending_avatars] == ["Alice", "Alice", "Cara"]
 
     run_tab(tab, check)
 
@@ -690,95 +319,32 @@ def test_fill_pending_avatars_drops_deleted_elements(ctx, monkeypatch):
     tab = tabmod.StatisticsTab()
     gone = SimpleNamespace(is_deleted=True)
     waiting = SimpleNamespace(is_deleted=False, set_content=lambda c: pytest.fail("no picture yet"))
-    tab._pending_avatars = [("a", "", gone), ("b", "", waiting)]
+    tab._pending_avatars = [("a", "a", "", gone), ("b", "b", "", waiting)]
     tab._fill_pending_avatars()
-    assert tab._pending_avatars == [("b", "", waiting)]
+    assert tab._pending_avatars == [("b", "b", "", waiting)]
 
 
-def test_spotlight_updates_with_the_live_tick(ctx):
-    seed(ctx.mgr)
+def test_pictures_go_by_login_when_the_name_differs(ctx, monkeypatch):
+    from modules import twitch_avatars
+
+    ctx.mgr.increment_twitch_messages("アン", user_id="5", login="ann_jp", platform="twitch")
+    asked = []
+    monkeypatch.setattr(twitch_avatars, "cached_avatars", lambda names: {n: PIC for n in names if n == "ann_jp" and asked})
+    monkeypatch.setattr(twitch_avatars, "request_avatars", lambda names, on_update=None: asked.extend(names))
     tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("500 bits")
-        box = tab._overview_refs["spotlight"]
-        first = list(box.default_slot.children)
-        # Nothing changed: the Spotlight is left as it is (no flicker, no new lookups).
-        with user.client:
-            tab._update_overview(tab._range())
-        assert list(box.default_slot.children) == first
-        # A new biggest supporter shows up on the next live update.
-        add(ctx.mgr, [("Zed", "bit", 2000, "Cheer", recent())])
-        with user.client:
-            tab._update_overview(tab._range())
-        await user.should_see("Zed")
-        await user.should_see("2,000 bits")
-        assert list(box.default_slot.children) != first
-        # The page was rebuilt meanwhile: a stale Spotlight is skipped.
-        box.delete()
-        tab._update_spotlight(tab._range())
-
-    run_tab(tab, check)
-
-
-def test_event_mix_and_heatmap_update_with_the_live_tick(ctx):
-    seed(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        await user.should_see("10 events from 5 viewers")
-        mix, heat = tab._overview_refs["mix"], tab._overview_refs["heatmap_chart"]
-        mix_first, heat_first = list(mix.default_slot.children), json.dumps(heat.options)
-        with user.client:
-            tab._update_overview(tab._range())
-        assert list(mix.default_slot.children) == mix_first and json.dumps(heat.options) == heat_first
-        add(ctx.mgr, [("Kim", "chat_message", 1, "", recent()), ("Kim", "raid", 12, "", recent())])
-        with user.client:
-            tab._update_overview(tab._range())
-        await user.should_see("12 events from 6 viewers")
-        await user.should_see("Raids")
-        assert list(mix.default_slot.children) != mix_first
-        assert json.dumps(heat.options) != heat_first  # a new chat message moves the heatmap
-        # Switching the heatmap scope updates the same card: nothing on the page is rebuilt.
-        body_first = list(tab.body.default_slot.children)
-        tab._set_heatmap("all")
-        assert tab._overview_refs["heatmap_key"][0] == "all"
-        assert tab._overview_refs["heatmap_chart"] is heat and not mix.is_deleted
-        assert list(tab.body.default_slot.children) == body_first
-        assert "is-active" in tab._overview_refs["heatmap_buttons"]["all"].classes
-        assert "is-active" not in tab._overview_refs["heatmap_buttons"]["chat"].classes
-        mix.delete()
-        tab._redraw_card("mix", None, lambda: pytest.fail("deleted holders are skipped"))
-        heat.delete()
-        tab._update_heatmap([[0] * 24 for _ in range(7)])  # stale chart: skipped
-
-    run_tab(tab, check)
+    assert tab.profile_pictures(["アン"]) == {} and asked == ["ann_jp"]
+    assert tab.profile_pictures(["アン"]) == {"アン": PIC}
 
 
 # --------------------------------------------------------------------------- filters
 
 
-def saving_settings(ctx, monkeypatch, filters=None):
-    """State manager that remembers statistics_filters writes."""
-    ctx.settings.statistics_filters = dict(filters or {})
-    saved = []
-
-    def set_app_settings(values):
-        saved.append(values)
-        ctx.settings.statistics_filters = values["statistics_filters"]
-        return True
-
-    monkeypatch.setattr(tabmod.dataobjects, "state_manager",
-                        SimpleNamespace(get_app_settings=lambda: ctx.settings, set_app_settings=set_app_settings))
-    return saved
-
-
-def spot_kickers(tab):
-    return [kicker for kicker, _i, _rows, _u in tab._spotlight_picks(tab._range())]
+def set_filters(ctx, filters):
+    ctx.settings.statistics_filters = filters
 
 
 def test_filters_load_from_app_settings_and_ignore_junk(ctx, monkeypatch):
-    saving_settings(ctx, monkeypatch, {"hidden_viewers": ["Bob", ""], "spotlight_hidden": "chat", "bogus": [1]})
+    set_filters(ctx, {"hidden_viewers": ["Bob", ""], "spotlight_hidden": "chat", "bogus": [1]})
     tab = tabmod.StatisticsTab()
     assert tab.hidden_viewers == ["Bob"] and tab.filters["spotlight_hidden"] == []
     assert set(tab.filters) == set(tabmod.StatisticsTab.FILTER_KEYS)
@@ -786,70 +352,12 @@ def test_filters_load_from_app_settings_and_ignore_junk(ctx, monkeypatch):
     assert tabmod.StatisticsTab().filters["hidden_viewers"] == []
     monkeypatch.setattr(tabmod.dataobjects, "state_manager", None)
     tab = tabmod.StatisticsTab()  # no settings at all: defaults, and saving is a no-op
-    tab._set_filter("hidden_viewers", ["x"])
+    tab.set_filter("hidden_viewers", ["x"])
     assert tab.hidden_viewers == ["x"]
-
-
-def test_spotlight_filters_hide_picks_narrow_most_active_and_skip_hidden_viewers(ctx, monkeypatch):
-    seed(ctx.mgr)
-    saved = saving_settings(ctx, monkeypatch)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        assert len(spot_kickers(tab)) == 5
-        assert tab._overview_refs["spotlight_filter"].props.get("color") is None
-        with user.client:
-            assert tab._toggle_filter("spotlight_hidden", "streak") is False
-            tab._refresh_spotlight()
-        assert "Longest watch streak" not in spot_kickers(tab)
-        assert saved[-1]["statistics_filters"]["spotlight_hidden"] == ["streak"]
-        assert tab._overview_refs["spotlight_filter"].props.get("color") == "primary"
-        # Most active counting only bits: Bob.
-        tab._set_filter("spotlight_active_types", ["bit"])
-        picks = dict((k, rows) for k, _i, rows, _u in tab._spotlight_picks(tab._range()))
-        assert picks["Most active viewer"][0]["username"] == "Bob"
-        # Hidden viewers drop out of every pick.
-        tab._set_filter("hidden_viewers", ["BOB"])
-        picks = dict((k, rows) for k, _i, rows, _u in tab._spotlight_picks(tab._range()))
-        assert picks["Most active viewer"] == [] and picks["Top chatter"][0]["username"] == "Alice"
-        assert picks["Biggest supporter (bits)"] == []
-        with user.client:
-            tab._set_filter("spotlight_hidden", [k for k, *_r in tabmod.SPOTLIGHT_PICKS])
-            tab._refresh_spotlight()
-        await user.should_see("All Spotlight picks are hidden")
-        assert tab._overview_refs["spotlight_hidden_btn"].text == "Hidden viewers (1)"
-
-    run_tab(tab, check)
-
-
-def test_spotlight_menu_checkboxes(ctx, monkeypatch):
-    seed(ctx.mgr)
-    saving_settings(ctx, monkeypatch)
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        boxes = {b.text: b for b in user.find(kind=ui.checkbox).elements if b.text != "Previous period average"}
-        boxes["Top chatter"].value = False
-        assert tab.filters["spotlight_hidden"] == ["chat"] and "Top chatter" not in spot_kickers(tab)
-        boxes["Top chatter"].value = True
-        assert tab.filters["spotlight_hidden"] == []
-        boxes["Chat messages"].value = False
-        assert "chat_message" not in tab._active_types() and len(tab.filters["spotlight_active_types"]) == len(tabmod.MOST_ACTIVE_TYPES) - 1
-        for label in [tabmod.EVENT_TYPES[t].label for t in tabmod.MOST_ACTIVE_TYPES]:
-            boxes[label].value = False
-        last = tabmod.MOST_ACTIVE_TYPES[-1]
-        assert boxes[tabmod.EVENT_TYPES[last].label].value is True  # the last type can't be unticked
-        assert tab._active_types() == (last,)
-        (all_button,) = [b for b in user.find(kind=ui.button).elements if b.text == "All"]
-        UserInteraction(user, {all_button}, None).click()
-        assert tab.filters["spotlight_active_types"] == [] and boxes["Chat messages"].value is True
-
-    run_tab(tab, check)
 
 
 def test_hidden_viewers_dialog_saves_and_applies_to_leaderboards(ctx, monkeypatch):
     seed(ctx.mgr)
-    saved = saving_settings(ctx, monkeypatch)
     tab = tabmod.StatisticsTab()
     tab.section = "leaders"
 
@@ -862,17 +370,17 @@ def test_hidden_viewers_dialog_saves_and_applies_to_leaderboards(ctx, monkeypatc
         (save,) = [b for b in user.find(kind=ui.button).elements if b.text == "Save"]
         UserInteraction(user, {save}, None).click()
         assert tab.hidden_viewers == ["Alice", "NightBot"]
-        assert saved[-1]["statistics_filters"]["hidden_viewers"] == ["Alice", "NightBot"]
+        assert ctx.saved[-1]["statistics_filters"]["hidden_viewers"] == ["Alice", "NightBot"]
         await user.should_see("Hidden viewers (2)")
-        chatters = tab.insights.leaders(tab._range(), ("chat_message",), "count", 10, exclude=tab.hidden_viewers)
-        assert [r["username"] for r in chatters] == ["Bob"]
+        await settled(tab)
+        assert [r["username"] for r in frame(tab, "top_chatters").data.rows] == ["Bob"]
 
     run_tab(tab, check)
 
 
 def test_export_filter_chips_and_layout_update_in_place(ctx, monkeypatch):
     seed(ctx.mgr)
-    saved = saving_settings(ctx, monkeypatch, {"export_hidden_sections": ["boards"], "hidden_viewers": ["Bob"]})
+    set_filters(ctx, {"export_hidden_sections": ["boards"], "hidden_viewers": ["Bob"]})
     tab = tabmod.StatisticsTab()
     tab.section = "export"
 
@@ -882,23 +390,28 @@ def test_export_filter_chips_and_layout_update_in_place(ctx, monkeypatch):
         assert ctx.renders[-1]["extra"]["hidden_sections"] == ["boards"]
         body_first = list(tab.body.default_slot.children)
         click_text(user, "Footer totals")
+        await settled(tab)
         assert tab.filters["export_hidden_sections"] == ["boards", "footer"]
         assert ctx.renders[-1]["extra"]["hidden_sections"] == ["boards", "footer"]
         click_text(user, "Bits cheered")
+        await settled(tab)
         assert ctx.renders[-1]["extra"]["hidden_kpis"] == ["bits"]
-        (chip,) = {clickable(e) for e in user.find("Leaderboards").elements} & {
+        (chip,) = {clickable(e) for e in user.find("Lists").elements} & {
             c for c in user.find(kind=ui.element).elements if "mst-chip" in c.classes
         }
         UserInteraction(user, {chip}, None).click()
+        await settled(tab)
         assert tab.filters["export_hidden_sections"] == ["footer"]
-        assert saved[-1]["statistics_filters"]["export_hidden_sections"] == ["footer"]
+        assert ctx.saved[-1]["statistics_filters"]["export_hidden_sections"] == ["footer"]
         n = len(ctx.renders)
         click_text(user, "Portrait 4:5")
+        await settled(tab)
         assert tab.export_layout == "portrait" and len(ctx.renders) == n + 1
         assert ctx.renders[-1]["layout"] == "portrait" and "is-portrait" in tab._export_preview.classes
         tab._set_export_layout("portrait")  # no change
         assert len(ctx.renders) == n + 1
         click_text(user, "Wide 16:9")
+        await settled(tab)
         assert "is-portrait" not in tab._export_preview.classes
         assert list(tab.body.default_slot.children) == body_first  # nothing rebuilt
         highlights = ctx.renders[-1]["highlights"]
@@ -907,35 +420,105 @@ def test_export_filter_chips_and_layout_update_in_place(ctx, monkeypatch):
     run_tab(tab, check)
 
 
-def test_live_overview_refresh_queries_off_the_ui_loop(ctx, monkeypatch):
-    import asyncio
-    import threading
+# --------------------------------------------------------------------------- services and live updates
 
+
+def test_the_live_tick_refreshes_cards_every_30_seconds_and_lifetime_every_time(ctx, monkeypatch):
     tab = tabmod.StatisticsTab()
     tab.root = SimpleNamespace(is_deleted=False)
-    tab.section = "overview"
-    loop_thread = threading.get_ident()
-    seen = {}
+    tab._session_label, tab._save_label, tab.board = Mock(), Mock(), Mock()
+    refreshed = []
+    tab.board.refresh = lambda: refreshed.append(tab._tick)
+    monkeypatch.setattr(tabmod.background_tasks, "create", lambda coro, name=None: None)
+    for _ in range(tabmod.LIVE_REQUERY_EVERY):
+        tab._live_tick()
+    assert refreshed == [tabmod.LIVE_REQUERY_EVERY]
+    tab._session_label.set_text.assert_called()
+    tab.section = "lifetime"
+    tab._live_tick()
+    assert len(refreshed) == 2
+    tab.board = None  # viewer lookup and export have no board
+    tab._live_tick()
 
-    def bundle():
-        seen["thread"] = threading.get_ident()
-        return "rng", ("data", "picks", "grid")
 
-    async def io_bound(fn):
-        return await asyncio.to_thread(fn)
+def test_a_past_range_shows_nothing_new(ctx):
+    tab = tabmod.StatisticsTab()
+    assert tab.shows_now()
+    tab.range_key, tab.custom_start, tab.custom_end = "custom", "2020-01-01", "2020-01-02"
+    assert not tab.shows_now()
+    tab.custom_end = datetime.now().strftime("%Y-%m-%d")
+    assert tab.shows_now()
 
-    applied = []
-    monkeypatch.setattr(tab, "_live_overview_bundle", bundle)
-    monkeypatch.setattr(tabmod.run, "io_bound", io_bound)
-    monkeypatch.setattr(tab, "_update_overview", lambda rng, b: applied.append((rng, b)))
-    asyncio.run(tab._refresh_overview_async())
-    assert seen["thread"] != loop_thread and applied == [("rng", ("data", "picks", "grid"))]
-    assert tab._overview_inflight is False
-    tab.section = "leaders"  # left the overview while querying: nothing patched
-    asyncio.run(tab._refresh_overview_async())
-    assert len(applied) == 1
-    created = []
-    monkeypatch.setattr(tabmod.background_tasks, "create", lambda coro, name=None: created.append(name) or coro.close())
-    tab._schedule_overview_refresh()
-    tab._schedule_overview_refresh()  # one refresh at a time
-    assert created == ["statistics_overview_refresh"]
+
+def test_sections_and_cards_of_services_that_are_not_connected_are_gone(ctx):
+    seed(ctx.mgr)
+    ctx.have = frozenset({"kick"})
+    tab = tabmod.StatisticsTab()
+
+    async def check(user):
+        await user.should_not_see("Bits cheered")
+        assert frame(tab, "trend").data.special["series"]["types"].get("bit") is not None  # events from before services were kept stay
+        tab._set_section("leaders")
+        await settled(tab)
+        assert "top_cheerers" not in tab.board.frames and "top_chatters" in tab.board.frames
+        ctx.have = frozenset({"kick", "twitch"})
+        await tab._check_services()
+        await settled(tab)
+        assert "top_cheerers" in tab.board.frames
+
+    run_tab(tab, check)
+
+
+def test_without_any_service_the_page_links_to_the_settings(ctx, monkeypatch):
+    import modules.help_system.contextual_help as contextual
+
+    went = []
+    monkeypatch.setattr(contextual, "navigate_to_settings_subtab", went.append)
+    ctx.have = frozenset()
+    tab = tabmod.StatisticsTab()
+
+    async def check(user):
+        await user.should_see("No service is connected")
+        user.find("Set up Kick").click()
+        assert went == ["Kick"]
+
+    run_tab(tab, check)
+
+
+def test_a_section_that_cannot_be_built_shows_a_notice(ctx, monkeypatch):
+    monkeypatch.setattr(tabmod, "CardBoard", Mock(side_effect=RuntimeError("bad card")))
+
+    async def check(user):
+        await user.should_see("Statistics could not be loaded. Check the log for details.")
+
+    run_tab(tabmod.StatisticsTab(), check)
+
+
+def test_counting_words_can_be_switched_off(ctx, monkeypatch):
+    from modules import chat_words
+
+    monkeypatch.setattr(chat_words, "counting_words", lambda: getattr(ctx.settings, "statistics_chat_words", True))
+    asked, forgotten = [], []
+    monkeypatch.setattr(tabmod, "confirm_dialog", lambda *a, **k: asked.append(k["on_confirm"]))
+    monkeypatch.setattr(chat_words, "forget", forgotten.append)
+    tab = tabmod.StatisticsTab()
+    tab.section = "community"
+
+    async def check(user):
+        await user.should_see("Top words")
+        switch = next(s for s in user.find(kind=ui.switch).elements if s.text == "Count words")
+        switch.set_value(False)
+        assert ctx.saved[-1] == {"statistics_chat_words": False} and len(asked) == 1 and forgotten == []
+        await asked[0]()
+        assert forgotten == [ctx.mgr]
+        await user.should_see("Counting words is switched off.")
+
+    run_tab(tab, check)
+
+
+def test_the_image_leaves_out_what_is_not_connected(ctx):
+    ctx.have = frozenset({"kick"})
+    tab = tabmod.StatisticsTab()
+    tab.have = ctx.have
+    _highlights, _source, extra = tab._export_inputs(tab.date_range())
+    assert {"bits"} <= set(extra["hidden_kpis"]) and {"cheerers", "points"} <= set(extra["hidden_boards"]) and "clips" in extra["hidden_sections"]

@@ -153,7 +153,7 @@
 }
 #ss-canvas-match-root-wrap { display: inline-flex; }
 #ss-canvas-match-root-wrap[hidden] { display: none; }
-#ss-canvas-match-root { min-height: 36px; }
+#ss-canvas-match-root, #ss-canvas-scale { min-height: 36px; }
 
 /* Duration slider + number + reset */
 .ss-gen-dur { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }

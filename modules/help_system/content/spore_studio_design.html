@@ -96,6 +96,7 @@
     <tr><td>Drag a block</td><td>Moves it, snapping to guides (see <a href="#hx-snap-and-guides">Snap</a>). The position is stored as X and Y in pixels.</td></tr>
     <tr><td>Drag one of the eight handles</td><td>Resizes from that corner or edge; the opposite side stays put. A block can't get smaller than its minimum size.</td></tr>
     <tr><td>Hold <kbd>Shift</kbd> while dragging a handle</td><td>Keeps the width-to-height ratio</td></tr>
+    <tr><td>Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) while dragging a handle</td><td><a href="#hx-scale-a-block-or-the-whole-template">Scales</a> the block with everything in it</td></tr>
     <tr><td>Arrow keys</td><td>Nudge the selected block 1 px, or 10 px with <kbd>Shift</kbd></td></tr>
     <tr><td>Drag past the edge of the visible canvas</td><td>The canvas scrolls along, so you can move a block further than the view in one go</td></tr>
     <tr><td><kbd>Esc</kbd> during a drag or resize</td><td>Calls it off; the block goes back</td></tr>
@@ -106,6 +107,27 @@
 </table></div>
 
 <p>A <a href="#hx-hide-and-lock">locked</a> block can't be moved on the canvas; trying says <em>Locked blocks can't be moved on the canvas.</em></p>
+
+<h3>Scale a block or the whole template</h3>
+
+<p>Resizing changes only a block's box. <strong>Scaling</strong> makes the block bigger or smaller with everything in it: text, borders, corners, spacing and, for a container, every block inside.</p>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>To scale</th><th>Do this</th></tr></thead>
+  <tbody>
+    <tr><td>One block, by hand</td><td>Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) while you drag one of its handles</td></tr>
+    <tr><td>One block, to a percentage</td><td>Type it in <strong>Scale (%)</strong> in the <strong>Position</strong> section, or right-click the block and choose <strong>Scale…</strong> 100 is the size the block was made at, so 100 always brings it back.</td></tr>
+    <tr><td>The whole template</td><td>Right-click an empty part of the canvas and choose <strong>Scale template…</strong>, or use the button of that name in <strong>Settings</strong>, <strong>General</strong>, <strong>Canvas size</strong></td></tr>
+  </tbody>
+</table></div>
+
+<p><strong>Scale the canvas too</strong> decides what happens to the canvas when you scale a template:</p>
+<ul>
+  <li><strong>On</strong>: the canvas grows or shrinks along, so the overlay looks the same at another size. Set the browser source in OBS to the new width and height afterwards.</li>
+  <li><strong>Off</strong>: the canvas keeps its size. A design in a corner stays in that corner, and one in the middle stays in the middle. Good for a full-screen overlay.</li>
+</ul>
+
+<p>Rules that set a text size or move a block are scaled with it. Sizes written in your own code (Advanced JS) are not. <strong>Undo</strong> takes a scale back in one step.</p>
 
 <h3>Snap and guides</h3>
 
@@ -152,7 +174,7 @@
     <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> (<kbd>⌘</kbd> on a Mac), or <strong>+</strong> and <strong>−</strong> in the zoom bar</td><td>Steps the zoom, from 10% to 800%</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>0</kbd> / <kbd>⌘</kbd><kbd>0</kbd>, or click the percentage</td><td>Back to 100%</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>1</kbd> or <strong>Fit</strong></td><td>Fits the canvas in the window</td></tr>
-    <tr><td>Right-click an empty part of the canvas</td><td><strong>Zoom to fit</strong> and <strong>Zoom to 100%</strong>, next to <strong>Add a block…</strong></td></tr>
+    <tr><td>Right-click an empty part of the canvas</td><td><strong>Zoom to fit</strong> and <strong>Zoom to 100%</strong>, next to <strong>Add a block…</strong> and <strong>Scale template…</strong></td></tr>
     <tr><td>Hold <kbd>Space</kbd> and drag, or drag with the middle mouse button</td><td>Pans the canvas, even over blocks</td></tr>
     <tr><td>Drag on an empty part of the canvas</td><td>Pans the canvas</td></tr>
   </tbody>
@@ -227,6 +249,7 @@
   <tbody>
     <tr><td><strong>Select block underneath</strong></td><td><kbd>Ctrl</kbd>-click</td><td><kbd>⌘</kbd>-click</td><td>Canvas only, when another block lies under this one at that spot</td></tr>
     <tr><td><strong>Duplicate</strong></td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><kbd>⌘</kbd><kbd>D</kbd></td><td>Copies the block (and what is inside it)</td></tr>
+    <tr><td><strong>Scale…</strong></td><td colspan="2"></td><td>Makes the block bigger or smaller <a href="#hx-scale-a-block-or-the-whole-template">with everything in it</a></td></tr>
     <tr><td><strong>Bring forward</strong> / <strong>Send backward</strong></td><td><kbd>Ctrl</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌘</kbd><kbd>[</kbd></td><td>One step in front of or behind the block next to it. In the grouped view the step stays inside the block's layer group.</td></tr>
     <tr><td><strong>Bring to front</strong> / <strong>Send to back</strong></td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>[</kbd></td><td>In front of or behind everything next to it (inside a container: everything else in that container)</td></tr>
     <tr><td><strong>Hide in editor</strong> / <strong>Show in editor</strong></td><td colspan="2"><kbd>Shift</kbd>+<kbd>H</kbd> on a layer row</td><td>The eye</td></tr>
@@ -287,7 +310,7 @@
   <tbody>
     <tr><td><strong>Content</strong></td><td>What the block shows or says: its text, file, poll words, timer start, wheel slices, color stops and so on. Blocks with special settings (Counter, Data display, Timer, Image source, Progress bar, Slices and Result on a wheel, List, Color stops) have them here. Summary: the words it shows, the file it plays, or a count.</td></tr>
     <tr><td><strong>Style</strong></td><td>Colors, fonts, sizes, borders and the other looks, in small groups such as Text, Alignment &amp; spacing, Background &amp; highlight. Bold, Italic, Underline and Strikethrough are one <strong>Text style</strong> row of B I U S buttons. Summary: font and size.</td></tr>
-    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels, and <a href="#hx-containers-on-the-canvas">Placement in container</a> for a block inside a container. Summary: position and size.</td></tr>
+    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels, <a href="#hx-scale-a-block-or-the-whole-template">Scale (%)</a>, and <a href="#hx-containers-on-the-canvas">Placement in container</a> for a block inside a container. Summary: position and size.</td></tr>
     <tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: <em>Auto</em>, <em>Start hidden until shown</em> or <em>Start visible</em>. Auto hides the block while it has a Show rule that is on. See <a href="help:spore_studio_bindings">Rules</a>. Summary: Visible or Starts hidden.</td></tr>
     <tr><td><strong>Transformations</strong></td><td>Grows, moves, rotates or skews the block from a live value (below). Summary: None or how many are on.</td></tr>
     <tr><td><strong>Outputs</strong></td><td>Only some blocks (wheel, poll, timer, counter, progress bar, list): results the block announces for other templates to use. Summary: how many are on.</td></tr>

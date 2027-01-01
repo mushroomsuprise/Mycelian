@@ -127,7 +127,7 @@ def test_chat_message_builds_payload_and_runs_chatbot(api, pipe):
     assert msg["badges"] == "subscriber/12" and msg["color"] == ""
     assert msg["reply"]["parent_message_id"] == "p" and msg["is_alert_user_message"] is True
     assert msg["fragments"][1]["type"] == "emote"
-    pipe.stats.increment_twitch_messages.assert_called_once_with(username="Bob")
+    pipe.stats.increment_twitch_messages.assert_called_once_with(username="Bob", user_id="7", login="bob")
     pipe.registry.cancel_pending.assert_called_with("7")
     pipe.bot.process_greeting.assert_called_once_with("7", "Bob")
     pipe.bot.process_chat_message.assert_called_once()
@@ -357,8 +357,8 @@ def test_watch_streak_with_alert(api, pipe, monkeypatch):
     data = pipe.engine.instant_alert.call_args.args[0]
     assert data["type"] == "streak" and data["channel_points_awarded"] == 350
     assert pipe.feed[0]["alert_type"] == "Streak" and pipe.feed[0]["streak_count"] == 5
-    pipe.stats.increment_watch_streak_alerts.assert_called_once_with(streak_count=5, username="Bob",
-                                                                     alert_name="Streaky")
+    pipe.stats.increment_watch_streak_alerts.assert_called_once_with(streak_count=5, username="Bob", alert_name="Streaky",
+                                                                     user_id="7", login="bob")
 
 
 def test_watch_streak_from_system_message_no_alert(api, pipe, monkeypatch):
@@ -511,7 +511,8 @@ def test_on_follow_with_alert(api, pipe, monkeypatch):
     run(api.on_follow(_follow()))
     assert pipe.queued == [alert] and alert.username == "Fan" and alert.alert_type == "follow"
     assert pipe.engine.instant_alert.call_args.args[0]["type"] == "follow"
-    pipe.stats.increment_follow_alerts.assert_called_once_with(username="Fan", alert_name="FollowAlert")
+    pipe.stats.increment_follow_alerts.assert_called_once_with(
+        username="Fan", alert_name="FollowAlert", user_id="5", login="fan")
     event_type, data = pipe.bot.process_event.call_args.args
     assert event_type == tw.EventType.FOLLOW and data["user_id"] == "5"
     assert pipe.dispatched == [("thanks", ["twitch"])]

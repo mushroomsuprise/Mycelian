@@ -115,7 +115,8 @@ def test_bits_use_power_up(api, pipe, monkeypatch):
     bits_data = pipe.bot.process_event.call_args.args[1]
     assert bits_data["message"] == "x" and bits_data["user_id"] == "3"
     assert pipe.dispatched == [("ty",)]
-    pipe.stats.increment_bit_alerts.assert_called_once_with(bit_amount=100, username="Bitty", alert_name="Power")
+    pipe.stats.increment_bit_alerts.assert_called_once_with(
+        bit_amount=100, username="Bitty", alert_name="Power", user_id="3", login="bitty")
     feed = pipe.feed[0]
     assert feed["message"] == "Bitty used the Gigantify An Emote Power-up for 100 bits!"
     assert feed["power_up_type"] == "Gigantify An Emote" and feed["amt_cheered"] == 100
@@ -228,7 +229,8 @@ def test_raid_full(api, pipe, monkeypatch):
     run(api.on_raid(_raid()))
     assert pipe.queued == [alert] and alert.raider_count == 25 and alert.game_name == "Factorio"
     assert pipe.engine.instant_alert.call_args.args[0]["type"] == "raid"
-    pipe.stats.increment_raids.assert_called_once_with(username="Raider", alert_name="RaidA")
+    pipe.stats.increment_raids.assert_called_once_with(
+        username="Raider", alert_name="RaidA", raiders=25, user_id="77", login="raider")
     api.send_shoutout.assert_awaited_once_with("77", raider_name="Raider")
     assert "How was Factorio?" in pipe.sent[0]
     raid_data = pipe.bot.process_event.call_args.args[1]
@@ -320,9 +322,10 @@ def test_points_configured_alert(api, pipe, monkeypatch):
     monkeypatch.setattr(alertutils, "fetch_point_alert", lambda rid: alert)
     run(api.on_points(_points()))
     assert pipe.queued == [alert] and alert.point_cost == 500 and alert.username == "Pat"
-    pipe.stats.increment_point_alerts.assert_called_once_with(username="Pat", alert_name="Hydrate",
-                                                              points_amount=500)
-    pipe.stats.increment_channel_points_redeemed.assert_called_once_with(points_amount=500, username="Pat")
+    pipe.stats.increment_point_alerts.assert_called_once_with(username="Pat", alert_name="Hydrate", points_amount=500,
+                                                              user_id="6", login="pat")
+    pipe.stats.increment_channel_points_redeemed.assert_called_once_with(
+        points_amount=500, username="Pat", user_id="6", login="pat")
     assert pipe.events[0][1]["reward_title"] == "Hydrate"
 
 

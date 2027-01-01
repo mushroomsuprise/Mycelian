@@ -1056,15 +1056,16 @@ def _sanitize_value(value):
         return ""
 
 
-def _track_stat(kind: str, username: Any, name: str) -> None:
+def _track_stat(kind: str, data: Any, name: str) -> None:
     try:
         from .statistics_manager import get_statistics_manager
+        from .viewer_directory import who
 
-        stats_manager = get_statistics_manager()
+        stats_manager, username = get_statistics_manager(), (data or {}).get("username")
         if kind == "command":
-            stats_manager.increment_commands_triggered(username=username, command_name=name)
+            stats_manager.increment_commands_triggered(username=username, command_name=name, **who(data))
         else:
-            stats_manager.increment_events_triggered(username=username, event_name=name)
+            stats_manager.increment_events_triggered(username=username, event_name=name, **who(data))
     except Exception as e:
         logger.error("Error tracking %s statistics: %s", kind, e)
 
@@ -1206,7 +1207,7 @@ class ChatCommand:
         if self.command_type == CommandType.COUNTER:
             self.counter_value += 1
         if track_stats:
-            _track_stat("command", (data or {}).get("username"), self.command_name)
+            _track_stat("command", data, self.command_name)
 
     def build_context(self, data: Dict[str, Any], lookup_vars: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Variables for this command's reply.
@@ -1576,7 +1577,7 @@ class ChatEvent:
         self.trigger_count += 1
         self.last_triggered = current_time
         if track_stats:
-            _track_stat("event", (data or {}).get("username"), self.name)
+            _track_stat("event", data, self.name)
 
     def build_context(self, data: Dict[str, Any], lookup_vars: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Variables for the reply: lookup variables < event data < argument names."""

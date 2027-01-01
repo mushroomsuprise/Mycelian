@@ -120,7 +120,9 @@ def test_a_gift_counts_every_sub_and_not_only_the_named_viewers(svc):  # noqa: F
     assert connectors(svc)[0]["count"] == 50 and alerts(svc)[0]["obj"].amount == 50
     assert "gifted 50 subs" in alerts(svc)[0]["feed"]["message"]
     assert svc.events[0].payloads["stats"] == [
-        ("record_event", ["giftsub"], {"username": "MorelSupport", "amount": 50})]
+        ("record_event", ["giftsub"], {"username": "MorelSupport", "amount": 50, "platform": "kick", "user_id": ""}),
+        *(("record_event", ["giftsub_received"], {"username": name, "amount": 1, "platform": "kick", "user_id": ""})
+          for name in ("a_viewer", "b_viewer", "c_viewer"))]
 
 
 def test_a_big_gift_in_two_parts_is_one_alert(svc):  # noqa: F811

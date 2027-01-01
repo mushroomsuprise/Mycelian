@@ -20,6 +20,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import statistics_jobs
 from .events.bus import STAGE_STATS, Sink
 from .events.model import Event
 from .hub_safe_lock import HubSafeRLock
@@ -146,10 +147,13 @@ class StreamSessions:
                     self._to_keep.append((copy.deepcopy(cur), not cur.get("reported")))
                     cur = None
             if cur is None:
+                statistics_jobs.run_soon("emote_lists")  # for emotes added since the last stream
                 cur = self.current = {
                     "id": f"s{int(started)}", "started": started, "ended": 0.0, "live": [], "platforms": [],
                     "changes": [], "clips": [], "markers": [], "viewers": {}, "last_seen": now, "reported": False}
                 logger.info("Stream started on %s", platform)
+            if platform not in cur["live"]:
+                statistics_jobs.run_soon("channel", 30.0)
             cur["started"] = min(cur["started"], started)
             if platform not in cur["live"]:
                 cur["live"].append(platform)
@@ -182,7 +186,24 @@ class StreamSessions:
             cur[key].append({"t": self._clock(), **item})
             self._changed()
 
-    def note_channel(self, title: str, category: str) -> None:
+    def note_category(self, platform: str, category_id: str, name: str) -> None:
+        """What is streamed on a platform now. Twitch's events name it first, the ID follows with the next check."""
+        with self._lock:
+            cur = self.current
+            if cur is None or cur["ended"] or not name:
+                return
+            noted = cur.setdefault("categories", [])
+            last = next((c for c in reversed(noted) if c["platform"] == platform), None)
+            if last is None or last["name"] != name:
+                if len(noted) < MAX_ITEMS:
+                    noted.append({"t": self._clock(), "platform": platform, "id": str(category_id or ""), "name": name})
+                    self._changed()
+            elif category_id and not last["id"]:
+                last["id"] = str(category_id)
+                self._dirty = True
+
+    def note_channel(self, title: str, category: str, category_id: str = "") -> None:
+        self.note_category("twitch", category_id, category)
         with self._lock:
             last = (self.current or {}).get("changes") or [{}]
             if (last[-1].get("title"), last[-1].get("category")) == (title, category) or not (title or category):
@@ -195,12 +216,15 @@ class StreamSessions:
     def note_marker(self, position: int, text: str = "") -> None:
         self._add("markers", {"position": int(position), "text": text})
 
-    def note_viewers(self, count: int) -> None:
+    def note_viewers(self, count: int, platform: str = "twitch") -> None:
         with self._lock:
             cur = self.current
             if cur is None or cur["ended"]:
                 return
+            # The report's viewers are Twitch's; the others are only for the statistics.
             now, v = self._clock(), cur["viewers"]
+            if platform != "twitch":
+                v = cur.setdefault("other_viewers", {}).setdefault(platform, {})
             v["peak"] = max(int(v.get("peak") or 0), count)
             v["sum"] = int(v.get("sum") or 0) + count
             v["n"] = int(v.get("n") or 0) + 1
@@ -281,6 +305,9 @@ class StreamSessions:
         self._complete(done)
         if not _store_history(done):
             logger.warning("The finished stream could not be saved")
+        statistics_jobs.run_soon("streams")
+        statistics_jobs.run_soon("channel")
+        statistics_jobs.run_soon("clips", 120.0)  # Twitch lists the last ones a little later
         if announce:
             for callback in list(self.on_finished):
                 try:
@@ -337,7 +364,7 @@ class StreamSessions:
         if rows:
             row = rows[0]
             self.platform_live("twitch", _from_iso(row.get("started_at")))
-            self.note_channel(str(row.get("title") or ""), str(row.get("game_name") or ""))
+            self.note_channel(str(row.get("title") or ""), str(row.get("game_name") or ""), str(row.get("game_id") or ""))
             self.note_viewers(int(row.get("viewer_count") or 0))
             return
         with self._lock:

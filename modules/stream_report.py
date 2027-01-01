@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 
 from .statistics_insights import METRICS, METRICS_BY_KEY, DateRange, Insights, pct_change
+from .viewer_directory import NOT_SYSTEM, by_viewer, without_viewers
 
 logger = logging.getLogger(__name__)
 
@@ -62,29 +63,29 @@ def average_viewers(session: Dict[str, Any]) -> Optional[int]:
     return round(v["sum"] / v["n"]) if v.get("n") else None
 
 
-def _chatters(insights: Insights, session: Dict[str, Any]) -> Dict[str, str]:
-    """{lowercased name: name} of everyone who chatted during *session*."""
-    rows = insights._query(
-        "SELECT IFNULL(username_lower, lower(username)), MIN(username) FROM user_events WHERE timestamp >= ? "
-        "AND timestamp <= ? AND event_type = 'chat_message' GROUP BY 1", (session["started"], session["ended"]))
-    return {str(r[0]): str(r[1]) for r in rows if r[0]}
+_CHATTED = f"timestamp >= ? AND timestamp <= ? AND event_type = 'chat_message' AND {NOT_SYSTEM}"
 
 
-def first_timers(insights: Insights, session: Dict[str, Any], names: Dict[str, str]) -> List[str]:
+def _chatters(insights: Insights, session: Dict[str, Any], hidden: Sequence[str] = ()) -> Dict[Any, str]:
+    """{viewer: name} of everyone who chatted during *session*, without the *hidden* viewers."""
+    keep, excluded = without_viewers(insights._viewers, hidden)
+    rows = insights._query(f"SELECT person, username FROM {by_viewer(_CHATTED)} WHERE {keep}",
+                           (session["started"], session["ended"], *excluded))
+    return {r[0]: str(r[1]) for r in rows if r[0]}
+
+
+def first_timers(insights: Insights, session: Dict[str, Any], names: Dict[Any, str]) -> List[str]:
     """Chatters with nothing in the event log from before this stream."""
     first = insights.first_event_ts()
     if not names or first is None or first >= session["started"]:
         return []  # nothing older to compare with: everyone would look new
     rows = insights._query(
-        "SELECT DISTINCT u.name FROM (SELECT DISTINCT IFNULL(username_lower, lower(username)) AS name FROM user_events "
-        "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'chat_message') u "
-        "WHERE EXISTS (SELECT 1 FROM user_events e WHERE e.username_lower = u.name "
-        "AND e.timestamp < ?)", (session["started"], session["ended"], session["started"]))
-    known = {str(r[0]) for r in rows}
+        f"SELECT person FROM {by_viewer('timestamp < ?')}", (session["started"],))
+    known = {r[0] for r in rows}
     return sorted((name for key, name in names.items() if key not in known), key=str.casefold)
 
 
-def new_regulars(insights: Insights, session: Dict[str, Any], names: Dict[str, str],
+def new_regulars(insights: Insights, session: Dict[str, Any], names: Dict[Any, str],
                  earlier: Sequence[Dict[str, Any]]) -> List[str]:
     """Chatters who became regulars with this stream (they weren't at the previous one).
 
@@ -133,8 +134,7 @@ def build(session: Dict[str, Any]) -> Dict[str, Any]:
             tiles.append(tile(key, label, m.icon, value, old))
 
     hidden = hidden_viewers()
-    skip = {h.strip().lower() for h in hidden}
-    names = {k: v for k, v in _chatters(insights, session).items() if k not in skip}
+    names = _chatters(insights, session, hidden)
     boards = [{"title": title, "icon": icon, "unit": unit, "rows": insights.leaders(span, types, agg, TOP, hidden)}
               for title, icon, types, agg, unit in BOARDS]
     return {
@@ -145,7 +145,26 @@ def build(session: Dict[str, Any]) -> Dict[str, Any]:
         "first_timers": first_timers(insights, session, names),
         "new_regulars": new_regulars(insights, session, names, earlier),
         "regulars_ready": len(earlier) >= REGULAR_MIN - 1,
+        "emotes": _emotes(insights.mgr, span),
+        "categories": _categories(session),
     }
+
+
+def _emotes(manager: Any, span: DateRange) -> List[Dict[str, Any]]:
+    from . import statistics_highlights, statistics_services
+
+    try:
+        return statistics_highlights.top_emotes(manager, span, statistics_services.connected())
+    except Exception:
+        logger.debug("The stream's emotes could not be read", exc_info=True)
+        return []
+
+
+def _categories(session: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Time per category, the longest first. The same category on two platforms counts once."""
+    from . import channel_history, statistics_highlights
+
+    return statistics_highlights.categories(channel_history.categories_of(session))
 
 
 def moments(session: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -162,12 +181,15 @@ def moments(session: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def image(session: Dict[str, Any], report: Dict[str, Any], streamer: str, theme: Any) -> Any:
     """The highlights picture for this stream, or None when nothing was recorded."""
+    from . import statistics_highlights
     from .statistics_export import render_highlights_image
 
     insights, span = _insights(), _span(session["started"], session["ended"])
     highlights, source = insights.mgr.get_highlights_for_export(session["started"], session["ended"], exclude_users=hidden_viewers())
     if source != "event_log":
         return None
+    highlights["top_emotes"] = statistics_highlights.with_pictures(report.get("emotes") or [])
+    highlights["top_categories"] = report.get("categories") or []
     series = insights.timeseries(span)
     counts = [sum(row["count"][i] for kind, row in series["types"].items() if kind != "giveaway_draw_complete")
               for i in range(len(series["keys"]))]

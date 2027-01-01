@@ -22,10 +22,11 @@ from unittest.mock import MagicMock  # noqa: E402
 import pytest  # noqa: E402
 from nicegui import ui  # noqa: E402
 
-from modules import chatbot, dataobjects, twitch  # noqa: E402
+from modules import chatbot, clip_library, dataobjects, twitch  # noqa: E402
 from modules.help_system import help_render  # noqa: E402
+from modules.uiwindows import clips_ui  # noqa: E402
 from modules.uiwindows.tabs import twitch_tab as tt  # noqa: E402
-from ui_sim import run_ui  # noqa: E402
+from ui_sim import run_ui, until  # noqa: E402
 
 
 # --------------------------------------------------------------------------- fakes
@@ -149,6 +150,8 @@ def env(monkeypatch):
     monkeypatch.setattr(tt, "api_credentials_manager", creds)
     monkeypatch.setattr(tt, "notify", lambda msg, **kw: notes.append({"message": msg, **kw}))
     monkeypatch.setattr(help_render, "_shared_stylesheets", set())
+    monkeypatch.setattr(clips_ui, "_manager", lambda: None)
+    monkeypatch.setattr(clip_library, "summary", lambda manager: {"clips": 0, "unwatched": 0, "newest": []})
     return SimpleNamespace(state=state, creds=creds, notes=notes)
 
 
@@ -366,6 +369,9 @@ def test_on_enter_and_exit(env, monkeypatch):
     tab._page.set_active.assert_called_with(True)
     assert [s[1] for s in scheduled[-2:]] == [tab._refresh_status, tab._refresh_token_countdowns]
     assert all(s[2] == {"once": True} for s in scheduled)
+    tab._clips = MagicMock()
+    tab.on_enter()
+    assert scheduled[-1][1] is tab._clips.refresh  # clips made since the last visit
     tab.on_exit()
     assert tab._status_timer.active is False and tab._token_timer.active is False
     tab._page.set_active.assert_called_with(False)
@@ -733,6 +739,24 @@ def test_build_disconnected_without_creds(env, monkeypatch):
         assert env.state.saves == 1
 
     run_ui(build, check)
+
+
+# --------------------------------------------------------------------------- clips
+
+
+def test_clips_section_shows_the_newest_and_opens_the_window(env, monkeypatch):
+    _patch_status(monkeypatch, _main_status(), {"status": "Connected", "is_valid": True, "user_name": "mybot"})
+    newest = [clip_library.Clip("A", "Great save"), clip_library.Clip("B", "Oops")]
+    monkeypatch.setattr(clip_library, "summary", lambda manager: {"clips": 1234, "unwatched": 2, "newest": newest})
+    opened = []
+    monkeypatch.setattr(clips_ui, "open_clips", lambda: opened.append(1))
+
+    async def check(user):
+        await user.should_see("1,234 clips, 2 not watched yet. Newest: Great save", retries=20)
+        user.find("Open clips").click()
+        assert await until(lambda: opened == [1])
+
+    run_ui(lambda: tt.TwitchTab().build(ui.column()), check)
 
 
 # --------------------------------------------------------------------------- goals

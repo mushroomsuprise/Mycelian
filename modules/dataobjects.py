@@ -281,6 +281,9 @@ class AppSettings:
     # Statistics tab filters (Spotlight picks, export sections, hidden viewers); see
     # uiwindows/tabs/statistics_tab.StatisticsTab._load_filters. Keys hold what is hidden.
     statistics_filters: dict = field(default_factory=dict)
+    # How the user arranged the statistics cards, per section; see statistics_layout.py.
+    statistics_layout: dict = field(default_factory=dict)
+    statistics_chat_words: bool = True  # count the words used in chat (never the messages themselves)
     stream_report_opens: bool = True  # open the stream report by itself when a stream ends
     alert_storage_auto_trim: bool = False
     alert_storage_trim_mode: str = "both"

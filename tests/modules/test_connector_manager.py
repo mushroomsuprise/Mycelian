@@ -99,7 +99,8 @@ def env(monkeypatch):
     monkeypatch.setattr(cm, "notify_critical", lambda msg, **kw: notes.append(("critical", msg, kw)))
     monkeypatch.setattr(cm, "nav_actions_main_tab", lambda tab: [("nav", tab)])
     stats = SimpleNamespace(calls=[])
-    stats.increment_connector_triggers = lambda n, **kw: stats.calls.append((n, kw))
+    stats.increment_connector_triggers = lambda n, username, connector_name, **who: stats.calls.append(
+        (n, {"username": username, "connector_name": connector_name}))
     monkeypatch.setattr(cm, "get_statistics_manager", lambda: stats)
     hotkeys = FakeHotkeys()
     monkeypatch.setattr(cm, "get_listener", lambda: hotkeys)

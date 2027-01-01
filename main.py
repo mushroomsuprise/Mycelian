@@ -722,6 +722,13 @@ if __name__ == "__main__":
 
             service_manager.register("stream_sessions", _start_stream_sessions, priority=9)
 
+            def _start_statistics_jobs():
+                from modules.statistics_jobs import start_statistics_jobs
+
+                start_statistics_jobs()
+
+            service_manager.register("statistics_jobs", _start_statistics_jobs, priority=9)
+
             from modules.connection_monitor import start as start_connection_monitor
 
             service_manager.register(

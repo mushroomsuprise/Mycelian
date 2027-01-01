@@ -974,3 +974,38 @@ def test_render_widget_viewer_queue_and_ad_countdown():
     assert 'data-spore-ad-bar="{{ w_show_bar|default("false")|string|lower }}"' in ad
     for etype in ("viewer_queue", "ad_countdown"):
         assert {f[0] for f in tc._WIDGET_CONFIG_FIELDS[etype]} <= tc._NON_STYLE_PROP_KEYS
+
+
+# ---------------------------------------------------------------------------
+# Scaled blocks (ui_scale)
+# ---------------------------------------------------------------------------
+
+
+def _scaled_html(*elements):
+    model = {
+        "template_name": "scaled", "alert_system": "queue", "design": {"width": 800, "height": 400},
+        "elements": [
+            {"id": f"el{i}", "type": kind, "position": {"x": 0, "y": 0}, "size": {"w": 100, "h": 50},
+             "props": {"font_size": 20}, **extra}
+            for i, (kind, extra) in enumerate(elements)
+        ],
+        "advanced_js": "",
+    }
+    return tc.compile_model(model)[0]
+
+
+def test_unscaled_overlays_compile_as_before():
+    plain = _scaled_html(("now_playing", {}), ("text", {}))
+    assert "--spore-k" not in plain
+    assert _scaled_html(("now_playing", {"ui_scale": 1}), ("text", {"ui_scale": 2})) == plain
+
+
+def test_a_scaled_widget_scales_its_fixed_pixels_only_for_itself():
+    out = _scaled_html(("now_playing", {"ui_scale": 1.5}), ("stat_card", {}))
+    assert out.count("--spore-k: 1.5") == 1
+    assert "width: calc(56px * var(--spore-k, 1)); height: calc(56px * var(--spore-k, 1))" in out
+
+
+@pytest.mark.parametrize("bad", ["2", "1;}</style><script>", None, True, 0, -1, 1e9, float("nan"), float("inf"), [2]])
+def test_an_unusable_scale_from_an_imported_overlay_is_ignored(bad):
+    assert "--spore-k" not in _scaled_html(("now_playing", {"ui_scale": bad}))

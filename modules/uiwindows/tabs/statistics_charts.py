@@ -133,8 +133,12 @@ def time_columns(
     previous: Optional[Sequence[float]] = None,
     previous_name: str = "Previous period avg",
     as_line: bool = False,
+    from_zero: bool = True,
 ) -> Dict[str, Any]:
-    """Change over time for one metric; optional previous period as a ghost line."""
+    """Change over time for one metric; optional previous period as a ghost line.
+
+    *from_zero* False lets a line start at its lowest value; bars always start at zero.
+    """
     series: List[Dict[str, Any]] = []
     if as_line:
         series.append({
@@ -189,7 +193,7 @@ def time_columns(
             "axisLine": {"lineStyle": {"color": c.axis}},
             "axisLabel": {"color": c.text_muted, "fontSize": 11, "hideOverlap": True},
         },
-        "yAxis": _value_axis(c),
+        "yAxis": {**_value_axis(c), "scale": as_line and not from_zero},
         "series": series,
     }
 
@@ -250,26 +254,62 @@ def weekly_heatmap(grid: List[List[int]], c: ChartColors, *, value_name: str) ->
     }
 
 
-def level_columns(levels: Sequence[int], counts: Sequence[int], c: ChartColors) -> Dict[str, Any]:
-    """Hype train completions per level (magnitude, one hue)."""
+def category_columns(labels: Sequence[str], values: Sequence[float], c: ChartColors, *, series_name: str) -> Dict[str, Any]:
+    """One column per named step, with its number on top (magnitude, one hue)."""
     return {
         "animation": ANIMATE,
         "animationDuration": 300,
         "grid": {"left": 4, "right": 8, "top": 18, "bottom": 2, "containLabel": True},
-        "tooltip": {**_tooltip(c, "item"), ":formatter": "p => `<b>${p.value.toLocaleString()}</b> completed<br><span style='opacity:.7'>${p.name}</span>`"},
+        "tooltip": _tooltip(c, "item"),
         "xAxis": {
             "type": "category",
-            "data": [f"Level {lvl}" for lvl in levels],
+            "data": list(labels),
             "axisTick": {"show": False},
             "axisLine": {"lineStyle": {"color": c.axis}},
             "axisLabel": {"color": c.text_muted, "fontSize": 11},
         },
         "yAxis": {**_value_axis(c), "show": False},
         "series": [{
+            "name": series_name,
             "type": "bar",
-            "data": list(counts),
+            "data": list(values),
             "barMaxWidth": 24,
             "itemStyle": {"color": c.primary, "borderRadius": [4, 4, 0, 0]},
             "label": {"show": True, "position": "top", "color": c.text_secondary, "fontSize": 11},
+        }],
+    }
+
+
+DONUT_PARTS = 5
+_DONUT_SHADES = (0.0, 0.2, 0.38, 0.54, 0.68)  # largest part first, each lighter toward the card
+
+
+def donut(names: Sequence[str], values: Sequence[float], c: ChartColors, *, series_name: str, total: float = 0.0) -> Dict[str, Any]:
+    """Parts of a whole: the largest five in ordered shades of one color, the rest as "Other".
+
+    Every part carries its name and share, so nobody has to tell the shades apart. *total* is the
+    whole when the values are only the top of a longer list.
+    """
+    parts = sorted(zip(names, values), key=lambda p: p[1], reverse=True)[:DONUT_PARTS]
+    data = [{"name": str(name), "value": value, "itemStyle": {"color": mix(c.primary, c.surface, shade)}}
+            for (name, value), shade in zip(parts, _DONUT_SHADES)]
+    rest = max(total, sum(values)) - sum(value for _name, value in parts)
+    if rest > 1e-6:
+        data.append({"name": "Other", "value": round(rest, 2), "itemStyle": {"color": c.axis}})
+    return {
+        "animation": ANIMATE,
+        "animationDuration": 300,
+        "tooltip": _tooltip(c, "item"),
+        "series": [{
+            "name": series_name,
+            "type": "pie",
+            "radius": ["44%", "68%"],
+            "center": ["50%", "50%"],
+            "data": data,
+            "startAngle": 90,
+            "itemStyle": {"borderColor": c.surface, "borderWidth": 2},
+            "label": {"color": c.text_secondary, "fontSize": 11, "formatter": "{b}\n{d}%", "overflow": "truncate", "width": 90},
+            "labelLine": {"length": 8, "length2": 8, "lineStyle": {"color": c.axis}},
+            "emphasis": {"scaleSize": 4},
         }],
     }

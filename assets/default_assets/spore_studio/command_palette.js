@@ -512,6 +512,7 @@
         "Show in editor": "show unhide eye visibility visible editor layer",
         "Lock": "lock locked freeze pin fix position layer",
         "Unlock": "unlock unlocked unfreeze layer",
+        "Scale…": "scale size bigger smaller grow shrink enlarge zoom resize percent",
         "Rename…": "rename name id call layer"
     };
 
@@ -524,7 +525,7 @@
         list.forEach(function (mi) {
             if (!mi || typeof mi !== "object" || !Object.prototype.hasOwnProperty.call(LAYER_WORDS, mi.label)) { return; }
             var label = String(mi.label).replace(/…$/, "");
-            var rename = label === "Rename";
+            var rename = label === "Rename" || label === "Scale";   /* both open something that takes focus */
             out.push({
                 id: "layer:" + label.toLowerCase().replace(/[^a-z]+/g, "-"), section: "actions",
                 label: label + " " + quote(name), detail: "Layers", keywords: LAYER_WORDS[mi.label],
@@ -655,6 +656,10 @@
         }
         act("settings", "Template settings", function () { openSettingsAt("general"); },
             { icon: "gear", keywords: "options canvas size timing", disabled: !m, reason: "Open a template first" });
+        act("scale", "Scale template", function () { hideOverlaysForCanvas(); if (E && E.openScaleDialog) { E.openScaleDialog(); } },
+            { icon: "fit_content", keywords: "scale size bigger smaller grow shrink enlarge everything all blocks resize percent",
+                disabled: !(m && !legacy && m.elements && m.elements.length && E && E.openScaleDialog),
+                reason: legacy ? "Only Spore Studio templates can be scaled" : (m ? "Add a block first" : "Open a template first") });
         act("new", "New template", function () { clickButton("ss-btn-create"); },
             { icon: "plus", keywords: "create add make" });
         act("duplicate", "Duplicate template", function () { if (E && E.duplicateTemplate) { E.duplicateTemplate(); } },

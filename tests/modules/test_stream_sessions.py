@@ -283,3 +283,27 @@ def test_going_live_never_waits_for_the_last_streams_report(live, monkeypatch):
     assert s.is_live() and not asked, "the caller is the Twitch event thread"
     s.tick()
     assert asked and len(ss.history()) == 1 and len(s.finished) == 1
+
+
+def test_categories_are_kept_per_platform_with_their_id(live, db):
+    s, clock = live
+    s.note_category("twitch", "1", "Celeste")  # no stream: nothing to add it to
+    s.platform_live("twitch")
+    s.note_channel("Hi", "Celeste")
+    s.note_channel("Hi", "Celeste", "77")  # Twitch's event has the name, its stream list the ID
+    s.note_category("kick", "5", "Celeste")
+    clock.now += 100
+    s.note_channel("New title", "Celeste", "77")
+    s.note_category("kick", "6", "Chess")
+    s.note_category("kick", "", "")
+    assert [(c["platform"], c["id"], c["name"]) for c in s.snapshot()["categories"]] == [
+        ("twitch", "77", "Celeste"), ("kick", "5", "Celeste"), ("kick", "6", "Chess")]
+
+
+def test_viewers_of_other_platforms_stay_out_of_the_report(live, db):
+    s, clock = live
+    s.platform_live("twitch")
+    s.note_viewers(10)
+    s.note_viewers(500, "kick")
+    now = s.snapshot()
+    assert now["viewers"]["peak"] == 10 and now["other_viewers"]["kick"]["points"] == [[int(clock.now), 500]]

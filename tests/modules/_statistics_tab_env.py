@@ -28,7 +28,9 @@ from ui_sim import run_ui, until  # noqa: E402
 
 import modules  # noqa: E402
 import modules.statistics_manager as sm  # noqa: E402
+import modules.uiwindows.tabs.statistics_lookup as lookupmod  # noqa: E402
 import modules.uiwindows.tabs.statistics_tab as tabmod  # noqa: E402
+from modules.statistics_services import NAMES  # noqa: E402
 
 
 # --------------------------------------------------------------------------- fixtures and helpers
@@ -66,7 +68,8 @@ def ctx(tmp_path, monkeypatch):
 
     monkeypatch.setattr(tabmod, "layout_schedule", schedule)
     notes = []
-    monkeypatch.setattr(tabmod, "notify", lambda message, **kw: notes.append(dict(kw, message=message)))
+    for module in (tabmod, lookupmod):
+        monkeypatch.setattr(module, "notify", lambda message, **kw: notes.append(dict(kw, message=message)))
 
     from modules.theme_manager import ThemeColors
     import modules.theme_manager as tm
@@ -74,7 +77,16 @@ def ctx(tmp_path, monkeypatch):
     theme = ThemeColors(**json.loads((ROOT / "themes" / "dark_theme.json").read_text()))
     monkeypatch.setattr(tm, "get_theme_manager", lambda: SimpleNamespace(get_theme=lambda: theme))
     settings = SimpleNamespace(streamer_name="Streamy")
-    monkeypatch.setattr(tabmod.dataobjects, "state_manager", SimpleNamespace(get_app_settings=lambda: settings))
+    saved = []
+
+    def set_app_settings(values):
+        saved.append(values)
+        for key, value in values.items():
+            setattr(settings, key, value)
+        return True
+
+    monkeypatch.setattr(tabmod.dataobjects, "state_manager",
+                        SimpleNamespace(get_app_settings=lambda: settings, set_app_settings=set_app_settings))
     status = {"user_name": "TwitchName"}
     twitch = ModuleType("modules.twitch")
     twitch.get_twitch_connection_status = lambda: status
@@ -98,8 +110,10 @@ def ctx(tmp_path, monkeypatch):
     monkeypatch.setattr(pu, "reveal_in_file_manager", lambda p: reveals.append(p))
 
     ns = SimpleNamespace(mgr=m, sheets=sheets, timers=timers, notes=notes, theme=theme, settings=settings,
-                         status=status, renders=renders, reveals=reveals, exports_root=exports_root, twitch=twitch)
+                         saved=saved, have=frozenset(NAMES), status=status, renders=renders, reveals=reveals, exports_root=exports_root, twitch=twitch)
+    monkeypatch.setattr(tabmod.statistics_services, "connected", lambda: ns.have)
     yield ns
+    tabmod._layout_writer.flush()
     m._close_statistics_db()
     m._event_flush_thread.join(2)
 
@@ -158,14 +172,34 @@ def icon_button(user, icon):
     return buttons[0]
 
 
+async def settled(tab):
+    """Wait until every card on the page has its numbers."""
+    def done():
+        return tab.have is not None and not any(
+            isinstance(e, ui.spinner) or "is-busy" in e.classes for e in tab.body.descendants())
+
+    assert await until(lambda: tab.body is not None and done(), timeout=5), "the page kept loading"
+
+
+def frame(tab, key):
+    return tab.board.frames[key]
+
+
+def find_class(user, name):
+    return sorted((e for e in user.find(kind=ui.element).elements if name in e.classes), key=lambda e: e.id)
+
+
+def html_with(user, text):
+    """The content of every ui.html that has *text* in it."""
+    return [e.content for e in user.find(kind=ui.html).elements if text in str(e.content)]
+
+
 def run_tab(build_tab, check):
     def build():
         build_tab.build(ui.column())
 
     async def settled_check(user):
-        # The overview's queries run on a worker thread; wait for the cards to replace the spinner.
-        await until(lambda: build_tab.body is not None
-                    and not any(isinstance(e, ui.spinner) for e in build_tab.body.descendants()))
+        await settled(build_tab)
         await check(user)
 
     run_ui(build, settled_check)

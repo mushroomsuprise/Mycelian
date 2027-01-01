@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import pytest  # noqa: E402
-from PIL import Image, ImageFont  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import modules.statistics_export as ex  # noqa: E402
 
@@ -335,7 +335,7 @@ def test_spec_builders():
                      ("Subs", 3.0, None), ("Gifted subs", 4.0, None)]
     assert ex._kpi_specs({"total_subs": 7}, {})[3] == ("Subs", 7.0, None)
     boards = ex._leader_specs(h)
-    assert [b[0] for b in boards] == ["Top chatters", "Top cheerers", "Top gifters", "Channel points"]
+    assert [b[0] for b in boards] == ["Top chatters", "Top cheerers", "Top gifters", "Channel points", "Top emotes", "Time per category"]
     assert boards[1] == ("Top cheerers", [{"username": "a", "total": 1}], "total")
     assert boards[0][1] == []
 
@@ -395,11 +395,11 @@ def test_render_with_export_filters(layout, filters):
 
 
 def test_export_filters_pick_tiles_and_boards_by_key():
-    kpis, chart, spot, boards, footer = ex._blocks(FULL_H, {"hidden_kpis": ["chat", "gifts"], "hidden_boards": ["cheerers"],
+    kpis, chart, spot, clips, boards, footer = ex._blocks(FULL_H, {"hidden_kpis": ["chat", "gifts"], "hidden_boards": ["cheerers"],
                                                             "hidden_sections": ["footer"]})
     assert [k[0] for k in kpis] == ["Active viewers", "Bits cheered", "Subs"]
     assert [b[0] for b in boards] == ["Top chatters", "Top gifters", "Channel points"]
-    assert (chart, spot, footer) == (True, True, False)
+    assert (chart, spot, clips, footer) == (True, True, False, False)
     assert ex._blocks(FULL_H, {"hidden_sections": ["kpis", "boards"]})[0] == []
 
 
@@ -435,3 +435,114 @@ def test_generate_failure_reports_and_returns_false(tmp_path, monkeypatch):
     assert critical.call_args.kwargs["actions"] == ne.nav_actions_settings("Statistics")
     critical.side_effect = RuntimeError("toast down")
     assert ex.generate_highlights_image({}, datetime(2026, 1, 1), datetime(2026, 1, 1), str(blocker / "out.png")) is False
+
+
+# --------------------------------------------------------------------------- emotes, clips and categories
+
+
+def _more_h():
+    image = Image.new("RGBA", (56, 28), (255, 0, 255, 255))
+    return {**FULL_H, "top_emotes": [{"username": "peepoHey", "count": 40, "image": image}, {"username": "gone", "count": 3, "image": None}],
+            "top_categories": [{"username": "Celeste", "minutes": 750, "text": "12 h 30 min"}],
+            "top_clip": {"title": "A very long title " * 9, "username": "Ann", "views": 12345}, "top_clipper": {"username": "Bo", "clips": 1}}
+
+
+def test_new_boards_only_show_when_they_have_something():
+    assert [b[0] for b in ex._blocks(FULL_H, {})[4]] == ["Top chatters", "Top cheerers", "Top gifters", "Channel points"]
+    _k, _c, _s, clips, boards, _f = ex._blocks(_more_h(), {"hidden_boards": ["points"]})
+    assert clips and [b[0] for b in boards][-2:] == ["Top emotes", "Time per category"]
+    assert not ex._blocks(_more_h(), {"hidden_sections": ["clips"]})[3]
+
+
+@pytest.mark.parametrize("layout", ["wide", "portrait"])
+@pytest.mark.parametrize("hidden", [[], ["boards"], ["activity", "spotlight"], ["activity", "spotlight", "boards"]])
+def test_clips_and_emote_pictures_are_drawn(layout, hidden):
+    extra = {"activity_labels": ["a"], "activity_values": [1], "hidden_sections": hidden,
+             "hidden_boards": ["chatters", "cheerers", "gifters", "points"]}
+    args = (datetime(2026, 1, 1), datetime(2026, 1, 7))
+    img = ex.render_highlights_image(_more_h(), *args, theme=_theme(), layout=layout, extra=extra)
+    without = ex.render_highlights_image(_more_h(), *args, theme=_theme(), layout=layout,
+                                         extra={**extra, "hidden_sections": [*hidden, "clips"]})
+    assert img.size == ex.LAYOUTS[layout] and img.tobytes() != without.tobytes()
+    assert ((255, 0, 255) in {c for _n, c in img.getcolors(1 << 24)}) == ("boards" not in hidden)
+
+
+def test_picture_keeps_its_shape(cv):
+    cv.picture((100, 100), 30, Image.new("RGBA", (60, 20), (255, 0, 255, 255)))
+    assert (255, 0, 255) in colors_in(cv.img, (100, 111, 130, 119)) and (255, 0, 255) not in colors_in(cv.img, (100, 100, 130, 109))
+    cv.picture((0, 0), 30, None)
+
+
+def test_parts_of_services_that_are_not_connected_are_not_offered():
+    def keys(items, have):
+        return [k for k, _label in ex.offered(items, have)]
+
+    assert keys(ex.EXPORT_BOARDS, ("kick",)) == ["chatters", "gifters", "emotes", "categories"]
+    assert "clips" not in keys(ex.EXPORT_SECTIONS, ("youtube",)) and len(keys(ex.EXPORT_KPIS, ())) == len(ex.EXPORT_KPIS)
+    known = {k for items in (ex.EXPORT_SECTIONS, ex.EXPORT_KPIS, ex.EXPORT_BOARDS) for k, _label in items}
+    assert set(ex.EXPORT_NEEDS) <= known
+
+
+# --------------------------------------------------------------------------- what the user picked
+
+
+def _picked(tiles, lists, **extra):
+    rows = [{"username": f"Viewer {i}", "value": 9 - i} for i in range(5)]
+    return {"activity_labels": ["a", "b"], "activity_values": [1, 2], "tiles": [(f"Tile {i}", 1234, None, "+5") for i in range(tiles)],
+            "lists": [(f"List {i}", rows, "value") for i in range(lists)], "chart": None, **extra}
+
+
+def _draw(layout, extra, h=None):
+    return ex.render_highlights_image(h or _more_h(), datetime(2026, 1, 1), datetime(2026, 1, 7), theme=_theme(), layout=layout, extra=extra)
+
+
+@pytest.mark.parametrize("layout,tiles,lists,left_out", [
+    ("wide", 5, 6, 0), ("portrait", 5, 2, 0), ("wide", 0, 0, 0), ("portrait", 0, 0, 0), ("long", 0, 0, 0),
+    ("long", 24, 45, 0), ("wide", 24, 45, 12 + 39), ("portrait", 5, 6, 4),
+])
+def test_what_does_not_fit_is_named(layout, tiles, lists, left_out):
+    img = _draw(layout, _picked(tiles, lists))
+    assert len(img.info["left_out"]) == left_out
+    if layout != "long":
+        assert img.size == ex.LAYOUTS[layout]
+
+
+@pytest.mark.parametrize("layout,lists", [("wide", 12), ("portrait", 4)])
+def test_more_lists_fit_when_other_parts_are_off(layout, lists):
+    hidden = ["clips", "spotlight"] if layout == "wide" else ["activity"]
+    assert _draw(layout, _picked(5, lists, hidden_sections=hidden)).info["left_out"] == []
+
+
+def test_the_long_image_grows_with_its_contents():
+    sizes = [_draw("long", _picked(t, n)).size for t, n in ((3, 2), (3, 4), (6, 4))]
+    assert {w for w, _h in sizes} == {1080} and sizes[0][1] < sizes[1][1] < sizes[2][1]
+    assert _draw("long", _picked(3, 4, hidden_sections=["boards"])).size[1] < sizes[1][1]
+
+
+@pytest.mark.parametrize("count", range(1, 25))
+def test_rows_are_even_and_shorter_ones_come_first(count):
+    rows = ex._even(list(range(count)), 3)
+    assert [i for row in rows for i in row] == list(range(count)) and max(map(len, rows)) <= 3
+    assert sorted(map(len, rows)) == [len(r) for r in rows] and len(rows[-1]) - len(rows[0]) <= 1
+
+
+@pytest.mark.parametrize("chart", [
+    {"title": "Followers", "sub": "12 now", "labels": ["Jan 01", "Jan 02"], "values": [10, 12], "line": True},
+    {"title": "Followers", "sub": "", "labels": ["Jan 01"], "values": [10], "line": True},
+    {"title": "Same", "sub": "", "labels": ["a", "b"], "values": [10, 10], "line": True},
+    {"title": "Best day to stream with a very long name " * 3, "sub": "x" * 200, "labels": ["Mon", "Tue", "Wed", "Thu", "Fri"], "values": [1, 2, 0, 1.5, 3]},
+    {"title": "Nothing", "sub": "", "labels": [], "values": []},
+])
+@pytest.mark.parametrize("layout", ["wide", "portrait", "long"])
+def test_any_chart_can_be_drawn(layout, chart):
+    assert _draw(layout, _picked(5, 2, chart=chart)).tobytes() != _draw(layout, _picked(5, 2)).tobytes()
+
+
+def test_lists_without_numbers_have_no_ranks(cv, pal):
+    ex._leaderboard(cv, (20, 20, 400, 400), "Records", [{"username": "W", "value": 0, "text": "5 h 44 min"}], "value")
+    assert pal.primary not in colors_in(cv.img, (30, 80, 390, 390))
+
+
+def test_long_values_shrink_to_fit_their_tile(cv):
+    ex._kpi(cv, (20, 20, 220, 180), "Time live", "1,234 h 59 min", None, 72)
+    assert cv.pal.text not in colors_in(cv.img, (200, 100, 219, 179))

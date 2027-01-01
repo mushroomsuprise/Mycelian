@@ -33,7 +33,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..path_utils import get_template_path
-from .behavior_blocks import binding_enabled, compile_bindings
+from .behavior_blocks import binding_enabled, compile_bindings, widget_scale
 from .fonts_registry import (
     exposed_element_font_family,
     font_css_family_name,
@@ -1092,6 +1092,9 @@ def _element_style(
         declarations.append(("--spore-accent", str(props["accent_color"])))
     if props.get("accent_background") not in (None, "") and "accent_background" not in var_bound:
         declarations.append(("--spore-accent-bg", str(props["accent_background"])))
+    scale = widget_scale(element)
+    if scale != 1.0:
+        declarations.append(("--spore-k", f"{scale:.4f}".rstrip("0").rstrip(".")))
     return "; ".join(f"{k}: {v}" for k, v in declarations)
 
 

@@ -4,8 +4,9 @@
 Read-only analytics over the statistics event log for the Statistics tab.
 
 Everything here only SELECTs from ``user_events`` through the StatisticsManager's
-connection pool. Nothing writes, and the schema is untouched: charts, deltas and
-leaderboards are derived at read time from the rows the manager already records.
+connection pool. Nothing writes: charts, deltas and leaderboards are derived at read
+time from the rows the manager already records. Viewers are told apart with the shared
+SQL in ``viewer_directory``, so somebody who changed their name is still one viewer.
 """
 
 from __future__ import annotations
@@ -15,9 +16,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-logger = logging.getLogger(__name__)
+from .viewer_directory import (
+    NOT_SYSTEM, by_viewer, distinct_viewers, fold, viewer_clause, without_platforms, without_viewers,
+)
 
-SYSTEM_USERNAME = "__system__"
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -35,12 +38,14 @@ EVENT_TYPES: Dict[str, EventType] = {
         EventType("chat_message", "Chat messages", "chat"),
         EventType("bit", "Bits", "diamond", "bits"),
         EventType("sub", "New subs", "star"),
-        EventType("resub", "Resubs", "autorenew"),
+        EventType("resub", "Resubs", "autorenew", "months"),
         EventType("giftsub", "Gift subs", "redeem", "subs gifted"),
+        EventType("giftsub_received", "Gift subs received", "card_giftcard", "subs received"),
+        EventType("kicks", "Kicks", "bolt", "Kicks"),
         EventType("donation", "Donations", "volunteer_activism"),
         EventType("point_redeem", "Point redeems", "toll", "points"),
         EventType("follow", "Follows", "favorite"),
-        EventType("raid", "Raids", "groups"),
+        EventType("raid", "Raids", "groups", "raiders"),
         EventType("watch_streak", "Watch streaks", "local_fire_department", "streak"),
         EventType("connector", "Connector runs", "cable"),
         EventType("chatbot_command", "Bot commands", "terminal"),
@@ -82,6 +87,7 @@ METRICS: Tuple[Metric, ...] = (
     Metric("follows", "Follows", "favorite", (("follow", "count"),)),
     Metric("raids", "Raids", "groups_2", (("raid", "count"),)),
     Metric("donations", "Donations", "volunteer_activism", (("donation", "count"),)),
+    Metric("kicks", "Kicks", "bolt", (("kicks", "sum"),)),
     Metric("commands", "Bot commands", "terminal", (("chatbot_command", "count"),)),
 )
 METRICS_BY_KEY: Dict[str, Metric] = {m.key: m for m in METRICS}
@@ -94,6 +100,7 @@ class DateRange:
     start: datetime
     end: datetime  # inclusive, end of day
     label: str
+    all_time: bool = False
 
     @property
     def start_ts(self) -> float:
@@ -111,6 +118,12 @@ class DateRange:
         """The equally long period right before this one (for deltas)."""
         span = timedelta(days=self.days)
         return DateRange(self.start - span, self.end - span, "previous period")
+
+    def reaching(self, first_ts: Optional[float]) -> "DateRange":
+        """For things older than the first event: "All time" starts at *first_ts* then."""
+        if not self.all_time or not first_ts or first_ts >= self.start_ts:
+            return self
+        return DateRange(_day_start(datetime.fromtimestamp(first_ts)), self.end, self.label, True)
 
 
 def _day_start(d: datetime) -> datetime:
@@ -137,7 +150,7 @@ def preset_range(key: str, *, now: Optional[datetime] = None, first_event_ts: Op
         return DateRange(_day_start(now), end, "Today")
     if key == "all":
         start = datetime.fromtimestamp(first_event_ts) if first_event_ts else now - timedelta(days=29)
-        return DateRange(_day_start(start), end, "All time")
+        return DateRange(_day_start(start), end, "All time", True)
     days = {"7d": 7, "30d": 30, "90d": 90}.get(key, 30)
     return DateRange(_day_start(now - timedelta(days=days - 1)), end, f"Last {days} days")
 
@@ -166,6 +179,19 @@ _BUCKET_SQL = {
     # Monday-based week key: the date of that week's Monday.
     "week": "date(timestamp, 'unixepoch', 'localtime', '-' || ((CAST(strftime('%w', timestamp, 'unixepoch', 'localtime') AS INTEGER) + 6) % 7) || ' days')",
 }
+
+
+def bucket_expression(bucket: str) -> str:
+    """SQL that turns ``timestamp`` into one of :func:`bucket_keys`."""
+    return _BUCKET_SQL[bucket]
+
+
+def bucket_of(ts: float, bucket: str) -> str:
+    """The key of :func:`bucket_keys` that a time belongs to."""
+    when = datetime.fromtimestamp(ts)
+    if bucket == "week":
+        when -= timedelta(days=when.weekday())
+    return when.strftime("%Y-%m-%d %H" if bucket == "hour" else "%Y-%m-%d")
 
 
 def bucket_keys(rng: DateRange, bucket: str) -> List[str]:
@@ -202,8 +228,14 @@ def bucket_label(key: str, bucket: str) -> str:
 class Insights:
     """Read-only queries. Each call borrows one pooled connection and returns it."""
 
-    def __init__(self, manager: Any):
+    def __init__(self, manager: Any, without: Sequence[str] = ()):
+        """*without* names services (twitch, youtube, kick) whose events are left out."""
         self.mgr = manager
+        self._pc, self._pp = without_platforms(without)
+
+    @property
+    def _viewers(self) -> Any:
+        return getattr(self.mgr, "viewers", None)
 
     def _query(self, sql: str, params: Sequence[Any] = ()) -> List[Tuple[Any, ...]]:
         if not getattr(self.mgr, "_stats_db_initialized", False):
@@ -224,11 +256,12 @@ class Insights:
         finally:
             self.mgr._return_stats_db_connection(conn)
 
-    @staticmethod
-    def _user_clause(username: Optional[str]) -> Tuple[str, List[Any]]:
+    def _rows(self, username: Optional[str] = None) -> Tuple[str, List[Any]]:
+        """`` AND ...`` for one viewer's events (or everybody's) on the services that are shown."""
         if not username:
-            return "", []
-        return " AND IFNULL(username_lower, lower(username)) = ?", [username.strip().lower()]
+            return self._pc, list(self._pp)
+        clause, params = viewer_clause(self._viewers, username)
+        return f" AND {clause}{self._pc}", [*params, *self._pp]
 
     # -- spans --
 
@@ -240,7 +273,7 @@ class Insights:
 
     def summary(self, rng: DateRange, username: Optional[str] = None) -> Dict[str, Any]:
         """``{"types": {type: {"count", "total", "peak"}}, "unique_users", "total_events"}``."""
-        uc, up = self._user_clause(username)
+        uc, up = self._rows(username)
         rows = self._query(
             "SELECT event_type, COUNT(*), COALESCE(SUM(amount), 0), COALESCE(MAX(amount), 0) "
             "FROM user_events WHERE timestamp >= ? AND timestamp <= ?" + uc + " GROUP BY event_type",
@@ -251,13 +284,12 @@ class Insights:
             for r in rows
         }
         users = self._query(
-            "SELECT COUNT(DISTINCT IFNULL(username_lower, lower(username))) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND IFNULL(username_lower, lower(username)) != ?" + uc,
-            [rng.start_ts, rng.end_ts, SYSTEM_USERNAME, *up],
+            distinct_viewers(f"timestamp >= ? AND timestamp <= ? AND {NOT_SYSTEM}{uc}"),
+            [rng.start_ts, rng.end_ts, *up],
         )
         return {
             "types": types,
-            "unique_users": int(users[0][0] or 0) if users else 0,
+            "unique_users": int(users[0][1] or 0) if users else 0,
             "total_events": sum(t["count"] for t in types.values()),
         }
 
@@ -286,7 +318,7 @@ class Insights:
         keys = bucket_keys(rng, bucket)
         index = {k: i for i, k in enumerate(keys)}
         expr = _BUCKET_SQL[bucket]
-        uc, up = self._user_clause(username)
+        uc, up = self._rows(username)
         rows = self._query(
             f"SELECT {expr} AS b, event_type, COUNT(*), COALESCE(SUM(amount), 0) FROM user_events "
             "WHERE timestamp >= ? AND timestamp <= ?" + uc + " GROUP BY b, event_type",
@@ -302,10 +334,8 @@ class Insights:
             row["total"][i] += float(total or 0)
         viewers = [0] * len(keys)
         for b, n in self._query(
-            f"SELECT {expr} AS b, COUNT(DISTINCT IFNULL(username_lower, lower(username))) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND IFNULL(username_lower, lower(username)) != ?"
-            + uc + " GROUP BY b",
-            [rng.start_ts, rng.end_ts, SYSTEM_USERNAME, *up],
+            distinct_viewers(f"timestamp >= ? AND timestamp <= ? AND {NOT_SYSTEM}{uc}", expr),
+            [rng.start_ts, rng.end_ts, *up],
         ):
             i = index.get(b)
             if i is not None:
@@ -338,9 +368,9 @@ class Insights:
     def heatmap(self, rng: DateRange, event_types: Optional[Sequence[str]] = None) -> List[List[int]]:
         """7×24 grid of event counts, rows Monday..Sunday, columns hour 0..23 (local time)."""
         grid = [[0] * 24 for _ in range(7)]
-        type_clause, params = "", [rng.start_ts, rng.end_ts]
+        type_clause, params = self._pc, [rng.start_ts, rng.end_ts, *self._pp]
         if event_types:
-            type_clause = " AND event_type IN (" + ",".join("?" * len(event_types)) + ")"
+            type_clause += " AND event_type IN (" + ",".join("?" * len(event_types)) + ")"
             params += list(event_types)
         for dow, hour, n in self._query(
             "SELECT CAST(strftime('%w', timestamp, 'unixepoch', 'localtime') AS INTEGER), "
@@ -363,29 +393,24 @@ class Insights:
     ) -> List[Dict[str, Any]]:
         """Top viewers for the given event types. ``agg`` is count, sum or max.
 
-        ``exclude`` names viewers to leave out (any case).
+        ``exclude`` names viewers to leave out (any case, any name they have had).
         """
         if not event_types:
             return []
-        value = {"count": "COUNT(*)", "sum": "COALESCE(SUM(amount), 0)", "max": "COALESCE(MAX(amount), 0)"}[agg]
+        value = {"count": "n", "sum": "total", "max": "peak"}[agg]
         placeholders = ",".join("?" * len(event_types))
-        excluded = sorted({str(u).strip().lower() for u in exclude if str(u or "").strip()})
-        exclude_clause = (
-            f"AND IFNULL(username_lower, lower(username)) NOT IN ({','.join('?' * len(excluded))}) " if excluded else ""
-        )
+        keep, excluded = without_viewers(self._viewers, exclude)
+        where = f"timestamp >= ? AND timestamp <= ? AND event_type IN ({placeholders}) AND {NOT_SYSTEM}{self._pc}"
         rows = self._query(
-            f"SELECT MIN(username), {value} AS v, COUNT(*) FROM user_events "
-            f"WHERE timestamp >= ? AND timestamp <= ? AND event_type IN ({placeholders}) "
-            "AND IFNULL(username_lower, lower(username)) != ? " + exclude_clause +
-            "GROUP BY IFNULL(username_lower, lower(username)) ORDER BY v DESC, 3 DESC LIMIT ?",
-            [rng.start_ts, rng.end_ts, *event_types, SYSTEM_USERNAME, *excluded, limit],
+            f"SELECT username, {value}, n FROM {by_viewer(where)} WHERE {keep} ORDER BY 2 DESC, n DESC LIMIT ?",
+            [rng.start_ts, rng.end_ts, *event_types, *self._pp, *excluded, limit],
         )
         return [{"username": r[0] or "?", "value": float(r[1] or 0), "events": int(r[2] or 0)} for r in rows]
 
     def recent_events(
         self, rng: DateRange, username: str, event_types: Optional[Sequence[str]] = None, limit: int = 200
     ) -> List[Dict[str, Any]]:
-        uc, up = self._user_clause(username)
+        uc, up = self._rows(username)
         type_clause = ""
         params: List[Any] = [rng.start_ts, rng.end_ts, *up]
         if event_types:
@@ -404,20 +429,27 @@ class Insights:
     def twitch_viewers(self, usernames: Sequence[str]) -> set:
         """Lowercased names among ``usernames`` known to be Twitch viewers.
 
-        Events don't record their platform, so this goes by Twitch-only event types and by
-        the Twitch chat counter; subs and gifts are left out (YouTube memberships look alike).
+        The viewer directory knows most of them. Events from before platforms were kept go by
+        Twitch-only event types and by the Twitch chat counter; subs and gifts are left out
+        (YouTube memberships look alike).
         """
-        names = sorted({str(u).strip().lower() for u in usernames if str(u or "").strip()})
+        names, found = [], set()
+        for name in sorted({fold(u) for u in usernames if fold(u)}):
+            viewer = self._viewers.find(name) if self._viewers is not None else None
+            if viewer is None or not viewer.platform:
+                names.append(name)
+            elif viewer.platform == "twitch":
+                found.add(name)
         if not names:
-            return set()
+            return found
         marks = ",".join("?" * len(names))
         rows = self._query(
             "SELECT DISTINCT IFNULL(username_lower, lower(username)) FROM user_events "
-            "WHERE event_type IN ('bit', 'point_redeem', 'follow', 'raid', 'watch_streak') "
+            "WHERE event_type IN ('bit', 'point_redeem', 'follow', 'raid', 'watch_streak') AND IFNULL(platform, '') IN ('', 'twitch') "
             f"AND IFNULL(username_lower, lower(username)) IN ({marks})",
             names,
         )
-        found = {str(r[0]) for r in rows if r and r[0]}
+        found |= {str(r[0]) for r in rows if r and r[0]}
         chat = getattr(getattr(getattr(self.mgr, "data", None), "chat", None), "user_stats", None) or {}
         for key, stats in list(chat.items()):
             lowered = str(key).strip().lower()
@@ -426,7 +458,7 @@ class Insights:
         return found
 
     def user_span(self, username: str) -> Tuple[Optional[float], Optional[float], int]:
-        uc, up = self._user_clause(username)
+        uc, up = self._rows(username)
         rows = self._query("SELECT MIN(timestamp), MAX(timestamp), COUNT(*) FROM user_events WHERE 1=1" + uc, up)
         if not rows or rows[0][2] == 0:
             return None, None, 0

@@ -130,7 +130,7 @@ def test_time_columns_ignore_an_empty_previous_period(colors):
 def test_animation_follows_the_module_switch(colors, monkeypatch):
     monkeypatch.setattr(ch, "ANIMATE", False)
     assert ch.time_columns([], [], colors, series_name="s")["animation"] is False
-    assert ch.level_columns([1], [1], colors)["animation"] is False
+    assert ch.category_columns(["a"], [1], colors, series_name="s")["animation"] is False
 
 
 def test_weekly_heatmap(colors):
@@ -153,10 +153,26 @@ def test_weekly_heatmap_of_an_empty_grid_keeps_a_positive_scale(colors):
     assert opts["visualMap"]["max"] == 1
 
 
-def test_level_columns(colors):
-    opts = ch.level_columns([1, 2, 3], (4, 0, 1), colors)
-    assert opts["xAxis"]["data"] == ["Level 1", "Level 2", "Level 3"]
+def test_category_columns(colors):
+    opts = ch.category_columns(["Level 1", "Level 2"], (4, 0, 1), colors, series_name="completed")
+    assert opts["xAxis"]["data"] == ["Level 1", "Level 2"]
     assert opts["series"][0]["data"] == [4, 0, 1]
     assert opts["series"][0]["label"]["show"] is True
     assert opts["yAxis"]["show"] is False and opts["yAxis"]["type"] == "value"
     assert opts["tooltip"]["trigger"] == "item"
+
+
+def test_donut_shows_the_largest_parts_and_adds_up_the_rest(colors):
+    opts = ch.donut(list("abcdefg"), [1, 7, 6, 5, 4, 3, 2], colors, series_name="uses", total=40)
+    data = opts["series"][0]["data"]
+    assert [(d["name"], d["value"]) for d in data] == [("b", 7), ("c", 6), ("d", 5), ("e", 4), ("f", 3), ("Other", 15)]
+    shades = [d["itemStyle"]["color"] for d in data]
+    assert len(set(shades)) == 6 and ch._rgb(shades[0]) == ch._rgb(colors.primary)
+    # Name and share stand next to each part, so nobody has to tell the shades apart.
+    assert opts["series"][0]["label"]["formatter"] == "{b}\n{d}%" and opts["series"][0]["itemStyle"]["borderWidth"] == 2
+
+
+def test_donut_of_everything_has_no_other_part(colors):
+    data = ch.donut(["a", "b"], [2, 1], colors, series_name="uses")["series"][0]["data"]
+    assert [d["name"] for d in data] == ["a", "b"]
+    assert ch.donut([], [], colors, series_name="uses")["series"][0]["data"] == []

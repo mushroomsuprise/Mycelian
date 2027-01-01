@@ -294,6 +294,12 @@ def _stop_stream_sessions() -> None:
     stop_stream_sessions()
 
 
+def _stop_statistics_jobs() -> None:
+    from .statistics_jobs import stop_statistics_jobs
+
+    stop_statistics_jobs()
+
+
 def _stop_backup() -> None:
     from .backup import stop_backup_service
 
@@ -1071,6 +1077,7 @@ def shutdown_application(*, reason: str, force: bool = False) -> None:
                 ("system_media", _stop_system_media),
                 ("backup", _stop_backup),
                 ("stream_sessions", _stop_stream_sessions),
+                ("statistics_jobs", _stop_statistics_jobs),
                 ("heart_rate", _stop_heart_rate),
                 ("livesplit", _stop_livesplit),
                 ("vtube_studio", _stop_vtube_studio),

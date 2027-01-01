@@ -171,6 +171,12 @@ def _queue_twitch_alert(alert, stored=None, *, play=True) -> bool:
     return True
 
 
+def _viewer(event: Any, prefix: str = "") -> Dict[str, str]:
+    """Who an EventSub event is about, for the statistics: their ID and login."""
+    prefix += "user_"
+    return {"user_id": str(getattr(event, prefix + "id", "") or ""), "login": str(getattr(event, prefix + "login", "") or "")}
+
+
 def _emit_connector_event(event_type: str, fields: dict) -> None:
     """Fire a connector trigger (never raises; a no-op while connectors aren't running).
 
@@ -2742,7 +2748,11 @@ class Twitch_API:
 
         try:
             stats_manager = statistics_manager.get_statistics_manager()
-            stats_manager.increment_twitch_messages(username=username)
+            stats_manager.increment_twitch_messages(username=username, **_viewer(data.event, "chatter_"))
+            stats_manager.note_chat_message(
+                username, message, fragments=msg_dict["fragments"],
+                reply_to=(getattr(reply, "parent_user_id", ""), reply.parent_user_name) if reply else None,
+                **_viewer(data.event, "chatter_"))
             logger.debug("Tracked incoming Twitch chat message")
         except Exception as e:
             logger.error(f"Error tracking chat message statistics: {e}")
@@ -3185,6 +3195,7 @@ class Twitch_API:
                 streak_count=streak_count,
                 username=username,
                 alert_name=alert_name_for_stats,
+                **_viewer(ev, "chatter_"),
             )
         except Exception as e:
             logger.debug("Watch streak statistics update failed: %s", e)
@@ -3450,7 +3461,7 @@ class Twitch_API:
         try:
             stats_manager = statistics_manager.get_statistics_manager()
             stats_manager.increment_follow_alerts(
-                username=alert.username, alert_name=alert.alert_name
+                username=alert.username, alert_name=alert.alert_name, **_viewer(data.event)
             )
             logger.debug(f"Tracked follow statistics for {alert.username}")
         except Exception as e:
@@ -3574,7 +3585,7 @@ class Twitch_API:
         # Track new subscription statistics
         try:
             stats_manager = statistics_manager.get_statistics_manager()
-            stats_manager.increment_new_subs(username=username)
+            stats_manager.increment_new_subs(username=username, tier=str(tier), **_viewer(data.event))
             logger.debug(f"Tracked new subscription statistics for {username}")
         except Exception as e:
             logger.error(f"Error tracking new subscription statistics: {e}")
@@ -3718,7 +3729,8 @@ class Twitch_API:
         # Track resubscription statistics
         try:
             stats_manager = statistics_manager.get_statistics_manager()
-            stats_manager.increment_resubs(username=username)
+            stats_manager.increment_resubs(
+                username=username, months=cumulative_months, tier=str(tier), **_viewer(data.event))
             logger.debug(f"Tracked resubscription statistics for {username}")
         except Exception as e:
             logger.error(f"Error tracking resubscription statistics: {e}")
@@ -3843,6 +3855,7 @@ class Twitch_API:
             or getattr(event, "gifter_login", None),
             gifter_id=str(gifter_id) if gifter_id else None,
         )
+        statistics_manager.record_safely("record_event", "giftsub_received", username, 1, **_viewer(event))
         logger.debug(
             "Skipping channel.subscribe alert for gift recipient %s",
             username,
@@ -3975,7 +3988,8 @@ class Twitch_API:
 
         try:
             stats_manager = statistics_manager.get_statistics_manager()
-            stats_manager.increment_new_subs(username=username)
+            stats_manager.increment_new_subs(
+                username=username, tier="Prime" if is_prime else str(tier), user_id=user_id or "", login=user_login or "")
         except Exception as e:
             logger.error(f"Error tracking new subscription statistics: {e}")
 
@@ -4177,6 +4191,7 @@ class Twitch_API:
                 gift_quantity=alert.gift_qty,
                 username=gifter_name,
                 alert_name=alert.alert_name,
+                **({} if alert.anonymous else _viewer(data.event)),
             )
             logger.debug(
                 f"Tracked gift sub statistics for {gifter_name}: {alert.gift_qty} subs"
@@ -4334,6 +4349,7 @@ class Twitch_API:
                     bit_amount=alert.amt_cheered,
                     username=alert.username,
                     alert_name=alert.alert_name,
+                    **({} if is_anonymous else _viewer(data.event)),
                 )
                 logger.debug(
                     f"Tracked power-up bit statistics for {alert.username}: {alert.amt_cheered} bits"
@@ -4424,6 +4440,7 @@ class Twitch_API:
                 bit_amount=alert.amt_cheered,
                 username=username_display,
                 alert_name=alert.alert_name,
+                **({} if is_anonymous else _viewer(data.event)),
             )
             logger.debug(
                 f"Tracked bit statistics for {username_display}: {alert.amt_cheered} bits"
@@ -4536,7 +4553,8 @@ class Twitch_API:
         try:
             stats_manager = statistics_manager.get_statistics_manager()
             stats_manager.increment_raids(
-                username=alert.username, alert_name=alert.alert_name
+                username=alert.username, alert_name=alert.alert_name, raiders=alert.raider_count,
+                **_viewer(data.event, "from_broadcaster_"),
             )
             logger.debug(
                 f"Tracked raid statistics for {alert.username}: {alert.raider_count} viewers"
@@ -4669,6 +4687,11 @@ class Twitch_API:
             alert_id=alert.alert_id,
             point_cost=int(data.event.reward.cost or 0),
         )
+        # Rewards without an alert count too, but not as an alert.
+        statistics_manager.record_safely(
+            "record_event", "point_redeem", alert.username, alert.point_cost, alert.alert_name, **_viewer(data.event))
+        statistics_manager.record_safely(
+            "increment_channel_points_redeemed", alert.point_cost, alert.username, **_viewer(data.event))
         _notify_chatbot_event(
             EventType.CHANNEL_POINT_REDEMPTION,
             _points_chatbot_data(data, alert),
@@ -4740,10 +4763,11 @@ class Twitch_API:
                 username=alert.username,
                 alert_name=alert.alert_name,
                 points_amount=int(alert.point_cost or 0),
+                **_viewer(data.event),
             )
             # Track total channel points redeemed
             stats_manager.increment_channel_points_redeemed(
-                points_amount=alert.point_cost, username=alert.username
+                points_amount=alert.point_cost, username=alert.username, **_viewer(data.event)
             )
             logger.debug(f"Tracked point redemption statistics for {alert.username}")
         except Exception as e:

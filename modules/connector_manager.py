@@ -581,10 +581,12 @@ class ConnectorManager:
         _record_run(cid, info, triggered=bool(triggered), test=False)
         return triggered
 
-    def _track_connector_trigger(self, connector_name: str, username: Any) -> None:
+    def _track_connector_trigger(self, connector_name: str, event_data: Dict[str, Any]) -> None:
+        from .viewer_directory import who
+
         try:
             get_statistics_manager().increment_connector_triggers(
-                1, username=username, connector_name=connector_name
+                1, username=event_data.get("username"), connector_name=connector_name, **who(event_data)
             )
         except Exception as e:
             logger.error(f"Error tracking connector trigger statistics: {e}")
@@ -593,7 +595,7 @@ class ConnectorManager:
         async def run() -> None:
             try:
                 if await self._run_connector(connector, event_data):
-                    self._track_connector_trigger(connector.name, event_data.get("username"))
+                    self._track_connector_trigger(connector.name, event_data)
             except asyncio.CancelledError:
                 logger.info("Stopped a running connector '%s'", connector.name)
             except Exception as e:
@@ -688,10 +690,9 @@ class ConnectorManager:
 
         # Track statistics for triggered connectors
         if triggered_connectors > 0:
-            username = event_data.get("username")
             # Track each individual connector that was triggered
             for connector_name in triggered_connector_names:
-                self._track_connector_trigger(connector_name, username)
+                self._track_connector_trigger(connector_name, event_data)
             logger.debug(
                 f"Tracked {triggered_connectors} connector trigger(s) for event: {event_type}"
             )

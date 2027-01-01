@@ -52,7 +52,7 @@ def test_real_index_has_tabs_actions_and_help():
     groups = {i.group for i in cp.build_index()}
     assert {"Go to", "Action", "Help"} <= groups
     titles = {i.title for i in cp.build_index()}
-    assert "Settings › Twitch" in titles and "Pause or resume alerts" in titles
+    assert "Settings › Twitch" in titles and {"Pause or resume alerts", "Watch your clips"} <= titles
 
 
 def test_dialog_filters_moves_and_runs(monkeypatch):

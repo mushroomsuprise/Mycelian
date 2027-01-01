@@ -136,7 +136,8 @@ def test_editor_and_css_know_the_prediction_widget():
         assert needle in editor, needle
     css = (ROOT / "assets/default_assets/spore_studio/editor.css").read_text(encoding="utf-8")
     start = behavior_blocks.WIDGET_CSS.index(".spore-prediction {")
-    assert behavior_blocks.WIDGET_CSS[start:] in css  # canvas copy stays in sync
+    scalable = behavior_blocks.scalable_css(behavior_blocks.WIDGET_CSS[start:])
+    assert scalable in css  # canvas copy stays in sync
     assert "prediction: \"prediction\"" in (ROOT / "assets/default_assets/spore_studio/spore_ui.js").read_text(encoding="utf-8")
 
 

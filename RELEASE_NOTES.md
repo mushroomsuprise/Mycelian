@@ -18,6 +18,7 @@ New Features:
 -New soundboard: play your own sounds through the alerts overlay from its own window (top right), a hotkey, the phone remote or a connector (new Play a sound action)
 -New Spore Studio blocks: Emote combo, Chat avatars (everyone who chats walks across your stream with their profile picture, or as a mushroom, with !jump and !dance), Clip player (your Twitch clips on your break scene), Stream schedule and Stream bingo
 -New "How do I...?" guides in Spore Studio: type what you want ("how can I make a sub goal?") and it builds the overlay with you in the editor, from empty canvas to OBS. Each step waits until it is done, "Do this step for me" does it for you, and you can stop and continue later
+-Scale in Spore Studio: make one block, a container with everything in it, or a whole template bigger or smaller in one go, text and spacing included. Hold Ctrl (Cmd on a Mac) while you drag a handle, or right-click and choose Scale… or Scale template…
 -New stream bingo (button on the Chatbot tab): one board on stream that chat plays together with !bingo on Twitch, YouTube and Kick. Squares tick by hand, from a connector, or by themselves on raids, subs, tips and more
 -New Tug of war mode for the Bits race: two teams pull with !pull, bits, subs and redeems
 -Your song overlays now work with any player, not just Spotify (Settings > Media & Devices > Now Playing). Windows and Linux: nearly every player and browser. macOS: the Music and Spotify apps
@@ -30,6 +31,19 @@ New Features:
 -Share your own overlays in the template gallery. Every pack is checked before it is listed
 -Template files can hold several templates, scenes and chat and alert colors now. Import shows what is in a file, and what code it contains, before anything is installed
 -The Final Fantasy VII overlay now also works with the 2026 PC version and with Lifestream (Windows and Linux). It finds out by itself which one you play (turn it on under Settings > Game Hooks). Crowd control works in the 2026 version too. For Lifestream, also set Stream API to Read only in Lifestream's own options
+-Much bigger Statistics tab (Settings > Statistics) with new sections for Streams, Categories, Community, Emotes and Clips
+-Emote statistics: most used emotes overall and per service (Twitch, Kick, YouTube, 7TV, BetterTTV and FrankerFaceZ), who uses the most, and which of your own nobody used. Counted from this version on
+-Clip statistics: your most viewed clips, who made them and who clips the most. Includes all your past Twitch clips
+-New Clips window (Settings > Twitch > Open clips): watch every Twitch clip of your channel in one place, with full screen, autoplay, shuffle, search, filters, favorites and Save video. Clips play in Twitch's own player until you click Connect on that page once
+-Category statistics: how many categories you streamed, the time and number of streams in each, average viewers and new follows
+-Stream statistics: hours live, average and peak viewers, follower and subscriber growth, records, and your best day and time to stream
+-Community statistics: your regulars, attendance streaks, regulars you haven't seen lately, new and returning viewers, top words (can be turned off) and the busiest minutes in chat
+-More leaderboards: tips, Kicks, biggest raids, gift subs received, longest subscribers, favorite rewards and your hype train record
+-Arrange Statistics the way you want with Edit layout: show, hide, move and resize cards, and pick the chart type, rows, services and period for each one
+-Viewers who change their name now stay one person in your statistics, and their new name appears by itself. For names changed long ago, use Combine with another viewer in Viewer lookup
+-Statistics only show the services you are connected to. Numbers from others are kept and come back when you connect them again
+-Pick what goes in your highlights image (Settings > Statistics > Export highlights): any list, headline number or chart from your statistics. The new Long layout grows to fit everything
+-The stream report also shows top emotes and time per category
 
 Bugfixes:
 -Security: a specially made .mycelian template file could run code on your computer when you imported it. That is no longer possible. Update before you import templates from others
@@ -80,3 +94,7 @@ Bugfixes:
 -Fixed overlays stopping for a moment when you used the phone remote, uploaded a large file or loaded your channel point rewards
 -Scenes and overlays can no longer be named "remote", because that address belongs to the phone remote
 -Fixed clearing a chat banner from an overlay showing an empty banner instead
+-Fixed raids and tips missing from the raid and tip leaderboards. Their amounts count from this version on
+-Fixed YouTube chat and memberships, and Kicks on Kick, not being counted in statistics
+-Fixed two viewers with the same name on Twitch and Kick counting as one person
+-Fixed the window freezing for a moment when you opened the leaderboards with a lot of history

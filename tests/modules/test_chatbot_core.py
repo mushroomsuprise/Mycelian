@@ -676,15 +676,19 @@ def test_sanitize_value():
 
 
 def test_track_stat(stats):
-    core._track_stat("command", "bob", "hello")
-    core._track_stat("event", "amy", "Follow")
-    assert stats.calls == [("command", {"username": "bob", "command_name": "hello"}),
-                           ("event", {"username": "amy", "event_name": "Follow"})]
+    core._track_stat("command", {"username": "bob", "user_id": "4", "platform": "kick"}, "hello")
+    core._track_stat("event", {"username": "amy", "user_login": "amy_", "source": "twitch"}, "Follow")
+    core._track_stat("event", None, "Tick")
+    nobody = {"user_id": "", "login": "", "platform": ""}
+    assert stats.calls == [
+        ("command", {"username": "bob", "command_name": "hello", "user_id": "4", "login": "", "platform": "kick"}),
+        ("event", {"username": "amy", "event_name": "Follow", "user_id": "", "login": "amy_", "platform": "twitch"}),
+        ("event", {"username": None, "event_name": "Tick", **nobody})]
 
 
 def test_track_stat_errors_are_logged(stats, caplog):
     stats.fail = True
-    core._track_stat("command", "bob", "hello")
+    core._track_stat("command", {"username": "bob"}, "hello")
     assert "Error tracking command statistics" in caplog.text
 
 
@@ -833,7 +837,7 @@ def test_command_begin_use(monkeypatch, stats):
     c = ChatCommand(command_name="deaths", command_type="counter")
     c.begin_use({"username": "bob"})
     assert (c.usage_count, c.trigger_count, c.counter_value, c.last_used, c.last_triggered) == (1, 1, 1, 50.0, 50.0)
-    assert stats.calls == [("command", {"username": "bob", "command_name": "deaths"})]
+    assert [(kind, kw["username"], kw["command_name"]) for kind, kw in stats.calls] == [("command", "bob", "deaths")]
     basic = ChatCommand(command_name="b")
     basic.begin_use(None, track_stats=False)
     assert basic.counter_value == 0 and len(stats.calls) == 1
@@ -1043,7 +1047,7 @@ def test_event_begin_trigger(monkeypatch, stats):
     e = ChatEvent(name="Follow")
     e.begin_trigger({"username": "x"})
     assert e.trigger_count == 1 and e.last_triggered == 77.0
-    assert stats.calls == [("event", {"username": "x", "event_name": "Follow"})]
+    assert [(kind, kw["username"], kw["event_name"]) for kind, kw in stats.calls] == [("event", "x", "Follow")]
     e.begin_trigger(None, track_stats=False)
     assert e.trigger_count == 2 and len(stats.calls) == 1
 

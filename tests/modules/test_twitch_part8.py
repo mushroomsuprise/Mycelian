@@ -106,7 +106,7 @@ def test_on_sub_new_with_alert(api, pipe, monkeypatch):
     assert pipe.queued == [alert] and alert.tier == 2 and alert.duration_months == 3
     assert alert.emotes == [{"begin": 0, "end": 1, "id": "5"}]
     assert tw.is_alert_user_message("9", "hi")
-    pipe.stats.increment_new_subs.assert_called_once_with(username="Sam")
+    pipe.stats.increment_new_subs.assert_called_once_with(username="Sam", tier="2", user_id="9", login="sam")
     assert pipe.engine.instant_alert.call_args.args[0]["type"] == "sub"
     assert pipe.bot.process_event.call_args.args[0] == tw.EventType.SUBSCRIPTION
     assert pipe.dispatched == [("ty",)]
@@ -161,7 +161,7 @@ def test_on_resub(api, pipe, monkeypatch):
     run(api.on_resub(_sub_event(months=6, streak_months=4, duration_months=3, tier="3000")))
     assert pipe.queued == [alert]
     assert (alert.resub_month, alert.tier, alert.months_prepaid, alert.duration_months) == (6, 3, 3, 3)
-    pipe.stats.increment_resubs.assert_called_once_with(username="Sam")
+    pipe.stats.increment_resubs.assert_called_once_with(username="Sam", months=6, tier="3", user_id="9", login="sam")
     data = pipe.engine.instant_alert.call_args.args[0]
     assert data["type"] == "resub" and data["cumulative_months"] == 6
     resub_data = pipe.bot.process_event.call_args.args[1]
@@ -323,7 +323,8 @@ def test_on_sub_gift_bomb_emits_now(api, pipe, monkeypatch):
     data = pipe.bot.process_event.call_args.args[1]
     assert data["total_gifts"] == 20 and data["recipient"] == "" and data["user_login"] == "giver"
     assert pipe.dispatched == [("thx",)]
-    pipe.stats.increment_gift_subs.assert_called_once_with(gift_quantity=5, username="Giver", alert_name="Bomb")
+    pipe.stats.increment_gift_subs.assert_called_once_with(
+        gift_quantity=5, username="Giver", alert_name="Bomb", user_id="8", login="giver")
 
 
 def test_on_sub_gift_single_waits_for_recipient(api, pipe, monkeypatch):

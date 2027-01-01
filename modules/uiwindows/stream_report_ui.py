@@ -122,6 +122,18 @@ class ReportView:
                 for board in r["boards"]:
                     with self._card(board["title"]):
                         self._ranking(board)
+        if r.get("emotes") or r.get("categories"):
+            from .tabs.statistics_views import ranked_list
+
+            with ui.element("div").classes("mst-grid mst-grid-2"):
+                if r.get("emotes"):
+                    with self._card("Top emotes"):
+                        ranked_list([{"username": e["username"], "value": e["count"], "picture": e["picture"], "viewer": False}
+                                     for e in r["emotes"]], "uses")
+                if r.get("categories"):
+                    with self._card("Time per category"):
+                        ranked_list([{"username": c["username"], "value": c["minutes"], "text": c["text"], "viewer": False}
+                                     for c in r["categories"]], "minutes")
         with ui.element("div").classes("mst-grid mst-grid-2"):
             with self._card("New regulars", "Chatted in at least 3 of your last 5 streams for the first time"):
                 self._names(r["new_regulars"], "No new regulars this time." if r["regulars_ready"] else
@@ -133,12 +145,12 @@ class ReportView:
 
     @staticmethod
     def _tile(t: Dict[str, Any], comparing: bool) -> None:
-        from .tabs.statistics_tab import _delta_html
+        from .tabs.statistics_views import delta_html
 
         with ui.element("div").classes("mst-tile is-static"):
             ui.html(f'<div class="mst-tile-label">{_icon(t["icon"])}{html.escape(t["label"])}</div>', sanitize=False)
             ui.label(compact(t["value"])).classes("mst-tile-value")
-            ui.html(_delta_html(t["value"], t["previous"], comparing), sanitize=False).classes("mst-tile-foot")
+            ui.html(delta_html(t["value"], t["previous"], comparing), sanitize=False).classes("mst-tile-foot")
 
     def _viewers_chart(self, session: Dict[str, Any]) -> None:
         points = (session.get("viewers") or {}).get("points") or []

@@ -96,15 +96,15 @@ def _event_ids(app, connector_type):
 
 
 def _counted(app):
-    """What Statistics logged, without its own rows for connectors that ran."""
-    return [tuple(row) for row in app.counted() if row[1] != "connector"]
+    """What Statistics logged, without its own rows for connectors that ran and for who got a gift."""
+    return [tuple(row) for row in app.counted() if row[1] not in ("connector", "giftsub_received")]
 
 
 KICK = {
     "gifted_subs": ("kick_gift_subscription", "giftsub", "gift_qty", 50, ("MorelSupport", "giftsub", 50)),
     "host": ("kick_host", "raid", "raider_count", 12, ("ButtonBud", "raid", 12)),
-    "subscription": ("kick_subscription", "resub", "resub_month", 14, ("ChanterElla", "resub", 0)),
-    "kicks_gifted": ("kick_kicks_gifted", "bit", "amt_cheered", 500, None),
+    "subscription": ("kick_subscription", "resub", "resub_month", 14, ("ChanterElla", "resub", 14)),
+    "kicks_gifted": ("kick_kicks_gifted", "bit", "amt_cheered", 500, ("EnokiEcho", "kicks", 500)),
 }
 
 
@@ -116,15 +116,17 @@ def test_a_kick_event_reaches_every_part_of_the_app(app, kick, name):
     assert len(set(_event_ids(app, connector_type))) == 1
     (alert,) = app.queued()
     assert (alert.alert_type, getattr(alert, number)) == (alert_type, value)
-    assert _counted(app) == ([row] if row else [])
+    assert _counted(app) == [row]
+    if name == "gifted_subs":
+        assert [r[0] for r in app.counted() if r[1] == "giftsub_received"] == ["a_viewer", "b_viewer", "c_viewer"]
     assert app.bingo.events == [connector_type]
 
 
 TWITCH = {
     "channel.follow@2": ("twitch_follow", "follow", "username", "Cool_User", ("Cool_User", "follow", 0)),
-    "channel.raid@1": ("twitch_raid", "raid", "raider_count", 9001, ("Cool_User", "raid", 0)),
+    "channel.raid@1": ("twitch_raid", "raid", "raider_count", 9001, ("Cool_User", "raid", 9001)),
     "channel.subscription.gift@1": ("twitch_giftsub", "giftsub", "gift_qty", 2, ("Cool_User", "giftsub", 2)),
-    "channel.subscription.message@1": ("twitch_resub", "resub", "resub_month", 15, ("Cool_User", "resub", 0)),
+    "channel.subscription.message@1": ("twitch_resub", "resub", "resub_month", 15, ("Cool_User", "resub", 15)),
 }
 
 

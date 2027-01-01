@@ -798,7 +798,7 @@ def test_startup_registers_services_by_priority(startup):
         ("archipelago", 8, False),
         ("ad_manager", 8, False),
         ("kick", 7, False),
-        ("backup", 9, False), ("stream_sessions", 9, False), ("connection_monitor", 8, False),
+        ("backup", 9, False), ("stream_sessions", 9, False), ("statistics_jobs", 9, False), ("connection_monitor", 8, False),
         ("background_ui_services", 8, False),
         ("tray", 9, False),
     ]

@@ -48,6 +48,18 @@
     "call": "record_event",
     "kwargs": {
      "amount": 0,
+     "platform": "kick",
+     "user_id": "77",
+     "username": "Me"
+    }
+   },
+   {
+    "args": [],
+    "call": "note_chat_message",
+    "kwargs": {
+     "message": "Thanks!",
+     "platform": "kick",
+     "user_id": "77",
      "username": "Me"
     }
    }
@@ -117,6 +129,18 @@
     "call": "record_event",
     "kwargs": {
      "amount": 0,
+     "platform": "kick",
+     "user_id": "8",
+     "username": "Bo"
+    }
+   },
+   {
+    "args": [],
+    "call": "note_chat_message",
+    "kwargs": {
+     "message": "hi chat",
+     "platform": "kick",
+     "user_id": "8",
      "username": "Bo"
     }
    }
@@ -186,6 +210,18 @@
     "call": "record_event",
     "kwargs": {
      "amount": 0,
+     "platform": "kick",
+     "user_id": "7",
+     "username": "Mika"
+    }
+   },
+   {
+    "args": [],
+    "call": "note_chat_message",
+    "kwargs": {
+     "message": "!hello World",
+     "platform": "kick",
+     "user_id": "7",
      "username": "Mika"
     }
    }
@@ -312,6 +348,8 @@
     "call": "record_event",
     "kwargs": {
      "amount": 0,
+     "platform": "kick",
+     "user_id": "",
      "username": "f"
     }
    }
@@ -427,6 +465,8 @@
     "call": "record_event",
     "kwargs": {
      "amount": 0,
+     "platform": "kick",
+     "user_id": "",
      "username": "f"
     }
    }
@@ -557,7 +597,45 @@
     "call": "record_event",
     "kwargs": {
      "amount": 3,
+     "platform": "kick",
+     "user_id": "",
      "username": "g"
+    }
+   },
+   {
+    "args": [
+     "giftsub_received"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 1,
+     "platform": "kick",
+     "user_id": "",
+     "username": "x"
+    }
+   },
+   {
+    "args": [
+     "giftsub_received"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 1,
+     "platform": "kick",
+     "user_id": "",
+     "username": "y"
+    }
+   },
+   {
+    "args": [
+     "giftsub_received"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 1,
+     "platform": "kick",
+     "user_id": "",
+     "username": "z"
     }
    }
   ],
@@ -767,6 +845,8 @@
     "call": "record_event",
     "kwargs": {
      "amount": 20,
+     "platform": "kick",
+     "user_id": "",
      "username": "h"
     }
    }
@@ -968,6 +1048,20 @@
     "twitch_reward_id": null,
     "username": "k",
     "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "kicks"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 50,
+     "platform": "kick",
+     "user_id": "",
+     "username": "k"
+    }
    }
   ],
   "stored_alert": [
@@ -1194,7 +1288,9 @@
     ],
     "call": "record_event",
     "kwargs": {
-     "amount": 0,
+     "amount": 4,
+     "platform": "kick",
+     "user_id": "",
      "username": "b"
     }
    }
@@ -1402,6 +1498,8 @@
     "call": "record_event",
     "kwargs": {
      "amount": 0,
+     "platform": "kick",
+     "user_id": "",
      "username": "a"
     }
    }

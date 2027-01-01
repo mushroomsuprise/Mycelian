@@ -14,9 +14,12 @@ if str(ROOT) not in sys.path:
 
 import pytest  # noqa: E402
 
+from modules.statistics_card_types import WIDTHS  # noqa: E402
 from modules.uiwindows.tabs.statistics_styles import STATISTICS_CSS  # noqa: E402
 
-TAB_SOURCE = (ROOT / "modules" / "uiwindows" / "tabs" / "statistics_tab.py").read_text(encoding="utf-8")
+TABS = ROOT / "modules" / "uiwindows" / "tabs"
+TAB_SOURCE = "".join((TABS / f"statistics_{name}.py").read_text(encoding="utf-8") for name in (
+    "tab", "board", "lookup", "overview", "views"))
 
 
 def _without_comments(css: str) -> str:
@@ -88,7 +91,9 @@ def test_colors_come_from_theme_variables():
 def test_every_class_the_tab_uses_is_styled():
     used = set(re.findall(r"\bmst-[a-z0-9-]+", TAB_SOURCE))
     defined = set(re.findall(r"\.(mst-[a-z0-9-]+)", STATISTICS_CSS))
-    assert used and used <= defined
+    # Card widths are put together in code ("mst-w" and the number of columns).
+    assert "mst-w" in used and used - {"mst-w"} <= defined
+    assert {f"mst-w{width}" for width in WIDTHS} <= defined
 
 
 def test_the_tab_can_scope_the_stylesheet():

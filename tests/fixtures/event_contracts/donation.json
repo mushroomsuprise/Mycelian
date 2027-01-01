@@ -135,6 +135,20 @@
     "volume": 0
    }
   ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_donations",
+    "kwargs": {
+     "alert_name": "",
+     "amount": 1.0,
+     "currency": "USD",
+     "platform": "streamlabs",
+     "user_id": "",
+     "username": "A"
+    }
+   }
+  ],
   "stored_alert": [
    {
     "alert_id": "<v>",
@@ -245,6 +259,20 @@
     "timestamp": "<v>",
     "username": "D"
    }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_donations",
+    "kwargs": {
+     "alert_name": "",
+     "amount": 2.0,
+     "currency": "USD",
+     "platform": "youtube",
+     "user_id": "",
+     "username": "D"
+    }
+   }
   ]
  },
  "queue_failure": {
@@ -282,6 +310,20 @@
   ],
   "notify": [
    "A donation alert couldn't play"
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_donations",
+    "kwargs": {
+     "alert_name": "",
+     "amount": 5.0,
+     "currency": "USD",
+     "platform": "streamlabs",
+     "user_id": "",
+     "username": "E"
+    }
+   }
   ],
   "stored_alert": [
    {
@@ -497,6 +539,20 @@
     "volume": 0
    }
   ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_donations",
+    "kwargs": {
+     "alert_name": "",
+     "amount": 3.5,
+     "currency": "USD",
+     "platform": "streamelements",
+     "user_id": "",
+     "username": "Anonymous"
+    }
+   }
+  ],
   "stored_alert": [
    {
     "alert_id": "<v>",
@@ -709,6 +765,20 @@
     "twitch_reward_id": null,
     "username": "Ann",
     "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [],
+    "call": "increment_donations",
+    "kwargs": {
+     "alert_name": "",
+     "amount": 5.0,
+     "currency": "USD",
+     "platform": "streamlabs",
+     "user_id": "",
+     "username": "Ann"
+    }
    }
   ],
   "stored_alert": [
@@ -939,6 +1009,10 @@
     "call": "increment_donations",
     "kwargs": {
      "alert_name": "",
+     "amount": 2.0,
+     "currency": "USD",
+     "platform": "youtube",
+     "user_id": "",
      "username": "Yo"
     }
    }

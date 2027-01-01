@@ -1,17 +1,15 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Settings → Statistics dashboard, part 2: Save now, Leaderboards, Lifetime, Viewer lookup and
+"""Settings → Statistics dashboard, part 2: Save now, the Lifetime section and
 Export highlights (preview, PNG save, exports folder, channel name)."""
 # Fixtures come from the shared file, so each test that takes one "redefines" an import.
 # ruff: noqa: F811
 
 from __future__ import annotations
 
+import asyncio
 import sys
-import time
-from datetime import datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,11 +24,12 @@ import pytest  # noqa: E402
 from nicegui import ui  # noqa: E402
 from nicegui.testing.user_interaction import UserInteraction  # noqa: E402
 from PIL import Image  # noqa: E402
+from ui_sim import until  # noqa: E402
 
 import modules.uiwindows.tabs.statistics_tab as tabmod  # noqa: E402
 from modules.statistics_insights import METRICS  # noqa: E402
 from _statistics_tab_env import (  # noqa: F401  (fixtures are used by name)
-    add, click_text, clickable, ctx, icon_button, recent, run_tab, seed,
+    click_text, ctx, icon_button, run_tab, seed, settled,
 )
 
 
@@ -78,54 +77,6 @@ def test_save_now_really_saves(ctx):
     assert ctx.mgr._load_lifetime_totals_from_stats_db()["data"]["chat"]["total_messages"] == 1
 
 
-# --------------------------------------------------------------------------- leaderboards
-
-
-def test_leaderboards_rank_viewers_and_open_them(ctx):
-    seed(ctx.mgr)
-    add(ctx.mgr, [("Bob", "chat_message", 1, "", recent()), ("__system__", "chat_message", 1, "", recent())])
-    tab = tabmod.StatisticsTab()
-    tab.section = "leaders"
-
-    async def check(user):
-        await user.should_see("Leaders for last 30 days. Click a viewer for details.")
-        for title, *_ in tabmod.LEADERBOARDS:
-            await user.should_see(title)
-        await user.should_see("Nobody yet in this range.")
-        await user.should_not_see("__system__")
-        rows = [e for e in user.find(kind=ui.element).elements if "mst-rank-row" in e.classes]
-        assert any('title="Alice: 3 messages"' in str(r.props) or r.props.get("title") == "Alice: 3 messages" for r in rows)
-        click_text(user, "Dan")
-        assert tab.section == "lookup" and tab.lookup_username == "Dan"
-
-    run_tab(tab, check)
-
-
-def test_leaderboards_for_a_custom_range_keep_the_label_case(ctx):
-    tab = tabmod.StatisticsTab()
-    tab.section = "leaders"
-    tab.range_key = "custom"
-    tab.custom_start, tab.custom_end = "2026-01-01", "2026-01-31"
-
-    async def check(user):
-        await user.should_see("Leaders for Jan 01, 2026 – Jan 31, 2026.")
-
-    run_tab(tab, check)
-
-
-def test_ranked_list_static_rows_are_not_clickable(ctx):
-    tab = tabmod.StatisticsTab()
-
-    async def check(user):
-        with tab.body:
-            tab._ranked_list([{"username": "<b>x</b>", "value": 0}, {"username": "y", "value": 0}], "uses", clickable=False)
-        rows = [e for e in user.find(kind=ui.element).elements if "mst-rank-row" in e.classes and "is-static" in e.classes]
-        assert len(rows) == 2 and all(clickable(r) is None for r in rows)
-        await user.should_see("&lt;b&gt;x&lt;/b&gt;")
-
-    run_tab(tab, check)
-
-
 # --------------------------------------------------------------------------- lifetime
 
 
@@ -146,21 +97,6 @@ def seed_lifetime(m):
     m.submit_template_stat("Overlay A", "mood", "hype")
     m.submit_template_stat("Overlay B", "empty", 0)
     m.data.templates["Overlay B"].custom_stats.clear()
-
-
-def test_lifetime_values_formatting(ctx):
-    tab = tabmod.StatisticsTab()
-    values = tab._lifetime_values({
-        "alerts": {"total_bits": 12345, "highest_watch_streak_seen": None},
-        "giveaways": {"average_entries_per_giveaway": 2.345},
-        "polls": {"average_votes_per_poll": None, "most_votes": {"name": "Pizza", "count": 1200}, "most_wins": {"name": ""}},
-        "chat": None,
-    })
-    assert values["alerts.bits"] == "12,345" and values["alerts.streak_peak"] == "0"
-    assert values["giveaways.avg"] == "2.3" and values["polls.avg"] == "0.0"
-    assert values["polls.most_votes"] == "Pizza (1,200)" and values["polls.most_wins"] == "—"
-    assert values["chat.twitch"] == "0"
-    assert len(tab._lifetime_values({})) == 45
 
 
 def test_lifetime_section_shows_every_card(ctx):
@@ -185,164 +121,6 @@ def test_lifetime_section_shows_every_card(ctx):
     run_tab(tab, check)
 
 
-def test_lifetime_section_when_empty(ctx, monkeypatch):
-    tab = tabmod.StatisticsTab()
-    tab.section = "lifetime"
-    real = ctx.mgr.get_all_statistics
-
-    def with_bad_levels():
-        stats = real()
-        stats["hype_trains"]["level_completions"] = {"x": 1, "2": None}
-        return stats
-
-    monkeypatch.setattr(ctx.mgr, "get_all_statistics", with_bad_levels)
-
-    async def check(user):
-        await user.should_see("No hype trains completed yet.")
-        await user.should_not_see("Most used commands")
-        await user.should_not_see("Luckiest viewers")
-        await user.should_not_see("Overlay statistics")
-
-    run_tab(tab, check)
-
-
-def test_lifetime_labels_update_live(ctx):
-    seed_lifetime(ctx.mgr)
-    tab = tabmod.StatisticsTab()
-    tab.section = "lifetime"
-
-    async def check(user):
-        assert tab._lifetime_labels["alerts.bits"].text == "1,500"
-        ctx.mgr.increment_bit_alerts(500, "Alice")
-        ctx.mgr.submit_template_stat("Overlay A", "mood", "calm")
-        ctx.mgr.submit_template_stat("Overlay A", "goal_count", 1)
-        tab.root = SimpleNamespace(is_deleted=False)
-        tab._live_tick()
-        assert tab._lifetime_labels["alerts.bits"].text == "2,000"
-        assert tab._lifetime_labels["tpl.Overlay A.mood"].text == "calm"
-        assert tab._lifetime_labels["tpl.Overlay A.goal_count"].text == "1"
-        tab._lifetime_labels = {}
-        tab._update_lifetime_labels()  # nothing to refresh
-
-    run_tab(tab, check)
-
-
-# --------------------------------------------------------------------------- viewer lookup
-
-
-def test_lookup_starts_with_a_prompt_and_known_names(ctx):
-    ctx.mgr.increment_twitch_messages("Ann")
-    ctx.mgr._spill_raw_user_map("chat.user_stats", {"Stored": {"total_messages": 1}})
-    tab = tabmod.StatisticsTab()
-    tab.section = "lookup"
-
-    async def check(user):
-        await user.should_see("Search for a viewer, or click a name on Overview or Leaderboards.")
-        await user.should_see("2 viewers have recorded activity. Date range: Last 30 days.")
-        search = next(e for e in user.find("Viewer").elements if isinstance(e, ui.input))
-        assert search.props["_autocomplete"] == ["Ann", "Stored"]
-
-    run_tab(tab, check)
-
-
-def test_lookup_survives_a_failing_name_list(ctx, monkeypatch):
-    monkeypatch.setattr(ctx.mgr, "get_all_tracked_usernames", Mock(side_effect=RuntimeError("db")))
-    tab = tabmod.StatisticsTab()
-    tab.section = "lookup"
-
-    async def check(user):
-        await user.should_see("0 viewers have recorded activity.")
-
-    run_tab(tab, check)
-
-
-def test_lookup_search_shows_a_full_profile(ctx):
-    seed(ctx.mgr)
-    ctx.mgr.increment_bit_alerts(500, "Bob", "Cheer")
-    ctx.mgr.increment_twitch_messages("Bob")
-    ctx.mgr._flush_pending_events()
-    tab = tabmod.StatisticsTab()
-    tab.section = "lookup"
-
-    async def check(user):
-        search = next(e for e in user.find("Viewer").elements if isinstance(e, ui.input))
-        search.value = "  BOB "
-        user.find("Look up").click()
-        assert tab.lookup_username == "BOB"
-        for text in ("First seen", "Last seen just now", "4 events all time", "Activity over time", "All events per day",
-                     "Lifetime totals", "Bit alerts", "Recent activity", "Bits · 500 bits", "Cheer"):
-            await user.should_see(text)
-        profile = [e for e in user.find(kind=ui.label).elements if "mst-profile-name" in e.classes]
-        assert profile[0].text == "Bob"
-        tiles = [e for e in user.find(kind=ui.element).elements if "mst-tile" in e.classes and "is-static" in e.classes]
-        assert len(tiles) == 2  # chat messages and bits
-        # Filter the timeline by type, then clear the filter.
-        click_text(user, "Chat messages", index=0)
-        assert tab.lookup_types == {"chat_message"}
-        await user.should_not_see("Bits · 500 bits")
-        chip = [e for e in user.find(kind=ui.element).elements if "mst-chip" in e.classes and "is-active" in e.classes]
-        assert chip and chip[0].props["aria-pressed"] == "true"
-        click_text(user, "Chat messages", index=0)
-        assert tab.lookup_types == set()
-        await user.should_see("Bits · 500 bits")
-        # Enter in the search box looks up too.
-        search = next(e for e in user.find("Viewer").elements if isinstance(e, ui.input))
-        search.value = "nobody here"
-        UserInteraction(user, {search}, None).trigger("keydown.enter")
-        await user.should_see("No statistics recorded for “nobody here”.")
-
-    run_tab(tab, check)
-
-
-def test_lookup_of_a_viewer_with_only_lifetime_totals(ctx):
-    ctx.mgr._spill_raw_user_map("alerts.user_stats", {"Legacy": {"raids": 2, "total_alerts": 2}})
-    tab = tabmod.StatisticsTab()
-    tab.section = "lookup"
-    tab.lookup_username = "legacy"
-
-    async def check(user):
-        await user.should_see("0 events all time")
-        await user.should_see("No activity in this range.")
-        await user.should_see("No events in this range.")
-        await user.should_see("Raids")
-        await user.should_not_see("First seen")
-
-    run_tab(tab, check)
-
-
-def test_lookup_of_a_viewer_with_only_events(ctx):
-    add(ctx.mgr, [("Ghost", "mystery_event", 0, "", recent()), ("Ghost", "follow", 0, "", time.time() - 45 * 86400)])
-    tab = tabmod.StatisticsTab()
-    tab.section = "lookup"
-    tab.lookup_username = "ghost"
-    tab.range_key = "custom"
-    tab.custom_start = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
-    tab.custom_end = datetime.now().strftime("%Y-%m-%d")
-
-    async def check(user):
-        await user.should_see("No lifetime totals saved.")
-        await user.should_see("mystery_event")
-        await user.should_see(f"events · {tab._range().label}")
-
-    run_tab(tab, check)
-
-
-def test_viewer_lifetime_lists_only_non_zero_totals(ctx):
-    tab = tabmod.StatisticsTab()
-    tab.section = "lookup"  # nothing else on the page mentions raids
-
-    async def check(user):
-        with tab.body:
-            tab._viewer_lifetime({"chat": {"twitch_messages_received": 1200}, "giveaways": {"giveaway_wins": 2},
-                                  "alerts": {"raids": 0}, "quotes": None})
-        await user.should_see("Chat messages")
-        await user.should_see("1,200")
-        await user.should_see("Giveaway wins")
-        await user.should_not_see("Raids")
-
-    run_tab(tab, check)
-
-
 # --------------------------------------------------------------------------- export
 
 
@@ -362,6 +140,7 @@ def test_export_section_previews_the_image(ctx):
         assert sum(r["extra"]["activity_values"]) == 9  # the giveaway draw is not activity
         assert r["extra"]["activity_bucket"] == "day" and set(r["extra"]["deltas"]) == {m.key for m in METRICS}
         click_text(user, "Portrait 4:5")
+        await settled(tab)
         assert tab.export_layout == "portrait" and ctx.renders[-1]["layout"] == "portrait"
         assert "is-portrait" in tab._export_preview.classes
 
@@ -376,8 +155,8 @@ def test_export_range_labels(ctx):
     async def check(user):
         await user.should_see("Today")
         await user.should_see("Nothing to export for this range yet.")
-        tab._set_range("7d")
-        rng = tab._range()
+        tab.set_range("7d")
+        rng = tab.date_range()
         await user.should_see(f"{rng.start:%b %d} – {rng.end:%b %d, %Y}")
 
     run_tab(tab, check)
@@ -392,7 +171,7 @@ def test_export_preview_failure(ctx, monkeypatch):
     tab.section = "export"
 
     async def check(user):
-        await user.should_see("Couldn't draw the preview. Details are in the log.")
+        await user.should_see("draw the preview. Details are in the log.")
         tab._export_preview = None
         tab._render_export_preview()  # no preview box: nothing to do
 
@@ -403,7 +182,7 @@ def test_export_inputs_without_comparison(ctx):
     seed(ctx.mgr)
     tab = tabmod.StatisticsTab()
     tab.range_key = "all"
-    highlights, source, extra = tab._export_inputs(tab._range())
+    highlights, source, extra = tab._export_inputs(tab.date_range())
     assert source == "event_log" and "deltas" not in extra
     assert len(extra["activity_labels"]) == len(extra["activity_values"])
 
@@ -415,6 +194,7 @@ def test_save_png_writes_the_file_and_notifies(ctx):
 
     async def check(user):
         user.find("Save PNG").click()
+        assert await until(lambda: ctx.notes)
         path = tab.export_last_path
         assert path and Path(path).parent == ctx.exports_root / "exports"
         assert Path(path).name.startswith("highlights_") and not path.endswith("_portrait.png")
@@ -428,8 +208,9 @@ def test_save_png_writes_the_file_and_notifies(ctx):
         note["actions"][0]["fn"]()
         assert ctx.reveals[-1] == Path(path)
         click_text(user, "Portrait 4:5")
+        await settled(tab)
         user.find("Save PNG").click()
-        assert tab.export_last_path.endswith("_portrait.png")
+        assert await until(lambda: tab.export_last_path.endswith("_portrait.png"))
 
     run_tab(tab, check)
 
@@ -437,7 +218,7 @@ def test_save_png_writes_the_file_and_notifies(ctx):
 def test_save_png_notes_lifetime_totals(ctx):
     ctx.mgr.increment_twitch_messages()
     tab = tabmod.StatisticsTab()
-    tab._export_save()
+    asyncio.run(tab._export_save())
     assert ctx.renders[-1]["source"] == "lifetime"
     assert "Numbers are lifetime totals" in ctx.notes[-1]["message"]
     assert tab.export_last_path
@@ -445,7 +226,7 @@ def test_save_png_notes_lifetime_totals(ctx):
 
 def test_save_png_with_nothing_to_export(ctx):
     tab = tabmod.StatisticsTab()
-    tab._export_save()
+    asyncio.run(tab._export_save())
     assert ctx.notes[-1]["title"] == "Nothing to export" and ctx.notes[-1]["type"] == "info"
     assert tab.export_last_path is None and ctx.renders == []
 
@@ -455,8 +236,8 @@ def test_save_png_failure_is_reported(ctx, monkeypatch):
     tab = tabmod.StatisticsTab()
     import modules.statistics_export as ex
 
-    monkeypatch.setattr(ex, "render_highlights_image", Mock(return_value=Mock(convert=Mock(side_effect=OSError("disk full")))))
-    tab._export_save()
+    monkeypatch.setattr(ex, "render_highlights_image", Mock(return_value=Mock(info={}, convert=Mock(side_effect=OSError("disk full")))))
+    asyncio.run(tab._export_save())
     note = ctx.notes[-1]
     assert note["type"] == "error" and note["title"] == "Couldn't save the highlights image"
     assert note["details"] == "OSError: disk full"
@@ -513,34 +294,38 @@ def test_channel_name_when_twitch_fails(ctx):
     assert tabmod.StatisticsTab._channel_name() == "Streamy"
 
 
-def test_predictions_lifetime_card_and_leaderboard(ctx):
-    snap = {"status": "resolved", "title": "Boss fight", "total_points": 4200, "total_users": 9, "outcomes": [
-        {"name": "Win", "winner": True, "top_predictors": [{"name": "Ann", "points_won": 1500}, {"name": "Bo", "points_won": 300}]},
-        {"name": "Lose", "winner": False, "top_predictors": []}]}
-    ctx.mgr.record_prediction_finished(snap)
-    ctx.mgr.record_prediction_finished({"status": "canceled"})
-    ctx.mgr._flush_pending_events()
+def test_any_list_tile_and_chart_can_be_picked_for_the_image(ctx):
+    seed(ctx.mgr)
     tab = tabmod.StatisticsTab()
-    values = tab._lifetime_values(ctx.mgr.get_all_statistics())
-    assert (values["predictions.paid"], values["predictions.canceled"], values["predictions.points"]) == ("1", "1", "4,200")
-    assert values["predictions.avg"] == "9.0" and values["predictions.pot"] == "4,200 · Boss fight"
-    assert [r["username"] for r in tab._prediction_winners()] == ["Ann", "Bo"]
-    tab.filters["hidden_viewers"] = ["ann"]
-    assert [r["username"] for r in tab._prediction_winners()] == ["Bo"]
-    tab.filters["hidden_viewers"] = []
-    tab.section = "lifetime"
+    tab.section = "export"
 
     async def check(user):
-        for text in ("Predictions", "Paid out", "Refunded", "4,200 · Boss fight", "Biggest winners", "Ann"):
-            await user.should_see(text)
+        def lists():
+            return [title for title, _rows, _key in ctx.renders[-1]["extra"]["lists"]]
+
+        await user.should_see("Leaderboards (4)")
+        assert lists()[0] == "Top chatters" and "Subscribers" not in lists()
+        click_text(user, "Newest viewers")
+        await settled(tab)
+        await user.should_see("Community (1)")
+        assert lists()[-1] == "Newest viewers" and ctx.saved[-1]["statistics_filters"]["export_lists"][-1] == "newest"
+        click_text(user, "Bot commands")
+        await settled(tab)
+        assert ctx.renders[-1]["extra"]["tiles"][-1][0] == "Bot commands"
+        picker = next(s for s in user.find(kind=ui.select).elements if "followers" in s.options)
+        picker.set_value("chat")
+        await settled(tab)
+        assert ctx.renders[-1]["extra"]["chart"]["title"] == "Chat messages"
+        click_text(user, "Long")
+        await settled(tab)
+        assert ctx.renders[-1]["layout"] == "long"
+        # Lists with nothing in them are named, so nobody wonders where they are.
+        await user.should_see("Nothing in this range: ")
 
     run_tab(tab, check)
 
 
-def test_prediction_winners_without_events(ctx, monkeypatch):
-    tab = tabmod.StatisticsTab()
-    monkeypatch.setattr(type(tab.insights), "first_event_ts", lambda self: None)
-    assert tab._prediction_winners() == []
-    monkeypatch.setattr(type(tab.insights), "first_event_ts", lambda self: (_ for _ in ()).throw(RuntimeError("db")))
-    assert tab._prediction_winners() == []
-    assert tab._lifetime_values({})["predictions.pot"] == "—"
+def test_what_is_missing_from_the_image():
+    assert tabmod.StatisticsTab._missing_text({}) == ""
+    assert tabmod.StatisticsTab._missing_text({"left_out": ["A", "B"], "empty": ["C"]}) == (
+        "No room for A, B. Choose Long to show everything, or turn something off. Nothing in this range: C.")

@@ -24,7 +24,7 @@ import logging
 import socketserver
 import threading
 import time
-from typing import Any, Dict, Iterable, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger(__name__)
@@ -215,19 +215,28 @@ def emit_alert(platform: str, alert_type: str, username: str, *, amount: float =
     return alert_id if alerts_on else None
 
 
-def stat_call(event_type: str, username: str, amount: float = 0) -> Tuple[str, list, Dict[str, Any]]:
-    """The ``stats`` entry that logs one event (what :func:`record_stat` does)."""
-    return ("record_event", [event_type], {"username": username, "amount": amount})
+def stat_call(event_type: str, username: str, amount: float = 0, **who: str) -> Tuple[str, list, Dict[str, Any]]:
+    """The ``stats`` entry that logs one event (what :func:`record_stat` does).
+
+    *who* says more about the viewer: ``platform``, ``user_id`` and ``login``.
+    """
+    return ("record_event", [event_type], {"username": username, "amount": amount, **who})
 
 
-def record_stat(event_type: str, username: str, amount: float = 0) -> None:
+def chat_stat_calls(username: str, message: str, **who: str) -> List[Tuple[str, list, Dict[str, Any]]]:
+    """The ``stats`` entries of a chat message: the message itself, and what is in it."""
+    return [stat_call("chat_message", username, **who),
+            ("note_chat_message", [], {"username": username, "message": message, **who})]
+
+
+def record_stat(event_type: str, username: str, amount: float = 0, **who: str) -> None:
     """Count the event in Statistics (follow, sub, giftsub, bit, raid, donation, chat_message)."""
     try:
         from .statistics_manager import get_statistics_manager
 
         recorder = getattr(get_statistics_manager(), "record_event", None)
         if callable(recorder):
-            recorder(event_type, username=username, amount=amount)
+            recorder(event_type, username=username, amount=amount, **who)
     except Exception:
         logger.debug("stat %s skipped", event_type, exc_info=True)
 

@@ -26,7 +26,7 @@ class FakeStats:
         self.winners = []
         self.rounds = 0
 
-    def record_giveaway_entry(self, name):
+    def record_giveaway_entry(self, name, **who):
         self.entries.append(name)
 
     def record_giveaway_winner(self, name):

@@ -23,9 +23,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-import asyncio
 import copy
+import functools
 import hashlib
+import inspect
 import json
 import logging
 import os
@@ -33,12 +34,25 @@ import sqlite3
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .database_manager import get_data, set_data, update_data
+from . import chat_stats, statistics_store
+from .database_manager import get_data, set_data
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .path_utils import get_data_path
+from .viewer_directory import (
+    NOT_SYSTEM,
+    Viewer,
+    ViewerDirectory,
+    by_viewer,
+    create_tables as create_viewer_tables,
+    distinct_viewers,
+    merge_totals,
+    viewer_clause,
+    without_platforms,
+    without_viewers,
+)
 
 
 def _notify_stats_problem(title: str, message: str, *, hint: str, details: str, key: str,
@@ -74,6 +88,37 @@ def _stats_data_locked(fn):
     wrapped.__name__ = fn.__name__
     wrapped.__doc__ = fn.__doc__
     return wrapped
+
+
+def _counts_viewer(platform: str = ""):
+    """For counters with a ``username``: they also take ``user_id``, ``login`` and ``platform``.
+
+    The viewer is looked up in the directory once. The counter then works with their label, and
+    the events it records belong to them. *platform* is used when the caller doesn't say.
+    """
+
+    def decorate(fn):
+        position = list(inspect.signature(fn).parameters).index("username")
+
+        @functools.wraps(fn)
+        def wrapped(self, *args, user_id: str = "", login: str = "", platform: str = platform, **kwargs):
+            name = args[position - 1] if len(args) >= position else kwargs.get("username")
+            with self._data_lock:
+                viewer = self.viewers.resolve(name, user_id, login, platform) if name else None
+                if viewer is not None:
+                    if len(args) >= position:
+                        args = (*args[:position - 1], viewer.label, *args[position:])
+                    else:
+                        kwargs["username"] = viewer.label
+                before, self._acting = self._acting, (viewer, str(name or ""), platform)
+                try:
+                    return fn(self, *args, **kwargs)
+                finally:
+                    self._acting = before
+
+        return wrapped
+
+    return decorate
 
 
 @dataclass
@@ -438,6 +483,11 @@ class StatisticsManager:
         # Set when stored lifetime totals could not be read in full. Saving then would
         # write this session's partial copy (defaults for whatever didn't load) over them.
         self._load_failed = False
+        # Who the viewers are, by platform ID (see viewer_directory.py).
+        self.viewers = ViewerDirectory(outer=self._data_lock)
+        self.viewers.on_relabel = self._viewer_relabeled
+        # (viewer, name as sent, platform) while a counter runs; see _counts_viewer.
+        self._acting: Optional[Tuple[Optional[Viewer], str, str]] = None
 
         # Initialize the separate statistics database
         self._init_statistics_db()
@@ -468,6 +518,7 @@ class StatisticsManager:
             self._configure_stats_sqlite_connection(conn)
             self._create_stats_tables(conn)
             self._migrate_legacy_root_statistics_db_if_needed(conn)
+            self.viewers.load(conn)
             conn.close()
 
             self._stats_db_initialized = True
@@ -545,6 +596,8 @@ class StatisticsManager:
             )
             """
         )
+        create_viewer_tables(cursor)
+        statistics_store.create_tables(cursor)
 
         # Lifetime totals table (replaces database_manager storage)
         cursor.execute("""
@@ -610,20 +663,47 @@ class StatisticsManager:
             if self._username_backfill_stop.wait(0.05):
                 return
 
-    def _username_match_clause(self, username: str) -> Tuple[str, List[Any]]:
-        """Indexed lookup that still matches rows waiting on backfill."""
-        lowered = str(username).lower()
-        return (
-            "(username_lower = ? OR (username_lower IS NULL AND lower(username) = ?))",
-            [lowered, lowered],
-        )
+    def _spill_raw_user_map(self, category: str, users: Dict[str, Any], renames: Optional[int] = None) -> bool:
+        """Write one category of per-user payloads. Does not keep them in memory.
 
-    def _spill_raw_user_map(self, category: str, users: Dict[str, Any]) -> None:
-        """Write one category of per-user payloads. Does not keep them in memory."""
+        *renames* is ``self.viewers.renames`` from when *users* was copied. When somebody was renamed
+        since, nothing is written and the answer is False: the copy still has them under the old name.
+        """
         if not users or not self._stats_db_initialized:
-            return
+            return True
         with self._user_spill_lock:
+            if renames is not None and renames != self.viewers.renames:
+                return False
             self._spill_changed_user_rows(category, users)
+        return True
+
+    def _viewer_relabeled(self, old: str, new: str) -> None:
+        """A viewer was renamed: their totals in memory move to the new name.
+
+        The stored rows follow with the next write (``ViewerDirectory.write_pending``).
+        """
+        d = self.data
+        maps = (d.alerts.user_stats, d.connectors.user_stats, d.connectors.user_connector_stats, d.chatbot.user_stats,
+                d.chatbot.user_command_stats, d.chatbot.user_event_stats, d.quotes.user_stats, d.chat.user_stats)
+        with self._data_lock:
+            for users in maps:
+                key = self._dict_key_case_insensitive(users, old)
+                if key is None:
+                    continue
+                row = users.pop(key)
+                other = self._dict_key_case_insensitive(users, new)
+                if other is not None:
+                    row = type(row)(**merge_totals(vars(users.pop(other)), vars(row)))
+                users[new] = row
+            wins = d.giveaways.user_wins
+            key = self._dict_key_case_insensitive(wins, old)
+            if key is not None:
+                count = wins.pop(key)
+                other = self._dict_key_case_insensitive(wins, new)
+                wins[new] = count + (wins.pop(other) if other is not None else 0)
+        for known in list(self._spilled_user_digests):
+            if known[1] in (old.strip().lower(), new.strip().lower()):
+                self._spilled_user_digests.pop(known, None)
 
     def _spill_changed_user_rows(self, category: str, users: Dict[str, Any]) -> None:
         candidates = []
@@ -674,8 +754,9 @@ class StatisticsManager:
         finally:
             self._return_stats_db_connection(conn)
 
-    def _persist_user_maps(self, data: Dict[str, Any]) -> None:
-        """Move per-user maps out of the aggregate JSON and into user_lifetime."""
+    def _persist_user_maps(self, data: Dict[str, Any], renames: Optional[int] = None) -> bool:
+        """Move per-user maps out of the aggregate JSON and into user_lifetime. False: copy them again."""
+        done = True
         specs = (
             ("alerts", "user_stats", "alerts.user_stats"),
             ("connectors", "user_stats", "connectors.user_stats"),
@@ -689,14 +770,16 @@ class StatisticsManager:
         for parent, key, category in specs:
             block = data.get(parent)
             if isinstance(block, dict) and isinstance(block.get(key), dict):
-                self._spill_raw_user_map(category, block.pop(key))
+                done = self._spill_raw_user_map(category, block.pop(key), renames) and done
         giveaways = data.get("giveaways")
         if isinstance(giveaways, dict) and isinstance(giveaways.get("user_wins"), dict):
             wins = giveaways.pop("user_wins")
-            self._spill_raw_user_map(
+            done = self._spill_raw_user_map(
                 "giveaways.user_wins",
                 {str(name): {"wins": int(count)} for name, count in wins.items()},
-            )
+                renames,
+            ) and done
+        return done
 
     def _take_user_map(self, container: Dict[str, Any], key: str, category: str) -> None:
         raw = container.pop(key, None) if isinstance(container, dict) else None
@@ -706,6 +789,8 @@ class StatisticsManager:
     def _load_user_payload(self, category: str, username: str) -> Optional[Dict[str, Any]]:
         if not self._stats_db_initialized or not username:
             return None
+        if self.viewers.has_moves:
+            self._flush_pending_events()  # a renamed viewer's rows must be under the new name first
         conn = None
         try:
             conn = self._get_stats_db_connection(flush_events=False)
@@ -965,6 +1050,7 @@ class StatisticsManager:
         event_type: str,
         amount: float = 0,
         alert_name: str = "",
+        unit: str = "",
     ):
         """Record a timestamped per-user event in the statistics database.
 
@@ -977,10 +1063,15 @@ class StatisticsManager:
                 game_completed, game_started, game_milestone).
             amount: Numeric amount (bits, gift quantity, points, etc.).
             alert_name: Name of the alert that was triggered.
+            unit: What ``amount`` is in, when that differs (a tip's currency, a sub's tier).
         """
         if not self._stats_db_initialized or not username:
             return
-        row = (username, event_type, amount, alert_name, time.time())
+        viewer, name, platform = self._acting or (None, "", "")
+        if viewer is None or viewer.label != username:
+            viewer, name = self.viewers.resolve(username, platform=platform), str(username)
+        row = (name, event_type, amount, alert_name, time.time(), viewer.key if viewer else None,
+               platform or (viewer.platform if viewer else ""), unit)
         flusher = self._event_flush_thread
         flusher_alive = flusher is not None and flusher.is_alive()
         with self._event_batch_lock:
@@ -994,12 +1085,14 @@ class StatisticsManager:
         if full and not flusher_alive:
             self._flush_pending_events()
 
+    @_counts_viewer()
     def record_event(
         self,
         event_type: str,
         username: str = "",
         amount: float = 0,
         alert_name: str = "",
+        unit: str = "",
     ) -> None:
         """Log one event from a platform without its own counters (Kick ...).
 
@@ -1010,14 +1103,14 @@ class StatisticsManager:
             value = float(amount or 0)
         except (TypeError, ValueError):
             value = 0.0
-        self._record_event(str(username or ""), str(event_type or ""), value, str(alert_name or ""))
+        self._record_event(str(username or ""), str(event_type or ""), value, str(alert_name or ""), str(unit or ""))
 
     def _flush_pending_events(self) -> None:
         with self._event_write_lock:
             with self._event_batch_lock:
                 pending = self._event_batch
                 self._event_batch = []
-            if pending:
+            if pending or self.viewers.has_pending:
                 self._flush_event_rows(pending)
 
     def _event_flush_loop(self) -> None:
@@ -1033,9 +1126,10 @@ class StatisticsManager:
         self._flush_pending_events()
 
     def _flush_event_rows(self, rows: List[Tuple[Any, ...]]) -> None:
-        if not rows or not self._stats_db_initialized:
+        if not (rows or self.viewers.has_pending) or not self._stats_db_initialized:
             return
         conn = None
+        people = None
         try:
             conn = self._get_stats_db_connection(flush_events=False)
             if conn is None:
@@ -1043,16 +1137,28 @@ class StatisticsManager:
                     self._event_batch = list(rows) + self._event_batch
                 return
             cursor = conn.cursor()
-            cursor.executemany(
-                "INSERT INTO user_events "
-                "(username, event_type, amount, alert_name, timestamp, username_lower) "
-                "VALUES (?, ?, ?, ?, ?, lower(?))",
-                [(*row, row[0]) for row in rows],
-            )
-            conn.commit()
+            # Viewers first, in the same transaction: an event never points at an unknown one.
+            # The spill lock keeps lifetime rows from being written while a rename moves them.
+            with self._user_spill_lock:
+                people = self.viewers.take_pending()
+                self.viewers.write_pending(conn, people)
+                cursor.executemany(
+                    "INSERT INTO user_events "
+                    "(username, event_type, amount, alert_name, timestamp, viewer, platform, unit, username_lower) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, lower(?))",
+                    [(*row, *(None, "", "")[len(row) - 5:], row[0]) for row in rows],
+                )
+                conn.commit()
+                people = None
             self._event_write_failures = 0
         except Exception as e:
             logger.error(f"Error recording event: {e}")
+            if people is not None:
+                self.viewers.give_back(people)
+                try:
+                    conn.rollback()
+                except sqlite3.Error:
+                    logger.debug("Statistics rollback failed", exc_info=True)
             with self._event_batch_lock:
                 self._event_batch = list(rows) + self._event_batch
             # Rows are retried; only speak up when the failure persists.
@@ -1224,7 +1330,7 @@ class StatisticsManager:
             conn = self._get_stats_db_connection()
             if conn is None:
                 return []
-            clause, params = self._username_match_clause(username)
+            clause, params = viewer_clause(self.viewers, username)
             query = f"SELECT * FROM user_events WHERE {clause}"
             if start_time is not None:
                 query += " AND timestamp >= ?"
@@ -1280,11 +1386,11 @@ class StatisticsManager:
 
             # Unique users
             cursor.execute(
-                "SELECT COUNT(DISTINCT username) FROM user_events "
-                "WHERE timestamp >= ? AND timestamp <= ?",
+                distinct_viewers(f"timestamp >= ? AND timestamp <= ? AND {NOT_SYSTEM}"),
                 (start_time, end_time),
             )
-            summary["unique_users"] = cursor.fetchone()[0]
+            row = cursor.fetchone()
+            summary["unique_users"] = row[1] if row else 0
 
             # Total events
             cursor.execute(
@@ -1325,22 +1431,12 @@ class StatisticsManager:
             if conn is None:
                 return []
             cursor = conn.cursor()
+            where, params = f"timestamp >= ? AND timestamp <= ? AND {NOT_SYSTEM}", [start_time, end_time]
+            order = "n DESC"
             if event_type:
-                cursor.execute(
-                    "SELECT username, COUNT(*) as event_count, SUM(amount) as total_amount "
-                    "FROM user_events "
-                    "WHERE timestamp >= ? AND timestamp <= ? AND event_type = ? "
-                    "GROUP BY username ORDER BY total_amount DESC, event_count DESC LIMIT ?",
-                    (start_time, end_time, event_type, limit),
-                )
-            else:
-                cursor.execute(
-                    "SELECT username, COUNT(*) as event_count, SUM(amount) as total_amount "
-                    "FROM user_events "
-                    "WHERE timestamp >= ? AND timestamp <= ? "
-                    "GROUP BY username ORDER BY event_count DESC LIMIT ?",
-                    (start_time, end_time, limit),
-                )
+                where, order = where + " AND event_type = ?", "total DESC, n DESC"
+                params.append(event_type)
+            cursor.execute(f"SELECT username, n, total FROM {by_viewer(where)} ORDER BY {order} LIMIT ?", (*params, limit))
             return [
                 {
                     "username": row[0],
@@ -1355,169 +1451,54 @@ class StatisticsManager:
         finally:
             self._return_stats_db_connection(conn)
 
-    def get_max_watch_streak_for_user(
-        self,
-        username: str,
-        start_time: Optional[float] = None,
-        end_time: Optional[float] = None,
-    ) -> int:
-        """Highest watch-streak milestone (single event ``amount``) for a user in the optional window."""
-        if not self._stats_db_initialized or not username:
-            return 0
-        conn = None
-        try:
-            conn = self._get_stats_db_connection()
-            if conn is None:
-                return 0
-            clause, params = self._username_match_clause(username)
-            query = (
-                "SELECT COALESCE(MAX(amount), 0) FROM user_events "
-                f"WHERE {clause} AND event_type = 'watch_streak'"
-            )
-            if start_time is not None:
-                query += " AND timestamp >= ?"
-                params.append(start_time)
-            if end_time is not None:
-                query += " AND timestamp <= ?"
-                params.append(end_time)
-            cursor = conn.cursor()
-            cursor.execute(query, params)
-            row = cursor.fetchone()
-            return int(row[0] or 0) if row else 0
-        except Exception as e:
-            logger.error(f"Error getting max watch streak for user: {e}")
-            return 0
-        finally:
-            self._return_stats_db_connection(conn)
-
-    def get_highest_watch_streak_event_in_range(
-        self, start_time: float, end_time: float
-    ) -> Optional[Dict[str, Any]]:
-        """The single largest watch-streak milestone in ``[start_time, end_time]`` (one row)."""
-        if not self._stats_db_initialized:
-            return None
-        conn = None
-        try:
-            conn = self._get_stats_db_connection()
-            if conn is None:
-                return None
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT username, amount, alert_name FROM user_events "
-                "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'watch_streak' "
-                "ORDER BY amount DESC, timestamp DESC LIMIT 1",
-                (start_time, end_time),
-            )
-            row = cursor.fetchone()
-            if not row:
-                return None
-            return {
-                "username": row[0] if row[0] is not None else "?",
-                "streak_count": int(row[1] or 0),
-                "alert_name": row[2] or "",
-            }
-        except Exception as e:
-            logger.error(f"Error getting highest watch streak event: {e}")
-            return None
-        finally:
-            self._return_stats_db_connection(conn)
-
-    def get_top_users_by_peak_watch_streak(
-        self, start_time: float, end_time: float, limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """Users ranked by their maximum streak milestone in the window (not sum of events)."""
-        if not self._stats_db_initialized:
-            return []
-        conn = None
-        try:
-            conn = self._get_stats_db_connection()
-            if conn is None:
-                return []
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT username, MAX(amount) AS peak, COUNT(*) AS event_count "
-                "FROM user_events "
-                "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'watch_streak' "
-                "GROUP BY username ORDER BY peak DESC, event_count DESC LIMIT ?",
-                (start_time, end_time, limit),
-            )
-            return [
-                {
-                    "username": row[0] if row[0] is not None else "?",
-                    "max_streak": int(row[1] or 0),
-                    "event_count": int(row[2] or 0),
-                }
-                for row in cursor.fetchall()
-            ]
-        except Exception as e:
-            logger.error(f"Error getting top users by peak watch streak: {e}")
-            return []
-        finally:
-            self._return_stats_db_connection(conn)
-
     def _compute_highlights_from_user_events(
         self,
         cursor: sqlite3.Cursor,
         start_time: float,
         end_time: float,
         exclude_users: Sequence[str] = (),
+        without: Sequence[str] = (),
     ) -> Dict[str, Any]:
         """Aggregate highlight metrics from ``user_events`` for ``[start_time, end_time]``.
 
         ``exclude_users`` leaves those viewers out of the rankings (top lists, MVP,
-        biggest cheer/streak); totals still count everything.
+        biggest cheer/streak); totals still count everything. *without* names services whose
+        events don't count at all.
         """
         logger.debug("[highlights] _compute_highlights_from_user_events start")
         highlights: Dict[str, Any] = {}
-        ts_params = (start_time, end_time)
-        not_system = "IFNULL(username_lower, lower(username)) != ?"
-        sys_name = (self._STATS_SYSTEM_USERNAME.lower(),)
-        excluded = tuple(sorted({str(u).strip().lower() for u in exclude_users if str(u or "").strip()}))
-        not_excluded = (
-            f"AND IFNULL(username_lower, lower(username)) NOT IN ({','.join('?' * len(excluded))}) "
-            if excluded
-            else ""
-        )
+        clause, left_out = without_platforms(without)
+        ts_params = (start_time, end_time, *left_out)
+        keep, excluded = without_viewers(self.viewers, exclude_users)
+        in_range = f"timestamp >= ? AND timestamp <= ?{clause} AND {NOT_SYSTEM}"
+        cursor.execute("SELECT event_type, COUNT(*), COALESCE(SUM(amount), 0) FROM user_events "
+                       f"WHERE timestamp >= ? AND timestamp <= ?{clause} GROUP BY event_type", ts_params)
+        totals = {str(r[0]): (int(r[1]), int(r[2])) for r in cursor.fetchall()}
+
+        def counted(event_type: str) -> int:
+            return totals.get(event_type, (0, 0))[0]
+
+        def summed(event_type: str) -> int:
+            return totals.get(event_type, (0, 0))[1]
+
+        def top(value: str, event_type: str = "", limit: int = 5) -> List[Any]:
+            """(username, value) of the viewers with the highest *value* (n, total or peak)."""
+            where = by_viewer(in_range + (" AND event_type = ?" if event_type else ""))
+            cursor.execute(
+                f"SELECT username, {value} FROM {where} WHERE {keep} ORDER BY 2 DESC, n DESC LIMIT ?",
+                (*ts_params, *([event_type] if event_type else []), *excluded, limit),
+            )
+            return cursor.fetchall()
+
+        def biggest(event_type: str) -> Optional[Dict[str, Any]]:
+            rows = top("peak", event_type, 1)
+            return {"username": rows[0][0] or "?", "amount": int(rows[0][1] or 0)} if rows else None
 
         def top_by_sum(event_type: str, limit: int = 5) -> List[Dict[str, Any]]:
-            cursor.execute(
-                "SELECT username, COALESCE(SUM(amount), 0) AS v FROM user_events "
-                "WHERE timestamp >= ? AND timestamp <= ? AND event_type = ? "
-                + not_excluded
-                + "GROUP BY username ORDER BY v DESC LIMIT ?",
-                (*ts_params, event_type, *excluded, limit),
-            )
-            return [
-                {
-                    "username": (r[0] if r[0] is not None else "?"),
-                    "total": int(float(r[1] or 0)),
-                }
-                for r in cursor.fetchall()
-            ]
+            return [{"username": r[0] or "?", "total": int(float(r[1] or 0))} for r in top("total", event_type, limit)]
 
-        def top_by_count(
-            event_type: str, limit: int = 5, exclude_system: bool = False
-        ) -> List[Dict[str, Any]]:
-            q = (
-                "SELECT username, COUNT(*) AS c FROM user_events "
-                "WHERE timestamp >= ? AND timestamp <= ? AND event_type = ? "
-            )
-            params: List[Any] = [start_time, end_time, event_type]
-            if exclude_system:
-                q += f"AND {not_system} "
-                params.append(sys_name[0])
-            q += not_excluded
-            params.extend(excluded)
-            q += " GROUP BY username ORDER BY c DESC LIMIT ?"
-            params.append(limit)
-            cursor.execute(q, tuple(params))
-            return [
-                {
-                    "username": (r[0] if r[0] is not None else "?"),
-                    "count": int(r[1] or 0),
-                }
-                for r in cursor.fetchall()
-            ]
+        def top_by_count(event_type: str, limit: int = 5) -> List[Dict[str, Any]]:
+            return [{"username": r[0] or "?", "count": int(r[1] or 0)} for r in top("n", event_type, limit)]
 
         highlights["top_bits"] = top_by_sum("bit", 5)
         highlights["top_bit_donor"] = (
@@ -1529,215 +1510,60 @@ class StatisticsManager:
             else None
         )
 
-        cursor.execute(
-            "SELECT SUM(amount) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'bit'",
-            ts_params,
-        )
-        row = cursor.fetchone()
-        highlights["total_bits"] = int(row[0] or 0) if row else 0
+        highlights["total_bits"] = summed("bit")
 
-        cursor.execute(
-            "SELECT username, amount FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'bit' "
-            + not_excluded
-            + "ORDER BY amount DESC LIMIT 1",
-            ts_params + excluded,
-        )
-        row = cursor.fetchone()
-        highlights["biggest_bit_donation"] = (
-            {
-                "username": row[0] if row[0] is not None else "?",
-                "amount": int(row[1] or 0),
-            }
-            if row
-            else None
-        )
+        highlights["biggest_bit_donation"] = biggest("bit")
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'sub'",
-            ts_params,
-        )
-        highlights["total_new_subs"] = int(cursor.fetchone()[0] or 0)
+        highlights["total_new_subs"] = counted("sub")
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'resub'",
-            ts_params,
-        )
-        highlights["total_resubs"] = int(cursor.fetchone()[0] or 0)
+        highlights["total_resubs"] = counted("resub")
         highlights["total_subs"] = highlights["total_new_subs"] + highlights["total_resubs"]
 
-        highlights["top_new_subs"] = top_by_count("sub", 5, exclude_system=False)
-        highlights["top_resubs"] = top_by_count("resub", 5, exclude_system=False)
+        highlights["top_new_subs"] = top_by_count("sub", 5)
+        highlights["top_resubs"] = top_by_count("resub", 5)
 
-        cursor.execute(
-            "SELECT SUM(amount) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'giftsub'",
-            ts_params,
-        )
-        row = cursor.fetchone()
-        highlights["total_gift_subs"] = int(row[0] or 0) if row else 0
+        highlights["total_gift_subs"] = summed("giftsub")
         highlights["top_gift_subs"] = top_by_sum("giftsub", 5)
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'donation'",
-            ts_params,
-        )
-        highlights["total_donations"] = int(cursor.fetchone()[0] or 0)
-        highlights["top_donations"] = top_by_count("donation", 5, exclude_system=False)
+        highlights["total_donations"] = counted("donation")
+        highlights["top_donations"] = top_by_count("donation", 5)
 
-        cursor.execute(
-            "SELECT SUM(amount) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'point_redeem'",
-            ts_params,
-        )
-        row = cursor.fetchone()
-        highlights["total_channel_points"] = int(row[0] or 0) if row else 0
+        highlights["total_channel_points"] = summed("point_redeem")
         highlights["top_channel_points"] = top_by_sum("point_redeem", 5)
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'follow'",
-            ts_params,
-        )
-        highlights["total_follows"] = int(cursor.fetchone()[0] or 0)
-        highlights["top_follows"] = top_by_count("follow", 5, exclude_system=False)
+        highlights["total_follows"] = counted("follow")
+        highlights["top_follows"] = top_by_count("follow", 5)
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'raid'",
-            ts_params,
-        )
-        highlights["total_raids"] = int(cursor.fetchone()[0] or 0)
-        highlights["top_raids"] = top_by_count("raid", 5, exclude_system=False)
+        highlights["total_raids"] = counted("raid")
+        highlights["top_raids"] = top_by_count("raid", 5)
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'chat_message'",
-            ts_params,
-        )
-        highlights["total_chat_messages"] = int(cursor.fetchone()[0] or 0)
+        highlights["total_chat_messages"] = counted("chat_message")
         highlights["top_chat_messages"] = top_by_count(
-            "chat_message", 5, exclude_system=True
-        )
+            "chat_message", 5)
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'giveaway_entry'",
-            ts_params,
-        )
-        highlights["total_giveaway_entries"] = int(cursor.fetchone()[0] or 0)
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'giveaway_win'",
-            ts_params,
-        )
-        highlights["total_giveaway_wins"] = int(cursor.fetchone()[0] or 0)
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'giveaway_draw_complete'",
-            ts_params,
-        )
-        highlights["total_giveaway_rounds"] = int(cursor.fetchone()[0] or 0)
+        highlights["total_giveaway_entries"] = counted("giveaway_entry")
+        highlights["total_giveaway_wins"] = counted("giveaway_win")
+        highlights["total_giveaway_rounds"] = counted("giveaway_draw_complete")
         highlights["top_giveaway_entries"] = top_by_count(
-            "giveaway_entry", 5, exclude_system=True
-        )
+            "giveaway_entry", 5)
         highlights["top_giveaway_wins"] = top_by_count(
-            "giveaway_win", 5, exclude_system=True
-        )
+            "giveaway_win", 5)
 
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'watch_streak'",
-            ts_params,
-        )
-        highlights["total_watch_streak_alerts"] = int(cursor.fetchone()[0] or 0)
+        highlights["total_watch_streak_alerts"] = counted("watch_streak")
 
-        cursor.execute(
-            "SELECT username, amount FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'watch_streak' "
-            + not_excluded
-            + "ORDER BY amount DESC LIMIT 1",
-            ts_params + excluded,
-        )
-        row = cursor.fetchone()
-        highlights["biggest_watch_streak"] = (
-            {
-                "username": row[0] if row[0] is not None else "?",
-                "amount": int(row[1] or 0),
-            }
-            if row
-            else None
-        )
-
-        cursor.execute(
-            "SELECT username, MAX(amount) AS peak FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'watch_streak' "
-            + not_excluded
-            + "GROUP BY username ORDER BY peak DESC LIMIT 5",
-            ts_params + excluded,
-        )
+        highlights["biggest_watch_streak"] = biggest("watch_streak")
         highlights["top_watch_streak_peaks"] = [
-            {
-                "username": (r[0] if r[0] is not None else "?"),
-                "max_streak": int(r[1] or 0),
-            }
-            for r in cursor.fetchall()
+            {"username": r[0] or "?", "max_streak": int(r[1] or 0)} for r in top("peak", "watch_streak")
         ]
+        for key, event_type in (("top_chatter", "chat_message"), ("most_active_user", "")):
+            rows = top("n", event_type, 1)
+            highlights[key] = {"username": rows[0][0] or "?", "event_count": int(rows[0][1] or 0)} if rows else None
 
-        cursor.execute(
-            "SELECT username, COUNT(*) as event_count FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? AND event_type = 'chat_message' "
-            f"AND {not_system} "
-            + not_excluded
-            + "GROUP BY username ORDER BY event_count DESC LIMIT 1",
-            ts_params + sys_name + excluded,
-        )
+        cursor.execute(distinct_viewers(in_range), ts_params)
         row = cursor.fetchone()
-        highlights["top_chatter"] = (
-            {
-                "username": row[0] if row[0] is not None else "?",
-                "event_count": int(row[1] or 0),
-            }
-            if row
-            else None
-        )
+        highlights["unique_users"] = int(row[1] or 0) if row else 0
 
-        cursor.execute(
-            "SELECT username, COUNT(*) as event_count FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? "
-            f"AND {not_system} "
-            + not_excluded
-            + "GROUP BY username ORDER BY event_count DESC LIMIT 1",
-            ts_params + sys_name + excluded,
-        )
-        row = cursor.fetchone()
-        highlights["most_active_user"] = (
-            {
-                "username": row[0] if row[0] is not None else "?",
-                "event_count": int(row[1] or 0),
-            }
-            if row
-            else None
-        )
-
-        cursor.execute(
-            "SELECT COUNT(DISTINCT username) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ? "
-            f"AND {not_system}",
-            ts_params + sys_name,
-        )
-        highlights["unique_users"] = int(cursor.fetchone()[0] or 0)
-
-        cursor.execute(
-            "SELECT COUNT(*) FROM user_events "
-            "WHERE timestamp >= ? AND timestamp <= ?",
-            ts_params,
-        )
-        highlights["total_events"] = int(cursor.fetchone()[0] or 0)
+        highlights["total_events"] = sum(n for n, _total in totals.values())
 
         logger.debug("[highlights] _compute_highlights_from_user_events done total_events= %s",
             highlights["total_events"],
@@ -2266,7 +2092,7 @@ class StatisticsManager:
         logger.debug("[highlights debug] ---- end layout ----")
 
     def get_date_range_highlights(
-        self, start_time: float, end_time: float, exclude_users: Sequence[str] = ()
+        self, start_time: float, end_time: float, exclude_users: Sequence[str] = (), without: Sequence[str] = ()
     ) -> Dict[str, Any]:
         """Get highlight data for the export card.
 
@@ -2274,6 +2100,7 @@ class StatisticsManager:
             start_time: Start of range (unix timestamp).
             end_time: End of range (unix timestamp).
             exclude_users: Viewers left out of the rankings (totals still count them).
+            without: Services whose events are left out completely.
 
         Returns:
             Dictionary of highlight metrics (top donors, totals, etc.).
@@ -2299,7 +2126,7 @@ class StatisticsManager:
             self._debug_print_user_events_db_layout(cursor, start_time, end_time)
             try:
                 data = self._compute_highlights_from_user_events(
-                    cursor, start_time, end_time, exclude_users
+                    cursor, start_time, end_time, exclude_users, without
                 )
                 logger.debug("[highlights] full compute OK total_events= %s",
                     data.get("total_events"),
@@ -2346,16 +2173,17 @@ class StatisticsManager:
         return highlights
 
     def get_highlights_for_export(
-        self, start_time: float, end_time: float, exclude_users: Sequence[str] = ()
+        self, start_time: float, end_time: float, exclude_users: Sequence[str] = (), without: Sequence[str] = ()
     ) -> Tuple[Dict[str, Any], str]:
         """Return ``(highlights, source)`` for the PNG export.
 
         ``source`` is ``\"event_log\"`` when SQLite has rows in the date range,
         ``\"lifetime\"`` when the event log window is empty but lifetime JSON-backed
         aggregates in ``self.data`` can populate the image, otherwise ``\"empty\"``.
-        ``exclude_users`` leaves those viewers out of every ranking.
+        ``exclude_users`` leaves those viewers out of every ranking, ``without`` leaves out the
+        events of those services.
         """
-        sql = self.get_date_range_highlights(start_time, end_time, exclude_users)
+        sql = self.get_date_range_highlights(start_time, end_time, exclude_users, without)
         te = int(sql.get("total_events", 0) or 0)
         if te:
             src = "event_log_fallback" if sql.get("_fallback_partial") else "event_log"
@@ -2367,6 +2195,8 @@ class StatisticsManager:
                 list(sql.keys())[:8],
             )
             return sql, src
+        if "twitch" in without:
+            return {}, "empty"  # the lifetime totals are Twitch's
         life = self._drop_excluded_viewers(self._compute_highlights_from_lifetime(), exclude_users)
         lte = int(life.get("total_events", 0) or 0)
         if lte:
@@ -2447,6 +2277,8 @@ class StatisticsManager:
             Sorted list of unique usernames.
         """
         usernames: set = self._in_memory_tracked_usernames()
+        usernames.update(self.viewers.labels())
+        usernames.discard(self._STATS_SYSTEM_USERNAME)
         if self._stats_db_initialized:
             conn = None
             try:
@@ -2461,7 +2293,19 @@ class StatisticsManager:
                 logger.error(f"Error getting tracked usernames from SQL: {e}")
             finally:
                 self._return_stats_db_connection(conn)
-        return sorted(usernames)
+        return sorted({self.current_name(name) for name in usernames})
+
+    def _wins_by_viewer(self) -> Dict[str, int]:
+        wins: Dict[str, int] = {}
+        for name, count in self.data.giveaways.user_wins.items():
+            label = self.current_name(name)
+            wins[label] = wins.get(label, 0) + count
+        return wins
+
+    def current_name(self, username: str) -> str:
+        """The label of the viewer who has or had this name (the main one, for combined viewers)."""
+        viewer = self.viewers.find(username)
+        return viewer.label if viewer is not None else username
 
     # ---- End Separate Statistics Database Methods ----
 
@@ -2744,7 +2588,7 @@ class StatisticsManager:
                 cooldown=1800,
             )
 
-    def _save_to_database(self):
+    def _save_to_database(self, attempts: int = 3):
         """Save current statistics to database.
 
         ``self.last_save_ok`` says whether it worked (failures notify the user once).
@@ -2759,6 +2603,7 @@ class StatisticsManager:
                     time.time() - self.data.session.start_time
                 )
                 self.data.session.last_save_time = time.time()
+                renames = self.viewers.renames
 
                 # Convert to dictionary for storage
                 data_dict = {
@@ -2983,10 +2828,12 @@ class StatisticsManager:
                 self.last_save_ok = False
                 if self._stats_db_initialized:
                     # Per-user rows are read from SQLite before they change, so they're safe.
-                    self._persist_user_maps(data_dict.get("data") or {})
+                    self._persist_user_maps(data_dict.get("data") or {}, renames)
                 logger.error("Statistics totals not saved: stored totals failed to load this session")
             elif self._stats_db_initialized:
-                self._persist_user_maps(data_dict.get("data") or {})
+                if not self._persist_user_maps(data_dict.get("data") or {}, renames) and attempts > 1:
+                    self._save_to_database(attempts - 1)
+                    return
                 self._save_lifetime_totals_to_stats_db(data_dict["data"])
             else:
                 # Fallback to old database_manager
@@ -3062,6 +2909,7 @@ class StatisticsManager:
 
     # Alert Statistics Methods
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_bit_alerts(
         self, bit_amount: int = 0, username: Optional[str] = None, alert_name: str = ""
     ):
@@ -3083,14 +2931,15 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
-    def increment_resubs(self, username: Optional[str] = None, alert_name: str = ""):
-        """Increment resubs played count"""
+    @_counts_viewer("twitch")
+    def increment_resubs(self, username: Optional[str] = None, alert_name: str = "", months: int = 0, tier: str = ""):
+        """Increment resubs played count. *months* is how long they have been subscribed in total."""
         self.data.alerts.resubs_played += 1
 
         # Track per-user statistics if username provided
         if username:
             self._track_user_alert(username, "resubs_played")
-            self._record_event(username, "resub", 0, alert_name)
+            self._record_event(username, "resub", int(months or 0), alert_name, str(tier or ""))
 
         # Track individual alert type
         self._track_alert_type("resub", alert_name)
@@ -3098,14 +2947,15 @@ class StatisticsManager:
         logger.debug(f"Resubs incremented to: {self.data.alerts.resubs_played}")
 
     @_stats_data_locked
-    def increment_new_subs(self, username: Optional[str] = None, alert_name: str = ""):
+    @_counts_viewer("twitch")
+    def increment_new_subs(self, username: Optional[str] = None, alert_name: str = "", tier: str = ""):
         """Increment new subs played count"""
         self.data.alerts.new_subs_played += 1
 
         # Track per-user statistics if username provided
         if username:
             self._track_user_alert(username, "new_subs_played")
-            self._record_event(username, "sub", 0, alert_name)
+            self._record_event(username, "sub", 0, alert_name, str(tier or ""))
 
         # Track individual alert type
         self._track_alert_type("sub", alert_name)
@@ -3113,6 +2963,7 @@ class StatisticsManager:
         logger.debug(f"New subs incremented to: {self.data.alerts.new_subs_played}")
 
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_gift_subs(
         self,
         gift_quantity: int = 1,
@@ -3137,6 +2988,7 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_follow_alerts(
         self, username: Optional[str] = None, alert_name: str = ""
     ):
@@ -3156,6 +3008,7 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_watch_streak_alerts(
         self,
         streak_count: int,
@@ -3191,14 +3044,15 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
-    def increment_raids(self, username: Optional[str] = None, alert_name: str = ""):
-        """Increment raids count"""
+    @_counts_viewer("twitch")
+    def increment_raids(self, username: Optional[str] = None, alert_name: str = "", raiders: int = 0):
+        """Increment raids count. *raiders* is how many viewers came along."""
         self.data.alerts.raids += 1
 
         # Track per-user statistics if username provided
         if username:
             self._track_user_alert(username, "raids")
-            self._record_event(username, "raid", 0, alert_name)
+            self._record_event(username, "raid", int(raiders or 0), alert_name)
 
         # Track individual alert type
         self._track_alert_type("raid", alert_name)
@@ -3206,6 +3060,7 @@ class StatisticsManager:
         logger.info(f"Raids incremented to: {self.data.alerts.raids}")
 
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_point_alerts(
         self,
         username: Optional[str] = None,
@@ -3232,6 +3087,7 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_channel_points_redeemed(
         self, points_amount: int, username: Optional[str] = None
     ):
@@ -3270,14 +3126,16 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
-    def increment_donations(self, username: Optional[str] = None, alert_name: str = ""):
+    @_counts_viewer()
+    def increment_donations(self, username: Optional[str] = None, alert_name: str = "", amount: float = 0,
+                            currency: str = ""):
         """Increment donations count"""
         self.data.alerts.donations += 1
 
         # Track per-user statistics if username provided
         if username:
             self._track_user_alert(username, "donations")
-            self._record_event(username, "donation", 0, alert_name)
+            self._record_event(username, "donation", float(amount or 0), alert_name, str(currency or ""))
 
         # Track individual alert type
         self._track_alert_type("donation", alert_name)
@@ -3318,6 +3176,7 @@ class StatisticsManager:
     # Connector Statistics Methods
 
     @_stats_data_locked
+    @_counts_viewer()
     def increment_connectors_triggered(
         self, username: Optional[str] = None, connector_name: str = ""
     ):
@@ -3344,6 +3203,7 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
+    @_counts_viewer()
     def increment_connector_triggers(
         self, count: int = 1, username: Optional[str] = None, connector_name: str = ""
     ):
@@ -3539,6 +3399,7 @@ class StatisticsManager:
     # Chatbot Statistics Methods
 
     @_stats_data_locked
+    @_counts_viewer()
     def increment_commands_triggered(
         self, username: Optional[str] = None, command_name: str = ""
     ):
@@ -3567,6 +3428,7 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
+    @_counts_viewer()
     def increment_events_triggered(
         self, username: Optional[str] = None, event_name: str = ""
     ):
@@ -3619,6 +3481,7 @@ class StatisticsManager:
     # Quote Statistics Methods
 
     @_stats_data_locked
+    @_counts_viewer()
     def increment_quote_redeemed(self, quote_id: str, username: Optional[str] = None):
         """Increment quote redeemed count for specific quote"""
         if quote_id not in self.data.quotes.individual_quote_usage:
@@ -3638,6 +3501,7 @@ class StatisticsManager:
     # Giveaway statistics
 
     @_stats_data_locked
+    @_counts_viewer()
     def record_giveaway_entry(self, username: Optional[str] = None):
         """Count a successful giveaway pool entry (chat keyword match)."""
         self.data.giveaways.total_entry_events += 1
@@ -3649,6 +3513,7 @@ class StatisticsManager:
         )
 
     @_stats_data_locked
+    @_counts_viewer()
     def record_giveaway_winner(self, username: str):
         """Increment lifetime wins for a display name."""
         if not username:
@@ -3844,6 +3709,7 @@ class StatisticsManager:
 
     # Chat Statistics Methods
     @_stats_data_locked
+    @_counts_viewer("twitch")
     def increment_twitch_messages(self, username: Optional[str] = None):
         """Increment Twitch messages received count"""
         self.data.chat.twitch_messages_received += 1
@@ -3857,6 +3723,20 @@ class StatisticsManager:
         logger.debug(
             f"Twitch messages incremented to: {self.data.chat.twitch_messages_received} (total: {self.data.chat.total_messages})"
         )
+
+    @_stats_data_locked
+    @_counts_viewer()
+    def note_chat_message(self, username: str, message: str, fragments: Any = None, reply_to: Any = None) -> None:
+        """Hand a message that passed moderation to ``chat_stats``, which counts emotes and words.
+
+        *fragments* are Twitch's parts of the message, *reply_to* the (ID, name) of who it answers.
+        """
+        viewer, _name, platform = self._acting
+        if viewer is None or not self._stats_db_initialized:
+            return
+        chat_stats.add(chat_stats.ChatMessage(
+            viewer.key, platform, time.time(), str(message or ""), tuple(f for f in fragments or () if isinstance(f, dict)),
+            tuple(str(r or "") for r in reply_to) if reply_to else ("", "")))
 
     # Template Statistics Methods
     @_stats_data_locked
@@ -4132,7 +4012,7 @@ class StatisticsManager:
                     if self.data.giveaways.giveaways_completed
                     else 0.0
                 ),
-                "user_wins": dict(self.data.giveaways.user_wins),
+                "user_wins": self._wins_by_viewer(),
             },
             "polls": {
                 "polls_completed": self.data.polls.polls_completed,
@@ -4347,7 +4227,40 @@ class StatisticsManager:
         return self.get_all_statistics()
 
     def get_user_statistics(self, username: str) -> Dict[str, Any]:
-        """Get all statistics for a specific user"""
+        """All lifetime totals of one viewer, found by any name they have had."""
+        viewer = self.viewers.find(username)
+        if viewer is None:
+            return self._statistics_for_label(username)
+        stats: Dict[str, Any] = {}
+        for member in self.viewers.group(viewer):
+            stats = merge_totals(stats, self._statistics_for_label(member.label))
+        stats["username"] = viewer.label
+        return stats
+
+    def combine_viewers(self, name: str, other: str) -> Optional[str]:
+        """Count two viewers as one person. Returns the name they go by from now on, None when that can't be done.
+
+        Nothing is rewritten: :meth:`separate_viewer` undoes it.
+        """
+        found = [self.viewers.find(name), self.viewers.find(other)]
+        if None in found or found[0].key == found[1].key:
+            return None
+        # The one with an ID keeps following name changes, so that one leads.
+        main, joined = sorted(found, key=lambda v: (bool(v.user_id), v.last_seen), reverse=True)
+        self.viewers.combine(main, joined)
+        self._flush_pending_events()
+        return main.label
+
+    def separate_viewer(self, key: int) -> bool:
+        """Undo :meth:`combine_viewers` for the viewer with this key."""
+        viewer = self.viewers.get(key)
+        if viewer is None or not self.viewers.separate(viewer):
+            return False
+        self._flush_pending_events()
+        return True
+
+    @_stats_data_locked
+    def _statistics_for_label(self, username: str) -> Dict[str, Any]:
         display_name = str(username).strip() if username else ""
         if display_name:
             self._remember_user(
@@ -4496,301 +4409,6 @@ class StatisticsManager:
 
         return user_stats
 
-    def get_top_users_by_statistic(
-        self, stat_type: str, limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """Get top users ranked by a specific statistic
-
-        Args:
-            stat_type: Type of statistic (e.g., 'total_alerts', 'bits_donated', 'quotes_redeemed')
-            limit: Maximum number of users to return
-
-        Returns:
-            List of dictionaries with username and stat value, sorted by value descending
-        """
-        self._ensure_category_resident(
-            self.data.alerts.user_stats, UserAlertStatistics, "alerts.user_stats"
-        )
-        self._ensure_category_resident(
-            self.data.chat.user_stats, UserChatStatistics, "chat.user_stats"
-        )
-        self._ensure_category_resident(
-            self.data.connectors.user_stats,
-            UserConnectorStatistics,
-            "connectors.user_stats",
-        )
-        self._ensure_category_resident(
-            self.data.connectors.user_connector_stats,
-            UserConnectorStatistics,
-            "connectors.user_connector_stats",
-        )
-        self._ensure_category_resident(
-            self.data.chatbot.user_stats, UserChatbotStatistics, "chatbot.user_stats"
-        )
-        self._ensure_category_resident(
-            self.data.quotes.user_stats, UserQuoteStatistics, "quotes.user_stats"
-        )
-        users = []
-
-        if stat_type == "total_alerts":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.total_alerts,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "bits_donated":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": getattr(stats, "total_bits", 0) or stats.bit_alerts_played,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "subs_gifted":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": getattr(stats, "total_gift_subs", 0) or stats.gift_subs_played,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "donations":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.donations,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "points_redeemed":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.point_alerts_redeemed,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "watch_streak_alerts":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.watch_streak_alerts_played,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "highest_watch_streak":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.highest_watch_streak,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "quotes_redeemed":
-            for username, stats in self.data.quotes.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.total_quotes_redeemed,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "chat_messages":
-            for username, stats in self.data.chat.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.total_messages,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "connector_triggers":
-            for username, stats in self.data.connectors.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.total_triggers,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "chatbot_interactions":
-            for username, stats in self.data.chatbot.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": stats.total_interactions,
-                        "first_seen": stats.first_seen,
-                        "last_seen": stats.last_seen,
-                    }
-                )
-
-        elif stat_type == "giveaway_wins":
-            for username, wins in self.data.giveaways.user_wins.items():
-                users.append(
-                    {
-                        "username": username,
-                        "value": wins,
-                        "first_seen": 0.0,
-                        "last_seen": 0.0,
-                    }
-                )
-
-        # Sort by value descending and return top limit
-        users.sort(key=lambda x: x["value"], reverse=True)
-        return users[:limit]
-
-    def get_recent_users(self, stat_type: str, limit: int = 10) -> List[Dict[str, Any]]:
-        """Get most recent users for a specific statistic type
-
-        Args:
-            stat_type: Type of statistic (e.g., 'alerts', 'chat', 'connectors')
-            limit: Maximum number of users to return
-
-        Returns:
-            List of dictionaries with username and last_seen timestamp, sorted by recency
-        """
-        users = []
-
-        if stat_type == "alerts":
-            for username, stats in self.data.alerts.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "last_seen": stats.last_seen,
-                        "first_seen": stats.first_seen,
-                    }
-                )
-
-        elif stat_type == "chat":
-            for username, stats in self.data.chat.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "last_seen": stats.last_seen,
-                        "first_seen": stats.first_seen,
-                    }
-                )
-
-        elif stat_type == "connectors":
-            for username, stats in self.data.connectors.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "last_seen": stats.last_seen,
-                        "first_seen": stats.first_seen,
-                    }
-                )
-
-        elif stat_type == "quotes":
-            for username, stats in self.data.quotes.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "last_seen": stats.last_seen,
-                        "first_seen": stats.first_seen,
-                    }
-                )
-
-        elif stat_type == "chatbot":
-            for username, stats in self.data.chatbot.user_stats.items():
-                users.append(
-                    {
-                        "username": username,
-                        "last_seen": stats.last_seen,
-                        "first_seen": stats.first_seen,
-                    }
-                )
-
-        # Sort by last_seen descending (most recent first)
-        users.sort(key=lambda x: x["last_seen"], reverse=True)
-        return users[:limit]
-
-    def get_user_activity_summary(self, username: str) -> Dict[str, Any]:
-        """Get a summary of user activity across all categories"""
-        user_stats = self.get_user_statistics(username)
-
-        summary = {
-            "username": username,
-            "total_activity_score": 0,
-            "categories_active": 0,
-            "most_recent_activity": 0,
-            "first_seen": float("inf"),
-            "last_seen": 0,
-        }
-
-        # Calculate activity score and find most recent activity
-        for category, stats in user_stats.items():
-            if category == "username":
-                continue
-
-            if isinstance(stats, dict) and stats:
-                summary["categories_active"] += 1
-
-                # Add to activity score based on different metrics
-                if category == "alerts":
-                    summary["total_activity_score"] += stats.get("total_alerts", 0) * 10
-                elif category == "chat":
-                    summary["total_activity_score"] += (
-                        stats.get("total_messages", 0) * 1
-                    )
-                elif category == "quotes":
-                    summary["total_activity_score"] += (
-                        stats.get("total_quotes_redeemed", 0) * 5
-                    )
-                elif category == "connectors":
-                    summary["total_activity_score"] += (
-                        stats.get("total_triggers", 0) * 3
-                    )
-                elif category == "chatbot":
-                    summary["total_activity_score"] += (
-                        stats.get("total_interactions", 0) * 2
-                    )
-
-                # Track timestamps
-                if "last_seen" in stats:
-                    summary["most_recent_activity"] = max(
-                        summary["most_recent_activity"], stats["last_seen"]
-                    )
-                if "first_seen" in stats:
-                    summary["first_seen"] = min(
-                        summary["first_seen"], stats["first_seen"]
-                    )
-
-        # Handle case where no activity found
-        if summary["first_seen"] == float("inf"):
-            summary["first_seen"] = 0
-
-        return summary
-
     def get_top_commands(self, limit: int = 10) -> List[Dict[str, Any]]:
         """Get top commands by usage count"""
         commands = []
@@ -4855,118 +4473,6 @@ class StatisticsManager:
 
         alert_types.sort(key=lambda x: x["trigger_count"], reverse=True)
         return alert_types[:limit]
-
-    def get_top_users_for_command(
-        self, command_name: str, limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """Get top users who used a specific command the most"""
-        users = []
-        for username, stats in self.data.chatbot.user_command_stats.items():
-            if command_name in stats.command_usage:
-                users.append(
-                    {
-                        "username": username,
-                        "usage_count": stats.command_usage[command_name],
-                        "first_used": stats.first_seen,
-                        "last_used": stats.last_seen,
-                    }
-                )
-
-        users.sort(key=lambda x: x["usage_count"], reverse=True)
-        return users[:limit]
-
-    def get_top_users_for_event(
-        self, event_name: str, limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """Get top users who triggered a specific event the most"""
-        users = []
-        for username, stats in self.data.chatbot.user_event_stats.items():
-            if event_name in stats.event_usage:
-                users.append(
-                    {
-                        "username": username,
-                        "trigger_count": stats.event_usage[event_name],
-                        "first_triggered": stats.first_seen,
-                        "last_triggered": stats.last_seen,
-                    }
-                )
-
-        users.sort(key=lambda x: x["trigger_count"], reverse=True)
-        return users[:limit]
-
-    def get_top_users_for_connector(
-        self, connector_name: str, limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """Get top users who triggered a specific connector the most"""
-        users = []
-        for username, stats in self.data.connectors.user_connector_stats.items():
-            if connector_name in stats.connector_usage:
-                users.append(
-                    {
-                        "username": username,
-                        "trigger_count": stats.connector_usage[connector_name],
-                        "first_triggered": stats.first_seen,
-                        "last_triggered": stats.last_seen,
-                    }
-                )
-
-        users.sort(key=lambda x: x["trigger_count"], reverse=True)
-        return users[:limit]
-
-    def get_top_users_for_quote(
-        self, quote_id: str, limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """Get top users who redeemed a specific quote the most"""
-        users = []
-        for username, stats in self.data.quotes.user_stats.items():
-            if quote_id in stats.individual_quote_usage:
-                users.append(
-                    {
-                        "username": username,
-                        "usage_count": stats.individual_quote_usage[quote_id],
-                        "first_used": stats.first_seen,
-                        "last_used": stats.last_seen,
-                    }
-                )
-
-        users.sort(key=lambda x: x["usage_count"], reverse=True)
-        return users[:limit]
-
-    def get_user_individual_usage(self, username: str) -> Dict[str, Any]:
-        """Get detailed individual item usage for a specific user"""
-        usage = {
-            "username": username,
-            "commands": {},
-            "events": {},
-            "connectors": {},
-            "quotes": {},
-        }
-
-        # Get user's command usage
-        if username in self.data.chatbot.user_command_stats:
-            usage["commands"] = self.data.chatbot.user_command_stats[
-                username
-            ].command_usage.copy()
-
-        # Get user's event usage
-        if username in self.data.chatbot.user_event_stats:
-            usage["events"] = self.data.chatbot.user_event_stats[
-                username
-            ].event_usage.copy()
-
-        # Get user's connector usage
-        if username in self.data.connectors.user_connector_stats:
-            usage["connectors"] = self.data.connectors.user_connector_stats[
-                username
-            ].connector_usage.copy()
-
-        # Get user's quote usage
-        if username in self.data.quotes.user_stats:
-            usage["quotes"] = self.data.quotes.user_stats[
-                username
-            ].individual_quote_usage.copy()
-
-        return usage
 
     def get_saving_status(self):
         """Get the current status of periodic saving"""
@@ -5061,6 +4567,14 @@ def get_statistics_manager() -> StatisticsManager:
     if _statistics_manager is None:
         _statistics_manager = StatisticsManager()
     return _statistics_manager
+
+
+def record_safely(method: str, *args: Any, **kwargs: Any) -> None:
+    """Call a counter by name. Statistics never get in the way of the event itself."""
+    try:
+        getattr(get_statistics_manager(), method)(*args, **kwargs)
+    except Exception:
+        logger.debug("Statistics %s failed", method, exc_info=True)
 
 
 def initialize_statistics():

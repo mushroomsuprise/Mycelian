@@ -79,6 +79,30 @@
     "userid": "UCv",
     "username": "Viewer"
    }
+  ],
+  "stats": [
+   {
+    "args": [
+     "chat_message"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 0,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   },
+   {
+    "args": [],
+    "call": "note_chat_message",
+    "kwargs": {
+     "message": "hi",
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   }
   ]
  },
  "chat_viewer": {
@@ -140,6 +164,30 @@
     "platform": "youtube",
     "userid": "UCv",
     "username": "Viewer"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "chat_message"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 0,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   },
+   {
+    "args": [],
+    "call": "note_chat_message",
+    "kwargs": {
+     "message": "!hello world",
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
    }
   ]
  },
@@ -315,6 +363,10 @@
     "call": "increment_donations",
     "kwargs": {
      "alert_name": "",
+     "amount": 1.0,
+     "currency": "USD",
+     "platform": "youtube",
+     "user_id": "UCv",
      "username": "Viewer"
     }
    }
@@ -525,6 +577,20 @@
     "volume": 0
    }
   ],
+  "stats": [
+   {
+    "args": [
+     "giftsub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 5,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   }
+  ],
   "stored_alert": [
    {
     "alert_id": "<v>",
@@ -629,6 +695,20 @@
     "source": "youtube",
     "timestamp": "<v>",
     "username": "Viewer"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "giftsub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 5,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
    }
   ]
  },
@@ -758,6 +838,20 @@
     "twitch_reward_id": null,
     "username": "Viewer",
     "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "sub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 0,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
    }
   ],
   "stored_alert": [
@@ -968,6 +1062,20 @@
     "volume": 0
    }
   ],
+  "stats": [
+   {
+    "args": [
+     "resub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 12,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   }
+  ],
   "stored_alert": [
    {
     "alert_id": "<v>",
@@ -1072,6 +1180,20 @@
     "source": "youtube",
     "timestamp": "<v>",
     "username": "Viewer"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "resub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 12,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
    }
   ]
  },
@@ -1201,6 +1323,20 @@
     "volume": 0
    }
   ],
+  "stats": [
+   {
+    "args": [
+     "sub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 0,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   }
+  ],
   "stored_alert": [
    {
     "alert_id": "<v>",
@@ -1303,6 +1439,20 @@
     "source": "youtube",
     "timestamp": "<v>",
     "username": "Viewer"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "sub"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 0,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
    }
   ]
  },
@@ -1478,6 +1628,10 @@
     "call": "increment_donations",
     "kwargs": {
      "alert_name": "",
+     "amount": 5.0,
+     "currency": "USD",
+     "platform": "youtube",
+     "user_id": "UCv",
      "username": "Viewer"
     }
    }
@@ -1627,6 +1781,10 @@
     "call": "increment_donations",
     "kwargs": {
      "alert_name": "",
+     "amount": 5.0,
+     "currency": "USD",
+     "platform": "youtube",
+     "user_id": "UCv",
      "username": "Viewer"
     }
    }
@@ -1806,6 +1964,10 @@
     "call": "increment_donations",
     "kwargs": {
      "alert_name": "",
+     "amount": 2.5,
+     "currency": "USD",
+     "platform": "youtube",
+     "user_id": "UCv",
      "username": "Viewer"
     }
    }

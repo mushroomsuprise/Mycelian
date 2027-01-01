@@ -149,6 +149,11 @@ def _action_items() -> List[PaletteItem]:
 
         open_raid_finder()
 
+    def clips() -> None:
+        from .uiwindows.clips_ui import open_clips
+
+        open_clips()
+
     def simulator() -> None:
         from .uiwindows.event_simulator_ui import open_simulator
 
@@ -173,6 +178,8 @@ def _action_items() -> List[PaletteItem]:
     items += [
         PaletteItem("Find a channel to raid", "Action", "groups_2", raid_finder,
                     keywords="raid finder followed live twitch end stream", rank=2),
+        PaletteItem("Watch your clips", "Action", "movie", clips,
+                    keywords="twitch clips video player favorites download save highlights", rank=2),
         PaletteItem("Simulate stream events", "Action", "science", simulator,
                     keywords="event simulator test alerts overlays fake raid gift bomb hype train script", rank=2),
         PaletteItem("Template packs", "Action", "widgets", packs,

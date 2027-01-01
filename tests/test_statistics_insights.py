@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from modules.viewer_directory import SYSTEM_USERNAME, create_tables
 from modules.statistics_insights import (
     METRICS_BY_KEY,
-    SYSTEM_USERNAME,
     Insights,
     bucket_for,
     bucket_keys,
@@ -49,6 +49,7 @@ def db(tmp_path):
         "CREATE TABLE user_events (id INTEGER PRIMARY KEY, username TEXT, event_type TEXT, amount REAL, "
         "alert_name TEXT, timestamp REAL, created_at TIMESTAMP, username_lower TEXT)"
     )
+    create_tables(conn.cursor())
     conn.commit()
     conn.close()
     return path

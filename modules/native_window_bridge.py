@@ -369,6 +369,48 @@ def close_help_window() -> None:
         pass
 
 
+# ----- Full screen -----
+#
+# The web views have no full screen for a single element (macOS) or only fill the window with it
+# (WebView2), so the page fills the window and the window itself goes full screen.
+
+_fullscreen_by_us = False
+_maximize_after = False  # Windows forgets that the window was maximized
+_MACOS_FULLSCREEN_STYLE = 1 << 14  # NSWindowStyleMaskFullScreen
+
+
+def _view_of(window):
+    return window.gui.BrowserView.instances.get(window.uid)
+
+
+def _is_fullscreen(window) -> bool:
+    """Whether the window fills the screen now, also when the user did that without us."""
+    view = _view_of(window)
+    if sys.platform == "darwin":
+        # pywebview only counts its own toggles; the green button and Ctrl+Cmd+F bypass it.
+        view.is_fullscreen = bool(view.window.styleMask() & _MACOS_FULLSCREEN_STYLE)
+    return bool(view.is_fullscreen)
+
+
+def set_fullscreen(window, on: bool) -> None:
+    """Enter full screen, or leave it. A window that was full screen before stays that way."""
+    global _fullscreen_by_us, _maximize_after
+    try:
+        now = _is_fullscreen(window)
+        if on and not now:
+            _maximize_after = sys.platform == "win32" and str(_view_of(window).WindowState) == "Maximized"
+            window.toggle_fullscreen()
+            _fullscreen_by_us = True
+        elif not on:
+            if now and _fullscreen_by_us:
+                window.toggle_fullscreen()
+                if _maximize_after:
+                    window.maximize()
+            _fullscreen_by_us = _maximize_after = False
+    except Exception as e:
+        logger.warning("native_window_bridge: could not change full screen: %s", e)
+
+
 def _attach_tray_hooks(window) -> None:
     """Wire the close veto and the main-process control helpers onto the window."""
 
@@ -419,6 +461,7 @@ def _attach_tray_hooks(window) -> None:
         window.mycelian_set_dock_visible = mycelian_set_dock_visible
         window.mycelian_prepare_for_blank = mycelian_prepare_for_blank
         window.mycelian_force_quit = mycelian_force_quit
+        window.mycelian_set_fullscreen = lambda on: set_fullscreen(window, bool(on))
         # Help window lives in this process too; the main window is only the mailbox.
         window.mycelian_open_help_window = open_help_window
         window.mycelian_focus_help_window = focus_help_window

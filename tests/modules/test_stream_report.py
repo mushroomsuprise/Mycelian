@@ -12,6 +12,7 @@ import pytest
 from modules import stream_report as sr
 from modules import stream_sessions as ss
 from modules.statistics_insights import Insights
+from modules.viewer_directory import create_tables
 
 DAY = 86400.0
 T0 = 1_760_000_000.0
@@ -44,6 +45,7 @@ def env(tmp_path, monkeypatch):
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE user_events (id INTEGER PRIMARY KEY, username TEXT, event_type TEXT, amount REAL, "
                  "alert_name TEXT, timestamp REAL, username_lower TEXT)")
+    create_tables(conn.cursor())
     conn.commit()
 
     def add(n, name, kind="chat_message", amount=1):
@@ -141,3 +143,17 @@ def test_announce_opens_the_window_only_right_after_the_stream(monkeypatch, open
     assert len(windows) == shown and "1 h 1 min" in notes[0][0][0]
     notes[0][1]["actions"][0]["fn"]()
     assert windows[-1] == "s1"
+
+
+def test_emotes_and_time_per_category(env, monkeypatch):
+    from modules import statistics_highlights
+
+    monkeypatch.setattr(statistics_highlights, "top_emotes", lambda mgr, span, have: [{"username": "Kappa", "count": 4, "picture": ""}])
+    session = stream(5, categories=[{"t": T0 + 5 * DAY, "platform": "twitch", "id": "1", "name": "Celeste"},
+                                    {"t": T0 + 5 * DAY + 1800, "platform": "twitch", "id": "2", "name": "Chatting"},
+                                    {"t": T0 + 5 * DAY, "platform": "kick", "id": "9", "name": "chatting"}])
+    report = sr.build(session)
+    assert report["emotes"][0]["username"] == "Kappa"
+    assert [(c["username"], c["minutes"], c["text"]) for c in report["categories"]] == [("Chatting", 120, "2 h 0 min"), ("Celeste", 30, "30 min")]
+    monkeypatch.setattr(statistics_highlights, "top_emotes", lambda *a: 1 / 0)
+    assert sr.build(stream(6))["emotes"] == [] and sr.build(stream(6))["categories"] == []

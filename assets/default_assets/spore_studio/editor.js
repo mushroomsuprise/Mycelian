@@ -16108,6 +16108,45 @@
         }, "-"];
     }
 
+    /* A block's total scale (1 = as made). */
+    function elementScale(el) {
+        var k = Number(el && el.ui_scale);
+        return isFinite(k) && k > 0 ? k : 1;
+    }
+
+    /* Widgets with fixed paddings, gaps and pictures: their overlay CSS follows --spore-k
+       (behavior_blocks.WIDGET_CSS). Poll and prediction do that in editor.css as well. */
+    var FIXED_PX_TYPES = {
+        now_playing: 1, stat_card: 1, wheel: 1, train_meter: 1, leaderboard: 1, credits: 1, shoutout_card: 1,
+        qa_card: 1, instant_replay: 1, song_queue: 1, trivia: 1, marble_race: 1, bar_race: 1, plinko: 1,
+        live_chart: 1, cam_frame: 1, viewer_queue: 1, ad_countdown: 1
+    };
+
+    /* What to draw for a scaled widget: the block as it was made. scalePaintedPixels then grows
+       everything in one go, the settings and the widget's fixed pixels alike. */
+    function scaledPreviewModel(el) {
+        var k = elementScale(el);
+        var tools = window.SporeCanvasTools;
+        if (k === 1 || !tools || !FIXED_PX_TYPES[el.type]) { return el; }
+        var size = el.size || { w: 100, h: 30 };
+        return Object.assign({}, el, {
+            props: tools.scaleProps(el.type, el.props, 1 / k),
+            size: { w: size.w / k, h: size.h / k }
+        });
+    }
+
+    function scalePaintedPixels(node, k) {
+        var tools = window.SporeCanvasTools;
+        var keep = {};
+        // The box and the block's own transform are already right.
+        ["left", "top", "width", "height", "transform"].forEach(function (key) { keep[key] = node.style[key]; });
+        [node].concat($$("*", node)).forEach(function (n) {
+            var css = n.style ? n.style.cssText : "";
+            if (css && css.indexOf("px") >= 0) { n.style.cssText = tools.scaleCssPx(css, k); }
+        });
+        Object.keys(keep).forEach(function (key) { node.style[key] = keep[key]; });
+    }
+
     /* How full a progress bar with no counter draws on the canvas. */
     var PROGRESS_PREVIEW_SAMPLE_PCT = 60;
 
@@ -16163,7 +16202,9 @@
             node.style.top = pos.y + "px";
             node.style.width = sz.w + "px";
             node.style.height = sz.h + "px";
-            applyPropsToNode(node, el);
+            if (elementScale(el) !== 1) { node.style.setProperty("--spore-k", String(elementScale(el))); }
+            var draw = scaledPreviewModel(el);
+            applyPropsToNode(node, draw);
             applyDesignTransform(node, el.transforms || []);
             if (el.id === state.selectedId) {
                 node.classList.add("selected");
@@ -16305,8 +16346,9 @@
                     el.type === "live_chart" || el.type === "cam_frame" || el.type === "viewer_queue" || el.type === "ad_countdown" ||
                     el.type === "archipelago_feed" || el.type === "hype_cup" || el.type === "poll" || el.type === "prediction" ||
                     KIT_TYPES.indexOf(el.type) >= 0) {
-                paintWidgetPreview(node, el);
-                applyWidgetVerticalAlign(node, el);
+                paintWidgetPreview(node, draw);
+                applyWidgetVerticalAlign(node, draw);
+                if (draw !== el) { scalePaintedPixels(node, elementScale(el)); }
             }
             // A block that clips its content keeps its resize handle inside the box.
             if (node.style.overflow === "hidden") {
@@ -16887,6 +16929,8 @@
                     // Worked out once: what the edges can snap to, and the block's own rotation.
                     snap: canvasSnapContext(modelEl, node),
                     unrotate: resizeUnrotate(node),
+                    transform0: node.style.transform,
+                    origin0: node.style.transformOrigin,
                     scroll0: canvasScrollMark(),
                     scroller: canvasEdgeScroller(function (last) { onResizeMove(last); })
                 };
@@ -16927,10 +16971,12 @@
                 dy = local.y;
             }
             var tools = window.SporeCanvasTools;
+            // Ctrl/Cmd: scale the block with everything in it, not only its box.
+            var scaling = !!tools && !isLegacyModel() && (LAYER_IS_MAC ? !!ev.metaKey : !!ev.ctrlKey);
             var orig = { x: resizeData.origX, y: resizeData.origY, w: resizeData.origW, h: resizeData.origH };
             var opts = {
                 min: minElementSize(modelEl),
-                keepRatio: !!ev.shiftKey,
+                keepRatio: !!ev.shiftKey || scaling,
                 // On the canvas itself the left/top edges stay inside it, like dragging.
                 bounds: pidNorm(modelEl.parent_id) ? null : { x: 0, y: 0 }
             };
@@ -16951,10 +16997,25 @@
             }
             if (guides) { tools.renderGuides($("#ss-stage"), guides, resizeData.snap.origin); }
             else { clearCanvasGuides(); }
+            resizeData.scaleBy = scaling ? scaleFactorOf(orig, box) : 0;
+            if (scaling !== !!resizeData.wasScaling) {
+                resizeData.wasScaling = scaling;
+                node.style.transform = resizeData.transform0;
+                node.style.transformOrigin = resizeData.origin0;
+            }
             modelEl.position = { x: box.x, y: box.y };
             modelEl.size = { w: box.w, h: box.h };
             node.style.left = box.x + "px";
             node.style.top = box.y + "px";
+            if (scaling && !resizeData.unrotate) {
+                // Drawn at its old size and stretched while you drag; the real sizes follow on release.
+                node.style.width = orig.w + "px";
+                node.style.height = orig.h + "px";
+                node.style.transformOrigin = "0 0";
+                node.style.transform = "scale(" + (box.w / orig.w) + ", " + (box.h / orig.h) + ")";
+                syncLayoutInputs(modelEl);
+                return;
+            }
             node.style.width = modelEl.size.w + "px";
             node.style.height = modelEl.size.h + "px";
             markCompactHandles(node);
@@ -16986,6 +17047,7 @@
             if (!resizeData) { return; }
             modelEl.position = { x: resizeData.origX, y: resizeData.origY };
             modelEl.size = { w: resizeData.origW, h: resizeData.origH };
+            resizeData.scaleBy = 0;
             onResizeUp();
         }
         function onResizeUp() {
@@ -16999,6 +17061,12 @@
                 var sizeChanged =
                     sz.w !== resizeData.origW || sz.h !== resizeData.origH ||
                     posNow.x !== resizeData.origX || posNow.y !== resizeData.origY;
+                if (sizeChanged && resizeData.scaleBy) {
+                    var dropped = { w: sz.w, h: sz.h };
+                    modelEl.size = { w: resizeData.origW, h: resizeData.origH };
+                    scaleBranch(modelEl, resizeData.scaleBy);
+                    modelEl.size = dropped;
+                }
                 if (pidNorm(modelEl.parent_id)) {
                     var parRs = elementByIdFromModel(modelEl.parent_id);
                     if (parRs) {
@@ -17015,6 +17083,276 @@
             }
             resizeData = null;
         }
+    }
+
+    /* ------------------------------------------------------------------
+     * Scaling: a block with everything in it, or the whole template
+     * ------------------------------------------------------------------ */
+
+    /* The longer side decides: it is rounded the least. */
+    function scaleFactorOf(from, to) {
+        return from.w >= from.h ? to.w / from.w : to.h / from.h;
+    }
+
+    /* What the inspector allows per setting of a block type: {key: {min, max}}. */
+    function scaleLimits(type) {
+        var out = {};
+        (ELEMENT_PROP_SCHEMA[type] || []).forEach(function (entry) {
+            if (entry && entry.type === "number") { out[entry.key] = { min: entry.min, max: entry.max }; }
+        });
+        return out;
+    }
+
+    /* Scale a block and everything inside it. The block's own corner stays where it is. */
+    function scaleBranch(el, k, canvas) {
+        var tools = window.SporeCanvasTools;
+        var inside = collectSubtreeIds(el.id);
+        [el].concat(state.model.elements.filter(function (e) { return e !== el && inside[e.id]; })).forEach(function (e) {
+            tools.scaleElement(e, k, { min: minElementSize(e), limits: scaleLimits(e.type), canvas: canvas });
+            if (e !== el) { tools.scalePlace(e, k); }
+        });
+        // Model order puts a container before what is in it, so each place is worked out from the new sizes.
+        state.model.elements.forEach(function (e) {
+            var par = inside[e.id] && e !== el && pidNorm(e.parent_id) ? elementByIdFromModel(e.parent_id) : null;
+            if (par) { applyPlacementToPosition(e, par); }
+        });
+    }
+
+    function scaleReady() {
+        if (!state.model || isLegacyModel() || !window.SporeCanvasTools) { return false; }
+        // An edit still waiting for its debounced snapshot gets its own undo step.
+        if (historyTimer !== null) { clearHistoryDebounce(); pushHistory(); }
+        return true;
+    }
+
+    /* Scale a block to ``percent`` of the size it was made at. One undo step. */
+    function scaleElementTo(id, percent) {
+        var el = state.model ? elementByIdFromModel(id) : null;
+        var want = clampScale(Number(percent) / 100);
+        if (!el || !want || isLegacyElement(el) || !scaleReady()) { return false; }
+        var k = want / elementScale(el);
+        if (Math.abs(k - 1) < 0.0005) { return false; }
+        scaleBranch(el, k);
+        var par = pidNorm(el.parent_id) ? elementByIdFromModel(el.parent_id) : null;
+        // In a container it keeps its anchor: a centered block stays centered.
+        if (par) { applyPlacementToPosition(el, par); }
+        state.selectedId = el.id;
+        pushHistory();
+        renderAll();
+        modelTouch();
+        return true;
+    }
+
+    function clampScale(k) {
+        var tools = window.SporeCanvasTools;
+        return isFinite(k) && k > 0 ? Math.min(tools.SCALE_MAX, Math.max(tools.SCALE_MIN, k)) : 0;
+    }
+
+    /* Blocks that sit on the canvas itself. */
+    function canvasRootElements() {
+        var byId = {};
+        state.model.elements.forEach(function (e) { byId[e.id] = e; });
+        return state.model.elements.filter(function (e) {
+            return !isLegacyElement(e) && e.size && !validContainerParent(byId, e.parent_id);
+        });
+    }
+
+    /*
+     * What scaling the whole template by k would do: {k, canvas: {w, h}, shift, fits, limited}.
+     * withCanvas: the canvas scales along, as far as a canvas can go (limited says it was cut short).
+     */
+    function planTemplateScale(k, withCanvas) {
+        var d = state.model.design;
+        var asked = clampScale(k);
+        var used = asked;
+        if (withCanvas) {
+            used = Math.min(used, DESIGN_CANVAS_MAX_W / d.width, DESIGN_CANVAS_MAX_H / d.height);
+            used = Math.max(used, DESIGN_CANVAS_MIN_PX / d.width, DESIGN_CANVAS_MIN_PX / d.height);
+            return {
+                k: used, canvas: { w: Math.round(d.width * used), h: Math.round(d.height * used) },
+                shift: { x: 0, y: 0 }, fits: true, limited: Math.abs(used - asked) > 0.0005
+            };
+        }
+        var tools = window.SporeCanvasTools;
+        var bounds = tools.boundsOf(canvasRootElements().map(function (e) {
+            return Object.assign({}, e.position, e.size);
+        }));
+        var shift = bounds ? tools.scaleShift(bounds, { w: d.width, h: d.height }, used) : { x: 0, y: 0, fits: true };
+        return { k: used, canvas: { w: d.width, h: d.height }, shift: shift, fits: shift.fits, limited: false };
+    }
+
+    /* Scale every block, and the canvas too with withCanvas. One undo step. Returns the plan, or null. */
+    function scaleTemplate(k, withCanvas) {
+        if (!clampScale(k) || !scaleReady()) { return null; }
+        var plan = planTemplateScale(k, withCanvas);
+        if (Math.abs(plan.k - 1) < 0.0005) { return null; }
+        var tools = window.SporeCanvasTools;
+        canvasRootElements().forEach(function (el) {
+            scaleBranch(el, plan.k, withCanvas);
+            tools.scalePlace(el, plan.k);
+            el.position.x = Math.max(0, el.position.x + plan.shift.x);
+            el.position.y = Math.max(0, el.position.y + plan.shift.y);
+        });
+        tools.scaleTransforms(state.model.canvas_transforms, plan.k);
+        state.model.design.width = plan.canvas.w;
+        state.model.design.height = plan.canvas.h;
+        pushHistory();
+        renderAll();
+        modelTouch();
+        if (previewDialogOpen()) { applyPreviewLayout(); }
+        return plan;
+    }
+
+    var SCALE_CHOICES = [50, 75, 100, 125, 150, 200];
+
+    /* The Scale dialog: for one block (id), or for the whole template (no id). */
+    function openScaleDialog(id) {
+        var el = id && state.model ? elementByIdFromModel(id) : null;
+        if (!state.model || isLegacyModel() || (id && !el) || UI.modalOpen()) { return false; }
+        if (feedDialog) { closeFeedDialog(); }
+        var design = state.model.design;
+        var start = el ? Math.round(elementScale(el) * 1000) / 10 : 100;
+        var isBox = !!el && el.type === "container";
+        var frame = UI.modalFrame({
+            icon: "fit_content",
+            title: el ? "Scale “" + el.id + "”" : "Scale template",
+            sub: el
+                ? "Text, borders and spacing grow or shrink along" + (isBox ? ", and so does everything inside it." : ".") +
+                    " 100% is the size it was made at."
+                : "Makes every block bigger or smaller at once: text, borders, spacing and positions. 100% is the size it has now."
+        });
+        function node(tag, cls, text) {
+            var n = document.createElement(tag);
+            if (cls) { n.className = cls; }
+            if (text != null) { n.textContent = text; }
+            return n;
+        }
+        var row = node("div", "ss-scale-row");
+        var slider = node("input");
+        slider.type = "range";
+        slider.min = "25";
+        slider.max = "400";
+        slider.step = "5";
+        slider.setAttribute("aria-label", "Scale");
+        var box = node("input");
+        box.type = "number";
+        box.min = String(window.SporeCanvasTools.SCALE_MIN * 100);
+        box.max = String(window.SporeCanvasTools.SCALE_MAX * 100);
+        box.setAttribute("aria-label", "Scale in percent");
+        row.appendChild(slider);
+        row.appendChild(box);
+        row.appendChild(node("span", "ss-scale-unit", "%"));
+        frame.body.appendChild(row);
+
+        var chips = node("div", "ss-presets");
+        SCALE_CHOICES.forEach(function (pct) {
+            var b = node("button", "", pct + "%");
+            b.type = "button";
+            b.dataset.pct = String(pct);
+            b.addEventListener("click", function () { box.value = String(pct); refresh(); });
+            chips.appendChild(b);
+        });
+        frame.body.appendChild(chips);
+
+        // A widget-sized canvas grows with its design; a full-screen one usually stays the stream's size.
+        var withCanvas = !el && design.width < 1280;
+        var canvasToggle = null;
+        if (!el) {
+            canvasToggle = buildToggle(withCanvas, function (on) { withCanvas = on; refresh(); });
+            var canvasRow = formRowInline("Scale the canvas too", canvasToggle.wrap,
+                "On: the browser source gets bigger or smaller as well. Off: the canvas keeps its size and only the blocks change.");
+            canvasRow.classList.add("ss-scale-canvas");
+            frame.body.appendChild(canvasRow);
+        }
+        var result = node("p", "ss-help ss-scale-result");
+        result.setAttribute("aria-live", "polite");
+        frame.body.appendChild(result);
+        var warn = node("p", "ss-form-error");
+        warn.hidden = true;
+        frame.body.appendChild(warn);
+        if (!el && String(state.model.advanced_js || "").trim()) {
+            frame.body.appendChild(node("p", "ss-help",
+                "This template has its own code (Advanced JS). Sizes written in that code don't change."));
+        }
+
+        var cancel = node("button", "ss-btn", "Cancel");
+        cancel.type = "button";
+        var ok = node("button", "ss-btn ss-btn--primary", "Scale");
+        ok.type = "button";
+        frame.foot.appendChild(cancel);
+        frame.foot.appendChild(ok);
+
+        function wanted() { return clampScale(Number(box.value) / 100); }
+        function refresh(fromBox) {
+            var k = wanted();
+            var pct = Math.round(k * 1000) / 10;
+            if (k) { slider.value = String(pct); }
+            if (k && fromBox !== true) { box.value = String(pct); }
+            Array.prototype.forEach.call(chips.children, function (b) {
+                var on = Number(b.dataset.pct) === pct;
+                b.classList.toggle("is-on", on);
+                b.setAttribute("aria-pressed", String(on));
+            });
+            ok.disabled = !k || Math.abs(pct - start) < 0.05;
+            warn.hidden = true;
+            if (!k) { result.textContent = "Type a number from " + box.min + " to " + box.max + "."; return; }
+            function line(what, a, b) {
+                return what + ": " + a.w + " × " + a.h + (a.w === b.w && a.h === b.h ? " (stays the same)" : " → " + b.w + " × " + b.h) + " px";
+            }
+            if (el) {
+                var by = k / elementScale(el);
+                var min = minElementSize(el);
+                result.textContent = line("Size", el.size, {
+                    w: Math.max(min.w, Math.round(el.size.w * by)), h: Math.max(min.h, Math.round(el.size.h * by))
+                });
+                return;
+            }
+            var plan = planTemplateScale(k, withCanvas);
+            result.textContent = line("Canvas", { w: design.width, h: design.height }, plan.canvas);
+            if (plan.limited) {
+                warn.textContent = "A canvas can't go past that size, so this scales to " + Math.round(plan.k * 100) + "%.";
+                warn.hidden = false;
+                ok.disabled = Math.abs(plan.k - 1) < 0.0005;
+            } else if (!plan.fits) {
+                warn.textContent = "At this size the design no longer fits on the canvas. Turn on “Scale the canvas too”, or pick a smaller size.";
+                warn.hidden = false;
+            }
+        }
+        slider.addEventListener("input", function () { box.value = slider.value; refresh(); });
+        box.addEventListener("input", function () { refresh(true); });
+        box.addEventListener("change", function () { refresh(); });
+        box.value = String(start);
+        refresh();
+
+        document.body.appendChild(frame.overlay);
+        var release = UI.wireModal(frame.overlay, close);
+        function close() {
+            release();
+            frame.overlay.remove();
+        }
+        function apply() {
+            if (ok.disabled) { return; }
+            var k = wanted();
+            close();
+            if (el) { scaleElementTo(el.id, k * 100); focusCanvas(); return; }
+            var before = design.width + "x" + design.height;
+            var plan = scaleTemplate(k, withCanvas);
+            if (plan && before !== plan.canvas.w + "x" + plan.canvas.h) {
+                notify({
+                    type: "info",
+                    title: "Canvas is now " + plan.canvas.w + " × " + plan.canvas.h,
+                    message: "Set the browser source in OBS to the same width and height.",
+                    dedupe: "template_scaled"
+                });
+            }
+        }
+        cancel.addEventListener("click", close);
+        ok.addEventListener("click", apply);
+        box.addEventListener("keydown", function (ev) {
+            if (ev.key === "Enter") { ev.preventDefault(); refresh(); apply(); }
+        });
+        setTimeout(function () { try { box.focus(); box.select(); } catch (err) {} }, 20);
+        return true;
     }
 
     function pushHistoryDebounced() {
@@ -18331,6 +18669,14 @@
             }, "h"), "Height in pixels (at least " + minElementSize(el).h + ")"));
             body.appendChild(sizeRow);
 
+            if (!isLegacyModel() && !isLegacyElement(el)) {
+                body.appendChild(formRow("Scale (%)", numberEl(Math.round(elementScale(el) * 1000) / 10, function (v) {
+                    scaleElementTo(el.id, parseFloat(v));
+                    return Math.round(elementScale(el) * 1000) / 10;
+                }, "scale"), "Makes the block bigger or smaller with everything in it: text, borders and spacing too. " +
+                    "100 is the size it was made at. On the canvas: hold " + (LAYER_IS_MAC ? "⌘" : "Ctrl") + " while you drag a handle."));
+            }
+
             if (!isLegacyModel() && pidNorm(el.parent_id)) {
                 renderPlacementInContainerSection(body, el);
             }
@@ -18790,7 +19136,8 @@
             w: size.w || 100,
             h: size.h || 30,
             offset_x: pl.offset_x || 0,
-            offset_y: pl.offset_y || 0
+            offset_y: pl.offset_y || 0,
+            scale: Math.round(elementScale(el) * 1000) / 10
         };
         $$("input[data-ss-layout]", host).forEach(function (inp) {
             var v = vals[inp.getAttribute("data-ss-layout")];
@@ -23323,6 +23670,10 @@
                 label: "Duplicate", icon: "copy", shortcut: "Ctrl+D", disabled: legacy, title: legacy ? legacyWhy : "",
                 onSelect: function () { selectLayerById(id); duplicateSelected(); }
             },
+            {
+                label: "Scale…", icon: "fit_content", disabled: legacy, title: legacy ? legacyWhy : "",
+                onSelect: function () { selectLayerById(id); openScaleDialog(id); }
+            },
             "-",
             {
                 label: "Bring forward", icon: "layer_up", shortcut: "Ctrl+]", disabled: legacy || atFront || stepFront,
@@ -23405,6 +23756,10 @@
                         focusCanvas();
                     }
                 }
+            },
+            {
+                label: "Scale template…", icon: "frame", disabled: legacy || !(state.model.elements || []).length,
+                title: legacy ? LEGACY_NOT_SAVED_TEXT : "", onSelect: function () { openScaleDialog(); }
             },
             "-",
             { label: "Zoom to fit", icon: "fit_content", shortcut: "Shift+1",
@@ -23588,7 +23943,7 @@
      */
     function applyLegacyCanvasLock() {
         var legacy = isLegacyModel();
-        ["#ss-canvas-w", "#ss-canvas-h", "#ss-alert-system", "#ss-template-title",
+        ["#ss-canvas-w", "#ss-canvas-h", "#ss-canvas-scale", "#ss-alert-system", "#ss-template-title",
             "#ss-duration-seconds", "#ss-duration-reset", "#ss-queued",
             "#ss-advanced-js", "#ss-btn-js-expand", "#ss-advanced-js-lint"].forEach(function (sel) {
             var n = $(sel);
@@ -23756,6 +24111,15 @@
         $("#ss-canvas-h").addEventListener("change", function (ev) {
             onCanvasSizeChange(ev, "height", DESIGN_CANVAS_MAX_H);
         });
+        var scaleBtn = $("#ss-canvas-scale");
+        if (scaleBtn) {
+            scaleBtn.addEventListener("click", function () {
+                // Template settings is a dialog itself: it makes room for this one.
+                var shell = window.SporeStudioShell;
+                if (shell && shell.closeSettings) { shell.closeSettings(); }
+                openScaleDialog();
+            });
+        }
         var matchRootBtn = $("#ss-canvas-match-root");
         if (matchRootBtn) {
             matchRootBtn.addEventListener("click", function () {
@@ -25454,6 +25818,9 @@
         searchBlocks: function (query) { return searchBlocks(query); },
         recentBlocks: function () { return readRecentBlocks(); },
         setCanvasSize: setCanvasSize,
+        scaleElementTo: scaleElementTo,
+        scaleTemplate: scaleTemplate,
+        openScaleDialog: openScaleDialog,
         canvasRootCount: function () { return state.model ? canvasRootContainers().length : 0; },
         durationInfo: function () {
             if (!state.model || isLegacyModel()) { return null; }

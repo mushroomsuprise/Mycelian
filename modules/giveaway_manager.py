@@ -471,8 +471,9 @@ class GiveawayManager:
             pool_entries = [e.display_name for e in reversed(self._pool)]
             try:
                 from .statistics_manager import get_statistics_manager
+                from .viewer_directory import who
 
-                get_statistics_manager().record_giveaway_entry(username)
+                get_statistics_manager().record_giveaway_entry(username, **who(msg_dict))
             except Exception as e:
                 logger.debug("giveaway entry stat: %s", e)
 

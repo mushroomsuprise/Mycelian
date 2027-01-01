@@ -8,8 +8,10 @@ Statistics export: renders the shareable "stream highlights" image.
 
 Input is the highlights dict from ``StatisticsManager.get_highlights_for_export``
 plus optional ``extra`` data from the Statistics tab (daily activity series and
-period-over-period deltas). Colors come from the active theme. Two layouts:
-``wide`` (1920×1080) and ``portrait`` (1080×1350, sized for social feeds).
+period-over-period deltas). ``extra`` can also hold the "tiles", "lists" and "chart" the user
+picked (see ``statistics_image_parts``). Colors come from the active theme. Three layouts:
+``wide`` (1920×1080), ``portrait`` (1080×1350, sized for social feeds) and ``long`` (1080 wide and
+as high as needed). What doesn't fit is named in the image's ``info["left_out"]``.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -36,6 +38,7 @@ _RGB_RE = re.compile(
 )
 
 LAYOUTS = {"wide": (1920, 1080), "portrait": (1080, 1350)}
+LONG = "long"  # as high as its contents
 
 
 def parse_css_color(s: str) -> Tuple[int, int, int, int]:
@@ -152,6 +155,7 @@ class Canvas:
         self.pal = pal
         self.img = Image.new("RGB", size, pal.bg)
         self.draw = ImageDraw.Draw(self.img)
+        self.left_out: List[str] = []  # names of parts there was no room for
 
     # --- primitives ---
 
@@ -213,6 +217,15 @@ class Canvas:
         if label:
             self.text((x + size + 14 + self.text_w(txt, font), y), label, font, self.pal.muted)
 
+    def picture(self, xy, size: int, image: Any) -> None:
+        """A small picture, fitted into a square without stretching it."""
+        if image is None or not image.width or not image.height:
+            return
+        scale = size / max(image.width, image.height)
+        fitted = image.convert("RGBA").resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.LANCZOS)
+        at = (round(xy[0] + (size - fitted.width) / 2), round(xy[1] + (size - fitted.height) / 2))
+        self.img.paste(fitted, at, fitted)
+
     def avatar(self, centre: Tuple[int, int], r: int, name: str) -> None:
         x, y = centre
         self.draw.ellipse([x - r, y - r, x + r, y + r], fill=_mix(self.pal.surface, self.pal.primary, 0.28), outline=self.pal.primary, width=3)
@@ -240,7 +253,7 @@ def _header(cv: Canvas, box, streamer: str, start: datetime, end: datetime, comp
         cv.text((x1, y0 + 90), f"{days} day{'s' if days != 1 else ''} of streaming", REGULAR(22), p.muted, anchor="ra")
 
 
-def _kpi(cv: Canvas, box, label: str, value: float, pct: Optional[float], value_size: int) -> None:
+def _kpi(cv: Canvas, box, label: str, value: Any, pct: Optional[float], value_size: int, change: str = "") -> None:
     x0, y0, x1, y1 = box
     p = cv.pal
     cv.card(box, radius=22)
@@ -250,23 +263,38 @@ def _kpi(cv: Canvas, box, label: str, value: float, pct: Optional[float], value_
         txt = "±0%" if abs(pct) < 0.5 else (f"{abs(pct):.0f}%" if abs(pct) < 1000 else "999%+")
         delta_w = cv.text_w(txt, BOLD(19)) + (0 if abs(pct) < 0.5 else 19)
         cv.delta((x1 - 22 - delta_w, y0 + 42), pct, BOLD(19))
+    elif change:
+        delta_w = cv.text_w(change, BOLD(19))
+        cv.text((x1 - 22, y0 + 42), change, BOLD(19), p.down if change.startswith("-") else p.up, anchor="ra")
     cv.text((x0 + 22, y0 + 40), label, REGULAR(21), p.text2, max_w=x1 - x0 - 56 - delta_w)
-    cv.text((x0 + 22, y1 - 22), _compact(value), DISPLAY(value_size), p.text, anchor="ls", max_w=x1 - x0 - 40)
+    text = value if isinstance(value, str) else _compact(value)
+    while value_size > 30 and cv.text_w(text, DISPLAY(value_size)) > x1 - x0 - 40:
+        value_size -= 4
+    cv.text((x0 + 22, y1 - 22), text, DISPLAY(value_size), p.text, anchor="ls", max_w=x1 - x0 - 40)
 
 
-def _activity_chart(cv: Canvas, box, labels: Sequence[str], values: Sequence[float], bucket: str) -> None:
+def _activity_chart(cv: Canvas, box, labels: Sequence[str], values: Sequence[float], bucket: str,
+                    chart: Optional[Dict[str, Any]] = None) -> None:
+    """Activity over time, or the *chart* the user picked: "title", "sub", "labels", "values" and "line"."""
+    chart = chart or {}
+    if chart:
+        labels, values = chart["labels"], chart["values"]
     x0, y0, x1, y1 = box
     p = cv.pal
     cv.card(box, radius=22)
     per = {"hour": "per hour", "day": "per day", "week": "per week"}.get(bucket, "per day")
-    cv.text((x0 + 28, y0 + 24), "Activity", BOLD(26), p.text)
+    title = str(chart.get("title") or "Activity")
+    cv.text((x0 + 28, y0 + 24), title, BOLD(26), p.text)
     total = sum(values)
-    cv.text((x0 + 28 + cv.text_w("Activity", BOLD(26)) + 14, y0 + 31), f"events {per}", REGULAR(19), p.muted)
+    sub_x = x0 + 28 + cv.text_w(title, BOLD(26)) + 14
+    low = y1 - y0 < 270  # the label of the peak goes next to the title
+    cv.text((sub_x, y0 + 31), str(chart.get("sub") or "") if chart else f"events {per}", REGULAR(19), p.muted,
+            max_w=int(x1 - 28 - sub_x - (250 if low else 0)))
     if not values or total <= 0:
-        cv.text(((x0 + x1) // 2, (y0 + y1) // 2), "No daily breakdown for this range", REGULAR(22), p.muted, anchor="mm")
+        cv.text(((x0 + x1) // 2, (y0 + y1) // 2), "Nothing in this range" if chart else "No daily breakdown for this range", REGULAR(22), p.muted, anchor="mm")
         return
 
-    px0, py0, px1, py1 = x0 + 28, y0 + 112, x1 - 28, y1 - 52
+    px0, py0, px1, py1 = x0 + 28, y0 + (76 if low else 112), x1 - 28, y1 - 52
     peak = max(values)
     n = len(values)
     slot = (px1 - px0) / n
@@ -276,7 +304,15 @@ def _activity_chart(cv: Canvas, box, labels: Sequence[str], values: Sequence[flo
         cv.draw.line([(px0, gy), (px1, gy)], fill=p.hairline, width=1)
 
     peak_i = max(range(n), key=lambda i: values[i])
-    for i, v in enumerate(values):
+    if chart.get("line"):
+        # Totals that barely move: from their lowest value, and the last one counts.
+        peak_i, floor = n - 1, min(values)
+        points = [(px0 + slot * (i + 0.5), py1 - 6 - (py1 - py0 - 6) * (v - floor) / ((peak - floor) or 1)) for i, v in enumerate(values)]
+        cv.draw.polygon([(points[0][0], py1), *points, (points[-1][0], py1)], fill=_mix(p.surface, p.primary, 0.18))
+        cv.draw.line(points, fill=p.primary, width=4, joint="curve")
+        end_x, end_y = points[-1]
+        cv.draw.ellipse((end_x - 6, end_y - 6, end_x + 6, end_y + 6), fill=p.primary)
+    for i, v in enumerate(values if not chart.get("line") else ()):
         if v <= 0:
             continue
         cx = px0 + slot * (i + 0.5)
@@ -287,17 +323,18 @@ def _activity_chart(cv: Canvas, box, labels: Sequence[str], values: Sequence[flo
         r = int(max(0, min(4, bar_w / 2, h - 2)))
         cv.draw.rounded_rectangle((cx - bar_w / 2, py1 - h, cx + bar_w / 2, py1), radius=r, fill=color, corners=(True, True, False, False))
     cv.draw.line([(px0, py1), (px1, py1)], fill=_mix(p.surface, p.text, 0.25), width=2)
-    # Sparse x labels: first, middle, last (plus peak, if it does not collide).
-    idx = sorted({0, n // 2, n - 1})
+    # Every x label when they fit, otherwise the first, middle and last.
+    every = n > 3 and max(cv.text_w(label, REGULAR(17)) for label in labels) + 12 <= slot
+    idx = range(n) if every else sorted({0, n // 2, n - 1})
     for i in idx:
-        anchor = "la" if i == 0 else ("ra" if i == n - 1 else "ma")
-        x = px0 if i == 0 else (px1 if i == n - 1 else px0 + slot * (i + 0.5))
+        anchor = "ma" if every else "la" if i == 0 else ("ra" if i == n - 1 else "ma")
+        x = px0 + slot * (i + 0.5) if every else px0 if i == 0 else (px1 if i == n - 1 else px0 + slot * (i + 0.5))
         cv.text((x, py1 + 14), labels[i], REGULAR(17), p.muted, anchor=anchor)
     pcx = px0 + slot * (peak_i + 0.5)
-    label = f"Peak {_compact(peak)} · {labels[peak_i]}"
+    label = f"{'Now' if chart.get('line') else 'Peak'} {_compact(values[peak_i])} · {labels[peak_i]}"
     lw = cv.text_w(label, BOLD(17))
-    lx = min(max(pcx - lw / 2, px0), px1 - lw)
-    ly = y0 + 74
+    lx = px1 - lw - 10 if low else min(max(pcx - lw / 2, px0), px1 - lw)
+    ly = y0 + (30 if low else 74)
     cv.draw.rounded_rectangle((lx - 10, ly - 4, lx + lw + 10, ly + 24), radius=12, fill=p.raised)
     cv.text((lx, ly), label, BOLD(17), p.text)
 
@@ -367,32 +404,64 @@ def _leaderboard(cv: Canvas, box, title: str, entries: Sequence[Dict[str, Any]],
     p = cv.pal
     cv.card(box, radius=22)
     cv.text((x0 + 24, y0 + 22), title, BOLD(22), p.text, max_w=x1 - x0 - 48)
-    entries = [e for e in entries if int(e.get(key, 0) or 0) > 0][:rows]
+    entries = [e for e in entries if float(e.get(key, 0) or 0) > 0 or e.get("text")][:rows]
+    pictures = any(e.get("image") is not None for e in entries)
     if not entries:
         cv.text((x0 + 24, y0 + 70), "Nobody yet", REGULAR(19), p.muted)
         return
-    peak = max(int(e.get(key, 0) or 0) for e in entries) or 1
+    peak = max(float(e.get(key, 0) or 0) for e in entries)  # 0: dates and records, which aren't a ranking
     top = y0 + 66
     row_h = min(44, (y1 - top - 14) / rows)
     for i, e in enumerate(entries):
         ry = top + i * row_h
-        v = int(e.get(key, 0) or 0)
+        v = float(e.get(key, 0) or 0)
         name = str(e.get("username") or "?")
         rank_color = p.primary if i == 0 else p.muted
-        cv.text((x0 + 24, ry), f"{i + 1}", BOLD(19), rank_color)
-        vt = _compact(v)
+        if peak:
+            cv.text((x0 + 24, ry), f"{i + 1}", BOLD(19), rank_color)
+        vt = str(e.get("short") or e.get("text") or _compact(v))
         vw = cv.text_w(vt, BOLD(19))
         cv.text((x1 - 24, ry), vt, BOLD(19), p.text2, anchor="ra")
-        cv.text((x0 + 52, ry), name, BOLD(19) if i == 0 else REGULAR(19), p.text, max_w=x1 - 24 - vw - 16 - (x0 + 52))
+        name_x = x0 + (52 if peak else 24)
+        if pictures:
+            cv.picture((name_x, ry - 4), 30, e.get("image"))
+            name_x += 40
+        cv.text((name_x, ry), name, BOLD(19) if i == 0 and peak else REGULAR(19), p.text, max_w=x1 - 24 - vw - 16 - name_x)
         bar_y = ry + 26
-        bar_x0, bar_x1 = x0 + 52, x1 - 24
-        if row_h >= 32:
+        bar_x0, bar_x1 = name_x, x1 - 24
+        if peak and row_h >= 32:
             cv.draw.rounded_rectangle((bar_x0, bar_y, bar_x1, bar_y + 4), radius=2, fill=p.track)
             cv.draw.rounded_rectangle(
                 (bar_x0, bar_y, bar_x0 + max(6, (bar_x1 - bar_x0) * v / peak), bar_y + 4),
                 radius=3,
                 fill=p.primary if i == 0 else _mix(p.surface, p.primary, 0.55),
             )
+
+
+def _clip_strip(cv: Canvas, box, h: Dict[str, Any], only: Optional[str] = None) -> None:
+    """One line about clips: the most viewed one, and who made the most (or *only* one of them)."""
+    x0, y0, x1, y1 = box
+    p = cv.pal
+    cv.card(box, radius=20)
+    clip, clipper = (h.get(key) or {} if only in (None, key) else {} for key in ("top_clip", "top_clipper"))
+    parts = []
+    if clip:
+        parts.append(("Most viewed clip", str(clip["title"]), f"by {clip['username']} · {_compact(clip['views'])} views"))
+    if clipper:
+        parts.append(("Clipped the most", str(clipper["username"]), f"{_compact(clipper['clips'])} clip{'s' if clipper['clips'] != 1 else ''}"))
+    if cv.w < 1200:
+        parts = parts[:1]  # portrait has room for one
+    ty = (y0 + y1) // 2
+    # The clip's title needs more room than a name.
+    split = x0 + (x1 - x0) * (0.62 if len(parts) > 1 and clip else 1.0)
+    for i, (kicker, name, value) in enumerate(parts):
+        left, right = (x0 if i == 0 else split) + 28, (split if i == 0 else x1) - 28
+        cv.text((left, ty), kicker, BOLD(18), p.primary, anchor="lm")
+        name_x = left + cv.text_w(kicker, BOLD(18)) + 16
+        value = cv.fit(value, REGULAR(19), int((right - name_x) * 0.55))
+        vw = cv.text_w(value, REGULAR(19))
+        cv.text((name_x, ty), name, BOLD(20), p.text, anchor="lm", max_w=right - vw - 16 - name_x)
+        cv.text((right, ty), value, REGULAR(19), p.text2, anchor="rm")
 
 
 def _footer(cv: Canvas, box, h: Dict[str, Any], source: str) -> None:
@@ -431,7 +500,8 @@ EXPORT_SECTIONS = (
     ("kpis", "Headline tiles"),
     ("activity", "Activity chart"),
     ("spotlight", "Spotlight"),
-    ("boards", "Leaderboards"),
+    ("clips", "Clips"),
+    ("boards", "Lists"),
     ("footer", "Footer totals"),
 )
 EXPORT_KPIS = (
@@ -446,7 +516,19 @@ EXPORT_BOARDS = (
     ("cheerers", "Top cheerers"),
     ("gifters", "Top gifters"),
     ("points", "Channel points"),
+    ("emotes", "Top emotes"),
+    ("categories", "Time per category"),
 )
+# Parts that only mean something with one of these services.
+EXPORT_NEEDS: Dict[str, Tuple[str, ...]] = {
+    "clips": ("twitch",), "bits": ("twitch",), "cheerers": ("twitch",), "points": ("twitch",), "categories": ("twitch", "kick"),
+}
+
+
+def offered(items: Sequence[Tuple[str, str]], have: Any) -> List[Tuple[str, str]]:
+    """The parts that the connected services can fill. All of them when nothing is connected."""
+    have = set(have or ())
+    return [i for i in items if not have or i[0] not in EXPORT_NEEDS or have & set(EXPORT_NEEDS[i[0]])]
 
 
 def _kpi_specs(h: Dict[str, Any], deltas: Dict[str, Optional[float]]):
@@ -465,6 +547,8 @@ def _leader_specs(h: Dict[str, Any]):
         ("Top cheerers", h.get("top_bits") or [], "total"),
         ("Top gifters", h.get("top_gift_subs") or [], "total"),
         ("Channel points", h.get("top_channel_points") or [], "total"),
+        ("Top emotes", h.get("top_emotes") or [], "count"),
+        ("Time per category", h.get("top_categories") or [], "minutes"),
     ]
 
 
@@ -474,11 +558,74 @@ def _visible(specs: list, keys: Sequence[Tuple[str, str]], hidden: Optional[Sequ
 
 
 def _blocks(h: Dict[str, Any], extra: Dict[str, Any]):
-    """(kpis, show_chart, show_spotlight, boards, show_footer) after the export filters."""
+    """(kpis, show_chart, show_spotlight, show_clips, boards, show_footer) after the export filters."""
     hidden = set(extra.get("hidden_sections") or ())
+    if "tiles" in extra:  # picked by the user
+        kpis = [] if "kpis" in hidden else list(extra["tiles"])
+        boards = [] if "boards" in hidden else list(extra.get("lists") or ())
+        return kpis, "activity" not in hidden, "spotlight" not in hidden, _has_clips(h, hidden), boards, "footer" not in hidden
     kpis = [] if "kpis" in hidden else _visible(_kpi_specs(h, extra.get("deltas") or {}), EXPORT_KPIS, extra.get("hidden_kpis"))
     boards = [] if "boards" in hidden else _visible(_leader_specs(h), EXPORT_BOARDS, extra.get("hidden_boards"))
-    return kpis, "activity" not in hidden, "spotlight" not in hidden, boards, "footer" not in hidden
+    # Emotes and categories may have nothing from before they were counted: then the others get the room.
+    boards = [b for b in boards if b[1] or b[0] not in ("Top emotes", "Time per category")]
+    return kpis, "activity" not in hidden, "spotlight" not in hidden, _has_clips(h, hidden), boards, "footer" not in hidden
+
+
+def _has_clips(h: Dict[str, Any], hidden: Any) -> bool:
+    return "clips" not in hidden and bool(h.get("top_clip") or h.get("top_clipper"))
+
+
+def _even(items: Sequence[Any], per_row: int, rows: int = 0) -> List[List[Any]]:
+    """*items* in rows of about the same length, shorter ones first."""
+    if not items:
+        return []
+    count = rows or -(-len(items) // per_row)
+    size, longer = divmod(len(items), count)
+    out, at = [], 0
+    for i in range(count):
+        end = at + size + (1 if i >= count - longer else 0)
+        out.append(list(items[at:end]))
+        at = end
+    return out
+
+
+def _cut(cv: Canvas, items: list, room: int) -> list:
+    """The first *room* items; the names of the others go on the list of what didn't fit."""
+    cv.left_out += [str(item[0]) for item in items[room:]]
+    return items[:room]
+
+
+def _rows_that_fit(count: int, per_row: int, free: float, low: float, gap: float) -> int:
+    """How many rows of at least *low* pixels *count* items get. Always one."""
+    rows = -(-count // per_row)
+    while rows > 1 and rows * low + (rows - 1) * gap > free:
+        rows -= 1
+    return rows
+
+
+def _draw_tiles(cv: Canvas, rows: Sequence[Sequence[Any]], x0: float, x1: float, y: float, height: float, gap: float,
+                size: Callable[[int], int]) -> float:
+    for row in rows:
+        w = (x1 - x0 - gap * (len(row) - 1)) / len(row)
+        for i, (label, value, pct, *change) in enumerate(row):
+            x = x0 + i * (w + gap)
+            _kpi(cv, (x, y, x + w, y + height), label, value, pct, size(len(row)), *change)
+        y += height + gap
+    return y
+
+
+def _draw_lists(cv: Canvas, rows: Sequence[Sequence[Any]], x0: float, x1: float, y: float, bottom: float, gap: float, entries: int = 0) -> None:
+    height = (bottom - y - gap * (len(rows) - 1)) / len(rows)
+    for row in rows:
+        w = (x1 - x0 - gap * (len(row) - 1)) / len(row)
+        for i, (title, found, key) in enumerate(row):
+            x = x0 + i * (w + gap)
+            _leaderboard(cv, (x, y, x + w, y + height), title, found, key, rows=entries or max(3, min(5, int((height - 80) // 30))))
+        y += height + gap
+
+
+CHART_LOW = 200  # a chart is still readable at this height
+LIST_LOW = 170   # room for three names
 
 
 def _render_wide(cv: Canvas, h, start, end, streamer, extra, source) -> None:
@@ -488,39 +635,48 @@ def _render_wide(cv: Canvas, h, start, end, streamer, extra, source) -> None:
     cv.glow((120, H - 60), 380, cv.pal.primary, 34)
     _header(cv, (m, 56, W - m, 200), streamer, start, end, False)
 
-    kpis, show_chart, show_spot, boards, show_footer = _blocks(h, extra)
+    kpis, show_chart, show_spot, show_clips, boards, show_footer = _blocks(h, extra)
     gap = 22
     y = 232
     bottom = H - 92 if show_footer else H - m
-    if kpis:
-        kw = (W - 2 * m - gap * (len(kpis) - 1)) / len(kpis)
-        for i, (label, value, pct) in enumerate(kpis):
-            kx = m + i * (kw + gap)
-            _kpi(cv, (kx, y, kx + kw, y + 160), label, value, pct, 72)
-        y += 160 + gap
-
-    # The chart/spotlight row and the leaderboards share what is left (about 54/46).
     middle = show_chart or show_spot
-    free = bottom - y - (gap if middle and boards else 0)
+    strip = 64 + gap if show_clips else 0
+    # Lower tiles when that makes room for more: a second row of them, or of lists.
+    room = bottom - (y + 124 + gap) - strip - (CHART_LOW + gap if middle else 0)
+    crowded = len(kpis) > 6 or (bool(kpis) and _rows_that_fit(len(boards), 6, room, LIST_LOW, gap) > 1)
+    tiles = _even(_cut(cv, kpis, 12), 6)
+    y = _draw_tiles(cv, tiles, m, W - m, y, 124 if crowded else 160, gap, lambda _n: 42 if crowded else 72)
+
+    # The chart/spotlight row and the lists share what is left.
+    free = bottom - y - strip - (gap if middle and boards else 0)
+    list_rows = _rows_that_fit(len(boards), 6, free - (CHART_LOW if middle else 0), LIST_LOW, gap) if boards else 0
+    boards = _cut(cv, boards, list_rows * 6)
     if middle:
-        cy0, cy1 = y, y + (round(free * 0.54) if boards else free)
-        labels, values = extra.get("activity_labels") or [], extra.get("activity_values") or []
-        bucket = extra.get("activity_bucket", "day")
+        if not boards:
+            height = free
+        elif list_rows == 1:
+            height = round(free * (0.5 if strip else 0.54))
+        else:
+            height = max(CHART_LOW, free - list_rows * 210 - (list_rows - 1) * gap)
+        cy0, cy1 = y, y + height
+        chart = (extra.get("activity_labels") or [], extra.get("activity_values") or [], extra.get("activity_bucket", "day"), extra.get("chart"))
         if show_chart and show_spot:
             split = m + (W - 2 * m) * 0.64
-            _activity_chart(cv, (m, cy0, split - gap / 2, cy1), labels, values, bucket)
+            _activity_chart(cv, (m, cy0, split - gap / 2, cy1), *chart)
             _spotlight(cv, (split + gap / 2, cy0, W - m, cy1), h)
         elif show_chart:
-            _activity_chart(cv, (m, cy0, W - m, cy1), labels, values, bucket)
+            _activity_chart(cv, (m, cy0, W - m, cy1), *chart)
         else:
             _spotlight(cv, (m, cy0, W - m, cy1), h)
         y = cy1 + gap
 
+    if show_clips:
+        # Right under the rest when nothing else follows.
+        _clip_strip(cv, (m, y, W - m, y + 64), h)
+        y += strip
+
     if boards:
-        lw = (W - 2 * m - gap * (len(boards) - 1)) / len(boards)
-        for i, (title, entries, key) in enumerate(boards):
-            lx = m + i * (lw + gap)
-            _leaderboard(cv, (lx, y, lx + lw, bottom), title, entries, key, rows=5)
+        _draw_lists(cv, _even(boards, 6, list_rows), m, W - m, y, bottom, gap, (4 if strip and middle else 5) if list_rows == 1 else 0)
     if show_footer:
         _footer(cv, (m, H - 62, W - m, H - 30), h, source)
 
@@ -532,41 +688,80 @@ def _render_portrait(cv: Canvas, h, start, end, streamer, extra, source) -> None
     cv.glow((80, H - 80), 320, cv.pal.primary, 30)
     _header(cv, (m, 52, W - m, 220), streamer, start, end, True)
 
-    kpis, show_chart, show_spot, boards, show_footer = _blocks(h, extra)
-    boards = boards[:2]
+    kpis, show_chart, show_spot, show_clips, boards, show_footer = _blocks(h, extra)
     gap = 18
     y = 236
     bottom = H - 96 if show_footer else H - m
-    # 2 + 3 grid for five tiles (the first two get the wider tiles), 2 + 2 for four.
-    rows = {4: [2, 2], 5: [2, 3]}.get(len(kpis), [len(kpis)] if kpis else [])
-    row_h = 150
-    i = 0
-    for count in rows:
-        w = (W - 2 * m - gap * (count - 1)) / count
-        for j in range(count):
-            label, value, pct = kpis[i]
-            x = m + j * (w + gap)
-            _kpi(cv, (x, y, x + w, y + row_h), label, value, pct, 62 if count <= 2 else 52)
-            i += 1
-        y += row_h + gap
+    below = ((92 + gap) if show_spot else 0) + ((64 + gap) if show_clips else 0)
+    least = ((CHART_LOW + gap) if show_chart else 0) + (LIST_LOW if boards else 0)
 
+    # 2 + 3 tiles for five (the first two are wider), 2 + 2 for four. More rows are lower, and only as many as fit.
+    def tile_height(rows: int) -> int:
+        return 150 if rows <= 2 else 122
+
+    tile_rows = -(-len(kpis) // 3)
+    while tile_rows > 2 and y + tile_rows * (tile_height(tile_rows) + gap) + below + least > bottom:
+        tile_rows -= 1
+    tiles = _even(_cut(cv, kpis, tile_rows * 3), 3)
+    y = _draw_tiles(cv, tiles, m, W - m, y, tile_height(tile_rows), gap, lambda n: 42 if tile_rows > 2 else 62 if n <= 2 else 52)
+
+    free = bottom - y - below
+    list_rows = _rows_that_fit(len(boards), 2, free - ((CHART_LOW + gap) if show_chart else 0), LIST_LOW, gap) if boards else 0
+    boards = _cut(cv, boards, list_rows * 2)
     if show_chart:
-        # 300 px when leaderboards follow, otherwise the chart takes the free space.
-        chart_h = 300 if boards else bottom - y - ((92 + gap) if show_spot else 0)
-        _activity_chart(cv, (m, y, W - m, y + chart_h), extra.get("activity_labels") or [], extra.get("activity_values") or [], extra.get("activity_bucket", "day"))
+        # The lists get what they need, otherwise the chart takes the free space.
+        if not boards:
+            chart_h = free
+        elif list_rows == 1:
+            chart_h = max(CHART_LOW, min(240 if show_clips else 300, free - gap - LIST_LOW))
+        else:
+            chart_h = CHART_LOW
+        _activity_chart(cv, (m, y, W - m, y + chart_h), extra.get("activity_labels") or [], extra.get("activity_values") or [],
+                        extra.get("activity_bucket", "day"), extra.get("chart"))
         y += chart_h + gap
-
-    if show_spot:
-        _mvp_strip(cv, (m, y, W - m, y + 92), h)
-        y += 92 + gap
-
+    y = _strips(cv, h, m, y, gap, show_spot, ("top_clip" if h.get("top_clip") else "top_clipper",) if show_clips else ())
     if boards:
-        bw = (W - 2 * m - gap * (len(boards) - 1)) / len(boards)
-        for i, (title, entries, key) in enumerate(boards):
-            x = m + i * (bw + gap)
-            _leaderboard(cv, (x, y, x + bw, bottom), title, entries, key, rows=5)
+        _draw_lists(cv, _even(boards, 2, list_rows), m, W - m, y, bottom, gap, 5 if list_rows == 1 else 0)
     if show_footer:
         _footer(cv, (m, H - 62, W - m, H - 30), h, source)
+
+
+def _strips(cv: Canvas, h: Dict[str, Any], m: int, y: float, gap: int, show_spot: bool, clips: Sequence[str]) -> float:
+    if show_spot:
+        _mvp_strip(cv, (m, y, cv.w - m, y + 92), h)
+        y += 92 + gap
+    for key in clips:
+        _clip_strip(cv, (m, y, cv.w - m, y + 64), h, only=key)
+        y += 64 + gap
+    return y
+
+
+def _render_long(pal: Palette, h, start, end, streamer, extra, source) -> Canvas:
+    """One column for phones and chat apps, high enough for everything that was picked."""
+    m, gap, width, tile_h, chart_h = 56, 18, 1080, 150, 320
+    kpis, show_chart, show_spot, show_clips, boards, show_footer = _blocks(h, extra)
+    tiles, pairs = _even(kpis, 3), _even(boards, 2)
+    # Rows of lists are as high as the longer of the two.
+    heights = [82 + 44 * max(3, max(min(5, len(found)) for _t, found, _k in pair)) for pair in pairs]
+    clips = [key for key in ("top_clip", "top_clipper") if h.get(key)] if show_clips else []
+    total = (236 + len(tiles) * (tile_h + gap) + (chart_h + gap if show_chart else 0) + (92 + gap if show_spot else 0)
+             + len(clips) * (64 + gap) + sum(heights) + len(heights) * gap + (78 if show_footer else m - gap))
+    cv = Canvas((width, max(600, total)), pal)
+    cv.glow((width - 120, 60), 360, pal.primary, 60)
+    cv.glow((80, cv.h - 80), 320, pal.primary, 30)
+    _header(cv, (m, 52, width - m, 220), streamer, start, end, True)
+    y = _draw_tiles(cv, tiles, m, width - m, 236, tile_h, gap, lambda n: 62 if n <= 2 else 52)
+    if show_chart:
+        _activity_chart(cv, (m, y, width - m, y + chart_h), extra.get("activity_labels") or [], extra.get("activity_values") or [],
+                        extra.get("activity_bucket", "day"), extra.get("chart"))
+        y += chart_h + gap
+    y = _strips(cv, h, m, y, gap, show_spot, clips)
+    for pair, height in zip(pairs, heights):
+        _draw_lists(cv, [pair], m, width - m, y, y + height, gap, max(3, (height - 82) // 44))
+        y += height + gap
+    if show_footer:
+        _footer(cv, (m, cv.h - 62, width - m, cv.h - 30), h, source)
+    return cv
 
 
 def render_highlights_image(
@@ -585,10 +780,14 @@ def render_highlights_image(
         tm = get_theme_manager()
         tm.load_themes_from_directory()
         theme = tm.get_theme()
-    size = LAYOUTS.get(layout, LAYOUTS["wide"])
-    cv = Canvas(size, Palette.from_theme(theme))
-    render = _render_portrait if layout == "portrait" else _render_wide
-    render(cv, highlights, start_date, end_date, streamer_name or "Mycelian", extra or {}, source)
+    palette = Palette.from_theme(theme)
+    shown = (highlights, start_date, end_date, streamer_name or "Mycelian", extra or {}, source)
+    if layout == LONG:
+        cv = _render_long(palette, *shown)
+    else:
+        cv = Canvas(LAYOUTS.get(layout, LAYOUTS["wide"]), palette)
+        (_render_portrait if layout == "portrait" else _render_wide)(cv, *shown)
+    cv.img.info["left_out"] = cv.left_out
     return cv.img
 
 

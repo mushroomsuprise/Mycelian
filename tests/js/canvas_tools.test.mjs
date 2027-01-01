@@ -321,3 +321,66 @@ test("renderGuides / clearGuides: a missing stage is ignored", () => {
     T.renderGuides(undefined, null);
     T.clearGuides(null);
 });
+
+/* ------------------------------------------------------------------ scaling */
+
+test("scaleCssPx: scales lengths, leaves addresses, colors and other units alone", () => {
+    assert.equal(T.scaleCssPx("0 2px 4px #000", 2), "0 4px 8px #000");
+    assert.equal(T.scaleCssPx("margin:-1.5px .5px 1em 50%", 2), "margin:-3px 1px 1em 50%");
+    assert.equal(T.scaleCssPx("background: url('/a/icon-10px.png') 10px 0", 3), "background: url('/a/icon-10px.png') 30px 0");
+    assert.equal(T.scaleCssPx("minmax(60px,22%)", 1.5), "minmax(90px,22%)");
+});
+
+test("scaleElement: box and pixel settings scale; counts, times and text don't", () => {
+    const el = {
+        type: "list", size: { w: 200, h: 100 }, position: { x: 7, y: 9 },
+        props: { font_size: 18, row_gap: 4, max_items: 8, row_lifetime_s: 3, border_width: "2", text: "18", opacity: 0.5, box_shadow: "0 1px 2px red" },
+        transforms: [{ property: "translate_x", out_min: 0, out_max: 40 }, { property: "scale", out_min: 1, out_max: 2 }],
+        data_feed: [{ actions: [
+            { target: "set_style", options: { property: "font_size", fixed: "20" } },
+            { target: "set_style", options: { property: "opacity", fixed: "1" } },
+            { target: "set_transform", options: { translate_x: 10, translate_y: "", scale: 2 } },
+            { target: "transform_jitter", options: { translate_range: 10, rotate_range: 8 } },
+            { target: "randomize_position", options: { x_min: 100, x_max: -1 } },
+        ] }],
+    };
+    T.scaleElement(el, 1.5, { min: { w: 20, h: 12 } });
+    assert.deepEqual(plain(el.size), { w: 300, h: 150 });
+    assert.deepEqual(plain(el.position), { x: 7, y: 9 }, "where it sits is up to the caller");
+    assert.deepEqual(plain(el.props), { font_size: 27, row_gap: 6, max_items: 8, row_lifetime_s: 3, border_width: "3", text: "18", opacity: 0.5, box_shadow: "0 1.5px 3px red" });
+    assert.deepEqual(plain(el.transforms.map((t) => t.out_max)), [60, 2]);
+    assert.deepEqual(plain(el.data_feed[0].actions.map((a) => a.options)), [
+        { property: "font_size", fixed: "30" }, { property: "opacity", fixed: "1" },
+        { translate_x: 15, translate_y: "", scale: 2 }, { translate_range: 15, rotate_range: 8 }, { x_min: 100, x_max: -1 },
+    ]);
+    assert.equal(el.ui_scale, 1.5);
+    T.scaleElement(el, 2, { canvas: true });
+    assert.equal(el.ui_scale, 3);
+    assert.deepEqual(plain(el.data_feed[0].actions[4].options), { x_min: 200, x_max: -1 });
+    // Back to where it started.
+    T.scaleElement(el, 1 / 3);
+    assert.deepEqual([el.props.font_size, el.size.w, el.ui_scale], [18, 200, 1]);
+});
+
+test("scaleElement: the smallest box and the inspector's limits hold; an embed scales its page", () => {
+    const el = { type: "divider", size: { w: 100, h: 2 }, props: { thickness: 40 } };
+    T.scaleElement(el, 0.1, { min: { w: 20, h: 12 } });
+    assert.deepEqual(plain(el.size), { w: 20, h: 12 });
+    assert.equal(plain(T.scaleProps("divider", { thickness: 40 }, 2, { thickness: { min: 1, max: 64 } })).thickness, 64);
+    assert.equal(plain(T.scaleProps("divider", { thickness: 1 }, 0.5, { thickness: { min: 1, max: 64 } })).thickness, 1);
+    assert.equal(plain(T.scaleProps("divider", { thickness: 90 }, 2, { thickness: { max: 64 } })).thickness, 90, "already past the limit: left alone");
+    assert.equal(plain(T.scaleProps("embed", {}, 2)).scale, 2);
+    assert.equal(plain(T.scaleProps("text", { scale: 3 }, 2)).scale, 3);
+});
+
+test("scaleShift: a design keeps its corner or its middle on a canvas that stays the same", () => {
+    const canvas = { w: 1000, h: 500 };
+    const at = (b, k) => { const s = T.scaleShift(b, canvas, k); return [b.x * k + s.x, b.y * k + s.y, s.fits]; };
+    assert.deepEqual(at({ x: 0, y: 0, w: 200, h: 100 }, 2), [0, 0, true]);
+    assert.deepEqual(at({ x: 800, y: 400, w: 200, h: 100 }, 2), [600, 300, true]);
+    assert.deepEqual(at({ x: 400, y: 200, w: 200, h: 100 }, 2), [300, 150, true]);
+    assert.deepEqual(at({ x: 0, y: 0, w: 1000, h: 500 }, 0.5), [250, 125, true]);
+    assert.deepEqual(at({ x: 0, y: 0, w: 1000, h: 500 }, 2), [0, 0, false], "too big: starts at the top left");
+    assert.equal(T.boundsOf([]), null);
+    assert.deepEqual(plain(T.boundsOf([{ x: 10, y: 20, w: 30, h: 40 }, { x: 0, y: 50, w: 5, h: 50 }])), { x: 0, y: 20, w: 40, h: 80 });
+});

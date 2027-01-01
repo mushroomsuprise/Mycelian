@@ -98,6 +98,8 @@ YOUTUBE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 
 _LIVE_OFFLINE_BACKOFF_SEC = 60.0
+_VIEWERS_EVERY_SEC = 300.0
+_SUBSCRIBERS_EVERY_SEC = 12 * 3600.0
 _LIVE_CHAT_ERROR_BACKOFF_SEC = 5.0
 _LIVE_CHAT_ENDED = object()
 # YouTube no longer knows this chat. That isn't proof the stream ended, so look it up again.
@@ -291,6 +293,8 @@ class YouTubeClient:
         self._refresh_lock = HubSafeLock()
         self._live_running = False
         self._live_chat_id: Optional[str] = None
+        self._live_video_id = ""
+        self._viewers_read = self._subscribers_read = float("-inf")
         self._live_page_token: Optional[str] = None
         self._seen_message_ids: Set[str] = set()
         self._seen_message_id_order: list = []
@@ -1812,6 +1816,7 @@ class YouTubeClient:
                         continue
                     errors.reset()
                     if not chat_id:
+                        self._sample_statistics()
                         self.update_field("live_chat_status", "Offline")
                         if lost_while_live:
                             lost_while_live = False
@@ -1866,6 +1871,7 @@ class YouTubeClient:
                     self._live_sleep(errors.next())
                 else:
                     errors.reset()
+                    self._sample_statistics()
                     if self.youtube_data.live_chat_status != "Live":
                         # A failed refresh or an error changed it, but chat works again.
                         self.update_field("live_chat_status", "Live")
@@ -1917,6 +1923,35 @@ class YouTubeClient:
             except Exception as e:
                 logger.debug("Failed to persist YouTube field %s: %s", field, e)
 
+    def _sample_statistics(self) -> None:
+        """Viewers every few minutes while live, subscribers twice a day, for the statistics.
+
+        Runs on the live chat thread, which owns ``_oauth_failure``. One quota unit per question.
+        """
+        now = time.time()
+        try:
+            if self._live_chat_id and self._live_video_id and now - self._viewers_read >= _VIEWERS_EVERY_SEC:
+                self._viewers_read = now
+                data = self._oauth_get("videos", {"part": "liveStreamingDetails", "id": self._live_video_id}) or {}
+                details = next((i.get("liveStreamingDetails") or {} for i in data.get("items") or []), {})
+                if "concurrentViewers" in details:  # missing when the channel hides it
+                    from .stream_sessions import get_stream_sessions
+
+                    get_stream_sessions().note_viewers(int(details["concurrentViewers"]), "youtube")
+            if now - self._subscribers_read >= _SUBSCRIBERS_EVERY_SEC:
+                self._subscribers_read = now
+                data = self._oauth_get("channels", {"part": "statistics", "mine": "true"}) or {}
+                stats = next((i.get("statistics") or {} for i in data.get("items") or []), {})
+                if stats.get("subscriberCount") is not None and not stats.get("hiddenSubscriberCount"):
+                    from .channel_history import note_total
+                    from .statistics_manager import get_statistics_manager
+
+                    note_total(get_statistics_manager(), "youtube", "followers", stats["subscriberCount"])
+        except Exception:
+            logger.debug("YouTube numbers for the statistics could not be read", exc_info=True)
+        finally:
+            self._oauth_failure = ""
+
     def _discover_active_live_chat_id(self) -> Optional[str]:
         self._oauth_failure = ""
         data = self._oauth_get(
@@ -1936,6 +1971,7 @@ class YouTubeClient:
             snippet = item.get("snippet") or {}
             chat_id = snippet.get("liveChatId")
             if chat_id:
+                self._live_video_id = str(item.get("id") or "")
                 return chat_id
         return None
 
@@ -2034,6 +2070,7 @@ class YouTubeClient:
         item_id = str(item.get("id") or "")
         if author.get("profileImageUrl"):
             snippet = {**snippet, "profileImageUrl": author["profileImageUrl"]}
+        snippet = {**snippet, "authorChannelId": user_id}
         if msg_type == "newSponsorEvent":
             self._emit_membership_sub_alert(username, snippet, event_id=item_id)
             return
@@ -2082,6 +2119,12 @@ class YouTubeClient:
         if images:
             instant = {**instant, "images": images}
         return {"obj": alert, "stored": stored, "instant": instant, "feed": feed}
+
+    @staticmethod
+    def _stat(kind: str, username: str, user_id: Any, amount: float = 0) -> Any:
+        from .live_platforms import stat_call
+
+        return stat_call(kind, username, amount, platform="youtube", user_id=str(user_id or ""))
 
     @staticmethod
     def _publish(kind: str, event_id: str, username: str, payloads: Dict[str, Any], **fields: Any) -> None:
@@ -2158,6 +2201,7 @@ class YouTubeClient:
 
         from .connector_core import EventData
         from .chatbot_core import EventType
+        from .live_platforms import chat_stat_calls
 
         payloads: Dict[str, Any] = {}
         overlay_msg = self._chat_overlay_message(item, username, user_id, message)
@@ -2170,6 +2214,7 @@ class YouTubeClient:
             self._publish("chat", item_id, username, payloads, user_id=user_id, message=message)
             return
 
+        payloads["stats"] = chat_stat_calls(username, message, platform="youtube", user_id=str(user_id or ""))
         author = item.get("authorDetails") or {}
         payloads["connector"] = {"events": [
             EventData.from_youtube_chat(username=username, message=message, user_id=user_id)
@@ -2283,6 +2328,7 @@ class YouTubeClient:
             username=username,
         )
         self._publish("member", event_id, username, {
+            "stats": [self._stat("sub", username, snippet.get("authorChannelId"))],
             "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
@@ -2379,6 +2425,7 @@ class YouTubeClient:
             username=username,
         )
         self._publish("member_milestone", event_id, username, {
+            "stats": [self._stat(alert_type, username, snippet.get("authorChannelId"), months if alert_type == "resub" else 0)],
             "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
@@ -2457,6 +2504,7 @@ class YouTubeClient:
             username=username,
         )
         self._publish("gift_member", event_id, username, {
+            "stats": [self._stat("giftsub", username, snippet.get("authorChannelId"), qty)],
             "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
@@ -2540,6 +2588,7 @@ class YouTubeClient:
                 is_supersticker=is_sticker,
                 images=self._author_images(snippet),
                 sticker_id=str((details.get("superStickerMetadata") or {}).get("stickerId") or ""),
+                user_id=str(snippet.get("authorChannelId") or ""),
             )
             connectors += (donation.get("connector") or {}).get("events", [])
             chatbot_events += (donation.get("chatbot_events") or {}).get("events", [])

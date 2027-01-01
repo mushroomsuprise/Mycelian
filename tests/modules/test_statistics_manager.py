@@ -287,12 +287,6 @@ def test_username_lower_column_added_to_an_old_table():
     conn.close()
 
 
-def test_username_match_clause_matches_lowercase_and_backfill_pending(mgr):
-    clause, params = mgr._username_match_clause("ViewerOne")
-    assert params == ["viewerone", "viewerone"]
-    assert "username_lower = ?" in clause and "lower(username) = ?" in clause
-
-
 # --------------------------------------------------------------------------- username_lower backfill
 
 
@@ -534,7 +528,8 @@ def test_record_event_queues_a_timestamped_row_and_wakes_the_flusher(mgr, monkey
     mgr._event_flush_wake.clear()
     monkeypatch.setattr(sm.time, "time", lambda: 123.5)
     mgr._record_event("Alice", "bit", 50, "Cheer")
-    assert mgr._event_batch == [("Alice", "bit", 50, "Cheer", 123.5)]
+    viewer = mgr.viewers.find("alice")
+    assert mgr._event_batch == [("Alice", "bit", 50, "Cheer", 123.5, viewer.key, "", "")]
     assert mgr._event_flush_wake.is_set()
 
 

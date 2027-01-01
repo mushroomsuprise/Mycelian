@@ -2693,6 +2693,16 @@ select.ss-feed__recipes:focus,
 }
 .ss-presets button:hover, .ss-chip-pick button:hover { border-color: var(--ss-accent-line); }
 .ss-presets button.is-on, .ss-chip-pick button.is-on { border-color: var(--ss-accent); background: var(--ss-accent-soft); color: var(--ss-text); }
+.ss-scale-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.ss-scale-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ss-accent); }
+.ss-scale-row input[type="number"] {
+    width: 84px; flex: none; min-height: 32px; box-sizing: border-box; padding: 6px 10px; font: inherit; font-size: 12.5px;
+    color: var(--ss-text); background: var(--ss-soft); border: 1px solid var(--ss-border-strong); border-radius: var(--ss-radius);
+}
+.ss-scale-row input[type="number"]:focus { outline: none; border-color: var(--ss-accent-line); box-shadow: 0 0 0 3px var(--ss-accent-soft); }
+.ss-scale-unit { color: var(--ss-text-muted); font-size: 12px; }
+.ss-scale-canvas { margin-top: 14px; }
+.ss-scale-result { margin: 12px 0 0; font-size: 12px; color: var(--ss-text-2); }
 .ss-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; font-size: 11px; color: var(--ss-text-muted); }
 .ss-or::before, .ss-or::after { content: ""; flex: 1; border-top: 1px solid var(--ss-border); }
 [hidden].ss-or, [hidden].ss-field { display: none; }
@@ -3282,7 +3292,7 @@ html[data-theme-type="light"] .ss-js-findmark { background: rgba(234, 179, 8, 0.
 html[data-theme-type="light"] .ss-js-findmark--current { background: rgba(234, 179, 8, 0.5); box-shadow: 0 0 0 1px #ca8a04; }
 
 /* Canvas tab: room between "Match canvas to root container" and the next field */
-#ss-canvas-match-root { margin-bottom: 12px; }
+#ss-canvas-match-root { margin-bottom: 0; }
 
 /* Pop-out window: the dialog fills the page */
 body[data-ss-js-popout="1"] { margin: 0; height: 100vh; overflow: hidden; background: var(--ss-bg-elevated, #141820); }
@@ -3344,27 +3354,28 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .ss-tour-prompt p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
 .ss-tour-prompt__actions { display: flex; gap: 8px; justify-content: flex-end; }
 
-/* Poll widget canvas preview. Keep in sync with behavior_blocks.WIDGET_CSS (.spore-poll*). */
+/* Poll widget canvas preview. Keep in sync with behavior_blocks.WIDGET_CSS (.spore-poll*),
+   as _widget_css writes it: --spore-k is the block's scale. */
 .spore-poll {
   --sp-bar: #a855f7; --sp-bar2: #a855f7; --sp-track: rgba(255,255,255,0.15); --sp-win: #facc15;
-  --sp-barh: 12px; --sp-radius: 12px;
+  --sp-barh: calc(12px * var(--spore-k, 1)); --sp-radius: calc(12px * var(--spore-k, 1));
   display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
-  padding: 14px 16px; gap: 10px;
+  padding: calc(14px * var(--spore-k, 1)) calc(16px * var(--spore-k, 1)); gap: calc(10px * var(--spore-k, 1));
 }
-.spore-poll.has-shadow { box-shadow: 0 10px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08); }
+.spore-poll.has-shadow { box-shadow: 0 calc(10px * var(--spore-k, 1)) calc(40px * var(--spore-k, 1)) rgba(0,0,0,0.35), inset 0 calc(1px * var(--spore-k, 1)) 0 rgba(255,255,255,0.08); }
 .spore-poll-head { display: flex; align-items: center; gap: 0.5em; min-width: 0; }
 .spore-poll-head[hidden], .spore-poll-chip[hidden], .spore-poll-foot[hidden],
 .spore-poll-kw[hidden], .spore-poll-meta[hidden] { display: none !important; }
 .spore-poll-title { flex: 1 1 auto; min-width: 0; font-weight: 800; font-size: 1.05em; line-height: 1.15; overflow-wrap: anywhere; }
 .spore-poll-title:empty { display: none; }
-.spore-poll-chip { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.2em 0.65em; border-radius: 999px;
+.spore-poll-chip { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.2em 0.65em; border-radius: calc(999px * var(--spore-k, 1));
   font-size: 0.62em; font-weight: 700; white-space: nowrap; background: rgba(255,255,255,0.1); font-variant-numeric: tabular-nums; }
 .spore-poll-chip.is-live::before { content: ''; width: 0.6em; height: 0.6em; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0.2em rgba(34,197,94,0.3); }
-.spore-poll-timer { display: flex; flex-direction: column; margin-top: -4px; }
+.spore-poll-timer { display: flex; flex-direction: column; margin-top: calc(-4px * var(--spore-k, 1)); }
 .spore-poll-timer[hidden] { display: none !important; }
 .spore-poll-timer-text { display: none; }
-.spore-poll-timer-track { height: 4px; border-radius: 2px; background: var(--sp-track); overflow: hidden; }
-.spore-poll-timer-fill { height: 100%; width: 0; border-radius: 2px; background: linear-gradient(90deg, var(--sp-bar), var(--sp-bar2)); }
+.spore-poll-timer-track { height: calc(4px * var(--spore-k, 1)); border-radius: calc(2px * var(--spore-k, 1)); background: var(--sp-track); overflow: hidden; }
+.spore-poll-timer-fill { height: 100%; width: 0; border-radius: calc(2px * var(--spore-k, 1)); background: linear-gradient(90deg, var(--sp-bar), var(--sp-bar2)); }
 .spore-poll-options { position: relative; overflow: hidden; min-height: 0; }
 .spore-poll-page { display: flex; flex-direction: column; width: 100%; }
 .spore-poll-page.is-horizontal { flex-direction: row; align-items: stretch; height: 100%; }
@@ -3399,18 +3410,18 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .spore-poll-foot { display: flex; justify-content: space-between; gap: 1em; font-size: 0.62em; font-weight: 600; opacity: 0.75; }
 .spore-poll-total { margin-left: auto; white-space: nowrap; }
 /* Leader while voting, winner after. */
-.spore-poll.is-leader-on:not(.is-ended) .spore-poll-option.is-leader .spore-poll-bar-fill { box-shadow: 0 0 14px var(--sp-bar2); }
+.spore-poll.is-leader-on:not(.is-ended) .spore-poll-option.is-leader .spore-poll-bar-fill { box-shadow: 0 0 calc(14px * var(--spore-k, 1)) var(--sp-bar2); }
 .spore-poll.is-leader-on:not(.is-ended) .spore-poll-option.is-leader .spore-poll-rank { background: var(--sp-bar); }
 .spore-poll-option.is-winner .spore-poll-name { color: var(--sp-win); font-weight: 800; }
 .spore-poll-option.is-winner .spore-poll-name::before { content: '\1F3C6  '; }
 .spore-poll-option.is-winner .spore-poll-bar-fill { background: var(--sp-win); }
-.spore-poll.fx-glow .spore-poll-option.is-winner .spore-poll-bar-fill { box-shadow: 0 0 22px var(--sp-win); }
+.spore-poll.fx-glow .spore-poll-option.is-winner .spore-poll-bar-fill { box-shadow: 0 0 calc(22px * var(--spore-k, 1)) var(--sp-win); }
 .spore-poll.fx-pulse .spore-poll-option.is-winner .spore-poll-bar-fill { animation: sporePollPulse 1.4s ease-in-out infinite; }
 .spore-poll.is-ended.is-dim-losers .spore-poll-option:not(.is-winner) { opacity: 0.45; }
 /* Inside: thick bars with the labels on top. */
 .spore-poll.is-style-inside .spore-poll-bar { height: 2.1em; margin: 0; }
 .spore-poll.is-style-inside .spore-poll-row { position: absolute; left: 0; right: 0; top: 0; height: 2.1em; align-items: center; padding: 0 0.7em;
-  z-index: 1; text-shadow: 0 1px 2px rgba(0,0,0,0.5); box-sizing: border-box; }
+  z-index: 1; text-shadow: 0 calc(1px * var(--spore-k, 1)) calc(2px * var(--spore-k, 1)) rgba(0,0,0,0.5); box-sizing: border-box; }
 .spore-poll.is-style-inside .spore-poll-option.is-winner .spore-poll-name,
 .spore-poll.is-style-cards .spore-poll-option.is-winner .spore-poll-name { color: inherit; }
 /* Cards: side-by-side tiles, the fill rises from the bottom. */
@@ -3426,22 +3437,22 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .spore-poll.is-style-cards .spore-poll-option.is-winner .spore-poll-bar-fill { background: var(--sp-win); }
 /* Prediction widget. Keep in sync with behavior_blocks.WIDGET_CSS. */
 .spore-prediction {
-  --sp-track: rgba(255,255,255,0.15); --sp-win: #facc15; --sp-barh: 12px; --sp-radius: 12px;
-  display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; padding: 14px 16px; gap: 10px;
+  --sp-track: rgba(255,255,255,0.15); --sp-win: #facc15; --sp-barh: calc(12px * var(--spore-k, 1)); --sp-radius: calc(12px * var(--spore-k, 1));
+  display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; padding: calc(14px * var(--spore-k, 1)) calc(16px * var(--spore-k, 1)); gap: calc(10px * var(--spore-k, 1));
 }
-.spore-prediction.has-shadow { box-shadow: 0 10px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08); }
+.spore-prediction.has-shadow { box-shadow: 0 calc(10px * var(--spore-k, 1)) calc(40px * var(--spore-k, 1)) rgba(0,0,0,0.35), inset 0 calc(1px * var(--spore-k, 1)) 0 rgba(255,255,255,0.08); }
 .spore-pred-head { display: flex; align-items: center; gap: 0.5em; min-width: 0; }
 .spore-pred-head[hidden], .spore-pred-chip[hidden], .spore-pred-foot[hidden], .spore-pred-timer[hidden],
 .spore-pred-pct[hidden], .spore-pred-stats[hidden], .spore-pred-top[hidden] { display: none !important; }
 .spore-pred-title { flex: 1 1 auto; min-width: 0; font-weight: 800; font-size: 1.05em; line-height: 1.15; overflow-wrap: anywhere; }
 .spore-pred-title:empty { display: none; }
-.spore-pred-chip { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.2em 0.65em; border-radius: 999px;
+.spore-pred-chip { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.2em 0.65em; border-radius: calc(999px * var(--spore-k, 1));
   font-size: 0.62em; font-weight: 700; white-space: nowrap; background: rgba(255,255,255,0.1); font-variant-numeric: tabular-nums; }
 .spore-pred-chip.is-live::before { content: ''; width: 0.6em; height: 0.6em; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0.2em rgba(34,197,94,0.3); }
 .spore-prediction.is-resolved .spore-pred-chip { background: var(--sp-win); color: #111827; }
-.spore-pred-timer { display: flex; flex-direction: column; margin-top: -4px; }
-.spore-pred-timer-track { height: 4px; border-radius: 2px; background: var(--sp-track); overflow: hidden; }
-.spore-pred-timer-fill { height: 100%; width: 0; border-radius: 2px; background: #22c55e; }
+.spore-pred-timer { display: flex; flex-direction: column; margin-top: calc(-4px * var(--spore-k, 1)); }
+.spore-pred-timer-track { height: calc(4px * var(--spore-k, 1)); border-radius: calc(2px * var(--spore-k, 1)); background: var(--sp-track); overflow: hidden; }
+.spore-pred-timer-fill { height: 100%; width: 0; border-radius: calc(2px * var(--spore-k, 1)); background: #22c55e; }
 .spore-pred-outcomes { display: flex; flex-direction: column; min-height: 0; }
 .spore-pred-outcome { --sp-pc: #387aff; position: relative; min-width: 0; transition: opacity 0.4s ease; }
 .spore-pred-row { display: flex; align-items: baseline; gap: 0.4em; min-width: 0; }
@@ -3459,7 +3470,7 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .spore-pred-outcome.is-winner .spore-pred-name { color: var(--sp-win); font-weight: 800; }
 .spore-pred-outcome.is-winner .spore-pred-name::before { content: '\1F3C6  '; }
 .spore-pred-outcome.is-winner .spore-pred-bar-fill { background: var(--sp-win); }
-.spore-prediction.fx-glow .spore-pred-outcome.is-winner .spore-pred-bar-fill { box-shadow: 0 0 22px var(--sp-win); }
+.spore-prediction.fx-glow .spore-pred-outcome.is-winner .spore-pred-bar-fill { box-shadow: 0 0 calc(22px * var(--spore-k, 1)) var(--sp-win); }
 .spore-prediction.fx-pulse .spore-pred-outcome.is-winner .spore-pred-bar-fill { animation: sporePollPulse 1.4s ease-in-out infinite; }
 .spore-prediction.is-resolved.is-dim-losers .spore-pred-outcome:not(.is-winner) { opacity: 0.45; }
 .spore-prediction.is-canceled .spore-pred-outcome { opacity: 0.55; }
