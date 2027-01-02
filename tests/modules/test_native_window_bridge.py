@@ -1,6 +1,6 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Tests for modules.native_window_bridge (webview-child patches, close veto, help window).
+"""Tests for modules.native_window_bridge (webview-child patches, close veto, side windows).
 
 pywebview, NiceGUI's native_mode, AppKit and timers are all faked; no window is created.
 """
@@ -101,11 +101,8 @@ def _reset(monkeypatch):
     monkeypatch.setattr(nwb, "_close_guard", False)
     monkeypatch.setattr(nwb, "_event_sender", None)
     monkeypatch.setattr(nwb, "_app_url", "")
-    monkeypatch.setattr(nwb, "_help_window", None)
-    monkeypatch.setattr(nwb, "_help_geometry", {})
-    monkeypatch.setattr(nwb, "_help_geometry_timer", None)
-    monkeypatch.setattr(nwb, "_fullscreen_by_us", False)
-    monkeypatch.setattr(nwb, "_maximize_after", False)
+    for side in nwb.SIDE_WINDOWS:
+        monkeypatch.setattr(side, "__dict__", nwb.SideWindow(side.name, side.title, side.size, side.min_size, reload=side.reload).__dict__)
     monkeypatch.delenv(nwb._MYCELIAN_NATIVE_ENV, raising=False)
     monkeypatch.delenv(nwb._MYCELIAN_TRAY_MODE_ENV, raising=False)
     FakeTimer.instances = []
@@ -350,7 +347,10 @@ def test_suppress_esm_warning_without_events():
     nwb._suppress_esm_warning(object())
 
 
-# --------------------------------------------------------------------------- help window geometry
+# --------------------------------------------------------------------------- side windows: size and position
+
+HELP, CLIPS = nwb.HELP_WINDOW, nwb.CLIPS_WINDOW
+
 
 @pytest.mark.parametrize(
     "geometry, expected",
@@ -362,40 +362,61 @@ def test_suppress_esm_warning_without_events():
         ({"x": 3000, "y": 0, "width": 100}, False),
     ],
 )
-def test_help_geometry_on_screen(fake_webview, geometry, expected):
-    assert nwb._help_geometry_on_screen(geometry) is expected
+def test_geometry_on_screen(fake_webview, geometry, expected):
+    assert nwb._geometry_on_screen(geometry) is expected
 
 
-def test_help_geometry_on_second_screen(fake_webview):
+def test_geometry_on_second_screen(fake_webview):
     fake_webview.screens.append(SimpleNamespace(x=1920, y=0, width=1280, height=1024))
-    assert nwb._help_geometry_on_screen({"x": 2000, "y": 50, "width": 600}) is True
+    assert nwb._geometry_on_screen({"x": 2000, "y": 50, "width": 600}) is True
 
 
-def test_help_geometry_errors_are_off_screen(fake_webview, monkeypatch):
-    assert nwb._help_geometry_on_screen({"y": 0}) is False  # KeyError
+def test_geometry_errors_are_off_screen(fake_webview, monkeypatch):
+    assert nwb._geometry_on_screen({"y": 0}) is False  # KeyError
     monkeypatch.setitem(sys.modules, "webview", None)
-    assert nwb._help_geometry_on_screen({"x": 0, "y": 0}) is False
+    assert nwb._geometry_on_screen({"x": 0, "y": 0}) is False
 
 
-def test_flush_help_geometry(sender):
-    nwb._flush_help_geometry()
+def test_macos_screens_count_from_the_bottom(fake_webview, monkeypatch):
+    """A larger second screen whose bottom is 360 below the first one's."""
+    fake_webview.screens.append(SimpleNamespace(x=1920, y=-360, width=2560, height=1440))
+    monkeypatch.setattr(nwb.sys, "platform", "darwin")
+    assert nwb._screen_areas() == [(0, 0, 1920, 1080), (1920, 0, 2560, 1440)]
+    assert nwb._geometry_on_screen({"x": 2000, "y": 1300, "width": 600}) is True
+    monkeypatch.setattr(nwb.sys, "platform", "win32")
+    assert nwb._screen_areas()[1] == (1920, -360, 2560, 1440)
+
+
+def test_position_counts_from_the_first_screen(fake_appkit, monkeypatch):
+    def rect(x, y, width, height):
+        return SimpleNamespace(origin=SimpleNamespace(x=x, y=y), size=SimpleNamespace(width=width, height=height))
+
+    sys.modules["AppKit"].NSScreen = SimpleNamespace(screens=lambda: [SimpleNamespace(frame=lambda: rect(0, 0, 1920, 1080))])
+    window = SimpleNamespace(native=SimpleNamespace(frame=lambda: rect(2000, -300, 800, 600)))
+    assert nwb._position(window, 1, 2) == (2000, 780)  # its top is 300 above the bottom of the first screen
+    assert nwb._position(SimpleNamespace(native=None), 1, 2) == (1, 2)
+    monkeypatch.setattr(nwb.sys, "platform", "win32")
+    assert nwb._position(window, 1, 2) == (1, 2)
+
+
+def test_report_geometry(sender):
+    HELP._report()
     assert sender.sent == []
-    nwb._help_geometry.update(width=900, height=700)
-    nwb._flush_help_geometry()
+    HELP.geometry.update(width=900, height=700)
+    HELP._report()
     assert events(sender) == [("mycelian_help_geometry", {"width": 900, "height": 700})]
 
 
-def test_schedule_help_geometry_debounces(sender):
-    nwb._schedule_help_geometry(width=900.7, height=None)
+def test_geometry_is_reported_once_it_rests(sender):
+    CLIPS._changed(width=900.7, height=None)
     first = FakeTimer.instances[0]
-    assert first.delay == nwb._HELP_GEOMETRY_DEBOUNCE_SEC and first.daemon and first.started
-    nwb._schedule_help_geometry(x=10, y=20)
+    assert first.delay == nwb._GEOMETRY_DEBOUNCE_SEC and first.daemon and first.started
+    CLIPS._changed(x=10, y=20)
     second = FakeTimer.instances[1]
     assert first.cancelled is True and second.cancelled is False
-    assert nwb._help_geometry == {"width": 900, "x": 10, "y": 20}
-    assert nwb._help_geometry_timer is second
+    assert CLIPS.geometry == {"width": 900, "x": 10, "y": 20} and HELP.geometry == {}
     second.fn()
-    assert events(sender) == [("mycelian_help_geometry", {"width": 900, "x": 10, "y": 20})]
+    assert events(sender) == [("mycelian_clips_geometry", {"width": 900, "x": 10, "y": 20})]
 
 
 def test_bring_to_front_non_mac(monkeypatch):
@@ -403,6 +424,23 @@ def test_bring_to_front_non_mac(monkeypatch):
     win = FakeWindow(fail={"restore", "show"})
     nwb._bring_to_front(win)
     assert win.calls == [("restore",), ("show",)]
+
+
+@pytest.mark.parametrize("state, restored", [("Minimized", True), ("Maximized", False), ("Normal", False)])
+def test_a_maximized_window_stays_maximized(monkeypatch, state, restored):
+    monkeypatch.setattr(nwb.sys, "platform", "win32")
+    win = ScreenWindow("win32", state=state)
+    win.restore, win.show = lambda: win.calls.append("restore"), lambda: win.calls.append("show")
+    nwb._bring_to_front(win)
+    assert win.calls == (["restore", "show"] if restored else ["show"])
+
+
+@pytest.mark.parametrize("minimized", [True, False])
+def test_qt_says_whether_it_is_minimized(monkeypatch, minimized):
+    monkeypatch.setattr(nwb.sys, "platform", "linux")
+    win = ScreenWindow("linux")
+    win.view.isMinimized = lambda: minimized
+    assert nwb._is_minimized(win) is minimized
 
 
 def test_bring_to_front_mac_activates(fake_appkit):
@@ -421,18 +459,17 @@ def test_bring_to_front_mac_without_appkit(monkeypatch):
     assert win.calls == [("restore",), ("show",)]
 
 
-def test_on_help_closed(monkeypatch, sender):
+def test_closed(sender):
     timer = FakeTimer(1, None)
-    monkeypatch.setattr(nwb, "_help_geometry_timer", timer)
-    monkeypatch.setattr(nwb, "_help_window", FakeWindow())
-    nwb._help_geometry.update(width=800)
-    nwb._on_help_closed()
-    assert timer.cancelled and nwb._help_geometry_timer is None and nwb._help_window is None
+    HELP._timer, HELP.window = timer, FakeWindow()
+    HELP.geometry.update(width=800)
+    HELP._closed()
+    assert timer.cancelled and HELP._timer is None and HELP.window is None
     assert events(sender) == [("mycelian_help_geometry", {"width": 800}), ("mycelian_help_closed", {})]
 
 
-def test_on_help_closed_without_timer(sender):
-    nwb._on_help_closed()
+def test_closed_without_timer(sender):
+    HELP._closed()
     assert events(sender) == [("mycelian_help_closed", {})]
 
 
@@ -440,35 +477,35 @@ def test_on_help_closed_without_timer(sender):
 
 def test_open_help_window_defaults(fake_webview, monkeypatch):
     monkeypatch.setattr(nwb.sys, "platform", "linux")
-    nwb.open_help_window("http://h/help")
+    HELP.open("http://h/help")
     (win,) = fake_webview.created
     assert win.kwargs == {"title": "Mycelian Help", "url": "http://h/help", "width": 1100, "height": 800,
                           "resizable": True, "min_size": (720, 480), "text_select": True}
-    assert nwb._help_window is win
-    assert nwb._help_geometry == {"width": 1100, "height": 800}
+    assert HELP.window is win
+    assert HELP.geometry == {"width": 1100, "height": 800}
     assert len(win.events.resized.handlers) == 1 and len(win.events.moved.handlers) == 1
-    assert win.events.closed.handlers == [nwb._on_help_closed]
+    assert win.events.closed.handlers == [HELP._closed]
     win.events.resized.handlers[0](1000, 900)
     win.events.moved.handlers[0](5, 6)
-    assert nwb._help_geometry == {"width": 1000, "height": 900, "x": 5, "y": 6}
+    assert HELP.geometry == {"width": 1000, "height": 900, "x": 5, "y": 6}
 
 
 def test_open_help_window_with_options(fake_webview):
-    nwb.open_help_window("u", {"title": "Docs", "width": 300, "height": 200, "x": 50, "y": 60,
+    HELP.open("u", {"title": "Docs", "width": 300, "height": 200, "x": 50, "y": 60,
                                "background_color": "#101010"})
     (win,) = fake_webview.created
     assert win.kwargs["title"] == "Docs"
     assert (win.kwargs["width"], win.kwargs["height"]) == (720, 480)  # clamped to the minimum
     assert (win.kwargs["x"], win.kwargs["y"]) == (50, 60)
     assert win.kwargs["background_color"] == "#101010"
-    assert nwb._help_geometry == {"width": 720, "height": 480, "x": 50, "y": 60}
+    assert HELP.geometry == {"width": 720, "height": 480, "x": 50, "y": 60}
 
 
 def test_open_help_window_offscreen_position_dropped(fake_webview):
-    nwb.open_help_window("u", {"x": 99999, "y": 99999})
+    HELP.open("u", {"x": 99999, "y": 99999})
     (win,) = fake_webview.created
     assert "x" not in win.kwargs and "y" not in win.kwargs
-    assert nwb._help_geometry == {"width": 1100, "height": 800}
+    assert HELP.geometry == {"width": 1100, "height": 800}
 
 
 def test_open_help_window_prefers_original_create(fake_webview):
@@ -479,65 +516,88 @@ def test_open_help_window_prefers_original_create(fake_webview):
         return FakeWindow()
 
     setattr(fake_webview, nwb._ORIG_CREATE_ATTR, orig)
-    nwb.open_help_window("u")
+    HELP.open("u")
     assert len(used) == 1 and fake_webview.created == []
 
 
 def test_open_help_window_create_returns_none(fake_webview):
     fake_webview.create_window = lambda **kw: None
-    nwb.open_help_window("u")
-    assert nwb._help_window is None and nwb._help_geometry == {}
+    HELP.open("u")
+    assert HELP.window is None and HELP.geometry == {}
 
 
 def test_open_help_window_event_attach_failure(fake_webview, caplog):
     win = FakeWindow(event_fail={"resized"})
     fake_webview.create_window = lambda **kw: win
     with caplog.at_level(logging.DEBUG, logger=nwb.logger.name):
-        nwb.open_help_window("u")
-    assert nwb._help_window is win
+        HELP.open("u")
+    assert HELP.window is win
     assert "could not attach help window events" in caplog.text
 
 
 def test_open_help_window_reuses_existing(fake_webview, monkeypatch):
     monkeypatch.setattr(nwb.sys, "platform", "linux")
     existing = FakeWindow()
-    monkeypatch.setattr(nwb, "_help_window", existing)
-    nwb.open_help_window("http://new")
+    HELP.window = existing
+    HELP.open("http://new")
     assert existing.calls == [("load_url", "http://new"), ("restore",), ("show",)]
     assert fake_webview.created == []
     existing.calls.clear()
-    nwb.open_help_window("")
+    HELP.open("")
     assert existing.calls == [("restore",), ("show",)]
 
 
 def test_open_help_window_recreates_broken_window(fake_webview, monkeypatch, caplog):
     broken = FakeWindow(fail={"load_url"})
-    monkeypatch.setattr(nwb, "_help_window", broken)
+    HELP.window = broken
     with caplog.at_level(logging.DEBUG, logger=nwb.logger.name):
-        nwb.open_help_window("http://x")
+        HELP.open("http://x")
     assert len(fake_webview.created) == 1
-    assert nwb._help_window is fake_webview.created[0]
+    assert HELP.window is fake_webview.created[0]
     assert "help window reuse failed, recreating" in caplog.text
 
 
 def test_focus_help_window(monkeypatch):
     calls = []
     monkeypatch.setattr(nwb, "_bring_to_front", lambda w: calls.append(w))
-    nwb.focus_help_window()
+    HELP.focus()
     win = FakeWindow()
-    monkeypatch.setattr(nwb, "_help_window", win)
-    nwb.focus_help_window()
+    HELP.window = win
+    HELP.focus()
     assert calls == [win]
 
 
 def test_close_help_window(monkeypatch):
-    nwb.close_help_window()  # nothing open
+    HELP.close()  # nothing open
     win = FakeWindow()
-    monkeypatch.setattr(nwb, "_help_window", win)
-    nwb.close_help_window()
+    HELP.window = win
+    HELP.close()
     assert win.calls == [("destroy",)]
-    monkeypatch.setattr(nwb, "_help_window", FakeWindow(fail={"destroy"}))
-    nwb.close_help_window()  # error swallowed
+    HELP.window = FakeWindow(fail={"destroy"})
+    HELP.close()  # error swallowed
+
+
+def test_opening_clips_again_leaves_the_video_alone(fake_webview, monkeypatch):
+    monkeypatch.setattr(nwb.sys, "platform", "linux")
+    CLIPS.open("http://h/clips", {"width": 900, "height": 700})
+    (win,) = fake_webview.created
+    CLIPS.open("http://h/clips", {"width": 500, "height": 400})
+    assert win.calls == [("restore",), ("show",)] and fake_webview.created == [win]
+    assert win.kwargs["title"] == "Mycelian Clips" and HELP.window is None
+    win.events.closed.handlers[0]()
+    CLIPS.open("http://h/clips")
+    assert len(fake_webview.created) == 2
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_a_saved_place_counts_from_the_first_screen(fake_webview, monkeypatch, platform):
+    monkeypatch.setattr(nwb.sys, "platform", platform)
+    CLIPS.open("u", {"x": 50, "y": 60})
+    CLIPS.window = None
+    CLIPS.open("u")
+    placed, free = [w.kwargs for w in fake_webview.created]
+    assert (placed["x"], placed["y"]) == (50, 60) and "screen" not in free
+    assert placed.get("screen") is (fake_webview.screens[0] if platform == "darwin" else None)
 
 
 # --------------------------------------------------------------------------- tray hooks
@@ -547,11 +607,11 @@ def test_attach_tray_hooks_wires_everything(monkeypatch, sender):
     win = FakeWindow()
     nwb._attach_tray_hooks(win)
     assert win.events.closing.handlers == [nwb._on_window_closing]
-    assert win.events.closed.handlers == [nwb.close_help_window]
+    assert win.events.closed.handlers == [nwb.close_side_windows]
     assert len(win.events.shown.handlers) == 1 and len(win.events.restored.handlers) == 1
-    assert win.mycelian_open_help_window is nwb.open_help_window
-    assert win.mycelian_focus_help_window is nwb.focus_help_window
-    assert win.mycelian_close_help_window is nwb.close_help_window
+    for name, side in (("help", HELP), ("clips", CLIPS)):
+        for what in ("open", "focus", "close", "fullscreen"):
+            assert getattr(win, f"mycelian_{what}_{name}_window") == getattr(side, what)
     assert events(sender) == [("mycelian_window_ready", {"url": "http://127.0.0.1:8080/"})]
     sender.sent.clear()
     win.events.shown.handlers[0]()
@@ -578,10 +638,14 @@ def test_tray_hook_helpers(monkeypatch, sender):
     win.mycelian_prepare_for_blank()
     assert suppressed == [win]
 
+    front = []
+    monkeypatch.setattr(nwb, "_bring_to_front", front.append)
+    assert win.mycelian_bring_to_front() is None and front == [win]
+
 
 def test_force_quit_clears_veto_and_destroys(monkeypatch, sender):
     closed = []
-    monkeypatch.setattr(nwb, "close_help_window", lambda: closed.append(1))
+    monkeypatch.setattr(nwb, "close_side_windows", lambda: closed.append(1))
     monkeypatch.setattr(nwb, "_tray_mode", True)
     win = FakeWindow()
     nwb._attach_tray_hooks(win)
@@ -612,7 +676,7 @@ def test_attach_tray_hooks_partial_event_failures(sender, caplog):
     win = FakeWindow(event_fail={"closed", "shown"}, missing_events={"restored"})
     with caplog.at_level(logging.DEBUG, logger=nwb.logger.name):
         nwb._attach_tray_hooks(win)
-    assert "could not attach help close hook" in caplog.text
+    assert "could not attach side window close hook" in caplog.text
     assert "could not attach shown handler" in caplog.text
     assert events(sender)[-1][0] == "mycelian_window_ready"
 
@@ -754,13 +818,14 @@ class ScreenWindow:
 def test_full_screen_goes_on_and_off_once(monkeypatch, platform):
     monkeypatch.setattr(nwb.sys, "platform", platform)
     w = ScreenWindow(platform)
-    nwb.set_fullscreen(w, False)
+    CLIPS.window = w
+    CLIPS.fullscreen(False)
     assert w.calls == []
-    nwb.set_fullscreen(w, True)
-    nwb.set_fullscreen(w, True)
+    CLIPS.fullscreen(True)
+    CLIPS.fullscreen(True)
     assert w.calls == ["toggle"] and w.view.is_fullscreen
-    nwb.set_fullscreen(w, False)
-    nwb.set_fullscreen(w, False)
+    CLIPS.fullscreen(False)
+    CLIPS.fullscreen(False)
     assert w.calls == ["toggle", "toggle"] and not w.view.is_fullscreen
 
 
@@ -768,8 +833,9 @@ def test_full_screen_goes_on_and_off_once(monkeypatch, platform):
 def test_a_window_that_was_full_screen_stays_that_way(monkeypatch, platform):
     monkeypatch.setattr(nwb.sys, "platform", platform)
     w = ScreenWindow(platform, full=True)
-    nwb.set_fullscreen(w, True)
-    nwb.set_fullscreen(w, False)
+    CLIPS.window = w
+    CLIPS.fullscreen(True)
+    CLIPS.fullscreen(False)
     assert w.calls == []
 
 
@@ -777,36 +843,49 @@ def test_leaving_by_hand_is_noticed(monkeypatch):
     """The green button on macOS bypasses pywebview."""
     monkeypatch.setattr(nwb.sys, "platform", "darwin")
     w = ScreenWindow("darwin")
-    nwb.set_fullscreen(w, True)
+    CLIPS.window = w
+    CLIPS.fullscreen(True)
     w.mask = 0
-    nwb.set_fullscreen(w, False)
+    CLIPS.fullscreen(False)
     assert w.calls == ["toggle"]
-    nwb.set_fullscreen(w, True)
+    CLIPS.fullscreen(True)
     assert w.calls == ["toggle", "toggle"] and w.view.is_fullscreen
 
 
 def test_windows_is_maximized_again(monkeypatch):
     monkeypatch.setattr(nwb.sys, "platform", "win32")
     w = ScreenWindow("win32", state="Maximized")
-    nwb.set_fullscreen(w, True)
-    nwb.set_fullscreen(w, False)
+    CLIPS.window = w
+    CLIPS.fullscreen(True)
+    CLIPS.fullscreen(False)
     assert w.calls == ["toggle", "toggle", "maximize"]
     w.view.WindowState = "Normal"
-    nwb.set_fullscreen(w, True)
-    nwb.set_fullscreen(w, False)
+    CLIPS.fullscreen(True)
+    CLIPS.fullscreen(False)
     assert w.calls[3:] == ["toggle", "toggle"]
 
 
 def test_full_screen_problems_only_reach_the_log(caplog):
+    CLIPS.fullscreen(True)  # closed meanwhile
+    assert caplog.text == ""
+    CLIPS.window = ScreenWindow("linux")
+    CLIPS.window.toggle_fullscreen = None
     with caplog.at_level(logging.WARNING):
-        nwb.set_fullscreen(SimpleNamespace(uid="x"), True)
-    assert "could not change full screen" in caplog.text and nwb._fullscreen_by_us is False
+        CLIPS.fullscreen(True)
+    assert "could not change full screen" in caplog.text and CLIPS._fullscreen_by_us is False
 
 
-def test_the_main_process_can_ask_for_full_screen(monkeypatch):
-    asked = []
-    monkeypatch.setattr(nwb, "set_fullscreen", lambda window, on: asked.append((window, on)))
-    w = FakeWindow()
-    nwb._attach_tray_hooks(w)
-    w.mycelian_set_fullscreen(1)
-    assert asked == [(w, True)]
+@pytest.mark.parametrize("by_us", [True, False])
+def test_full_screen_is_not_kept_as_the_size(monkeypatch, sender, by_us):
+    monkeypatch.setattr(nwb.sys, "platform", "linux")
+    CLIPS.window = ScreenWindow("linux", full=not by_us)
+    CLIPS.geometry = {"width": 900, "height": 700, "x": 5, "y": 6}
+    CLIPS._reported = dict(CLIPS.geometry)
+    if by_us:
+        CLIPS.fullscreen(True)
+    CLIPS._changed(width=1920, height=1080)
+    CLIPS._moved(0, 0)
+    FakeTimer.instances[-1].fn()
+    assert sender.sent == [] and CLIPS.geometry == {"width": 900, "height": 700, "x": 5, "y": 6}
+    CLIPS._closed()
+    assert events(sender) == [("mycelian_clips_closed", {})] and CLIPS._fullscreen_by_us is False

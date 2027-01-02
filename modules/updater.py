@@ -580,8 +580,10 @@ def _connected_client():
     try:
         from nicegui import Client
 
+        from .side_window import is_side_client
+
         for client in list(Client.instances.values()):
-            if getattr(client, "is_deleted", False):
+            if getattr(client, "is_deleted", False) or is_side_client(client):
                 continue
             if getattr(client, "has_socket_connection", False):
                 return client

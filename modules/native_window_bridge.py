@@ -213,169 +213,15 @@ def _guard_nicegui_bind_drop(window) -> None:
             pass
 
 
-# ----- Help window -----
+# ----- Side windows -----
 #
-# The help docs open in a second native window owned by this same webview process, so
-# it shares the app's Dock icon and quits with it. It is created with the original
-# ``create_window`` (no close veto: closing help never goes to the tray). Geometry is
-# reported back to the main process, which stores it in AppSettings and hands it back
-# the next time the window opens.
+# Help and Clips open in native windows of their own, owned by this same webview process, so
+# they share the app's Dock icon and quit with it. They are created with the original
+# ``create_window`` (no close veto: closing one never goes to the tray). Geometry is reported
+# back to the main process (``modules/side_window.py``), which stores it in AppSettings and
+# hands it back the next time the window opens.
 
-_HELP_MIN_SIZE = (720, 480)
-_HELP_GEOMETRY_DEBOUNCE_SEC = 0.6
-
-_help_window = None
-_help_geometry: dict = {}
-_help_geometry_timer = None
-
-
-def _help_geometry_on_screen(geometry: dict) -> bool:
-    """True when the saved top-left corner lands on a connected screen.
-
-    A monitor that was unplugged since the last session would otherwise open the help
-    window somewhere the user cannot see or reach it.
-    """
-    try:
-        import webview
-
-        x, y = int(geometry["x"]), int(geometry["y"])
-        width = int(geometry.get("width") or 0)
-        for screen in webview.screens:
-            sx, sy = int(screen.x), int(screen.y)
-            if sx <= x + max(width // 2, 1) < sx + int(screen.width) and sy <= y + 20 < sy + int(screen.height):
-                return True
-    except Exception:
-        return False
-    return False
-
-
-def _flush_help_geometry() -> None:
-    if _help_geometry:
-        _send_native_event("mycelian_help_geometry", **_help_geometry)
-
-
-def _schedule_help_geometry(**changes) -> None:
-    global _help_geometry_timer
-    import threading
-
-    _help_geometry.update({k: int(v) for k, v in changes.items() if v is not None})
-    if _help_geometry_timer is not None:
-        _help_geometry_timer.cancel()
-    _help_geometry_timer = threading.Timer(_HELP_GEOMETRY_DEBOUNCE_SEC, _flush_help_geometry)
-    _help_geometry_timer.daemon = True
-    _help_geometry_timer.start()
-
-
-def _bring_to_front(window) -> None:
-    try:
-        window.restore()
-    except Exception:
-        pass
-    try:
-        window.show()
-    except Exception:
-        pass
-    if sys.platform == "darwin":
-        try:
-            import AppKit
-            from PyObjCTools import AppHelper
-
-            AppHelper.callAfter(
-                lambda: AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
-            )
-        except Exception:
-            pass
-
-
-def _on_help_closed() -> None:
-    global _help_window, _help_geometry_timer
-    if _help_geometry_timer is not None:
-        _help_geometry_timer.cancel()
-        _help_geometry_timer = None
-    _flush_help_geometry()
-    _help_window = None
-    _send_native_event("mycelian_help_closed")
-
-
-def open_help_window(url: str, options: dict | None = None) -> None:
-    """Open the help window at ``url``, or bring the existing one forward and load it.
-
-    ``options`` may carry ``title``, ``width``, ``height``, ``x``, ``y`` and
-    ``background_color`` (hex). Missing or off-screen positions let the OS place it.
-    """
-    global _help_window
-    import webview
-
-    options = dict(options or {})
-    if _help_window is not None:
-        try:
-            if url:
-                _help_window.load_url(url)
-            _bring_to_front(_help_window)
-            return
-        except Exception as e:
-            logger.debug("native_window_bridge: help window reuse failed, recreating: %s", e)
-            _help_window = None
-
-    width = max(int(options.get("width") or 1100), _HELP_MIN_SIZE[0])
-    height = max(int(options.get("height") or 800), _HELP_MIN_SIZE[1])
-    kwargs = {
-        "title": options.get("title") or "Mycelian Help",
-        "url": url,
-        "width": width,
-        "height": height,
-        "resizable": True,
-        "min_size": _HELP_MIN_SIZE,
-        "text_select": True,
-    }
-    if options.get("background_color"):
-        kwargs["background_color"] = options["background_color"]
-    if options.get("x") is not None and options.get("y") is not None:
-        geometry = {"x": options["x"], "y": options["y"], "width": width}
-        if _help_geometry_on_screen(geometry):
-            kwargs["x"] = int(options["x"])
-            kwargs["y"] = int(options["y"])
-
-    create = getattr(webview, _ORIG_CREATE_ATTR, None) or webview.create_window
-    window = create(**kwargs)
-    if window is None:
-        return
-    _help_window = window
-    _help_geometry.clear()
-    _help_geometry.update(width=width, height=height)
-    if "x" in kwargs:
-        _help_geometry.update(x=kwargs["x"], y=kwargs["y"])
-
-    try:
-        window.events.resized += lambda w, h: _schedule_help_geometry(width=w, height=h)
-        window.events.moved += lambda x, y: _schedule_help_geometry(x=x, y=y)
-        window.events.closed += _on_help_closed
-    except Exception as e:
-        logger.debug("native_window_bridge: could not attach help window events: %s", e)
-
-
-def focus_help_window() -> None:
-    if _help_window is not None:
-        _bring_to_front(_help_window)
-
-
-def close_help_window() -> None:
-    window = _help_window
-    if window is None:
-        return
-    try:
-        window.destroy()
-    except Exception:
-        pass
-
-
-# ----- Full screen -----
-#
-# The web views have no full screen for a single element (macOS) or only fill the window with it
-# (WebView2), so the page fills the window and the window itself goes full screen.
-
-_fullscreen_by_us = False
-_maximize_after = False  # Windows forgets that the window was maximized
+_GEOMETRY_DEBOUNCE_SEC = 0.6
 _MACOS_FULLSCREEN_STYLE = 1 << 14  # NSWindowStyleMaskFullScreen
 
 
@@ -392,23 +238,252 @@ def _is_fullscreen(window) -> bool:
     return bool(view.is_fullscreen)
 
 
-def set_fullscreen(window, on: bool) -> None:
-    """Enter full screen, or leave it. A window that was full screen before stays that way."""
-    global _fullscreen_by_us, _maximize_after
+def _is_minimized(window) -> bool:
     try:
-        now = _is_fullscreen(window)
-        if on and not now:
-            _maximize_after = sys.platform == "win32" and str(_view_of(window).WindowState) == "Maximized"
-            window.toggle_fullscreen()
-            _fullscreen_by_us = True
-        elif not on:
-            if now and _fullscreen_by_us:
+        view = _view_of(window)
+        if sys.platform == "win32":
+            return str(view.WindowState) == "Minimized"
+        if hasattr(view, "isMinimized"):  # Qt
+            return bool(view.isMinimized())
+    except Exception:
+        pass
+    return True  # not known, and restoring a window that isn't minimized does nothing there
+
+
+def _bring_to_front(window) -> None:
+    if _is_minimized(window):  # elsewhere "restore" would also undo maximized (Windows, Qt)
+        try:
+            window.restore()
+        except Exception:
+            pass
+    try:
+        window.show()
+    except Exception:
+        pass
+    if sys.platform == "darwin":
+        try:
+            import AppKit
+            from PyObjCTools import AppHelper
+
+            AppHelper.callAfter(
+                lambda: AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+            )
+        except Exception:
+            pass
+
+
+def _screen_areas() -> list:
+    """(x, y, width, height) of each screen, counted from the top left of the first one."""
+    import webview
+
+    screens = list(webview.screens)
+    areas = []
+    for screen in screens:
+        x, y, width, height = int(screen.x), int(screen.y), int(screen.width), int(screen.height)
+        if sys.platform == "darwin":  # macOS counts upwards from the bottom of the first screen
+            y = int(screens[0].height) - y - height
+        areas.append((x, y, width, height))
+    return areas
+
+
+def _geometry_on_screen(geometry: dict) -> bool:
+    """True when the saved top-left corner lands on a connected screen.
+
+    A monitor that was unplugged since the last session would otherwise open the window
+    somewhere the user cannot see or reach it.
+    """
+    try:
+        x, y = int(geometry["x"]), int(geometry["y"])
+        width = int(geometry.get("width") or 0)
+        for sx, sy, swidth, sheight in _screen_areas():
+            if sx <= x + max(width // 2, 1) < sx + swidth and sy <= y + 20 < sy + sheight:
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def _position(window, x, y) -> tuple:
+    """Where the window is, counted from the top left of the first screen.
+
+    pywebview counts from the top of the screen the window is on (macOS), which puts a window
+    on a second screen of another height in the wrong place the next time.
+    """
+    if sys.platform != "darwin":
+        return x, y
+    try:
+        import AppKit
+
+        frame = window.native.frame()
+        top = AppKit.NSScreen.screens()[0].frame().size.height
+        return frame.origin.x, top - frame.origin.y - frame.size.height
+    except Exception:
+        return x, y
+
+
+class SideWindow:
+    """One kind of window beside the main one. Lives in the webview process.
+
+    ``reload``: opening it again loads the new address. Without it an open window only comes
+    to the front, so what plays there goes on.
+    """
+
+    def __init__(self, name: str, title: str, size: tuple, min_size: tuple, *, reload: bool) -> None:
+        self.name, self.title, self.size, self.min_size, self.reload = name, title, size, min_size, reload
+        self.window = None
+        self.geometry: dict = {}
+        self._reported: dict = {}
+        self._timer = None
+        self._fullscreen_by_us = False
+        self._maximize_after = False  # Windows forgets that the window was maximized
+
+    def open(self, url: str, options: dict | None = None) -> None:
+        """Open the window at ``url``, or bring the existing one forward.
+
+        ``options`` may carry ``title``, ``width``, ``height``, ``x``, ``y`` and
+        ``background_color`` (hex). Missing or off-screen positions let the OS place it.
+        """
+        import webview
+
+        options = dict(options or {})
+        if self.window is not None:
+            try:
+                if url and self.reload:
+                    self.window.load_url(url)
+                _bring_to_front(self.window)
+                return
+            except Exception as e:
+                logger.debug("native_window_bridge: %s window reuse failed, recreating: %s", self.name, e)
+                self.window = None
+
+        width = max(int(options.get("width") or self.size[0]), self.min_size[0])
+        height = max(int(options.get("height") or self.size[1]), self.min_size[1])
+        kwargs = {
+            "title": options.get("title") or self.title,
+            "url": url,
+            "width": width,
+            "height": height,
+            "resizable": True,
+            "min_size": self.min_size,
+            "text_select": True,
+        }
+        if options.get("background_color"):
+            kwargs["background_color"] = options["background_color"]
+        if options.get("x") is not None and options.get("y") is not None:
+            geometry = {"x": options["x"], "y": options["y"], "width": width}
+            if _geometry_on_screen(geometry):
+                kwargs["x"] = int(options["x"])
+                kwargs["y"] = int(options["y"])
+                if sys.platform == "darwin":
+                    # Otherwise macOS counts from the screen the user works on right now.
+                    kwargs["screen"] = webview.screens[0]
+
+        create = getattr(webview, _ORIG_CREATE_ATTR, None) or webview.create_window
+        window = create(**kwargs)
+        if window is None:
+            return
+        self.window = window
+        self._fullscreen_by_us = self._maximize_after = False
+        self.geometry = {"width": width, "height": height}
+        if "x" in kwargs:
+            self.geometry.update(x=kwargs["x"], y=kwargs["y"])
+        self._reported = dict(self.geometry)
+
+        try:
+            window.events.resized += lambda w, h: self._changed(width=w, height=h)
+            window.events.moved += self._moved
+            window.events.closed += self._closed
+        except Exception as e:
+            logger.debug("native_window_bridge: could not attach %s window events: %s", self.name, e)
+
+    def focus(self) -> None:
+        if self.window is not None:
+            _bring_to_front(self.window)
+
+    def close(self) -> None:
+        window = self.window
+        if window is None:
+            return
+        try:
+            window.destroy()
+        except Exception:
+            pass
+
+    # ----- size and position
+
+    def _moved(self, x, y) -> None:
+        x, y = _position(self.window, x, y)
+        self._changed(x=x, y=y)
+
+    def _changed(self, **changes) -> None:
+        import threading
+
+        self.geometry.update({k: int(v) for k, v in changes.items() if v is not None})
+        if self._timer is not None:
+            self._timer.cancel()
+        self._timer = threading.Timer(_GEOMETRY_DEBOUNCE_SEC, self._report)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def _fills_screen(self) -> bool:
+        if self._fullscreen_by_us:
+            return True
+        try:
+            return _is_fullscreen(self.window)
+        except Exception:
+            return False  # closed already
+
+    def _report(self) -> None:
+        if self._fills_screen():
+            self.geometry = dict(self._reported)  # the next time it opens as it was before
+        elif self.geometry:
+            self._reported = dict(self.geometry)
+            _send_native_event(f"mycelian_{self.name}_geometry", **self.geometry)
+
+    def _closed(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        self._report()
+        self.window = None
+        self._fullscreen_by_us = self._maximize_after = False
+        _send_native_event(f"mycelian_{self.name}_closed")
+
+    # ----- full screen
+    #
+    # The web views have no full screen for a single element (macOS) or only fill the window with
+    # it (WebView2), so the page fills the window and the window itself goes full screen.
+
+    def fullscreen(self, on: bool) -> None:
+        """Enter full screen, or leave it. A window that was full screen before stays that way."""
+        window = self.window
+        if window is None:
+            return
+        try:
+            now = _is_fullscreen(window)
+            if on and not now:
+                self._maximize_after = sys.platform == "win32" and str(_view_of(window).WindowState) == "Maximized"
+                self._fullscreen_by_us = True
                 window.toggle_fullscreen()
-                if _maximize_after:
-                    window.maximize()
-            _fullscreen_by_us = _maximize_after = False
-    except Exception as e:
-        logger.warning("native_window_bridge: could not change full screen: %s", e)
+            elif not on:
+                if now and self._fullscreen_by_us:
+                    window.toggle_fullscreen()
+                    if self._maximize_after:
+                        window.maximize()
+                self._fullscreen_by_us = self._maximize_after = False
+        except Exception as e:
+            self._fullscreen_by_us = self._maximize_after = False
+            logger.warning("native_window_bridge: could not change full screen: %s", e)
+
+
+HELP_WINDOW = SideWindow("help", "Mycelian Help", (1100, 800), (720, 480), reload=True)
+CLIPS_WINDOW = SideWindow("clips", "Mycelian Clips", (1240, 860), (560, 480), reload=False)
+SIDE_WINDOWS = (HELP_WINDOW, CLIPS_WINDOW)
+
+
+def close_side_windows() -> None:
+    for side in SIDE_WINDOWS:
+        side.close()
 
 
 def _attach_tray_hooks(window) -> None:
@@ -443,7 +518,7 @@ def _attach_tray_hooks(window) -> None:
         global _allow_close, _tray_mode
         _allow_close = True
         _tray_mode = False
-        close_help_window()
+        close_side_windows()
         try:
             window.hide()
         except Exception:
@@ -461,21 +536,23 @@ def _attach_tray_hooks(window) -> None:
         window.mycelian_set_dock_visible = mycelian_set_dock_visible
         window.mycelian_prepare_for_blank = mycelian_prepare_for_blank
         window.mycelian_force_quit = mycelian_force_quit
-        window.mycelian_set_fullscreen = lambda on: set_fullscreen(window, bool(on))
-        # Help window lives in this process too; the main window is only the mailbox.
-        window.mycelian_open_help_window = open_help_window
-        window.mycelian_focus_help_window = focus_help_window
-        window.mycelian_close_help_window = close_help_window
+        window.mycelian_bring_to_front = lambda: _bring_to_front(window)
+        # The side windows live in this process too; the main window is only the mailbox.
+        for side in SIDE_WINDOWS:
+            setattr(window, f"mycelian_open_{side.name}_window", side.open)
+            setattr(window, f"mycelian_focus_{side.name}_window", side.focus)
+            setattr(window, f"mycelian_close_{side.name}_window", side.close)
+            setattr(window, f"mycelian_fullscreen_{side.name}_window", side.fullscreen)
     except Exception as e:
         logger.error("native_window_bridge: could not attach tray hooks: %s", e)
         return
 
-    # webview.start() only returns once every window is gone, so an open help window
+    # webview.start() only returns once every window is gone, so an open side window
     # would keep the app alive after the main window closed.
     try:
-        window.events.closed += close_help_window
+        window.events.closed += close_side_windows
     except Exception as e:
-        logger.debug("native_window_bridge: could not attach help close hook: %s", e)
+        logger.debug("native_window_bridge: could not attach side window close hook: %s", e)
 
     def _on_shown_or_restored() -> None:
         # Dock / taskbar / Alt-Tab can order a hidden start-minimized window on

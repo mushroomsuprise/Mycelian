@@ -178,9 +178,9 @@ def test_apply_theme_non_string_name_loads_dark(theme_env):
 def test_apply_theme_hot_swap_updates_clients(theme_env, monkeypatch):
     mw._base_css_injected = True
     pushed, broadcast = [], []
-    help_window = types.ModuleType("modules.help_system.help_window")
-    help_window.push_theme = lambda: pushed.append(1)
-    monkeypatch.setitem(sys.modules, "modules.help_system.help_window", help_window)
+    side_window = types.ModuleType("modules.side_window")
+    side_window.push_theme = lambda: pushed.append(1)
+    monkeypatch.setitem(sys.modules, "modules.side_window", side_window)
     web_engine = types.ModuleType("modules.web_engine")
     web_engine.web_engine_instance = SimpleNamespace(broadcast_theme_update=lambda **kw: broadcast.append(kw))
     monkeypatch.setitem(sys.modules, "modules.web_engine", web_engine)

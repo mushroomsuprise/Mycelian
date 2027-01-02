@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 """The Clips window: every Twitch clip of the channel, with filters and a video player.
 
-Opened from Settings > Twitch and the command palette. ``clip_library.py`` has the clips. The player
+Opened from Settings > Twitch and the command palette, in a native window of its own
+(``clips_window.py``) or, without one, as a dialog. ``clip_library.py`` has the clips. The player
 itself is ``assets/default_assets/clips_player.js``: it gets one clip at a time from here and reports
 back with ``clips`` events, so the order of the clips is only kept in Python.
 """
@@ -28,10 +29,13 @@ from ..ui_buttons import outline_button, primary_button
 from ..ui_kit import esc, gone as _gone, icon_span
 from ..ui_tooltip import icon_label, tip
 from .clips_styles import CLIPS_CSS, CLIPS_MENU_CSS
-from .tabs.integration_ui import copy_to_clipboard, hint, icon_html, page_dialog
+from .clips_window import CLIPS
+from .tabs.integration_ui import IntegrationPage, copy_to_clipboard, hint, icon_html, page_dialog
 
 logger = logging.getLogger(__name__)
 
+HEAD: Dict[str, Any] = dict(title="Clips", subtitle="Every clip of your Twitch channel", icon="movie", help_topic="twitch_clips",
+                            help_tooltip="Clips help")
 PAGE = 48        # clips drawn at once
 UP_NEXT = 30
 MENU_ROWS = 40
@@ -155,9 +159,22 @@ class ClipsWindow:
 
     # ----- building ---------------------------------------------------------------------------
 
+    def build(self, parent: Any) -> None:
+        """Fill the page of the native window."""
+        page = IntegrationPage(parent, "", **HEAD)
+        page.root.classes("is-window is-page")
+        self._fill(page)
+
     def open(self) -> None:
-        self.dialog, self.page = page_dialog("Clips", "Every clip of your Twitch channel", icon="movie", width=1240,
-                                             help_topic="twitch_clips", help_tooltip="Clips help")
+        """As a dialog in the app's page."""
+        self.dialog, page = page_dialog(**HEAD, width=1240)
+        self._fill(page)
+        # Not "hide": page_dialog deletes the window then, and nothing reaches the player any more.
+        self.dialog.on_value_change(lambda e: None if e.value else self._closed())
+        self.dialog.open()
+
+    def _fill(self, page: IntegrationPage) -> None:
+        self.page = page
         inject_clip_styles()
         self._load_script()
         with self.page.head:
@@ -179,9 +196,6 @@ class ClipsWindow:
         self._build_bar()
         with self.foot:
             ui.label("Loading your clips…").classes("clp-empty")
-        # Not "hide": page_dialog deletes the window then, and nothing reaches the player any more.
-        self.dialog.on_value_change(lambda e: None if e.value else self._closed())
-        self.dialog.open()
         with self.page.root:
             ui.timer(0.05, self._start, once=True)
             ui.timer(CHECK_S, self._tick)
@@ -623,11 +637,9 @@ class ClipsWindow:
         self._js("autoplay", on)
 
     def _set_full(self, on: bool) -> None:
-        from ..tray_controller import push_window_method
-
         if on != self.full:
             self.full = on
-            push_window_method("mycelian_set_fullscreen", on)
+            CLIPS.call("fullscreen", on)
 
     def _stop(self) -> None:
         self._turn += 1
@@ -692,7 +704,10 @@ def _show_file(path: Any) -> None:
         notify(f"It's at {path}.", type="warning", source="files", title="Couldn't open the folder", hint="Open it yourself in your file manager.")
 
 
-def open_clips() -> ClipsWindow:
+def open_clips() -> Optional[ClipsWindow]:
+    """Open the Clips window or bring it to the front. Returns the dialog where there are no native windows."""
+    if CLIPS.open():
+        return None
     window = ClipsWindow()
     window.open()
     return window

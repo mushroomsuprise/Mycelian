@@ -22,7 +22,7 @@ from nicegui import events, ui  # noqa: E402
 
 from _clips_env import ClipTwitch  # noqa: E402
 from _statistics_env import make_env  # noqa: E402
-from modules import clip_library as lib, clip_stats, path_utils, statistics_jobs, tray_controller, twitch_goals, twitch_overlay_data  # noqa: E402
+from modules import clip_library as lib, clip_stats, path_utils, statistics_jobs, twitch_goals, twitch_overlay_data  # noqa: E402
 from modules.help_system import help_content  # noqa: E402
 from modules.uiwindows import clips_ui as mod  # noqa: E402
 from ui_sim import run_ui, until  # noqa: E402
@@ -73,7 +73,7 @@ def env(monkeypatch):
     monkeypatch.setattr(statistics_jobs, "run_soon", e.jobs.append)
     monkeypatch.setattr(statistics_jobs, "busy", lambda name: e.busy)
     monkeypatch.setattr(mod, "CHECK_S", 999.0)  # the tests call _tick themselves
-    monkeypatch.setattr(tray_controller, "push_window_method", lambda name, on: e.full.append((name, on)))
+    monkeypatch.setattr(mod.CLIPS, "call", lambda what, on: e.full.append((what, on)))
     monkeypatch.setattr(mod.ClipsWindow, "_js", lambda self, method, *args: e.js.append((method, *json.loads(json.dumps(args)))))
     return e
 
@@ -95,6 +95,41 @@ def titles(w):
 
 def calls(env, method):
     return [c[1:] for c in env.js if c[0] == method]
+
+
+# ----- opening --------------------------------------------------------------------------------
+
+
+def test_opens_in_its_own_window(env, monkeypatch):
+    opened = []
+    monkeypatch.setattr(mod.CLIPS, "open", lambda: opened.append(1) or True)
+    monkeypatch.setattr(mod.ClipsWindow, "open", lambda self: pytest.fail("no dialog as well"))
+    assert mod.open_clips() is None and opened == [1]
+
+
+def test_the_page_of_its_own_window(env):
+    """The same page, filling the window, without the dialog's close button."""
+    made = []
+
+    def build():
+        made.append(mod.ClipsWindow())
+        made[0].build(ui.element("div"))
+
+    async def check(user):
+        w = made[0]
+        assert await until(lambda: w.loaded)
+        assert titles(w) == ["Great save", "Oops", "Third"] and {"is-window", "is-page"} <= set(w.page.root.classes)
+        await user.should_see("3 clips")
+        icons = [b.props.get("icon") for b in w.page.head.descendants() if isinstance(b, ui.button)]
+        assert "refresh" in icons and "close" not in icons
+        with user.client:
+            w._grid_click("play", "C2")
+            assert await until(lambda: calls(env, "load"))
+            w._from_player({"do": "full", "on": True})
+            w.back()
+        assert env.full == [("fullscreen", True), ("fullscreen", False)]
+
+    run_ui(build, check)
 
 
 # ----- texts ----------------------------------------------------------------------------------
@@ -417,7 +452,7 @@ def test_full_screen_always_ends(env, leave):
         w.play(w.shown)
         w._from_player({"do": "full", "on": True})
         w._from_player({"do": "full", "on": True})
-        assert env.full == [("mycelian_set_fullscreen", True)]
+        assert env.full == [("fullscreen", True)]
         if leave == "player":
             w._from_player({"do": "full", "on": False})
         elif leave == "back":
@@ -425,7 +460,7 @@ def test_full_screen_always_ends(env, leave):
         else:
             w.dialog.close()
             assert await until(lambda: bool(calls(env, "destroy")))
-        assert env.full[1:] == [("mycelian_set_fullscreen", False)]
+        assert env.full[1:] == [("fullscreen", False)]
 
     run_window(env, steps)
 

@@ -812,8 +812,10 @@ def _run_on_ui_loop(fn: Callable[[], Any]) -> None:
             try:
                 from nicegui import Client
 
+                from ..side_window import is_side_client
+
                 for inst in list(Client.instances.values()):
-                    if getattr(inst, "is_deleted", False):
+                    if getattr(inst, "is_deleted", False) or is_side_client(inst):
                         continue
                     if getattr(inst, "has_socket_connection", False):
                         client = inst
@@ -3605,8 +3607,10 @@ def _get_feed_client() -> Any:
     try:
         from nicegui import Client
 
+        from ..side_window import is_side_client
+
         for inst in Client.instances.values():
-            if getattr(inst, "has_socket_connection", False):
+            if getattr(inst, "has_socket_connection", False) and not is_side_client(inst):
                 return inst
     except Exception:
         pass

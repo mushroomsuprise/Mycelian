@@ -319,7 +319,9 @@ def run_action(
                 logger.error("Notification action failed: %s", e, exc_info=True)
     elif kind == "navigate":
         from .help_system import contextual_help as ch
+        from .side_window import show_main_window_from_here
 
+        show_main_window_from_here()
         main_tab = action.get("main_tab")
         settings_subtab = action.get("settings_subtab")
         if settings_subtab:

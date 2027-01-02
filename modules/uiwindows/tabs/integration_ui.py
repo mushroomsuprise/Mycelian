@@ -251,6 +251,11 @@ body:not(.body--dark) .itg :is(p, span, div, label):not([class]) { color: inheri
 .itg.is-window .itg-shell { display: flex; flex-direction: column; max-height: calc(100vh - 72px); }
 .itg.is-window .itg-head { flex: 0 0 auto; }
 .itg.is-window .itg-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+/* ... or as the whole page of a native window (clips_window.py) */
+.itg.is-page { height: 100%; }
+.itg.is-page .itg-shell { height: 100%; max-height: none; border: 0; border-radius: 0; }
+.itg.is-page .itg-body { flex: 1 1 auto; min-height: 0; align-content: start; }
+@media (max-width: 760px) { .itg.is-page .itg-title-sub { display: none; } }
 
 /* Go Live: checklist rows and sound pads */
 .itg-li-text { flex: 1 1 auto; min-width: 0; padding: 5px 0; }

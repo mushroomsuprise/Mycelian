@@ -34,7 +34,7 @@ New Features:
 -Much bigger Statistics tab (Settings > Statistics) with new sections for Streams, Categories, Community, Emotes and Clips
 -Emote statistics: most used emotes overall and per service (Twitch, Kick, YouTube, 7TV, BetterTTV and FrankerFaceZ), who uses the most, and which of your own nobody used. Counted from this version on
 -Clip statistics: your most viewed clips, who made them and who clips the most. Includes all your past Twitch clips
--New Clips window (Settings > Twitch > Open clips): watch every Twitch clip of your channel in one place, with full screen, autoplay, shuffle, search, filters, favorites and Save video. Clips play in Twitch's own player until you click Connect on that page once
+-New Clips window (Settings > Twitch > Open clips): watch every Twitch clip of your channel in a window of its own that you can move and resize next to Mycelian, with full screen, autoplay, shuffle, search, filters, favorites and Save video. Clips play in Twitch's own player until you click Connect on that page once
 -Category statistics: how many categories you streamed, the time and number of streams in each, average viewers and new follows
 -Stream statistics: hours live, average and peak viewers, follower and subscriber growth, records, and your best day and time to stream
 -Community statistics: your regulars, attendance streaks, regulars you haven't seen lately, new and returning viewers, top words (can be turned off) and the busiest minutes in chat

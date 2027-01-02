@@ -611,11 +611,14 @@ def test_bridge_helpers_attach_to_a_pywebview_window(monkeypatch):
         "mycelian_open_help_window",
         "mycelian_focus_help_window",
         "mycelian_close_help_window",
+        "mycelian_open_clips_window",
+        "mycelian_fullscreen_clips_window",
+        "mycelian_bring_to_front",
     ):
         assert callable(getattr(window, name)), name
 
     # No help window open: focus/close are harmless no-ops returning None.
-    monkeypatch.setattr(bridge, "_help_window", None, raising=False)
+    monkeypatch.setattr(bridge.HELP_WINDOW, "window", None)
     assert window.mycelian_focus_help_window() is None
     assert window.mycelian_close_help_window() is None
 
